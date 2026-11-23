@@ -36,7 +36,7 @@ Kerno.sln
 │  │                         search, trash, AppSettings/SettingsStore, LaunchOptions, VaultLauncher,
 │  │                         IDialogService (implemented by the UI layer)
 │  └─ Kerno.UI.WinUI/        net10.0-windows10.0.19041.0, WinUI 3 — a thin view layer that binds (x:Bind)
-│     ├─ Views/              PageView, PageEditorView, BlockView (and later database views)
+│     ├─ Views/              PageView, PageEditorView, BlockView, Database/ (DatabaseView, CellView)
 │     ├─ Helpers/            x:Bind functions (Bind), RichTextBridge, snippet highlighting, splitter
 │     └─ Services/           Windows-only adapters (ContentDialog, folder picker)
 └─ tests/
@@ -251,7 +251,13 @@ search the trash.
   and its gutter. All editing decisions are made in `Kerno.ViewModels.BlockEditor.PageEditorViewModel`,
   which uses Core's `BlockCommands` and `MarkdownShortcuts`; the view only forwards text changes and keys.
   Text blocks are `RichEditBox`es converted by `Helpers/RichTextBridge`.
-- **Editor text and focus rules** (each one was a real bug):
+- **Database UI**: `Kerno.ViewModels.Databases.DatabaseViewModel` owns everything about one database
+  view surface (full page, inline block or linked view). Every edit goes through `DatabaseService` on the
+  window's editor, so it is undoable, and the model refreshes from `Workspace.Changed` through its tab or
+  page editor. `Views/Database/DatabaseView` is built in code from the view model and rebuilt when
+  `Version` changes (columns, groups and cards are data-driven). `CellView` is shared by tables, cards and
+  row pages. Note for UI tests: panels such as the table `Grid` have no UIA peer, so tests target headers,
+  cells and buttons (their automation names are `"<Property>: <value>"`).- **Editor text and focus rules** (each one was a real bug):
   1. The view reports text to the model synchronously from `TextChanging` (`TextChanged` is coalesced),
      and syncs again before structural keys (Enter, Backspace, Tab…).
   2. Typing is buffered in the model and committed after 400 ms idle, on blur, or before any structural

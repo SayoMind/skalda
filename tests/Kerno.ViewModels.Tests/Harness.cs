@@ -19,6 +19,8 @@ public sealed class FakeDialogs : IDialogService
     public Task<string?> PickFolderAsync(string title) => Task.FromResult(FolderResult);
     public string? FileResult { get; set; }
     public Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions) => Task.FromResult(FileResult);
+    public string? ChooseResult { get; set; }
+    public Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items) => Task.FromResult(ChooseResult ?? (items.Count > 0 ? items[0].Id : null));
 }
 
 /// <summary>A main view model over a fresh temp vault and settings folder.</summary>

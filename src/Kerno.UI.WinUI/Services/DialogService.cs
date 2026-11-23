@@ -43,6 +43,26 @@ internal sealed class DialogService : IDialogService
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text : null;
     }
 
+    public async Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items)
+    {
+        var list = new ListView { ItemsSource = items.Select(i => i.Label).ToList(), SelectionMode = ListViewSelectionMode.Single, MaxHeight = 360, SelectedIndex = items.Count > 0 ? 0 : -1 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(list, "ChooseList");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root,
+            Title = title,
+            Content = list,
+            PrimaryButtonText = "OK",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        var doubleTapped = false;
+        list.DoubleTapped += (_, _) => { doubleTapped = true; dialog.Hide(); };
+        var result = await dialog.ShowAsync();
+        var accepted = result == ContentDialogResult.Primary || doubleTapped;
+        return accepted && list.SelectedIndex >= 0 ? items[list.SelectedIndex].Id : null;
+    }
+
     public async Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions)
     {
         if (_window is null) return null;

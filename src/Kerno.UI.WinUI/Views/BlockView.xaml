@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:h="using:Kerno.UI.WinUI.Helpers"
     xmlns:local="using:Kerno.UI.WinUI.Views"
+    xmlns:db="using:Kerno.UI.WinUI.Views.Database"
     xmlns:be="using:Kerno.ViewModels.BlockEditor">
 
     <Grid x:Name="Root" AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop" DragLeave="Root_DragLeave"
@@ -138,6 +139,10 @@
                     </StackPanel>
                 </HyperlinkButton>
             </Grid>
+
+            <!-- Inline database or linked view -->
+            <db:DatabaseView x:Name="InlineDatabase" Grid.Column="1" x:Load="{x:Bind Block.IsInlineDatabase, Mode=OneWay}"
+                             Database="{x:Bind Block.Database, Mode=OneWay}" ShowTitle="True" Margin="0,4,0,8" />
 
             <!-- Child page / database link -->
             <Button x:Name="LinkButton" Grid.Column="1" x:Load="{x:Bind Block.IsLink, Mode=OneWay}" Click="Link_Click"

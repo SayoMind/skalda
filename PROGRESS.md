@@ -10,10 +10,72 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 2. Core data layer (`Kerno.Core`) | ✅ Done (2026-11-23): 2a storage, 2b databases, 2c formulas |
 | 3. WinUI shell | ✅ Done (2026-11-23) |
 | 4. Block editor | ✅ Done (2026-11-23) |
-| 5. Database UI (6 views) | ⏭ Next |
-| 6. Notion compatibility | ⬜ |
+| 5. Database UI (6 views) | ✅ Done (2026-11-23) |
+| 6. Notion compatibility | ⏭ Next |
 | 7. Test, audit, release build in `./dist` | ⬜ |
 
+## Stage 5 — Database UI ✅ (2026-11-23)
+
+**Added:**
+- **ViewModels (`Databases/`):**
+  - `DatabaseViewModel` covers one database: a full page, an inline block, or a linked view with its own
+    views.
+    - View tabs: add, rename, change layout, delete (the last view is protected).
+    - The query of the selected view, with columns, rows, groups and calculations.
+    - Search, a flat filter editor (AND/OR, operators per property type), sorts, grouping (hide empty,
+      date granularity).
+    - Property visibility, order and width; calculations; card preview and size; calendar/timeline date
+      properties.
+    - Schema: add each property type (relation to any database, two-way to others; rollup over a
+      relation), rename, change type (values converted by Core), confirmed undoable delete, number
+      format, formula (checked, error position shown), rollup and relation target, options.
+    - Rows: add (into a board group or calendar day), board move between groups, manual reorder, move to
+      a date, open, delete.
+    - Calendar: 6×7 month grid with multi-day spans. Timeline: 42-day window with start/end bars.
+  - `CellViewModel`, `DisplayFormat` (number formats, dates, chips, type labels and glyphs) and
+    `CellEditor` (text, number parsing, options with create, multi-select toggle, date, relation,
+    files).
+  - `PageTabViewModel`: full-page databases get a `Database`; row pages get `RowProperties`
+    (title excluded) and "Add a property".
+  - Block editor: inline databases and linked views (`/linked`; chosen with `IDialogService.ChooseAsync`)
+    are embedded in the page with their own `DatabaseViewModel`.
+- **WinUI (`Views/Database/`):**
+  - `DatabaseView` has view tabs (with a context menu), a toolbar (search, filter, sort, group,
+    properties, New) and active filter/sort chips.
+  - Six bodies: table (column header menus, title cell with Open, row menu, New row, calculation footer,
+    grouped sections), board (lanes, cards, drag between lanes), gallery (cover images, sizes), list,
+    calendar (navigation, add on a day, drag to another day) and timeline.
+  - `CellView` edits in place: text and number boxes commit on Enter or blur, plus checkbox, date
+    picker, and option, relation and file editors.
+  - `DbUi` holds the factory helpers.
+  - `PageView` shows the full-page database (always full width) and the row properties panel.
+    `BlockView` embeds inline databases. `DialogService.ChooseAsync` is the list picker.
+
+**Bugs found and fixed:**
+- `SelectedView` kept the old tab record after a rename or layout change.
+- Date pickers followed the system locale inside the English UI. The timeline header also used the
+  system culture.
+- Full-page tables were clipped at the 900 px text width.
+
+**Tests:** `dotnet test Kerno.sln` gave 283/283 green, twice in a row: Core 201, ViewModels 58 (+17
+database view tests), UI 24 (+5 `DatabaseFlowTests` that verify stored data: new row title and number
+cell, select option create, board/calendar/timeline render, row page property edit, inline database
+from the slash menu). `DatabaseProbe` writes screenshots of all six views (`KERNO_SCREENSHOTS=1`).
+
+**Known limitations (to revisit):**
+- Database views are rebuilt in code on every change and are not virtualised. Fine for hundreds of rows;
+  measure in Stage 7.
+- Board, calendar and gallery drag-and-drop work by hand but have no UI tests (UIA drag is unreliable).
+  The VM logic is unit-tested.
+- Filters are edited as one flat AND/OR group. Nested filters (e.g. imported from Notion) are shown as
+  "advanced" and can only be cleared.
+- Database templates have no UI yet (Core supports them). Formulas are edited in a plain prompt
+  (`FormulaEngine.Check` reports errors).
+- Non-table views show only the title until properties are enabled in "Properties".
+
+**Next (Stage 6):** Notion compatibility: import of a Notion export ZIP (Markdown + CSV, HTML) into
+pages, blocks and databases; export to Markdown/CSV/HTML/JSON; Notion API JSON mapping; round-trip
+tests.
 ## Stage 4 — Block editor ✅ (2026-11-23)
 
 **Added:**

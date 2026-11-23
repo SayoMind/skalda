@@ -5,7 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:h="using:Kerno.UI.WinUI.Helpers"
     xmlns:vm="using:Kerno.ViewModels"
-    xmlns:local="using:Kerno.UI.WinUI.Views">
+    xmlns:local="using:Kerno.UI.WinUI.Views"
+    xmlns:db="using:Kerno.UI.WinUI.Views.Database">
 
     <ScrollViewer x:Name="Scroller" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid>
@@ -26,7 +27,7 @@
             </Grid>
 
             <StackPanel Grid.Row="1" Padding="48,16,48,64" HorizontalAlignment="Stretch"
-                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth), Mode=OneWay}">
+                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase), Mode=OneWay}">
 
                 <!-- Breadcrumbs and page menu -->
                 <Grid Margin="0,0,0,12">
@@ -143,14 +144,18 @@
                     </TextBox.Resources>
                 </TextBox>
 
+                <!-- Properties of a database row (built in code) -->
+                <StackPanel x:Name="RowPropertiesPanel" AutomationProperties.AutomationId="RowProperties" Spacing="2" Margin="0,0,0,16"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.IsRow), Mode=OneWay}" />
+
                 <!-- Block editor -->
                 <local:PageEditorView x:Name="EditorView" Editor="{x:Bind Tab.Editor, Mode=OneWay}"
                                       FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
                                       Visibility="{x:Bind h:Bind.Collapsed(Tab.IsDatabase), Mode=OneWay}" />
 
-                <TextBlock AutomationProperties.AutomationId="PagePlaceholder" Text="{x:Bind Tab.Placeholder, Mode=OneWay}"
-                           Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                <!-- Full-page database -->
+                <db:DatabaseView x:Name="DatabaseHost" Database="{x:Bind Tab.Database, Mode=OneWay}"
+                                 Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}" />
             </StackPanel>
         </Grid>
     </ScrollViewer>

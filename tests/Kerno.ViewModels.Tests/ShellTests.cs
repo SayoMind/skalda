@@ -303,7 +303,7 @@ public class ShellTests
     }
 
     [Fact]
-    public void DatabasePage_ShowsPlaceholder_AndIsNotExpandedIntoRows()
+    public void DatabasePage_ShowsItsRows_AndIsNotExpandedInTree()
     {
         using var h = new Harness();
         var db = h.Main.Workspace.Databases.CreateDatabase(h.Main.Editor, null, h.Main.Workspace.Blocks.KeyAtEnd(null), "Tasks");
@@ -313,7 +313,7 @@ public class ShellTests
         Assert.Empty(node.Children);
         h.Main.OpenPage(db.DatabaseId);
         Assert.True(h.Main.SelectedTab!.IsDatabase);
-        Assert.StartsWith("Database · 1 row.", h.Main.SelectedTab.Placeholder);
+        Assert.Equal(["Row 1"], h.Main.SelectedTab.Database!.Rows.Select(r => r.Title));
     }
 
     [Fact]

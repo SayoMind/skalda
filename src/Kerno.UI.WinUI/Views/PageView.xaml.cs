@@ -25,10 +25,48 @@ public sealed partial class PageView : UserControl
         set => SetValue(TabProperty, value);
     }
 
+    private PageTabViewModel? _subscribed;
+
     private void OnTabChanged()
     {
+        if (_subscribed is not null) _subscribed.RowProperties.CollectionChanged -= RowProperties_CollectionChanged;
+        _subscribed = Tab;
+        if (Tab is not null) Tab.RowProperties.CollectionChanged += RowProperties_CollectionChanged;
         Bindings.Update();
+        BuildRowProperties();
         FocusTitleIfNew();
+    }
+
+    private bool _rowRebuildQueued;
+
+    private void RowProperties_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_rowRebuildQueued) return;
+        _rowRebuildQueued = true;
+        DispatcherQueue.TryEnqueue(() => { _rowRebuildQueued = false; BuildRowProperties(); });
+    }
+
+    /// <summary>Name + editable value for every property of a database row page.</summary>
+    private void BuildRowProperties()
+    {
+        RowPropertiesPanel.Children.Clear();
+        if (Tab is not { IsRow: true } tab) return;
+        foreach (var cell in tab.RowProperties)
+        {
+            var row = new Grid { ColumnSpacing = 8, MinHeight = 34 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var label = Database.DbUi.Row(8, Database.DbUi.Glyph(Kerno.ViewModels.Databases.DisplayFormat.TypeGlyph(cell.Type)), Database.DbUi.Text(cell.Property.Name, 14, Database.DbUi.Secondary));
+            label.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(label);
+            var value = new Database.CellView(cell, tab.CellEditor, tab.Dialogs, tab.Locked);
+            Grid.SetColumn(value, 1);
+            row.Children.Add(value);
+            RowPropertiesPanel.Children.Add(row);
+        }
+        if (!tab.Locked)
+            RowPropertiesPanel.Children.Add(Database.DbUi.Button(Database.DbUi.Row(6, Database.DbUi.Glyph("E710"), Database.DbUi.Text("Add a property", 13, Database.DbUi.Secondary)),
+                (_, _) => tab.AddRowPropertyCommand.Execute(null), "Add a property", "AddRowPropertyButton"));
     }
 
     /// <summary>A brand-new page starts with the cursor in its title.</summary>

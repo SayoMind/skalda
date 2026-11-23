@@ -99,14 +99,17 @@ public sealed partial class PageTabViewModel : ObservableObject
             Editor.IsReadOnly = Locked;
             if (IsDatabase)
             {
-                var rows = ws.Databases.GetRows(PageId).Count;
-                Placeholder = $"Database · {rows} row{(rows == 1 ? "" : "s")}. Table, board and other views arrive in Stage 5.";
+                Database ??= new Databases.DatabaseViewModel(_main, PageId);
+                Database.IsReadOnly = Locked;
+                Database.Refresh();
+                Placeholder = "";
             }
             else
             {
                 Editor.Refresh();
                 Placeholder = "";
             }
+            RefreshRowProperties();
             IsEmpty = Editor.IsEmpty;
         }
         finally
@@ -114,6 +117,40 @@ public sealed partial class PageTabViewModel : ObservableObject
             _loading = false;
         }
         return true;
+    }
+
+    /// <summary>The database shown when this page is a database (null otherwise).</summary>
+    [ObservableProperty] public partial Databases.DatabaseViewModel? Database { get; set; }
+
+    /// <summary>The database this page is a row of (null otherwise).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsRow))] public partial string? RowDatabaseId { get; set; }
+    public bool IsRow => RowDatabaseId is not null;
+
+    /// <summary>Property values of a row page (title excluded), shown under the title.</summary>
+    public ObservableCollection<Databases.CellViewModel> RowProperties { get; } = [];
+
+    public IDialogService Dialogs => _main.Dialogs;
+
+    /// <summary>Edits row-page property values.</summary>
+    public Databases.CellEditor CellEditor => _cellEditor ??= new Databases.CellEditor(_main);
+    private Databases.CellEditor? _cellEditor;
+
+    private void RefreshRowProperties()
+    {
+        var db = _main.Workspace.Databases;
+        RowDatabaseId = db.GetDatabaseOfRow(PageId);
+        RowProperties.Clear();
+        if (RowDatabaseId is null) return;
+        foreach (var p in db.GetProperties(RowDatabaseId).Where(p => p.Type != Kerno.Core.Databases.PropertyTypes.Title))
+            RowProperties.Add(new Databases.CellViewModel(PageId, p, db.GetValue(PageId, p.Id)));
+    }
+
+    /// <summary>Adds a property to the row's database (from the row page).</summary>
+    [RelayCommand]
+    private void AddRowProperty()
+    {
+        if (RowDatabaseId is null) return;
+        new Databases.DatabaseViewModel(_main, RowDatabaseId).AddProperty(Kerno.Core.Databases.PropertyTypes.Text);
     }
 
     /// <summary>Enter in the title moves the caret to the first block (creating one on an empty page).</summary>

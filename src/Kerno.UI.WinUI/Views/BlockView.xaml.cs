@@ -648,7 +648,7 @@ public sealed partial class BlockView : UserControl
                     Text = cell.Text, BorderThickness = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     TextWrapping = TextWrapping.Wrap, Padding = new Thickness(8, 6, 8, 6), Tag = cell,
                 };
-                box.LostFocus += (s, _) => { if (s is Microsoft.UI.Xaml.Controls.TextBox t && t.Tag is CellViewModel cv) Editor?.SetCell(cv, t.Text); };
+                box.LostFocus += (s, _) => { if (s is Microsoft.UI.Xaml.Controls.TextBox t && t.Tag is TableCellViewModel cv) Editor?.SetCell(cv, t.Text); };
                 var border = new Border { BorderBrush = divider, BorderThickness = new Thickness(0, 0, 1, 1), Child = box };
                 Grid.SetRow(border, r);
                 Grid.SetColumn(border, cell.Index);

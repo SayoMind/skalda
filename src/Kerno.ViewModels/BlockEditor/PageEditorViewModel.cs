@@ -152,6 +152,12 @@ public sealed partial class PageEditorViewModel : ObservableObject
                 case BlockTypes.Page:
                 case BlockTypes.Database:
                 {
+                    if (b.Type == BlockTypes.Database && props["inline"]?.GetValue<bool>() == true)
+                    {
+                        vm.Database ??= new Databases.DatabaseViewModel(_main, b.Id);
+                        vm.Database.IsReadOnly = IsReadOnly;
+                        vm.Database.Refresh();
+                    }
                     var m = Ws.Blocks.GetPageMeta(b.Id) ?? PageMeta.Default;
                     vm.LinkedTitle = m.Title.Length == 0 ? "Untitled" : m.Title;
                     vm.LinkedIcon = m.Icon is { Length: > 0 } ic && !ic.StartsWith("asset:", StringComparison.Ordinal) ? ic : b.Type == BlockTypes.Database ? "🗃️" : "📄";
@@ -160,6 +166,12 @@ public sealed partial class PageEditorViewModel : ObservableObject
                 case BlockTypes.LinkedView:
                 {
                     var db = props["database"]?.GetValue<string>();
+                    if (db is not null)
+                    {
+                        vm.Database ??= new Databases.DatabaseViewModel(_main, db, b.Id);
+                        vm.Database.IsReadOnly = IsReadOnly;
+                        vm.Database.Refresh();
+                    }
                     vm.LinkedTitle = db is null ? "Linked view" : (Ws.Blocks.GetTitle(db) is { Length: > 0 } t ? t : "Untitled") + " (linked)";
                     vm.LinkedIcon = "🗃️";
                     break;
@@ -181,7 +193,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
                     if (vm.Cells.Count != count || !vm.Cells.Select(c => c.Text).SequenceEqual(texts))
                     {
                         vm.Cells.Clear();
-                        for (var c = 0; c < count; c++) vm.Cells.Add(new CellViewModel(vm, c, texts[c]));
+                        for (var c = 0; c < count; c++) vm.Cells.Add(new TableCellViewModel(vm, c, texts[c]));
                     }
                     break;
                 }
@@ -483,10 +495,15 @@ public sealed partial class PageEditorViewModel : ObservableObject
             case BlockCatalog.DatabaseInline:
             {
                 if (ops.Count > 0) Commit(ops, "Typing");
-                var db = Ws.Databases.CreateDatabase(_main.Editor, parent, key, "", inline: true);
+                Ws.Databases.CreateDatabase(_main.Editor, parent, key, "", inline: true);
                 if (replace) Commit([new RemoveBlock(b.Id)], "Remove empty block");
                 Refresh();
-                _ = db;
+                return;
+            }
+            case BlockTypes.LinkedView:
+            {
+                if (ops.Count > 0) Commit(ops, "Typing");
+                _ = InsertLinkedViewAsync(parent, key, replace ? b.Id : null);
                 return;
             }
             case BlockCatalog.Columns2:
@@ -545,6 +562,21 @@ public sealed partial class PageEditorViewModel : ObservableObject
             _ = UploadAsset(media);
         else if (focus is not null) Focus(focus, 0);
         else if (kindId is BlockTypes.Divider or BlockTypes.Toc && !replace) Focus(b.Id, -1);
+    }
+
+    /// <summary>Asks which database to show and inserts a linked view of it.</summary>
+    private async Task InsertLinkedViewAsync(string parentId, string sortKey, string? replaceId)
+    {
+        var dbs = Ws.Blocks.GetPageTree().Where(p => p.IsDatabase).Select(p => (p.Id, p.Title.Length == 0 ? "Untitled" : p.Title)).ToList();
+        if (dbs.Count == 0) { _main.ShowError("There is no database yet. Create one with /database first."); return; }
+        var dbId = await _main.Dialogs.ChooseAsync("Linked view of…", dbs);
+        if (dbId is null) return;
+        try
+        {
+            Ws.Databases.CreateLinkedView(_main.Editor, parentId, sortKey, dbId);
+            if (replaceId is not null && Ws.Blocks.Get(replaceId) is not null) Commit([new RemoveBlock(replaceId)], "Remove empty block");
+        }
+        catch (InvalidOperationException ex) { _main.ShowError(ex.Message); }
     }
 
     /// <summary>The "+" handle: inserts an empty paragraph after the block and opens the slash menu on it.</summary>
@@ -802,7 +834,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
 
     // ================================================================== tables
 
-    public void SetCell(CellViewModel cell, string text)
+    public void SetCell(TableCellViewModel cell, string text)
     {
         var row = cell.Row;
         var stored = Ws.Blocks.Get(row.Id);

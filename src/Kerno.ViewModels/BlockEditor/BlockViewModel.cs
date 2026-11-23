@@ -12,7 +12,7 @@ public sealed record TocEntry(string Id, string Text, int Level)
 }
 
 /// <summary>One cell of a simple table row.</summary>
-public sealed partial class CellViewModel(BlockViewModel row, int index, string text) : ObservableObject
+public sealed partial class TableCellViewModel(BlockViewModel row, int index, string text) : ObservableObject
 {
     public BlockViewModel Row { get; } = row;
     public int Index { get; } = index;
@@ -35,7 +35,7 @@ public sealed partial class BlockViewModel : ObservableObject
     public PageEditorViewModel Editor { get; }
     public string Id { get; }
     public ObservableCollection<BlockViewModel> Children { get; } = [];
-    public ObservableCollection<CellViewModel> Cells { get; } = [];
+    public ObservableCollection<TableCellViewModel> Cells { get; } = [];
     public ObservableCollection<TocEntry> Toc { get; } = [];
     public BlockViewModel? Parent { get; internal set; }
 
@@ -59,6 +59,10 @@ public sealed partial class BlockViewModel : ObservableObject
     [ObservableProperty] public partial bool IsFocused { get; set; }
     [ObservableProperty] public partial int Columns { get; set; } = 2;
     [ObservableProperty] public partial bool IsEmptyText { get; set; } = true;
+
+    /// <summary>Embedded database (inline database block or linked view), else null.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsInlineDatabase), nameof(IsDatabaseLink), nameof(IsLink))]
+    public partial Databases.DatabaseViewModel? Database { get; set; }
 
     public string Text => Content.PlainText;
     public bool HasAsset => AssetPath is not null;
@@ -85,8 +89,10 @@ public sealed partial class BlockViewModel : ObservableObject
     public bool IsFile => Type == BlockTypes.File;
     public bool IsBookmark => Type == BlockTypes.Bookmark;
     public bool IsPageLink => Type == BlockTypes.Page;
-    public bool IsDatabaseLink => Type is BlockTypes.Database or BlockTypes.LinkedView;
+    /// <summary>A full-page database shown as a link (inline databases and linked views are embedded instead).</summary>
+    public bool IsDatabaseLink => Type == BlockTypes.Database && Database is null;
     public bool IsLink => IsPageLink || IsDatabaseLink;
+    public bool IsInlineDatabase => Database is not null;
     public bool IsToc => Type == BlockTypes.Toc;
     public bool IsTable => Type == BlockTypes.Table;
     public bool IsTableRow => Type == BlockTypes.TableRow;

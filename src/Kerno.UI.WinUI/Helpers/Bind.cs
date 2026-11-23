@@ -27,7 +27,8 @@ public static class Bind
 
     public static double TitleSize(bool small) => small ? 32 : 40;
     public static double BodySize(double size, bool small) => small ? size * 0.875 : size;
-    public static double ContentMaxWidth(bool fullWidth) => fullWidth ? double.PositiveInfinity : 900;
+    /// <summary>Text pages are 900 px wide unless "full width"; full-page databases always use the full width.</summary>
+    public static double ContentMaxWidth(bool fullWidth, bool isDatabase) => fullWidth || isDatabase ? double.PositiveInfinity : 900;
     public static Thickness Indent(double left) => new(left, 2, 0, 2);
     public static string FavoriteText(bool isFavorite) => isFavorite ? "Remove from favorites" : "Add to favorites";
     public static Windows.UI.Text.FontWeight HeadingWeight(bool heading) => heading ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;

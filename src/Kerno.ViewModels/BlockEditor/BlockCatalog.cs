@@ -38,6 +38,7 @@ public static class BlockCatalog
         new(Columns3, "3 columns", "Create three columns of blocks.", "▥", "Advanced", "columns", "layout", "колонки"),
         new(BlockTypes.SyncedSource, "Synced block", "Content you can reuse in several places.", "⟳", "Advanced", "sync", "reuse"),
         new(DatabaseInline, "Database – inline", "Add an inline database to this page.", "🗃️", "Database", "table", "db", "база"),
+        new(BlockTypes.LinkedView, "Linked view of database", "Show a view of an existing database.", "🔗", "Database", "linked", "view", "db"),
         new(BlockTypes.Image, "Image", "Upload an image from your computer.", "🖼️", "Media", "picture", "photo", "картинка"),
         new(BlockTypes.File, "File", "Attach a file from your computer.", "📎", "Media", "attachment", "upload", "файл"),
         new(BlockTypes.Bookmark, "Web bookmark", "Save a link to a web page.", "🔖", "Media", "link", "url", "ссылка"),
