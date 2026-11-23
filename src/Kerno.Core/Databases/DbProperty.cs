@@ -38,27 +38,63 @@ public sealed record RollupConfig(string RelationPropertyId, string TargetProper
 /// <summary>A row of <c>db_properties</c>.</summary>
 public sealed record DbProperty(string Id, string DatabaseId, string Name, string Type, string ConfigJson, string SortKey)
 {
+    /// <summary>A fresh, mutable copy of the config (callers may change it and save it back).</summary>
     public JsonObject Config => JsonNode.Parse(ConfigJson) as JsonObject ?? new JsonObject();
 
-    public IReadOnlyList<SelectOption> Options => PropertyConfig.ReadOptions(Config);
+    public IReadOnlyList<SelectOption> Options => Parsed.Options;
 
-    public IReadOnlyList<StatusGroup> StatusGroups => PropertyConfig.ReadStatusGroups(Config);
+    public IReadOnlyList<StatusGroup> StatusGroups => Parsed.StatusGroups;
 
     public SelectOption? FindOption(string idOrName) =>
         Options.FirstOrDefault(o => o.Id == idOrName) ?? Options.FirstOrDefault(o => ValueComparer.TextEquals(o.Name, idOrName));
 
-    public RelationConfig? Relation => Type == PropertyTypes.Relation && Config["database"]?.GetValue<string>() is { } db
-        ? new RelationConfig(db, Config["synced_property"]?.GetValue<string>())
+    public RelationConfig? Relation => Type == PropertyTypes.Relation && Parsed.Database is { } db
+        ? new RelationConfig(db, Parsed.SyncedProperty)
         : null;
 
-    public RollupConfig? Rollup => Type == PropertyTypes.Rollup
-        && Config["relation"]?.GetValue<string>() is { } rel && Config["property"]?.GetValue<string>() is { } prop
-        ? new RollupConfig(rel, prop, Config["function"]?.GetValue<string>() ?? Aggregates.ShowOriginal)
+    public RollupConfig? Rollup => Type == PropertyTypes.Rollup && Parsed.RollupRelation is { } rel && Parsed.RollupProperty is { } prop
+        ? new RollupConfig(rel, prop, Parsed.RollupFunction ?? Aggregates.ShowOriginal)
         : null;
 
-    public string? FormulaExpression => Type == PropertyTypes.Formula ? Config["expression"]?.GetValue<string>() : null;
+    public string? FormulaExpression => Type == PropertyTypes.Formula ? Parsed.Expression : null;
 
-    public string NumberFormat => Config["format"]?.GetValue<string>() ?? "number";
+    public string NumberFormat => Parsed.Format ?? "number";
+
+    // Queries read these per cell and per sort comparison. Parsing the JSON each time dominated a 5,000-row
+    // query, so the immutable parts are parsed once per config string. (A weak table, not fields: record
+    // equality must not see a cache.)
+    private ParsedConfig Parsed => ParsedCache.GetValue(ConfigJson, static json => new ParsedConfig(json));
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, ParsedConfig> ParsedCache = new();
+
+    private sealed class ParsedConfig
+    {
+        public ParsedConfig(string json)
+        {
+            var c = JsonNode.Parse(json) as JsonObject ?? new JsonObject();
+            Options = PropertyConfig.ReadOptions(c);
+            StatusGroups = PropertyConfig.ReadStatusGroups(c);
+            Database = Str(c, "database");
+            SyncedProperty = Str(c, "synced_property");
+            RollupRelation = Str(c, "relation");
+            RollupProperty = Str(c, "property");
+            RollupFunction = Str(c, "function");
+            Expression = Str(c, "expression");
+            Format = Str(c, "format");
+        }
+
+        private static string? Str(JsonObject c, string key) => c[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+        public IReadOnlyList<SelectOption> Options { get; }
+        public IReadOnlyList<StatusGroup> StatusGroups { get; }
+        public string? Database { get; }
+        public string? SyncedProperty { get; }
+        public string? RollupRelation { get; }
+        public string? RollupProperty { get; }
+        public string? RollupFunction { get; }
+        public string? Expression { get; }
+        public string? Format { get; }
+    }
 }
 
 /// <summary>Builders and readers for property config JSON.</summary>

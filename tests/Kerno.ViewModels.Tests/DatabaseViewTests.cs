@@ -258,6 +258,56 @@ public class DatabaseViewTests
     }
 
     [Fact]
+    public void Refresh_OnlyWhenTheChangeCanAffectTheDatabase()
+    {
+        using var c = new Ctx();
+        var row = c.D.AddRow(title: "Task")!;
+        var d = c.D;
+        var ws = c.H.Main.Workspace;
+        var ed = c.H.Main.Editor;
+        var other = Kerno.Core.Editing.Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), "Elsewhere");
+        ed.Commit(other);
+        var v = d.Version;
+
+        ed.Commit(Kerno.Core.Editing.Ops.Paragraph(other.Block.Id, ws.Blocks.KeyAtEnd(other.Block.Id), "typing on another page"));
+        Assert.Equal(v, d.Version); // a change on another page does not re-run the query
+
+        ws.Databases.CreateRow(ed, c.DbId, "Second");
+        Assert.True(d.Version > v); // a new row does
+        Assert.Contains(d.Rows, r => r.Title == "Second");
+
+        v = d.Version;
+        ed.Commit(new Kerno.Core.Editing.SetPageMeta(row, (ws.Blocks.GetPageMeta(row) ?? Kerno.Core.Model.PageMeta.Default) with { Title = "Renamed" }));
+        Assert.True(d.Version > v); // a row rename does
+        Assert.Contains(d.Rows, r => r.Title == "Renamed");
+
+        v = d.Version;
+        c.H.Main.UndoCommand.Execute(null);
+        Assert.True(d.Version > v); // and so does undoing it
+        Assert.Contains(d.Rows, r => r.Title == "Task");
+    }
+    [Fact]
+    public void Rows_ArePaged_LoadMoreShowsTheNextPage()
+    {
+        using var c = new Ctx();
+        c.H.Main.Editor.Group("rows", () =>
+        {
+            for (var i = 0; i < DatabaseViewModel.RowPageSize + 30; i++) c.Db.CreateRow(c.H.Main.Editor, c.DbId, $"Row {i}");
+        });
+        Assert.Equal(DatabaseViewModel.RowPageSize + 30, c.D.RowCount);
+        Assert.Equal(DatabaseViewModel.RowPageSize, c.D.Visible(c.D.Rows).Count);
+        Assert.Equal(30, c.D.HiddenCount(c.D.Rows));
+
+        var v = c.D.Version;
+        c.D.LoadMoreRows();
+        Assert.True(c.D.Version > v);
+        Assert.Equal(DatabaseViewModel.RowPageSize + 30, c.D.Visible(c.D.Rows).Count);
+        Assert.Equal(0, c.D.HiddenCount(c.D.Rows));
+
+        c.D.Search = "Row 1"; // a new search starts from the first page again
+        Assert.Equal(DatabaseViewModel.RowPageSize, c.D.RowLimit);
+    }
+    [Fact]
     public void Relations_AndRollups_FromTheUi()
     {
         using var c = new Ctx();

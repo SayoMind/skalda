@@ -579,7 +579,7 @@ public sealed partial class BlockView : UserControl
     private async void File_Click(object sender, RoutedEventArgs e)
     {
         if (Block is null || Editor is null) return;
-        if (Block.AssetPath is { } path) await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
+        if (Block.AssetPath is { } path) await Helpers.SafeOpen.OpenAsync(path);
         else await Editor.UploadAsset(Block);
     }
 

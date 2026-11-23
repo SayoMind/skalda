@@ -9,7 +9,10 @@
 
     <Grid x:Name="Root" AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop">
         <StackPanel Margin="-44,0,0,0">
-            <ItemsControl x:Name="BlocksList" AutomationProperties.AutomationId="BlocksList" ItemsSource="{x:Bind Editor.Blocks, Mode=OneWay}" IsTabStop="False" />
+            <!-- ItemsRepeater virtualizes inside the page's ScrollViewer: only blocks near the viewport get views
+                 (an ItemsControl built all of them; a 2,000-block page took ~18 s to open). -->
+            <ItemsRepeater x:Name="BlocksList" AutomationProperties.AutomationId="BlocksList" ItemsSource="{x:Bind Editor.Blocks, Mode=OneWay}"
+                           VerticalCacheLength="4" />
 
             <!-- Clicking below the content puts the caret in a (new) last paragraph -->
             <Border x:Name="ClickBelow" AutomationProperties.AutomationId="EditorClickArea" AutomationProperties.Name="Click to write"
@@ -20,7 +23,7 @@
         </StackPanel>
 
         <!-- Invisible focus target for block-selection mode (Esc in a block) -->
-        <Button x:Name="SelectionSink" Width="1" Height="1" Opacity="0" IsTabStop="True" HorizontalAlignment="Left" VerticalAlignment="Top"
+        <Button x:Name="SelectionSink" AutomationProperties.Name="Block selection" Width="1" Height="1" Opacity="0" IsTabStop="True" HorizontalAlignment="Left" VerticalAlignment="Top"
                 AutomationProperties.AutomationId="SelectionSink" PreviewKeyDown="SelectionSink_PreviewKeyDown" />
 
         <!-- Slash menu / mention picker -->

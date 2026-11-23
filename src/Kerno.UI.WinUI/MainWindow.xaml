@@ -90,18 +90,24 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Button AutomationProperties.AutomationId="SidebarSearchButton" Click="Search_Click" HorizontalAlignment="Stretch"
+                <Button AutomationProperties.AutomationId="SidebarSearchButton" AutomationProperties.Name="Search" Click="Search_Click" HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,4,0,8">
                     <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE721;" FontSize="14" /><TextBlock Text="Search" /></StackPanel>
                 </Button>
 
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="2">
+                <!-- The tree gets the remaining height and scrolls itself, so it virtualizes (a TreeView inside a
+                     StackPanel/ScrollViewer measures every node: 1,000 pages took seconds to show). -->
+                <Grid Grid.Row="1" RowSpacing="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                         <!-- Favorites -->
-                        <StackPanel Visibility="{x:Bind h:Bind.Visible(ViewModel.Sidebar.HasFavorites), Mode=OneWay}">
+                        <StackPanel Grid.Row="0" Visibility="{x:Bind h:Bind.Visible(ViewModel.Sidebar.HasFavorites), Mode=OneWay}">
                             <TextBlock Text="Favorites" Style="{StaticResource CaptionTextBlockStyle}" Margin="12,4,0,4"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <ListView x:Name="FavoritesList" AutomationProperties.AutomationId="FavoritesList" ItemsSource="{x:Bind ViewModel.Sidebar.Favorites}"
+                            <ListView x:Name="FavoritesList" AutomationProperties.AutomationId="FavoritesList" ItemsSource="{x:Bind ViewModel.Sidebar.Favorites}" MaxHeight="240"
                                       SelectionMode="None" IsItemClickEnabled="True" ItemClick="Favorite_ItemClick">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PageNodeViewModel">
@@ -115,7 +121,7 @@
                         </StackPanel>
 
                         <!-- Pages -->
-                        <Grid Margin="12,8,0,4">
+                        <Grid Grid.Row="1" Margin="12,8,0,4">
                             <TextBlock Text="Pages" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                             <Button x:Name="NewPageButton" AutomationProperties.AutomationId="NewPageButton" AutomationProperties.Name="New page"
                                     ToolTipService.ToolTip="New page (Ctrl+N)" Command="{x:Bind ViewModel.NewPageCommand}"
@@ -123,7 +129,7 @@
                                 <FontIcon Glyph="&#xE710;" FontSize="12" />
                             </Button>
                         </Grid>
-                        <TreeView x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}"
+                        <TreeView Grid.Row="2" x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}"
                                   SelectionMode="None" CanDragItems="True" CanReorderItems="False" AllowDrop="True"
                                   ItemInvoked="PagesTree_ItemInvoked" DragItemsStarting="PagesTree_DragItemsStarting">
                             <TreeView.ItemTemplate>
@@ -158,16 +164,15 @@
                                 </DataTemplate>
                             </TreeView.ItemTemplate>
                         </TreeView>
-                    </StackPanel>
-                </ScrollViewer>
+                </Grid>
 
                 <!-- Footer -->
                 <StackPanel Grid.Row="2" Spacing="2" Margin="0,8,0,0">
-                    <Button x:Name="TrashButton" AutomationProperties.AutomationId="TrashButton" Command="{x:Bind ViewModel.Trash.OpenCommand}"
+                    <Button x:Name="TrashButton" AutomationProperties.AutomationId="TrashButton" AutomationProperties.Name="Trash" Command="{x:Bind ViewModel.Trash.OpenCommand}"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0">
                         <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE74D;" FontSize="14" /><TextBlock Text="Trash" /></StackPanel>
                     </Button>
-                    <Button x:Name="SettingsButton" AutomationProperties.AutomationId="SettingsButton"
+                    <Button x:Name="SettingsButton" AutomationProperties.AutomationId="SettingsButton" AutomationProperties.Name="Settings"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0">
                         <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE713;" FontSize="14" /><TextBlock Text="Settings" /></StackPanel>
                         <Button.Flyout>

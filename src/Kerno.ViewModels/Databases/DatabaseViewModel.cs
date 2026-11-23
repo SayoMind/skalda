@@ -144,15 +144,60 @@ public sealed partial class DatabaseViewModel : ObservableObject
         if (value is not null && value.Id != _selectedViewId)
         {
             _selectedViewId = value.Id;
+            RowLimit = RowPageSize;
             Refresh();
         }
     }
 
-    partial void OnSearchChanged(string value) => Refresh();
+    partial void OnSearchChanged(string value) { RowLimit = RowPageSize; Refresh(); }
+
+    // ================================================================== paging
+
+    /// <summary>
+    /// Rows shown per list, board lane, table or group before "Load more". Views are built from real controls,
+    /// so showing every row of a large database would freeze the window (like Notion, rows load in pages).
+    /// Counts and calculations always cover all rows.
+    /// </summary>
+    public const int RowPageSize = 50;
+
+    public int RowLimit { get; private set; } = RowPageSize;
+
+    /// <summary>The first <see cref="RowLimit"/> rows of a list.</summary>
+    public IReadOnlyList<RowViewModel> Visible(IReadOnlyList<RowViewModel> rows) => rows.Count <= RowLimit ? rows : rows.Take(RowLimit).ToList();
+
+    /// <summary>How many rows of a list are not shown yet.</summary>
+    public int HiddenCount(IReadOnlyList<RowViewModel> rows) => Math.Max(0, rows.Count - RowLimit);
+
+    [RelayCommand]
+    public void LoadMoreRows()
+    {
+        RowLimit += RowPageSize;
+        Version++;
+    }
     partial void OnCalendarMonthChanged(DateTime value) { OnPropertyChanged(nameof(CalendarTitle)); Refresh(); }
     partial void OnTimelineStartChanged(DateTime value) => Refresh();
 
     // ================================================================== loading
+
+    private HashSet<string> _rowIds = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether a committed change can alter what this database shows. Every database operation touches the
+    /// database id; new, moved or trashed rows touch a page whose parent is the database. Relations and rollups
+    /// show data from other databases, so those databases refresh on any change. Null (no change known) = yes.
+    /// </summary>
+    public bool IsAffectedBy(Kerno.Core.ChangeSet? change)
+    {
+        if (change is null || !IsAvailable) return true;
+        if (AllProperties.Any(p => p.Type is PropertyTypes.Relation or PropertyTypes.Rollup)) return true;
+        foreach (var id in change.Pages.Concat(change.Blocks))
+        {
+            if (id == DatabaseId || id == OwnerBlock || _rowIds.Contains(id)) return true;
+            var b = _main.Workspace.Blocks.Get(id, includeDeleted: true);
+            if (b is null || b.ParentId == DatabaseId) return true;
+        }
+        return false;
+    }
 
     public void Refresh()
     {
@@ -194,6 +239,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
             _config.Calcs.GetValueOrDefault(l.Property.Id) ?? "", CalcText(result.Calculations, l.Property))).ToList();
 
         var map = result.Rows.ToDictionary(r => r.PageId, r => MakeRow(r));
+        _rowIds = new HashSet<string>(map.Keys, StringComparer.Ordinal);
         Rows = result.Rows.Select(r => map[r.PageId]).ToList();
         Groups = result.Groups?.Select(g => new GroupViewModel(g.Key, g.Label, g.Color ?? "default", g.Rows.Select(r => map[r.PageId]).ToList(),
             AllProperties.Where(p => g.Calculations.ContainsKey(p.Id)).ToDictionary(p => p.Id, p => CalcText(g.Calculations, p)))).ToList() ?? [];

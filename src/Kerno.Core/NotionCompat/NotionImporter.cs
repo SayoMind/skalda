@@ -89,18 +89,24 @@ public sealed class NotionImporter(Workspace workspace, Editor editor)
 
     // ================================================================== zip
 
+    /// <summary>Most data one import may unpack in total (all nested zips together).</summary>
+    public long MaxUnpackedBytes { get; init; } = ZipLimits.DefaultMaxUnpackedBytes;
+
+    private long _unpacked;
+
     private void Extract(string zipPath, string target, int depth)
     {
         Directory.CreateDirectory(target);
         var root = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
         using var zip = ZipFile.OpenRead(zipPath);
+        ZipLimits.Check(zip, MaxUnpackedBytes - _unpacked);
         foreach (var e in zip.Entries)
         {
             var dest = Path.GetFullPath(Path.Combine(target, e.FullName));
             if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) { _warnings.Add($"Skipped unsafe path {e.FullName}"); continue; }
             if (e.FullName.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            e.ExtractToFile(dest, overwrite: true);
+            _unpacked += ZipLimits.ExtractTo(e, dest, MaxUnpackedBytes - _unpacked);
         }
         // Notion splits big exports into "Export-…-Part-1.zip" inside the downloaded zip
         if (depth < 2)

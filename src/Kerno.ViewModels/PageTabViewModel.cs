@@ -99,9 +99,9 @@ public sealed partial class PageTabViewModel : ObservableObject
             Editor.IsReadOnly = Locked;
             if (IsDatabase)
             {
-                Database ??= new Databases.DatabaseViewModel(_main, PageId);
+                if (Database is null) Database = new Databases.DatabaseViewModel(_main, PageId); // queries once
+                else if (Database.IsAffectedBy(_main.CurrentChange)) Database.Refresh();
                 Database.IsReadOnly = Locked;
-                Database.Refresh();
                 Placeholder = "";
             }
             else

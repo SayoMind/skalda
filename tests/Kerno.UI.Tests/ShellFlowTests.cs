@@ -32,7 +32,7 @@ public class ShellFlowTests
         using var s = new AppSession();
         CreatePage(s, "Roadmap");
         Assert.NotNull(s.ByName("Roadmap", s.ById("PageTabs")));
-        Assert.NotNull(s.ByName("Roadmap", s.ById("Scroller"))); // breadcrumb
+        Assert.NotNull(s.ByName("Roadmap", s.ById("PageScroller"))); // breadcrumb
     }
 
     [Fact]

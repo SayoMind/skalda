@@ -12,8 +12,50 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 4. Block editor | ✅ Done (2026-11-23) |
 | 5. Database UI (6 views) | ✅ Done (2026-11-23) |
 | 6. Notion compatibility | ✅ Done (2026-11-23) |
-| 7. Test, audit, release build in `./dist` | ⏭ Next |
+| 7. Test, audit, release build in `./dist` | ✅ Done (2026-11-23) |
 
+## Stage 7 — Test, audit, release build ✅ (2026-11-23)
+
+**Performance** (vault with a 2,000-block page, a 5,000-row database with a formula, 1,000 pages;
+`PerfProbe` in the view-model tests and `PerfUiProbe` in the UI tests, both opt-in):
+
+| | Before | After |
+|---|---|---|
+| Open a 2,000-block page | ~18 s | ~0.4 s |
+| Start with the 5,000-row table open | hung at 100% CPU, >3 GB | ~4 s, 350 MB |
+| Start with 1,000 pages in the tree | 7 s | 2 s |
+| Keystroke on a 2,000-block page (VM) | 70 ms | 17 ms |
+| Query 5,000 rows (filter, sort, group, formula) | 100–120 ms | ~85 ms |
+| Open the page with the 5,000-row table | ~3 s | ~1 s |
+
+What changed: a virtualized block list, paged database rows ("Load more", 50 per page), lazy text/date
+cells, a tree that scrolls itself, cached parsing of property config, fast paths for scalar cells, one query
+per page refresh, and no refresh of databases that a change can't affect.
+
+**Security review:** SQL is parameterized (the only interpolated pieces are fixed column lists and the table
+names inside `SubtreeCapture`); asset extensions are whitelisted and file names come from the content hash;
+only http/https links are opened. Fixed: zip bombs (`ZipLimits`, tested) and launching executable
+attachments (`SafeOpen`).
+
+**Accessibility:** a scan of the live UI found seven controls without a name (sidebar search, trash and
+settings buttons, add icon and add cover, the code box and the block-selection helper); all are named now
+and `AccessibilityTests` keeps it that way.
+
+**Release build:** `dotnet publish src/Kerno.UI.WinUI -c Release -o dist/Kerno` (self-contained,
+ReadyToRun, 284 MB, 443 files, `dist/Kerno/Kerno.exe`). The whole UI suite also ran against that build
+(`KERNO_UI_TEST_DIST=1`): 29/29.
+
+**Tests:** 318 green on the Debug build, twice in a row: Core 221, ViewModels 68, UI 29. Build: 0 warnings,
+0 errors. The real vault (`Documents\Kerno`) and settings were never touched.
+
+**Not covered / known limitations:**
+- Drag-and-drop (tree, blocks, board cards, file drop) was not checked by hand: synthetic drag through UIA is
+  unreliable. Its logic is unit-tested.
+- Screen reader behavior was checked through UIA names only, not with Narrator or NVDA.
+- UI tests need an unlocked desktop in the foreground; when another window takes focus a run can fail at
+  random (one run of five did). `Kbd` re-foregrounds the window before every key.
+- A query still reads all rows of a database (about 85 ms per 5,000); only the display is paged.
+- No code signing and no installer: the build is a portable folder.
 ## Stage 6 — Notion compatibility ✅ (2026-11-23)
 
 **Added (`Kerno.Core/NotionCompat`):**
@@ -80,9 +122,8 @@ Update after every sub-stage. Newest entries at the top of each stage.
 - The Markdown export keeps toggles as bulleted items and drops underline (the Notion format can't hold
   them). Use the Kerno backup for a lossless copy.
 
-**Next (Stage 7):** full test and audit pass, including a performance check on large pages and
-databases, manual drag-and-drop checks, an accessibility pass and a security review. Then a self-contained
-Release build into `./dist`.
+**Next:** Stage 7 (done, see above).
+
 ## Stage 5 — Database UI ✅ (2026-11-23)
 
 **Added:**

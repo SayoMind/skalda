@@ -48,6 +48,31 @@ internal sealed partial class CellView : ContentControl
         }
         if (c.IsDate && !_compact && !_readOnly)
         {
+            // A CalendarDatePicker per row made large tables slow to build, so the cell shows text and creates
+            // the picker (already open) on the first click.
+            var show = new Button
+            {
+                Content = DbUi.Text(c.Text.Length == 0 ? "Empty" : c.Text, 14, c.Text.Length == 0 ? DbUi.Tertiary : null),
+                Background = DbUi.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 30,
+            };
+            AutomationProperties.SetName(show, $"{c.Property.Name}: {(c.Text.Length == 0 ? "Empty" : c.Text)}");
+            show.Click += (_, _) =>
+            {
+                var p = DatePicker();
+                Content = p;
+                p.Loaded += (_, _) => p.IsCalendarOpen = true;
+            };
+            return show;
+        }
+        if (IsTextLike(c.Type) && !_compact && !_readOnly) return TextDisplay();
+        return Display();
+    }
+
+    private CalendarDatePicker DatePicker()
+    {
+        var c = _cell;
+        {
             var picker = new CalendarDatePicker
             {
                 PlaceholderText = "Empty",
@@ -70,8 +95,11 @@ internal sealed partial class CellView : ContentControl
             };
             return picker;
         }
-        if (IsTextLike(c.Type) && !_compact && !_readOnly) return TextEditor();
+    }
 
+    private UIElement Display()
+    {
+        var c = _cell;
         // display + flyout editors
         UIElement display = c.HasChips ? Chips(c.Chips)
             : c.IsRelation ? Chips(c.Related.Select(r => new Chip("↗ " + r.Title, "default")).ToList())
@@ -101,7 +129,39 @@ internal sealed partial class CellView : ContentControl
         return panel;
     }
 
-    private UIElement TextEditor()
+    /// <summary>
+    /// The value as text in a button; the click swaps in a focused text box. A TextBox in every cell made large
+    /// tables slow to lay out. The button keeps the cell's automation id and property name.
+    /// </summary>
+    private Button TextDisplay()
+    {
+        var c = _cell;
+        var empty = c.Text.Length == 0;
+        var label = DbUi.Text(empty ? (c.IsTitle ? "Untitled" : "") : c.Text, 14, empty ? DbUi.Tertiary : null);
+        var button = new Button
+        {
+            Content = label, Background = DbUi.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4),
+            HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 30,
+            HorizontalContentAlignment = c.Type == PropertyTypes.Number ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+        };
+        AutomationProperties.SetName(button, c.Property.Name);
+        AutomationProperties.SetHelpText(button, c.Text);
+        AutomationProperties.SetAutomationId(button, c.IsTitle ? "RowTitleCell" : "CellText");
+        button.Click += (_, _) => StartEditing();
+        return button;
+    }
+
+    /// <summary>Replaces the display with a focused text box, synchronously so that keys typed next land in it.</summary>
+    private void StartEditing()
+    {
+        var box = TextEditor();
+        Content = box;
+        UpdateLayout();
+        box.Focus(FocusState.Keyboard);
+        box.SelectionStart = box.Text.Length;
+    }
+
+    private TextBox TextEditor()
     {
         var c = _cell;
         var box = new TextBox
@@ -123,11 +183,12 @@ internal sealed partial class CellView : ContentControl
             committed = true;
             _editor.SetText(c, box.Text);
         }
-        box.LostFocus += (_, _) => Commit();
+        // An unchanged value commits nothing and so rebuilds nothing: go back to the display by hand.
+        box.LostFocus += (_, _) => { Commit(); if (ReferenceEquals(Content, box)) Content = TextDisplay(); };
         box.KeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Enter) { e.Handled = true; Commit(); }
-            else if (e.Key == VirtualKey.Escape) { e.Handled = true; committed = true; box.Text = c.EditText; }
+            else if (e.Key == VirtualKey.Escape) { e.Handled = true; committed = true; Content = TextDisplay(); }
         };
         return box;
     }
@@ -240,8 +301,7 @@ internal sealed partial class CellView : ContentControl
         {
             menu.Items.Add(DbUi.Item(name, async () =>
             {
-                if (path is not null && File.Exists(path))
-                    await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
+                if (path is not null) await Helpers.SafeOpen.OpenAsync(path);
             }, ""));
         }
         if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());

@@ -93,7 +93,7 @@
                 <StackPanel Spacing="4">
                     <ComboBox x:Name="LanguageBox" ItemsSource="{x:Bind Languages}" SelectedItem="{x:Bind Block.Language, Mode=OneWay}" SelectionChanged="Language_SelectionChanged"
                               FontSize="12" MinWidth="120" AutomationProperties.Name="Code language" />
-                    <TextBox x:Name="CodeBox" AutomationProperties.AutomationId="CodeText" FontFamily="{StaticResource KernoMonoFont}" FontSize="14"
+                    <TextBox x:Name="CodeBox" AutomationProperties.AutomationId="CodeText" AutomationProperties.Name="Code" FontFamily="{StaticResource KernoMonoFont}" FontSize="14"
                              AcceptsReturn="True" TextWrapping="NoWrap" IsSpellCheckEnabled="False" BorderThickness="0" Background="Transparent"
                              IsReadOnly="{x:Bind Block.Editor.IsReadOnly, Mode=OneWay}"
                              TextChanged="CodeBox_TextChanged" PreviewKeyDown="CodeBox_PreviewKeyDown" GotFocus="Editor_GotFocus" LostFocus="TextBox_LostFocus" Loaded="CodeBox_Loaded" />

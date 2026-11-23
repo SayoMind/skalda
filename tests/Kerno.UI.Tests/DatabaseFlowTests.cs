@@ -52,7 +52,7 @@ public class DatabaseFlowTests
                 titles[^1].Click();
                 Kbd.Type("Write docs");
                 Kbd.Type(VirtualKeyShort.RETURN);
-                Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("RowTitleCell")).Any(t => t.AsTextBox().Text == "Write docs")));
+                Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("RowTitleCell")).Any(t => t.HelpText == "Write docs")), "the title is saved and shown");
 
                 var points = s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("CellText").And(cf.ByName("Points")));
                 points[^1].Click();

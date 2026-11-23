@@ -101,7 +101,21 @@ public static partial class KernoJson
             if (File.Exists(path))
             {
                 temp = Path.Combine(Path.GetTempPath(), "kerno-import-" + Guid.NewGuid().ToString("N"));
-                ZipFile.ExtractToDirectory(path, temp);
+                using (var zip = ZipFile.OpenRead(path))
+                {
+                    ZipLimits.Check(zip, ZipLimits.DefaultMaxUnpackedBytes);
+                    Directory.CreateDirectory(temp);
+                    var root = Path.GetFullPath(temp) + Path.DirectorySeparatorChar;
+                    long used = 0;
+                    foreach (var e in zip.Entries)
+                    {
+                        var dest = Path.GetFullPath(Path.Combine(temp, e.FullName));
+                        if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"Unsafe path in the archive: {e.FullName}");
+                        if (e.FullName.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                        used += ZipLimits.ExtractTo(e, dest, ZipLimits.DefaultMaxUnpackedBytes - used);
+                    }
+                }
                 dir = temp;
             }
             var jsonPath = Path.Combine(dir, JsonName);

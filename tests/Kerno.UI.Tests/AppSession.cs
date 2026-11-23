@@ -17,8 +17,10 @@ public sealed class AppSession : IDisposable
     private readonly bool _ownsRoot;
 
     public Application App { get; }
-    public UIA3Automation Automation { get; } = new();
+    public UIA3Automation Automation { get; } = new() { ConnectionTimeout = TimeSpan.FromSeconds(60), TransactionTimeout = TimeSpan.FromSeconds(60) };
     public Window MainWindow { get; }
+    /// <summary>Native handle of the main window (read once: a UIA property read is a cross-process call).</summary>
+    public IntPtr Hwnd { get; }
     /// <summary>Folder holding <c>vault/</c> and <c>settings/</c> for this session.</summary>
     public string Root { get; }
     public string VaultDir => Path.Combine(Root, "vault");
@@ -45,6 +47,7 @@ public sealed class AppSession : IDisposable
         App = Application.Launch(psi);
         MainWindow = App.GetMainWindow(Automation, TimeSpan.FromSeconds(30))
             ?? throw new InvalidOperationException("Kerno main window did not appear within 30s");
+        Hwnd = MainWindow.Properties.NativeWindowHandle.Value;
         MainWindow.SetForeground();
     }
 

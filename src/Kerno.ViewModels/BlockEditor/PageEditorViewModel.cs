@@ -122,7 +122,19 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Reloads the tree from the vault, reusing view models (and keeping unsaved typing).</summary>
     public void Refresh()
     {
-        Reconcile(Blocks, Ws.Blocks.GetChildren(PageId), null, 0);
+        // The whole content tree of the page in one query, grouped by parent (rows come sorted by parent, key).
+        var content = Ws.Blocks.GetPageContent(PageId);
+        _kids.Clear();
+        _contentIds.Clear();
+        foreach (var b in content)
+        {
+            _contentIds.Add(b.Id);
+            if (b.ParentId is null) continue;
+            if (!_kids.TryGetValue(b.ParentId, out var list)) _kids[b.ParentId] = list = [];
+            list.Add(b);
+        }
+
+        Reconcile(Blocks, Kids(PageId), null, 0);
         var toc = new List<TocEntry>();
         CollectHeadings(Blocks, toc);
         foreach (var b in AllBlocks().Where(b => b.IsToc))
@@ -133,12 +145,23 @@ public sealed partial class PageEditorViewModel : ObservableObject
         IsEmpty = Blocks.Count == 0;
     }
 
+    private readonly Dictionary<string, List<Block>> _kids = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _contentIds = new(StringComparer.Ordinal);
+
+    /// <summary>Children of a block: from the loaded page content, or from the vault for blocks of other pages (synced sources).</summary>
+    private IReadOnlyList<Block> Kids(string id) =>
+        id == PageId || _contentIds.Contains(id)
+            ? _kids.TryGetValue(id, out var k) ? k : []
+            : Ws.Blocks.GetChildren(id);
+
     private void Reconcile(ObservableCollection<BlockViewModel> target, IReadOnlyList<Block> source, BlockViewModel? parent, int depth)
     {
+        var existing = new Dictionary<string, BlockViewModel>(target.Count, StringComparer.Ordinal);
+        foreach (var v in target) existing.TryAdd(v.Id, v);
         for (var i = 0; i < source.Count; i++)
         {
             var b = source[i];
-            var vm = target.FirstOrDefault(v => v.Id == b.Id) ?? new BlockViewModel(this, b.Id, b.Type);
+            var vm = existing.GetValueOrDefault(b.Id) ?? new BlockViewModel(this, b.Id, b.Type);
             vm.Parent = parent;
             vm.Type = b.Type;
             var props = b.Props;
@@ -154,9 +177,10 @@ public sealed partial class PageEditorViewModel : ObservableObject
                 {
                     if (b.Type == BlockTypes.Database && props["inline"]?.GetValue<bool>() == true)
                     {
-                        vm.Database ??= new Databases.DatabaseViewModel(_main, b.Id);
+                        // Embedded databases re-run their query only when the change can affect them.
+                        if (vm.Database is null) vm.Database = new Databases.DatabaseViewModel(_main, b.Id); // queries once
+                        else if (vm.Database.IsAffectedBy(_main.CurrentChange)) vm.Database.Refresh();
                         vm.Database.IsReadOnly = IsReadOnly;
-                        vm.Database.Refresh();
                     }
                     var m = Ws.Blocks.GetPageMeta(b.Id) ?? PageMeta.Default;
                     vm.LinkedTitle = m.Title.Length == 0 ? "Untitled" : m.Title;
@@ -168,9 +192,9 @@ public sealed partial class PageEditorViewModel : ObservableObject
                     var db = props["database"]?.GetValue<string>();
                     if (db is not null)
                     {
-                        vm.Database ??= new Databases.DatabaseViewModel(_main, db, b.Id);
+                        if (vm.Database is null || vm.Database.DatabaseId != db) vm.Database = new Databases.DatabaseViewModel(_main, db, b.Id);
+                        else if (vm.Database.IsAffectedBy(_main.CurrentChange)) vm.Database.Refresh();
                         vm.Database.IsReadOnly = IsReadOnly;
-                        vm.Database.Refresh();
                     }
                     vm.LinkedTitle = db is null ? "Linked view" : (Ws.Blocks.GetTitle(db) is { Length: > 0 } t ? t : "Untitled") + " (linked)";
                     vm.LinkedIcon = "🗃️";
@@ -202,12 +226,13 @@ public sealed partial class PageEditorViewModel : ObservableObject
             IReadOnlyList<Block> children = b.Type switch
             {
                 BlockTypes.Page or BlockTypes.Database or BlockTypes.LinkedView => [],
-                BlockTypes.SyncedRef when depth < 4 && props["source"]?.GetValue<string>() is { } src => Ws.Blocks.GetChildren(src),
+                BlockTypes.SyncedRef when depth < 4 && props["source"]?.GetValue<string>() is { } src => Kids(src),
                 BlockTypes.SyncedRef => [],
-                _ => depth < 40 ? Ws.Blocks.GetChildren(b.Id) : [],
+                _ => depth < 40 ? Kids(b.Id) : [],
             };
             Reconcile(vm.Children, children, vm, depth + 1);
 
+            if (i < target.Count && ReferenceEquals(target[i], vm)) continue;
             var at = target.IndexOf(vm);
             if (at < 0) target.Insert(i, vm);
             else if (at != i) target.Move(at, i);

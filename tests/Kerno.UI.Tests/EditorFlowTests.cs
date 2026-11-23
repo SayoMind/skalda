@@ -92,7 +92,7 @@ public class EditorFlowTests
                 Kbd.Type(VirtualKeyShort.RETURN);
                 Assert.True(AppSession.WaitUntil(() => s.Find("BlockPicker") is null || s.Find("BlockPicker")!.IsOffscreen), "menu closes");
                 Kbd.Type("buy milk");
-                var box = s.ById("Scroller").FindFirstDescendant(cf => cf.ByName("Done"));
+                var box = s.ById("PageScroller").FindFirstDescendant(cf => cf.ByName("Done"));
                 Assert.NotNull(box);
                 box!.AsCheckBox().Toggle();
                 Thread.Sleep(700);
@@ -142,7 +142,7 @@ public class EditorFlowTests
                 Kbd.Type("doomed");
                 Thread.Sleep(700);
 
-                var handles = s.ById("Scroller").FindAllDescendants(cf => cf.ByName("Block options"));
+                var handles = s.ById("PageScroller").FindAllDescendants(cf => cf.ByName("Block options"));
                 handles[^1].AsButton().Invoke();
                 s.ByName("Delete").AsMenuItem().Invoke();
                 Thread.Sleep(700);

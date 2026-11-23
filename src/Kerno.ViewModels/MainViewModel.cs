@@ -364,14 +364,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         VaultSwitchRequested?.Invoke(this, path);
     }
 
+    /// <summary>The change being applied while views refresh after a commit (null for any other refresh).</summary>
+    public ChangeSet? CurrentChange { get; private set; }
+
     private void OnWorkspaceChanged(object? sender, ChangeSet change)
     {
-        Sidebar.Refresh();
-        foreach (var tab in Tabs.ToList())
+        CurrentChange = change;
+        try
         {
-            if (!tab.Refresh()) CloseTab(tab); // trashed or purged
+            Sidebar.Refresh();
+            foreach (var tab in Tabs.ToList())
+            {
+                if (!tab.Refresh()) CloseTab(tab); // trashed or purged
+            }
+            if (Trash.IsOpen) Trash.Refresh();
         }
-        if (Trash.IsOpen) Trash.Refresh();
+        finally { CurrentChange = null; }
     }
 
     public void SaveSettings()

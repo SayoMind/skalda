@@ -212,6 +212,24 @@ public class NotionImportTests
         finally { Directory.Delete(work, true); }
     }
 
+    [Fact]
+    public void OversizedArchive_IsRejected_BeforeAnythingIsImported()
+    {
+        using var t = new TestVault();
+        var work = Work();
+        try
+        {
+            var zip = Path.Combine(work, "big.zip");
+            using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+                using (var w = new StreamWriter(z.CreateEntry("Big 1a2b3c4d5e6f708192a3b4c5d6e7f877.md").Open())) w.Write("# Big\n\n" + new string('x', 5000));
+            var before = t.Ws.Blocks.GetChildren(null).Count;
+            var ex = Assert.Throws<InvalidDataException>(() => new NotionImporter(t.Ws, t.Editor) { MaxUnpackedBytes = 1000 }.Import(zip));
+            Assert.Contains("more data than is allowed", ex.Message);
+            Assert.Equal(before, t.Ws.Blocks.GetChildren(null).Count);
+        }
+        finally { Directory.Delete(work, true); }
+    }
+
     [Theory]
     [InlineData("January 5, 2026", 2026, 1, 5, false)]
     [InlineData("February 1, 2026 3:00 PM", 2026, 2, 1, true)]

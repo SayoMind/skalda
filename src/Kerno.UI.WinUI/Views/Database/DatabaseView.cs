@@ -477,14 +477,27 @@ public sealed partial class DatabaseView : UserControl
         };
     }
 
+    /// <summary>"Load more" under a list of rows that is cut at <see cref="DatabaseViewModel.RowLimit"/>.</summary>
+    private Button LoadMoreButton(int hidden)
+    {
+        var next = Math.Min(hidden, DatabaseViewModel.RowPageSize);
+        var b = DbUi.Button(DbUi.Row(6, DbUi.Glyph("оќ‹"), DbUi.Text($"Load {next} more ({hidden.ToString("N0", CultureInfo.InvariantCulture)} not shown)", 13, DbUi.Secondary)),
+            (_, _) => Vm.LoadMoreRows(), "Load more rows", "LoadMoreRows");
+        b.HorizontalAlignment = HorizontalAlignment.Stretch;
+        b.HorizontalContentAlignment = HorizontalAlignment.Left;
+        return b;
+    }
+
     private UIElement GroupHeader(GroupViewModel g) => new Border
     {
         Margin = new Thickness(0, 12, 0, 4),
         Child = DbUi.Row(8, DbUi.Chip(g.Label.Length == 0 ? "No value" : g.Label, g.Color, 13), DbUi.Text(g.Count.ToString(CultureInfo.InvariantCulture), 13, DbUi.Tertiary)),
     };
 
-    private UIElement TableGrid(IReadOnlyList<ColumnViewModel> columns, IReadOnlyList<RowViewModel> rows, IReadOnlyDictionary<string, string> calcs, string? groupKey)
+    private UIElement TableGrid(IReadOnlyList<ColumnViewModel> columns, IReadOnlyList<RowViewModel> allRows, IReadOnlyDictionary<string, string> calcs, string? groupKey)
     {
+        var rows = Vm.Visible(allRows);
+        var hidden = Vm.HiddenCount(allRows);
         var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetAutomationId(grid, "DatabaseTable");
         foreach (var c in columns) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(c.Width) });
@@ -528,8 +541,16 @@ public sealed partial class DatabaseView : UserControl
             Place(grid, Cell(rowMenuButton, false), r + 1, columns.Count);
         }
 
-        // footer: new row + calculations
+        // footer: load more, new row + calculations
         var footer = rows.Count + 1;
+        if (hidden > 0)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var more = LoadMoreButton(hidden);
+            Place(grid, more, footer, 0);
+            Grid.SetColumnSpan(more, Math.Max(1, columns.Count));
+            footer++;
+        }
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         if (!ReadOnly)
         {
@@ -627,7 +648,8 @@ public sealed partial class DatabaseView : UserControl
             var lane = new StackPanel { Width = 260, Spacing = 6, Padding = new Thickness(6), Background = DbUi.Res("LayerOnAcrylicFillColorDefaultBrush") };
             AutomationProperties.SetName(lane, g.Label.Length == 0 ? "No value" : g.Label);
             lane.Children.Add(DbUi.Row(8, DbUi.Chip(g.Label.Length == 0 ? "No value" : g.Label, g.Color, 13), DbUi.Text(g.Count.ToString(CultureInfo.InvariantCulture), 13, DbUi.Tertiary)));
-            foreach (var row in g.Rows) lane.Children.Add(CardFor(row, g.Key, 260 - 12, showCover: false));
+            foreach (var row in Vm.Visible(g.Rows)) lane.Children.Add(CardFor(row, g.Key, 260 - 12, showCover: false));
+            if (Vm.HiddenCount(g.Rows) is > 0 and var laneHidden) lane.Children.Add(LoadMoreButton(laneHidden));
             if (!ReadOnly)
             {
                 var add = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text("New", 13, DbUi.Secondary)), (_, _) => Vm.AddRow(Vm.HasGroups ? g.Key : null), "New in " + g.Label);
@@ -696,8 +718,7 @@ public sealed partial class DatabaseView : UserControl
         var width = Vm.CardSize switch { "small" => 180, "large" => 320, _ => 240 };
         var wrap = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = width + 12, HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetAutomationId(wrap, "DatabaseGallery");
-        IEnumerable<RowViewModel> rows = Vm.Rows;
-        foreach (var row in rows)
+        foreach (var row in Vm.Visible(Vm.Rows))
         {
             var card = CardFor(row, null, width, showCover: true);
             ((FrameworkElement)card).Margin = new Thickness(0, 0, 12, 12);
@@ -709,6 +730,8 @@ public sealed partial class DatabaseView : UserControl
             add.Click += (_, _) => { if (Vm.AddRow() is { } id) Vm.OpenRow(id); };
             wrap.Children.Add(add);
         }
+        if (Vm.HiddenCount(Vm.Rows) is > 0 and var galleryHidden)
+            return new StackPanel { Spacing = 6, Children = { wrap, LoadMoreButton(galleryHidden) } };
         return wrap;
     }
 
@@ -716,9 +739,9 @@ public sealed partial class DatabaseView : UserControl
     {
         var list = new StackPanel { Spacing = 0 };
         AutomationProperties.SetAutomationId(list, "DatabaseList");
-        void AddRows(IEnumerable<RowViewModel> rows)
+        void AddRows(IReadOnlyList<RowViewModel> allRows)
         {
-            foreach (var row in rows)
+            foreach (var row in Vm.Visible(allRows))
             {
                 var line = new Grid { ColumnSpacing = 12, Padding = new Thickness(4, 2, 4, 2) };
                 line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -738,6 +761,7 @@ public sealed partial class DatabaseView : UserControl
                 line.Children.Add(props);
                 list.Children.Add(new Border { BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 0, 0, 1), Child = line });
             }
+            if (Vm.HiddenCount(allRows) is > 0 and var listHidden) list.Children.Add(LoadMoreButton(listHidden));
         }
         if (Vm.HasGroups) foreach (var g in Vm.Groups) { list.Children.Add(GroupHeader(g)); AddRows(g.Rows); }
         else AddRows(Vm.Rows);

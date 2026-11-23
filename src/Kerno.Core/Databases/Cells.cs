@@ -70,6 +70,22 @@ public static class Cells
     public static Value ToValue(DbProperty p, string? json, Func<string, string?> pageTitle)
     {
         if (json is null) return p.Type is PropertyTypes.Checkbox ? Value.OfBool(false) : Value.Null;
+
+        // Fast paths for scalar cells (most of a large table): no JSON tree needed.
+        switch (p.Type)
+        {
+            case PropertyTypes.Number when double.TryParse(json, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fast):
+                return Value.OfNumber(fast);
+            case PropertyTypes.Checkbox when json is "true" or "false":
+                return Value.OfBool(json == "true");
+            case PropertyTypes.Select or PropertyTypes.Status when json.Length >= 2 && json[0] == '"' && json[^1] == '"' && !json.Contains('\\'):
+            {
+                var id = json[1..^1];
+                foreach (var o in p.Options) if (o.Id == id) return Value.OfText(o.Name);
+                return Value.Null;
+            }
+        }
+
         JsonNode? n;
         try { n = JsonNode.Parse(json); }
         catch (System.Text.Json.JsonException) { return new ErrorValue("corrupt value"); }

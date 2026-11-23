@@ -257,12 +257,14 @@ search the trash.
   page editor. `Views/Database/DatabaseView` is built in code from the view model and rebuilt when
   `Version` changes (columns, groups and cards are data-driven). `CellView` is shared by tables, cards and
   row pages. Note for UI tests: panels such as the table `Grid` have no UIA peer, so tests target headers,
-  cells and buttons (their automation names are `"<Property>: <value>"`).- **Notion compatibility** (`Kerno.Core/NotionCompat`): importers build `ImportBlock` trees
+  cells and buttons (their automation names are `"<Property>: <value>"`).
+- **Notion compatibility** (`Kerno.Core/NotionCompat`): importers build `ImportBlock` trees
   (`NotionMarkdown`, `NotionHtml`, `NotionApi.FromBlocks`) and `NotionImporter` writes them. It plans
   every file first and assigns ids up front, so links between pages become mentions. Each import or
   restore runs inside `Editor.Group`: one undo step, rolled back if anything throws. Exporters share
   `ExportPlan` (Notion's "Title id" layout). `KernoJson` is the lossless format, built on
-  `SubtreeCapture` + `InsertSubtree` with id remapping and a column whitelist.- **Editor text and focus rules** (each one was a real bug):
+  `SubtreeCapture` + `InsertSubtree` with id remapping and a column whitelist.
+- **Editor text and focus rules** (each one was a real bug):
   1. The view reports text to the model synchronously from `TextChanging` (`TextChanged` is coalesced),
      and syncs again before structural keys (Enter, Backspace, Tab…).
   2. Typing is buffered in the model and committed after 400 ms idle, on blur, or before any structural
@@ -276,6 +278,27 @@ search the trash.
 - **UI test hooks**: important elements set `AutomationProperties.AutomationId`. Collapsed elements
   and panels with no automation peer don't appear in UIA, and `TreeView` replaces its own
   AutomationId. `AppSession` always launches Kerno on a temp vault and temp settings folder.
+
+## Performance and safety rules
+
+- **Big content is virtualized or paged** (measured in Stage 7 on a vault with a 2,000-block page, a
+  5,000-row database and 1,000 pages):
+  - The block list is an `ItemsRepeater` inside the page's `ScrollViewer`; a block view is never reused for
+    another block (`BlockElementFactory`). Before a caret request is applied, `Realize` builds the view of
+    its top-level block.
+  - The page tree gets the remaining sidebar height and scrolls itself (inside a `StackPanel` a `TreeView`
+    measures every node).
+  - Table, board, gallery and list show `DatabaseViewModel.RowPageSize` (50) rows per list with a "Load more"
+    line. Counts and calculations always cover all rows. Text and date cells are plain buttons that turn into
+    a text box or date picker on click.
+- **Refresh only what changed:** `MainViewModel.CurrentChange` is set while views refresh after a commit.
+  `DatabaseViewModel.IsAffectedBy` skips the query for changes elsewhere (rows, schema and relations/rollups
+  are always treated as affecting). `PageEditorViewModel.Refresh` reads the page content in one query.
+- **Files from outside are untrusted:** zip imports are capped (`ZipLimits`: 16 GB unpacked, 500,000 entries,
+  checked before and while extracting) and unsafe paths are skipped. Attachments that Windows would run
+  (`SafeOpen`: exe, scripts, shortcuts, installers, macro documentsвЂ¦) are shown in Explorer, never launched.
+- **Accessibility:** `AccessibilityTests` walks the live UI and fails if a button, checkbox, combo box, text
+  box or tab has no name. Give new controls an `AutomationProperties.Name`.
 
 ## Build and run
 

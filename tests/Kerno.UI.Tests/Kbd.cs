@@ -17,8 +17,8 @@ public static class Kbd
     {
         var s = AppSession.Current;
         if (s is null || s.App.HasExited) return;
-        var hwnd = s.MainWindow.Properties.NativeWindowHandle.ValueOrDefault;
-        if (GetForegroundWindow() == hwnd) return;
+        if (GetForegroundWindow() == s.Hwnd) return;
+
         s.MainWindow.SetForeground();
         Wait.UntilInputIsProcessed();
     }

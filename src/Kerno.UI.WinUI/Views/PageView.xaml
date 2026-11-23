@@ -8,7 +8,7 @@
     xmlns:local="using:Kerno.UI.WinUI.Views"
     xmlns:db="using:Kerno.UI.WinUI.Views.Database">
 
-    <ScrollViewer x:Name="Scroller" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="Scroller" AutomationProperties.AutomationId="PageScroller" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -119,12 +119,12 @@
 
                 <!-- Add icon / add cover -->
                 <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0">
-                    <Button AutomationProperties.AutomationId="AddIconButton" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
+                    <Button AutomationProperties.AutomationId="AddIconButton" AutomationProperties.Name="Add icon" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
                             Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE76E;" FontSize="14" /><TextBlock Text="Add icon" /></StackPanel>
                     </Button>
-                    <Button AutomationProperties.AutomationId="AddCoverButton" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
+                    <Button AutomationProperties.AutomationId="AddCoverButton" AutomationProperties.Name="Add cover" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
                             Command="{x:Bind Tab.AddCoverCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xEB9F;" FontSize="14" /><TextBlock Text="Add cover" /></StackPanel>

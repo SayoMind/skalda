@@ -31,7 +31,7 @@ public sealed partial class PageEditorView : UserControl
     public PageEditorView()
     {
         InitializeComponent();
-        BlocksList.ItemTemplate = (DataTemplate)Application.Current.Resources["KernoBlockTemplate"];
+        BlocksList.ItemTemplate = new BlockElementFactory();
         _flushTimer = DispatcherQueue.CreateTimer();
         _flushTimer.Interval = FlushDelay;
         _flushTimer.IsRepeating = false;
@@ -106,6 +106,7 @@ public sealed partial class PageEditorView : UserControl
     {
         if (_cancelledFocus == request.BlockId) { _cancelledFocus = null; return; }
         _pendingFocus = request;
+        Realize(request.BlockId);
         // Try right away (after forcing layout so a new block's view exists), so keys typed next land in the
         // right block; otherwise retry once the tree has settled.
         UpdateLayout();
@@ -131,6 +132,21 @@ public sealed partial class PageEditorView : UserControl
         _pendingFocus = null;
         view.FocusAt(request.Caret);
         // otherwise the view is not created yet; Register() applies the pending request when it loads
+    }
+
+    /// <summary>
+    /// Makes sure the top-level block holding <paramref name="blockId"/> has a view (blocks far from the viewport
+    /// are virtualized away) and scrolls it into view, so a caret can be placed in it.
+    /// </summary>
+    private void Realize(string blockId)
+    {
+        if (Editor is null) return;
+        var top = Editor.Find(blockId);
+        while (top?.Parent is not null) top = top.Parent;
+        var index = top is null ? -1 : Editor.Blocks.IndexOf(top);
+        if (index < 0 || BlocksList.TryGetElement(index) is not null) return;
+        BlocksList.GetOrCreateElement(index).StartBringIntoView();
+        UpdateLayout();
     }
 
     private static BlockView? FindInTree(DependencyObject node, string blockId)
@@ -285,5 +301,19 @@ public sealed partial class PageEditorView : UserControl
         if (Editor is null || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var items = await e.DataView.GetStorageItemsAsync();
         Editor.DropFiles(null, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+    }
+}
+
+/// <summary>
+/// Creates a fresh <see cref="BlockView"/> per block and never reuses one for another block: a block view keeps
+/// per-block editing state (text not reported yet, pending caret), which must not leak into a different block.
+/// </summary>
+internal sealed partial class BlockElementFactory : IElementFactory
+{
+    public UIElement GetElement(ElementFactoryGetArgs args) => new BlockView { Block = (Kerno.ViewModels.BlockEditor.BlockViewModel)args.Data };
+
+    public void RecycleElement(ElementFactoryRecycleArgs args)
+    {
+        if (args.Parent is Panel panel) panel.Children.Remove(args.Element);
     }
 }
