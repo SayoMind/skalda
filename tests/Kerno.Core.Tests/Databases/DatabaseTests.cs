@@ -531,3 +531,18 @@ public class DatabaseTests
         Assert.Null(f.T.Ws.Blocks.Get(r, includeDeleted: true));
     }
 }
+
+public class DatabaseUndoTests
+{
+    [Fact]
+    public void UndoOfCreateDatabase_RemovesIt_AndRedoRestores()
+    {
+        using var t = new TestVault();
+        var info = t.Ws.Databases.CreateDatabase(t.Editor, null, "V", "Tasks");
+        t.Editor.Undo();
+        Assert.Null(t.Ws.Blocks.Get(info.DatabaseId, includeDeleted: true));
+        Assert.Equal(0L, t.Ws.Vault.Connection.Scalar("SELECT COUNT(*) FROM db_properties"));
+        t.Editor.Redo();
+        Assert.Equal("Name", t.Ws.Databases.GetTitleProperty(info.DatabaseId).Name);
+    }
+}

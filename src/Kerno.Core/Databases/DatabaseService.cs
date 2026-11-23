@@ -107,9 +107,9 @@ public sealed class DatabaseService
     // ================================================================== schema
 
     /// <summary>Creates a database with a "Name" title property and a default table view.</summary>
-    public DatabaseInfo CreateDatabase(Editor editor, string? parentId, string sortKey, string title = "", bool inline = false)
+    public DatabaseInfo CreateDatabase(Editor editor, string? parentId, string sortKey, string title = "", bool inline = false, string? id = null)
     {
-        var dbId = Ids.New();
+        var dbId = id ?? Ids.New();
         var titleProp = new DbProperty(Ids.New(), dbId, "Name", PropertyTypes.Title, "{}", "V");
         var view = new DbView(Ids.New(), dbId, null, "Table", ViewTypes.Table, new ViewConfig().ToJson(), "V");
         editor.Commit(
@@ -314,14 +314,14 @@ public sealed class DatabaseService
     /// <paramref name="useDefaultTemplate"/>. Explicit values override template values.
     /// </summary>
     public string CreateRow(Editor editor, string databaseId, string? title = null, IReadOnlyDictionary<string, JsonNode?>? values = null,
-        string? templateId = null, bool useDefaultTemplate = true, string? afterRowId = null)
+        string? templateId = null, bool useDefaultTemplate = true, string? afterRowId = null, string? id = null)
     {
         var template = templateId is not null
             ? GetTemplate(templateId) ?? throw new KeyNotFoundException($"Template {templateId} not found.")
             : useDefaultTemplate ? GetTemplates(databaseId).FirstOrDefault(t => t.IsDefault) : null;
         var payload = template?.Payload;
 
-        var rowId = Ids.New();
+        var rowId = id ?? Ids.New();
         var key = afterRowId is null ? Workspace.Blocks.KeyAtEnd(databaseId) : Workspace.Blocks.KeyAfter(afterRowId);
         var ops = new List<Operation>
         {

@@ -217,7 +217,131 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand] private void DismissError() => ErrorMessage = null;
 
-    public void ShowError(string message) => ErrorMessage = message;
+    public void ShowError(string message)
+    {
+        IsNoticeInfo = false;
+        ErrorMessage = message;
+    }
+
+    /// <summary>A non-error notice (e.g. an import summary) in the same bar.</summary>
+    public void ShowInfo(string message)
+    {
+        IsNoticeInfo = true;
+        ErrorMessage = message;
+    }
+
+    [ObservableProperty] public partial bool IsNoticeInfo { get; set; }
+
+    // ------------------------------------------------------------------ import / export
+
+    public static readonly string[] ImportExtensions = [".zip", ".md", ".csv", ".html", ".json"];
+
+    /// <summary>Asks for an export file (Notion .zip/.md/.csv/.html, Kerno .zip, Notion API .json) and imports it.</summary>
+    [RelayCommand]
+    private async Task Import()
+    {
+        var path = await Dialogs.PickFileAsync("Import from Notion or Kerno", ImportExtensions);
+        if (path is not null) ImportFrom(path);
+    }
+
+    [RelayCommand]
+    private async Task ImportFolder()
+    {
+        var path = await Dialogs.PickFolderAsync("Import an unzipped Notion export folder");
+        if (path is not null) ImportFrom(path);
+    }
+
+    /// <summary>
+    /// Imports into the workspace root as one undoable step and opens the first imported page. The format is
+    /// detected: a Kerno export (kerno.json), Notion API JSON, or a Notion Markdown/CSV/HTML export.
+    /// </summary>
+    public Kerno.Core.NotionCompat.ImportResult? ImportFrom(string path)
+    {
+        FlushAllEditors();
+        try
+        {
+            Kerno.Core.NotionCompat.ImportResult result;
+            if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                result = Kerno.Core.NotionCompat.NotionApi.Import(Workspace, Editor, File.ReadAllText(path));
+            else if (IsKernoExport(path))
+                result = Kerno.Core.NotionCompat.KernoJson.Import(Workspace, Editor, path);
+            else
+                result = new Kerno.Core.NotionCompat.NotionImporter(Workspace, Editor).Import(path);
+
+            Sidebar.Refresh();
+            if (result.RootIds.Count > 0) OpenPage(result.RootIds[0]);
+            var summary = $"Imported {result.Pages} page(s), {result.Databases} database(s), {result.Rows} row(s), {result.Files} file(s).";
+            if (result.Warnings.Count > 0) summary += $" {result.Warnings.Count} warning(s): {string.Join("; ", result.Warnings.Take(3))}";
+            ShowInfo(summary);
+            return result;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException
+                                       or InvalidOperationException or ArgumentException)
+        {
+            ShowError($"Import failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static bool IsKernoExport(string path)
+    {
+        if (Directory.Exists(path)) return File.Exists(Path.Combine(path, "kerno.json"));
+        if (!path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            using var zip = System.IO.Compression.ZipFile.OpenRead(path);
+            return zip.GetEntry("kerno.json") is not null;
+        }
+        catch (InvalidDataException) { return false; }
+    }
+
+    public static readonly IReadOnlyList<(string Id, string Label, string Extension)> ExportFormats =
+    [
+        ("markdown", "Markdown & CSV (.zip)", ".zip"),
+        ("html", "HTML (.zip)", ".zip"),
+        ("kerno", "Kerno backup (.zip, lossless)", ".zip"),
+        ("notion-api", "Notion API JSON (.json)", ".json"),
+    ];
+
+    /// <summary>Asks where to save and exports a page (with its subpages) or a database.</summary>
+    public async Task ExportPageAsync(string pageId, string format)
+    {
+        var fmt = ExportFormats.FirstOrDefault(f => f.Id == format);
+        if (fmt.Id is null || Workspace.Blocks.Get(pageId) is null) return;
+        FlushAllEditors();
+        var title = Workspace.Blocks.GetTitle(pageId);
+        var path = await Dialogs.PickSaveFileAsync("Export", (title.Length == 0 ? "Untitled" : title) + (format == "kerno" ? " (Kerno)" : ""), fmt.Extension);
+        if (path is not null) ExportPage(pageId, format, path);
+    }
+
+    public string? ExportPage(string pageId, string format, string path)
+    {
+        try
+        {
+            string written;
+            switch (format)
+            {
+                case "markdown": written = new Kerno.Core.NotionCompat.MarkdownExporter(Workspace).Export([pageId], path).Path; break;
+                case "html": written = new Kerno.Core.NotionCompat.HtmlExporter(Workspace).Export([pageId], path).Path; break;
+                case "kerno": written = Kerno.Core.NotionCompat.KernoJson.Export(Workspace, [pageId], path).Path; break;
+                case "notion-api":
+                    var json = Workspace.Blocks.Get(pageId)?.Type == BlockTypes.Database
+                        ? Kerno.Core.NotionCompat.NotionApi.ExportDatabase(Workspace, pageId)
+                        : Kerno.Core.NotionCompat.NotionApi.ExportPage(Workspace, pageId);
+                    File.WriteAllText(path, json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                    written = path;
+                    break;
+                default: return null;
+            }
+            ShowInfo($"Exported to {written}");
+            return written;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowError($"Export failed: {ex.Message}");
+            return null;
+        }
+    }
 
     [RelayCommand]
     private async Task OpenVault()

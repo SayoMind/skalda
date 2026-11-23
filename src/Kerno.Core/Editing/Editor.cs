@@ -34,11 +34,56 @@ public sealed class Editor
         var ops = operations.ToList();
         if (ops.Count == 0) return;
         var inverse = _ws.Apply(ops);
+        if (_group is not null)
+        {
+            _group.Add(new UndoEntry(label, ops, inverse));
+            return;
+        }
         _undo.AddLast(new UndoEntry(label, ops, inverse));
         while (_undo.Count > MaxDepth) _undo.RemoveFirst();
         _redo.Clear();
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    private List<UndoEntry>? _group;
+
+    /// <summary>
+    /// Runs <paramref name="work"/> so that every commit inside it becomes one undo step (e.g. an import made of
+    /// many service calls). If <paramref name="work"/> throws, the commits already made are undone and the
+    /// exception is rethrown, so the vault is left as it was. Nested groups join the outer one.
+    /// </summary>
+    public T Group<T>(string label, Func<T> work)
+    {
+        if (_group is not null) return work();
+        _group = [];
+        var entries = _group;
+        T result;
+        try
+        {
+            result = work();
+        }
+        catch
+        {
+            _group = null;
+            for (var i = entries.Count - 1; i >= 0; i--)
+            {
+                try { _ws.Apply(entries[i].Inverse); }
+                catch (InvalidOperationException) { /* best effort: keep rolling back the rest */ }
+            }
+            throw;
+        }
+        _group = null;
+        if (entries.Count == 0) return result;
+        var forward = entries.SelectMany(e => e.Forward).ToList();
+        var inverse = Enumerable.Reverse(entries).SelectMany(e => e.Inverse).ToList();
+        _undo.AddLast(new UndoEntry(label, forward, inverse));
+        while (_undo.Count > MaxDepth) _undo.RemoveFirst();
+        _redo.Clear();
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        return result;
+    }
+
+    public void Group(string label, Action work) => Group(label, () => { work(); return 0; });
 
     public void Commit(params Operation[] operations) => Commit(operations, null);
 

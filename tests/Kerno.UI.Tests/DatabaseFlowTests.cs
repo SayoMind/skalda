@@ -50,14 +50,14 @@ public class DatabaseFlowTests
 
                 var titles = s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("RowTitleCell"));
                 titles[^1].Click();
-                Keyboard.Type("Write docs");
-                Keyboard.Type(VirtualKeyShort.RETURN);
+                Kbd.Type("Write docs");
+                Kbd.Type(VirtualKeyShort.RETURN);
                 Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("RowTitleCell")).Any(t => t.AsTextBox().Text == "Write docs")));
 
                 var points = s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("CellText").And(cf.ByName("Points")));
                 points[^1].Click();
-                Keyboard.Type("21");
-                Keyboard.Type(VirtualKeyShort.RETURN);
+                Kbd.Type("21");
+                Kbd.Type(VirtualKeyShort.RETURN);
                 Thread.Sleep(500);
                 s.Close();
             }
@@ -87,8 +87,8 @@ public class DatabaseFlowTests
                 cell.AsButton().Invoke();
                 var search = s.ById("OptionSearch").AsTextBox();
                 Assert.True(AppSession.WaitUntil(() => search.Properties.HasKeyboardFocus.ValueOrDefault), "option search gets focus");
-                Keyboard.Type("Urgent");
-                Keyboard.Type(VirtualKeyShort.RETURN);
+                Kbd.Type("Urgent");
+                Kbd.Type(VirtualKeyShort.RETURN);
                 Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Priority: Urgent")) is not null), "the new option is shown");
                 s.Close();
             }
@@ -141,9 +141,9 @@ public class DatabaseFlowTests
                 var props = s.MainWindow; // the properties panel has no UIA peer; the table tab is not in the tree while hidden
                 Assert.NotNull(s.TryByName("Status: Not started", props, TimeSpan.FromSeconds(5)));
                 props.FindFirstDescendant(cf => cf.ByAutomationId("CellText").And(cf.ByName("Points")))!.Click();
-                Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_A);
-                Keyboard.Type("40");
-                Keyboard.Type(VirtualKeyShort.RETURN);
+                Kbd.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_A);
+                Kbd.Type("40");
+                Kbd.Type(VirtualKeyShort.RETURN);
                 Thread.Sleep(500);
                 s.Close();
             }
@@ -167,12 +167,12 @@ public class DatabaseFlowTests
             {
                 s.ById("NewPageButton").AsButton().Invoke();
                 Assert.True(AppSession.WaitUntil(() => s.Find("PageTitleBox") is { } t && t.Properties.HasKeyboardFocus.ValueOrDefault));
-                Keyboard.Type("Planning");
-                Keyboard.Type(VirtualKeyShort.RETURN);
+                Kbd.Type("Planning");
+                Kbd.Type(VirtualKeyShort.RETURN);
                 Thread.Sleep(300);
-                Keyboard.Type("/inline");
+                Kbd.Type("/inline");
                 Assert.True(AppSession.WaitUntil(() => s.Find("BlockPicker") is { } p && s.TryByName("Database – inline", p, TimeSpan.Zero) is not null));
-                Keyboard.Type(VirtualKeyShort.RETURN);
+                Kbd.Type(VirtualKeyShort.RETURN);
                 Assert.True(AppSession.WaitUntil(() => s.Find("DatabaseTitle") is not null), "an inline database appears in the page");
                 s.ById("NewRowButton").AsButton().Invoke();
                 Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("RowTitleCell")).Length == 1), "a row is added inline");

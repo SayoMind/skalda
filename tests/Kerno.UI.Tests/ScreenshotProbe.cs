@@ -22,8 +22,8 @@ public class ScreenshotProbe
 
         s.ById("NewPageButton").AsButton().Invoke();
         Thread.Sleep(500);
-        Keyboard.Type("Design review");
-        Keyboard.Type(VirtualKeyShort.RETURN);
+        Kbd.Type("Design review");
+        Kbd.Type(VirtualKeyShort.RETURN);
         s.ById("AddCoverButton").AsButton().Invoke();
         s.ById("AddIconButton").AsButton().Invoke();
         Thread.Sleep(600);
@@ -31,10 +31,10 @@ public class ScreenshotProbe
 
         s.Shortcut(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_P);
         Thread.Sleep(300);
-        Keyboard.Type("page");
+        Kbd.Type("page");
         Thread.Sleep(600);
         s.Screenshot("3-search");
-        Keyboard.Type(VirtualKeyShort.ESCAPE);
+        Kbd.Type(VirtualKeyShort.ESCAPE);
 
         s.ById("PageMenuButton").AsButton().Invoke();
         s.ByName("Move to trash").AsMenuItem().Invoke();

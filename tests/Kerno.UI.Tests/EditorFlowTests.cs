@@ -16,8 +16,8 @@ public class EditorFlowTests
     {
         s.ById("NewPageButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("PageTitleBox") is { } t && t.AsTextBox().Text == "" && t.Properties.HasKeyboardFocus.ValueOrDefault));
-        Keyboard.Type(title);
-        Keyboard.Type(VirtualKeyShort.RETURN);
+        Kbd.Type(title);
+        Kbd.Type(VirtualKeyShort.RETURN);
         Assert.True(AppSession.WaitUntil(() => FocusedBlock(s) is not null), "Enter in the title focuses the first block");
     }
 
@@ -32,8 +32,8 @@ public class EditorFlowTests
 
     private static void Line(string text)
     {
-        Keyboard.Type(text);
-        Keyboard.Type(VirtualKeyShort.RETURN);
+        Kbd.Type(text);
+        Kbd.Type(VirtualKeyShort.RETURN);
     }
 
     private static void Close(AppSession s)
@@ -55,11 +55,11 @@ public class EditorFlowTests
                 Line("Ship **fast** and *well*");
                 Line("- one");
                 Line("two");
-                Keyboard.Type(VirtualKeyShort.RETURN); // empty list item ends the list
+                Kbd.Type(VirtualKeyShort.RETURN); // empty list item ends the list
                 Line("[] review");
-                Keyboard.Type(VirtualKeyShort.RETURN);
-                Keyboard.Type("```");
-                Keyboard.Type("let x = 1;");
+                Kbd.Type(VirtualKeyShort.RETURN);
+                Kbd.Type("```");
+                Kbd.Type("let x = 1;");
                 Thread.Sleep(700); // > flush delay
                 Close(s);
             }
@@ -85,13 +85,13 @@ public class EditorFlowTests
             using (var s = new AppSession(root))
             {
                 NewPage(s, "Slash");
-                Keyboard.Type("/");
+                Kbd.Type("/");
                 var picker = s.ById("BlockPicker");
                 Assert.True(AppSession.WaitUntil(() => s.TryByName("To-do list", picker, TimeSpan.Zero) is not null), "slash menu lists block types");
-                Keyboard.Type("todo");
-                Keyboard.Type(VirtualKeyShort.RETURN);
+                Kbd.Type("todo");
+                Kbd.Type(VirtualKeyShort.RETURN);
                 Assert.True(AppSession.WaitUntil(() => s.Find("BlockPicker") is null || s.Find("BlockPicker")!.IsOffscreen), "menu closes");
-                Keyboard.Type("buy milk");
+                Kbd.Type("buy milk");
                 var box = s.ById("Scroller").FindFirstDescendant(cf => cf.ByName("Done"));
                 Assert.NotNull(box);
                 box!.AsCheckBox().Toggle();
@@ -109,18 +109,18 @@ public class EditorFlowTests
     {
         using var s = new AppSession();
         NewPage(s, "History");
-        Keyboard.Type("hello");
+        Kbd.Type("hello");
         Thread.Sleep(700); // flushed as one undo step
         s.Shortcut(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_Z);
         Assert.True(AppSession.WaitUntil(() => FocusedText(s) == ""), $"undo removes the typing (was '{FocusedText(s)}')");
         s.Shortcut(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_Y);
         Assert.True(AppSession.WaitUntil(() => FocusedText(s) == "hello"), $"redo restores it (was '{FocusedText(s)}', focused={s.Automation.FocusedElement()?.Properties.AutomationId.ValueOrDefault})");
 
-        Keyboard.Type(VirtualKeyShort.END);
-        Keyboard.Type(VirtualKeyShort.RETURN);
-        Keyboard.Type("world");
-        Keyboard.Type(VirtualKeyShort.HOME);
-        Keyboard.Type(VirtualKeyShort.BACK); // merge into the previous block
+        Kbd.Type(VirtualKeyShort.END);
+        Kbd.Type(VirtualKeyShort.RETURN);
+        Kbd.Type("world");
+        Kbd.Type(VirtualKeyShort.HOME);
+        Kbd.Type(VirtualKeyShort.BACK); // merge into the previous block
         Assert.True(AppSession.WaitUntil(() => FocusedText(s) == "helloworld"), $"backspace at the start merges (was '{FocusedText(s)}')");
     }
 
@@ -134,12 +134,12 @@ public class EditorFlowTests
             {
                 NewPage(s, "Outline");
                 Line("- parent");
-                Keyboard.Type("child");
-                Keyboard.Type(VirtualKeyShort.TAB);
+                Kbd.Type("child");
+                Kbd.Type(VirtualKeyShort.TAB);
                 Thread.Sleep(300);
-                Keyboard.Type(VirtualKeyShort.RETURN);
-                Keyboard.Type(VirtualKeyShort.RETURN); // empty nested item → outdent
-                Keyboard.Type("doomed");
+                Kbd.Type(VirtualKeyShort.RETURN);
+                Kbd.Type(VirtualKeyShort.RETURN); // empty nested item → outdent
+                Kbd.Type("doomed");
                 Thread.Sleep(700);
 
                 var handles = s.ById("Scroller").FindAllDescendants(cf => cf.ByName("Block options"));

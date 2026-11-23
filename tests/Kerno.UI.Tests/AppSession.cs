@@ -25,8 +25,12 @@ public sealed class AppSession : IDisposable
     public string SettingsDir => Path.Combine(Root, "settings");
 
     /// <param name="root">Reuse an existing session folder (to test persistence across restarts).</param>
-    public AppSession(string? root = null, string? exePath = null)
+    /// <summary>The most recently started session (UI tests run one at a time).</summary>
+    public static AppSession? Current { get; private set; }
+
+    public AppSession(string? root = null, string? exePath = null, IReadOnlyList<string>? extraArgs = null)
     {
+        Current = this;
         _ownsRoot = root is null;
         Root = root ?? Path.Combine(Path.GetTempPath(), "kerno-ui-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
@@ -37,6 +41,7 @@ public sealed class AppSession : IDisposable
         psi.ArgumentList.Add(VaultDir);
         psi.ArgumentList.Add("--settings-dir");
         psi.ArgumentList.Add(SettingsDir);
+        foreach (var a in extraArgs ?? []) psi.ArgumentList.Add(a);
         App = Application.Launch(psi);
         MainWindow = App.GetMainWindow(Automation, TimeSpan.FromSeconds(30))
             ?? throw new InvalidOperationException("Kerno main window did not appear within 30s");
@@ -74,7 +79,7 @@ public sealed class AppSession : IDisposable
     public void Shortcut(params FlaUI.Core.WindowsAPI.VirtualKeyShort[] keys)
     {
         MainWindow.SetForeground();
-        Keyboard.TypeSimultaneously(keys);
+        Kbd.TypeSimultaneously(keys);
         Wait.UntilInputIsProcessed();
     }
 

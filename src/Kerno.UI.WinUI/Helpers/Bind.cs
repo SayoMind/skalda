@@ -15,6 +15,7 @@ public static class Bind
     public static Visibility Collapsed(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility VisibleIfText(string? value) => string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
     public static bool Not(bool value) => !value;
+    public static InfoBarSeverity NoticeSeverity(bool isInfo) => isInfo ? InfoBarSeverity.Success : InfoBarSeverity.Warning;
 
     public static GridLength SidebarColumn(double width, bool open) => new(open ? width : 0);
 

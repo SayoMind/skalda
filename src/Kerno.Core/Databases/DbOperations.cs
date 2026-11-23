@@ -50,17 +50,20 @@ public sealed record AddProperty(DbProperty Property) : Operation
             "INSERT INTO db_properties(id, database_id, name, type, config, sort_key) VALUES (@id,@db,@n,@t,@c,@s)",
             ("@id", p.Id), ("@db", p.DatabaseId), ("@n", p.Name.Trim()), ("@t", p.Type), ("@c", p.ConfigJson), ("@s", p.SortKey));
         DbOpHelpers.Touch(ctx, p.DatabaseId);
-        return new RemoveProperty(p.Id);
+        return new RemoveProperty(p.Id, AllowTitle: true); // undoing a database creation removes its title property too
     }
 }
 
-/// <summary>Removes a property with its values (the title property cannot be removed).</summary>
-public sealed record RemoveProperty(string Id) : Operation
+/// <summary>
+/// Removes a property with its values. Users cannot remove the title property; only the inverse of adding it
+/// (undo of a database creation) may, with <paramref name="AllowTitle"/>.
+/// </summary>
+public sealed record RemoveProperty(string Id, bool AllowTitle = false) : Operation
 {
     internal override Operation Apply(OpContext ctx)
     {
         var p = DbOpHelpers.RequireProperty(ctx, Id);
-        if (p.Type == PropertyTypes.Title) throw new InvalidOperationException("The title property cannot be removed.");
+        if (p.Type == PropertyTypes.Title && !AllowTitle) throw new InvalidOperationException("The title property cannot be removed.");
         var values = ctx.Workspace.Databases.GetStoredValues(Id);
         ctx.Workspace.Vault.Connection.Exec("DELETE FROM db_properties WHERE id=@id", ("@id", Id)); // values cascade
         DbOpHelpers.Touch(ctx, p.DatabaseId);
@@ -74,7 +77,7 @@ public sealed record RestoreProperty(DbProperty Property, IReadOnlyList<KeyValue
     {
         new AddProperty(Property).Apply(ctx);
         new ReplaceValues(Property.Id, Values).Apply(ctx);
-        return new RemoveProperty(Property.Id);
+        return new RemoveProperty(Property.Id, AllowTitle: true);
     }
 }
 

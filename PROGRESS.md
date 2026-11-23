@@ -11,9 +11,78 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 3. WinUI shell | ✅ Done (2026-11-23) |
 | 4. Block editor | ✅ Done (2026-11-23) |
 | 5. Database UI (6 views) | ✅ Done (2026-11-23) |
-| 6. Notion compatibility | ⏭ Next |
-| 7. Test, audit, release build in `./dist` | ⬜ |
+| 6. Notion compatibility | ✅ Done (2026-11-23) |
+| 7. Test, audit, release build in `./dist` | ⏭ Next |
 
+## Stage 6 — Notion compatibility ✅ (2026-11-23)
+
+**Added (`Kerno.Core/NotionCompat`):**
+- `NotionImporter` imports Notion's **Markdown & CSV** export from a .zip (including the nested
+  "Export-…-Part-N.zip"), an unzipped folder, or a single .md/.csv/.html file:
+  - Page tree from "Title &lt;32-hex id&gt;" names and their sibling folders.
+  - A subpage is placed where its link line was; unlinked subpages are appended.
+  - Links between exported pages become page mentions (with backlinks).
+  - Attachments go into the vault's asset store.
+  - Databases come from CSV. `_all.csv` is preferred, and types are inferred: number, date (Notion's
+    "January 5, 2026 3:00 PM → …"), checkbox, URL, email, select, multi-select, status with groups.
+    Row content comes from the row .md files; property lines are skipped.
+  - Zip entries that point outside the target folder are skipped and reported.
+  - The whole import is one undo step (`Editor.Group`), rolled back on failure.
+- `NotionMarkdown` reads Notion's Markdown: headings, soft line breaks, lists with nesting by
+  indentation, to-dos, quotes, `<aside>` callouts with icon, code fences (language normalised), `$$`
+  equations, dividers, pipe tables (escaped `\|`), images/files/page links, bare URLs (bookmarks),
+  inline marks/links/`$equations$`, and backslash escapes.
+- `NotionHtml` + `HtmlDom` (a small tolerant parser) read Notion's **HTML** export: title and icon,
+  headings, paragraphs with marks/highlight colors/links/mentions/equations, nested lists, to-dos,
+  toggles (and toggle headings), callouts, code, images with captions, KaTeX equations, links to pages,
+  simple tables and columns. `table.collection-content` becomes a database whose rows are the linked
+  row pages; an HTML file that is only a collection table becomes the database itself.
+- `MarkdownExporter` / `HtmlExporter` write the same layout as Notion: "Title id.md/.html", databases as
+  CSV, row pages with property lines/table, attachments copied next to the page, mentions as relative
+  links, to a folder or a .zip.
+- `KernoJson` is a lossless .zip with `kerno.json` and `assets/`: every row of the exported subtrees
+  (blocks, page meta, schema, values, views, templates). Import gives everything new ids, remaps
+  references inside the subtree, can run twice, and is one undoable `InsertSubtree`. Only real columns
+  (`PRAGMA table_info`) ever reach SQL; a hostile column name is dropped (tested).
+- `NotionApi` maps the Notion API JSON both ways: rich text (annotations, colors, links, page/date
+  mentions, equations), blocks (nested children, toggleable headings, callout icons, tables, columns,
+  synced blocks, child pages/databases), property schemas (status groups included) and page property
+  values. It imports a saved page response, block list, or a database with "rows", and exports
+  `ExportPage`/`ExportDatabase`.
+- **UI:** Settings ▸ "Import from Notion or Kerno…" (the format is detected: Kerno zip, API .json, or
+  Notion export) and "Import a Notion export folder…"; page menu ▸ Export (Markdown & CSV, HTML, Kerno
+  backup, Notion API JSON) via the new `IDialogService.PickSaveFileAsync`. A success notice shows the
+  import summary. A `--import <path>` launch option imports at startup.
+
+**Bugs found and fixed:**
+- **Undoing a database creation threw** ("The title property cannot be removed"). This was a latent
+  Stage 2 bug: the inverse of adding the title property is now allowed to remove it (`AllowTitle`), while
+  users still cannot. Regression test added.
+- Escaped `\$` right before an inline equation hid the equation on import. Escapes are now protected
+  before equations are detected.
+- The Markdown exporter doubled a single space between formatted runs.
+- UI tests failed at random when another window took the foreground (keys went elsewhere). The `Kbd`
+  wrapper brings the app window back before every keystroke. This is a test-only change; afterwards three
+  full UI runs in a row were green.
+
+**Tests:** `dotnet test Kerno.sln` gave 310/310 green:
+- Core 220 (+18 NotionCompat): a realistic Markdown/CSV zip with a nested zip, CSV type inference and
+  row content, one-step undo, group rollback, an HTML export, zip-slip, Markdown/HTML/Kerno round-trips,
+  Kerno JSON safety, API rich text/blocks/database/page.
+- ViewModels 65 (+7): import command, error, export in all four formats with re-import, launch option.
+- UI 25 (+1): `--import` of a Notion zip shows the page, the database rows and the summary.
+
+**Known limitations (to revisit):**
+- CSV has no type information. Relation, rollup, formula and person columns import as text or select,
+  and relations between imported databases are not rebuilt.
+- Page icons and covers are not in Notion's Markdown export (the HTML export has icons).
+- Notion-hosted files in API JSON become bookmarks (the app is offline, nothing is downloaded).
+- The Markdown export keeps toggles as bulleted items and drops underline (the Notion format can't hold
+  them). Use the Kerno backup for a lossless copy.
+
+**Next (Stage 7):** full test and audit pass, including a performance check on large pages and
+databases, manual drag-and-drop checks, an accessibility pass and a security review. Then a self-contained
+Release build into `./dist`.
 ## Stage 5 — Database UI ✅ (2026-11-23)
 
 **Added:**

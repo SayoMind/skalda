@@ -50,6 +50,19 @@ public sealed class SubtreeCapture
         return new SubtreeCapture(blocks, rows);
     }
 
+    /// <summary>The captured rows of the dependent tables (snapshots excluded on request).</summary>
+    internal IEnumerable<(string Table, List<Dictionary<string, object?>> Rows)> Tables(bool includeSnapshots) =>
+        _rows.Where(t => includeSnapshots || t.Table != "snapshots");
+
+    /// <summary>Builds a capture from serialized data (Kerno JSON import).</summary>
+    internal static SubtreeCapture Create(IReadOnlyList<Block> blocks, IEnumerable<(string Table, List<Dictionary<string, object?>> Rows)> tables)
+    {
+        var known = Dependents.Select(d => d.Table).ToHashSet(StringComparer.Ordinal);
+        var rows = tables.Where(t => known.Contains(t.Table) && t.Table != "snapshots")
+            .OrderBy(t => Array.FindIndex(Dependents, d => d.Table == t.Table)).ToList();
+        return new SubtreeCapture(blocks, rows);
+    }
+
     internal void Restore(Workspace ws)
     {
         foreach (var b in Blocks) ws.Blocks.InsertRow(b);

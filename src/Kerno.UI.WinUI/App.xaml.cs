@@ -25,6 +25,11 @@ public partial class App : Application
         _store = SettingsStore.InDirectory(options.SettingsDir ?? SettingsStore.DefaultDirectory);
         _settings = _store.Load();
         OpenWindow(VaultLauncher.ChooseVaultPath(options, _settings));
+        if (options.ImportPath is { } import && _window is not null)
+        {
+            var vm = _window.ViewModel;
+            _window.DispatcherQueue.TryEnqueue(() => vm.ImportFrom(Path.GetFullPath(import)));
+        }
     }
 
     /// <summary>Opens a window on a vault. If it cannot be opened, falls back to the default vault and says why.</summary>

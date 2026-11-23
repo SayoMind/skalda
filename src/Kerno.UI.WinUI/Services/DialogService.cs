@@ -43,6 +43,19 @@ internal sealed class DialogService : IDialogService
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text : null;
     }
 
+    public async Task<string?> PickSaveFileAsync(string title, string suggestedName, string extension)
+    {
+        if (_window is null) return null;
+        var picker = new Microsoft.Windows.Storage.Pickers.FileSavePicker(_window.AppWindow.Id)
+        {
+            SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+            SuggestedFileName = string.Concat(suggestedName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)),
+        };
+        picker.FileTypeChoices.Add(extension.TrimStart('.').ToUpperInvariant() + " file", [extension]);
+        var result = await picker.PickSaveFileAsync();
+        return result?.Path;
+    }
+
     public async Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items)
     {
         var list = new ListView { ItemsSource = items.Select(i => i.Label).ToList(), SelectionMode = ListViewSelectionMode.Single, MaxHeight = 360, SelectedIndex = items.Count > 0 ? 0 : -1 };

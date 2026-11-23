@@ -257,7 +257,12 @@ search the trash.
   page editor. `Views/Database/DatabaseView` is built in code from the view model and rebuilt when
   `Version` changes (columns, groups and cards are data-driven). `CellView` is shared by tables, cards and
   row pages. Note for UI tests: panels such as the table `Grid` have no UIA peer, so tests target headers,
-  cells and buttons (their automation names are `"<Property>: <value>"`).- **Editor text and focus rules** (each one was a real bug):
+  cells and buttons (their automation names are `"<Property>: <value>"`).- **Notion compatibility** (`Kerno.Core/NotionCompat`): importers build `ImportBlock` trees
+  (`NotionMarkdown`, `NotionHtml`, `NotionApi.FromBlocks`) and `NotionImporter` writes them. It plans
+  every file first and assigns ids up front, so links between pages become mentions. Each import or
+  restore runs inside `Editor.Group`: one undo step, rolled back if anything throws. Exporters share
+  `ExportPlan` (Notion's "Title id" layout). `KernoJson` is the lossless format, built on
+  `SubtreeCapture` + `InsertSubtree` with id remapping and a column whitelist.- **Editor text and focus rules** (each one was a real bug):
   1. The view reports text to the model synchronously from `TextChanging` (`TextChanged` is coalesced),
      and syncs again before structural keys (Enter, Backspace, Tab…).
   2. Typing is buffered in the model and committed after 400 ms idle, on blur, or before any structural

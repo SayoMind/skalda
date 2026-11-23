@@ -213,6 +213,9 @@ public sealed partial class PageTabViewModel : ObservableObject
         if (font is "sans" or "serif" or "mono") SetMeta(m => m with { Font = font }, "Change font");
     }
 
+    /// <summary>Exports this page (with subpages) or database; <paramref name="format"/> is a <see cref="MainViewModel.ExportFormats"/> id.</summary>
+    [RelayCommand] private Task Export(string format) => _main.ExportPageAsync(PageId, format);
+
     [RelayCommand] private void ToggleFavorite() => _main.ToggleFavorite(PageId);
     [RelayCommand] private void Delete() => _main.DeletePage(PageId);
     [RelayCommand] private void OpenBreadcrumb(string pageId) => _main.OpenPage(pageId);

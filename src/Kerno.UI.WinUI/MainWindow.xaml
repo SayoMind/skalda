@@ -178,6 +178,13 @@
                                     <RadioMenuFlyoutItem x:Name="ThemeDarkItem" Text="Dark" GroupName="theme" Command="{x:Bind ViewModel.SetThemeCommand}" CommandParameter="dark" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
+                                <MenuFlyoutItem x:Name="ImportMenuItem" Text="Import from Notion or Kerno…" Command="{x:Bind ViewModel.ImportCommand}">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Import a Notion export folder…" Command="{x:Bind ViewModel.ImportFolderCommand}">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8DA;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Text="Open or create vault…" Command="{x:Bind ViewModel.OpenVaultCommand}">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
@@ -230,7 +237,7 @@
         </Grid>
 
         <!-- ============ Error bar ============ -->
-        <InfoBar x:Name="ErrorBar" Grid.Row="1" AutomationProperties.AutomationId="ErrorBar" Severity="Warning"
+        <InfoBar x:Name="ErrorBar" Grid.Row="1" AutomationProperties.AutomationId="ErrorBar" Severity="{x:Bind h:Bind.NoticeSeverity(ViewModel.IsNoticeInfo), Mode=OneWay}"
                  IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}" Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                  CloseButtonClick="ErrorBar_CloseButtonClick" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,24" MaxWidth="560" />
 

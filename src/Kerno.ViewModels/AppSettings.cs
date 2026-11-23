@@ -78,20 +78,24 @@ public sealed class SettingsStore(string path)
     }
 }
 
-/// <summary>Command-line options: <c>--vault &lt;folder&gt;</c> and <c>--settings-dir &lt;folder&gt;</c> (used by UI tests).</summary>
-public sealed record LaunchOptions(string? VaultPath, string? SettingsDir)
+/// <summary>
+/// Command-line options: <c>--vault &lt;folder&gt;</c>, <c>--settings-dir &lt;folder&gt;</c> (used by UI tests) and
+/// <c>--import &lt;file or folder&gt;</c> (imports a Notion or Kerno export at startup).
+/// </summary>
+public sealed record LaunchOptions(string? VaultPath, string? SettingsDir, string? ImportPath = null)
 {
     public static LaunchOptions Parse(IReadOnlyList<string> args)
     {
-        string? vault = null, settings = Environment.GetEnvironmentVariable("KERNO_SETTINGS_DIR");
+        string? vault = null, import = null, settings = Environment.GetEnvironmentVariable("KERNO_SETTINGS_DIR");
         for (var i = 0; i < args.Count; i++)
         {
             switch (args[i])
             {
                 case "--vault" when i + 1 < args.Count: vault = args[++i]; break;
                 case "--settings-dir" when i + 1 < args.Count: settings = args[++i]; break;
+                case "--import" when i + 1 < args.Count: import = args[++i]; break;
             }
         }
-        return new LaunchOptions(vault, string.IsNullOrWhiteSpace(settings) ? null : settings);
+        return new LaunchOptions(vault, string.IsNullOrWhiteSpace(settings) ? null : settings, import);
     }
 }

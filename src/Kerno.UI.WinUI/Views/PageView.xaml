@@ -76,6 +76,14 @@
                                 <ToggleMenuFlyoutItem Text="Full width" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}" />
                                 <ToggleMenuFlyoutItem Text="Lock page" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}" />
                                 <MenuFlyoutSeparator />
+                                <MenuFlyoutSubItem Text="Export">
+                                    <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xEDE1;" /></MenuFlyoutSubItem.Icon>
+                                    <MenuFlyoutItem Text="Markdown &amp; CSV (.zip)" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="markdown" />
+                                    <MenuFlyoutItem Text="HTML (.zip)" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="html" />
+                                    <MenuFlyoutItem Text="Kerno backup (.zip, lossless)" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="kerno" />
+                                    <MenuFlyoutItem Text="Notion API JSON (.json)" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="notion-api" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Text="Move to trash" Command="{x:Bind Tab.DeleteCommand, Mode=OneWay}">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>

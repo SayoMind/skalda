@@ -9,5 +9,7 @@ public interface IDialogService
     /// <summary>Picks one file; <paramref name="extensions"/> like ".png" (empty = any file).</summary>
     Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions);
     /// <summary>Lets the user choose one item (id, label); null when cancelled.</summary>
+    /// <summary>Asks where to save a file; <paramref name="extension"/> like ".zip". Null when cancelled.</summary>
+    Task<string?> PickSaveFileAsync(string title, string suggestedName, string extension);
     Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items);
 }

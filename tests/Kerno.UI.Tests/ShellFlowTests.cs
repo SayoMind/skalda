@@ -20,8 +20,8 @@ public class ShellFlowTests
                 && TitleText(s) == ""
                 && s.Find("PageTitleBox")!.Properties.HasKeyboardFocus.ValueOrDefault),
             "a new page opens in a new tab with an empty, focused title");
-        Keyboard.Type(title);
-        Keyboard.Type(VirtualKeyShort.RETURN);
+        Kbd.Type(title);
+        Kbd.Type(VirtualKeyShort.RETURN);
         Wait.UntilInputIsProcessed();
         Assert.True(AppSession.WaitUntil(() => s.TreeHas(title)), $"'{title}' should appear in the sidebar");
     }
@@ -67,10 +67,10 @@ public class ShellFlowTests
         s.Shortcut(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_P);
         Assert.True(AppSession.WaitUntil(() => s.Find("SearchBox")?.Properties.HasKeyboardFocus.ValueOrDefault == true), "search box gets focus");
 
-        Keyboard.Type("reorder");
+        Kbd.Type("reorder");
         Assert.True(AppSession.WaitUntil(() => s.Find("SearchResults") is { } r && s.TryByName("Getting started", r, TimeSpan.Zero) is not null),
             "content search finds the welcome page");
-        Keyboard.Type(VirtualKeyShort.RETURN);
+        Kbd.Type(VirtualKeyShort.RETURN);
 
         Assert.True(AppSession.WaitUntil(() => s.Find("SearchOverlay") is null), "overlay closes");
         Assert.True(AppSession.WaitUntil(() => TitleText(s) == "Getting started"));
@@ -82,9 +82,9 @@ public class ShellFlowTests
         using var s = new AppSession();
         s.ById("TitleSearchButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("SearchBox")?.Properties.HasKeyboardFocus.ValueOrDefault == true));
-        Keyboard.Type("zzzz-no-such-text");
+        Kbd.Type("zzzz-no-such-text");
         Assert.NotNull(s.ById("SearchNoResults"));
-        Keyboard.Type(VirtualKeyShort.ESCAPE);
+        Kbd.Type(VirtualKeyShort.ESCAPE);
         Assert.True(AppSession.WaitUntil(() => s.Find("SearchOverlay") is null));
     }
 
