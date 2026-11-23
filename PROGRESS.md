@@ -14,6 +14,38 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 6. Notion compatibility | ✅ Done (2026-11-23) |
 | 7. Test, audit, release build in `./dist` | ✅ Done (2026-11-23) |
 
+## Handoff and open items (2026-11-23, tag `v0.0.1-mvp`)
+
+All seven planned stages are done and committed; **no task is half-finished**. The working tree was clean at
+the tag, 318 tests were green, and the Release build in `dist/Kerno` is not committed (rebuild it, see below).
+
+**Set up on another PC**
+- Windows 10 1809+ or Windows 11, .NET SDK 10.0.404 (a `global.json` is not used, newer 10.x should do),
+  Windows App SDK comes from NuGet (2.7.0). No other installs: the app is self-contained and unpackaged.
+- `dotnet build Kerno.sln`, `dotnet test Kerno.sln`, `dotnet publish src/Kerno.UI.WinUI -c Release -o dist/Kerno`.
+- UI tests drive the real app through UI Automation: run them on an unlocked desktop and leave the mouse and
+  keyboard alone (`KERNO_UI_TEST_DIST=1` runs them against `dist/Kerno`). They use temp vaults and temp settings
+  folders and never touch `Documents\Kerno` or `%LOCALAPPDATA%\Kerno`.
+- Opt-in probes: `KERNO_PERF=1` (view-model `PerfProbe`, vault size with `KERNO_PERF_BLOCKS/ROWS/PAGES`,
+  keep the vault with `KERNO_PERF_VAULT=<new folder>`), `KERNO_PERF_VAULT=<folder> --filter PerfUiProbe`,
+  `KERNO_SCREENSHOTS=1` (screenshot probes, written to `%TEMP%\kerno-ui-screenshots`).
+- Git author is set per repository (`Sayo Mind`); commits end with a `Co-Authored-By` line.
+
+**Not done (ideas for a next round, none is blocking)**
+- *Checks by hand:* drag-and-drop (tree, blocks, board cards, file drop); a screen reader (Narrator/NVDA);
+  a few days of real use on a copy of a real Notion export.
+- *Editor:* equations are shown as TeX source, not rendered; no mouse selection across several blocks (use
+  Esc + Shift+Up/Down); "copy synced block" has no UI; cover reposition (`cover_offset`) has no UI.
+- *Databases:* templates have no UI (Core supports them); nested filters can only be cleared; formulas are
+  edited in a plain prompt; `current.prop("x")` on related pages is not supported; non-table views show only
+  the title until properties are switched on.
+- *Notion:* CSV import loses relation, rollup, formula and person types; Notion-hosted files in API JSON become
+  bookmarks (offline app); Markdown export drops underline and writes toggles as bullets (use the Kerno backup).
+- *Performance:* a database query still reads all rows (about 85 ms per 5,000); only the display is paged.
+- *Release:* no installer, no code signing, no auto-update. `dist/` is a portable folder.
+
+**Repository:** local git only so far (branch `main`; tag `v0.0.1-mvp`). The private GitHub repository `kerno` is not created yet: the GitHub CLI (`gh`) is not installed on this PC and not signed in. Once it is: `gh auth login`, then `gh repo create kerno --private --source=. --remote=origin --push`, then `git push origin v0.0.1-mvp`.
+
 ## Stage 7 — Test, audit, release build ✅ (2026-11-23)
 
 **Performance** (vault with a 2,000-block page, a 5,000-row database with a formula, 1,000 pages;

@@ -1,12 +1,45 @@
+# Build output
 bin/
 obj/
 dist/
 artifacts/
+publish/
 TestResults/
-*.user
-.vs/
 *.binlog
+*.nupkg
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.rsuser
+*.userprefs
+
+# Local databases, logs and caches (a vault is user data, never part of the source)
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+*.cache
+.cache/
+kerno-perf/
+perfvault/
+
+# Temporary files
+*.tmp
+*.bak
+~$*
 
 # Local tool state
 .claude/settings.local.json
-*.tmp
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
