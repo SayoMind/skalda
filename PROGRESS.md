@@ -44,7 +44,7 @@ the tag, 318 tests were green, and the Release build in `dist/Kerno` is not comm
 - *Performance:* a database query still reads all rows (about 85 ms per 5,000); only the display is paged.
 - *Release:* no installer, no code signing, no auto-update. `dist/` is a portable folder.
 
-**Repository:** local git only so far (branch `main`; tag `v0.0.1-mvp`). The private GitHub repository `kerno` is not created yet: the GitHub CLI (`gh`) is not installed on this PC and not signed in. Once it is: `gh auth login`, then `gh repo create kerno --private --source=. --remote=origin --push`, then `git push origin v0.0.1-mvp`.
+**Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
 
 ## Stage 7 — Test, audit, release build ✅ (2026-11-23)
 
