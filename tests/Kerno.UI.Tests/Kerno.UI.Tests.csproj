@@ -13,6 +13,11 @@
     <PackageReference Include="FlaUI.UIA3" />
   </ItemGroup>
 
+  <!-- Core lets tests inspect the vault the app wrote (after closing it). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kerno.Core\Kerno.Core.csproj" />
+  </ItemGroup>
+
   <!-- Build order only: ensures Kerno.exe is built before UI tests run. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kerno.UI.WinUI\Kerno.UI.WinUI.csproj"

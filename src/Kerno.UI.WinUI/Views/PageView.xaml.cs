@@ -38,9 +38,6 @@ public sealed partial class PageView : UserControl
             DispatcherQueue.TryEnqueue(() => TitleBox.Focus(FocusState.Programmatic));
     }
 
-    public Visibility PlaceholderVisibility(bool isEmpty, bool isDatabase) =>
-        isEmpty || isDatabase ? Visibility.Visible : Visibility.Collapsed;
-
     private void TitleBox_GotFocus(object sender, RoutedEventArgs e)
     {
         if (Tab is not null) Tab.IsEditingTitle = true;
@@ -58,8 +55,7 @@ public sealed partial class PageView : UserControl
         if (e.Key != VirtualKey.Enter || Tab is null) return;
         e.Handled = true;
         Tab.IsEditingTitle = false;
-        Tab.CommitTitle();
-        Scroller.Focus(FocusState.Programmatic);
+        Tab.TitleEnter(); // commits and moves the caret into the first block
     }
 
     private void Breadcrumb_Click(object sender, RoutedEventArgs e)

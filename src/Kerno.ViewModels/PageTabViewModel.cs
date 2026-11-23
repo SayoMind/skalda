@@ -8,31 +8,6 @@ namespace Kerno.ViewModels;
 
 public sealed record BreadcrumbItem(string PageId, string Title, string Icon, bool ShowSeparator);
 
-/// <summary>Read-only preview of one block until the block editor lands (Stage 4).</summary>
-public sealed record BlockPreview(string Id, string Type, string Text, int Depth, bool Checked)
-{
-    public bool IsHeading => Type.StartsWith("heading", StringComparison.Ordinal) || Type.StartsWith("toggle_heading", StringComparison.Ordinal);
-    public double FontSize => Type switch
-    {
-        BlockTypes.Heading1 or BlockTypes.ToggleHeading1 => 30,
-        BlockTypes.Heading2 or BlockTypes.ToggleHeading2 => 24,
-        BlockTypes.Heading3 or BlockTypes.ToggleHeading3 => 20,
-        _ => 16,
-    };
-    public string Prefix => Type switch
-    {
-        BlockTypes.Bulleted => "•  ",
-        BlockTypes.Numbered => "1.  ",
-        BlockTypes.Todo => Checked ? "☑  " : "☐  ",
-        BlockTypes.Toggle => "▸  ",
-        BlockTypes.Quote => "│  ",
-        BlockTypes.Page => "📄  ",
-        BlockTypes.Database => "🗃️  ",
-        _ => "",
-    };
-    public double Indent => Depth * 24;
-}
-
 /// <summary>An open page: header (icon, cover, title, layout options), breadcrumbs and a content preview.</summary>
 public sealed partial class PageTabViewModel : ObservableObject
 {
@@ -53,15 +28,21 @@ public sealed partial class PageTabViewModel : ObservableObject
     {
         _main = main;
         PageId = pageId;
+        Editor = new BlockEditor.PageEditorViewModel(main, pageId);
         Refresh();
     }
 
     public string PageId { get; }
 
+    /// <summary>The block editor of this page.</summary>
+    public BlockEditor.PageEditorViewModel Editor { get; }
+
     /// <summary>Set by the view while the title box has focus; refreshes then keep the typed text.</summary>
     public bool IsEditingTitle { get; set; }
     public ObservableCollection<BreadcrumbItem> Breadcrumbs { get; } = [];
-    public ObservableCollection<BlockPreview> Blocks { get; } = [];
+
+    /// <summary>File path of an uploaded cover image (null for gradient/color covers).</summary>
+    [ObservableProperty] public partial string? CoverImagePath { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayTitle))] public partial string Title { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayIcon), nameof(HasIcon))] public partial string? Icon { get; set; }
@@ -112,7 +93,10 @@ public sealed partial class PageTabViewModel : ObservableObject
                     b.Id != path[^1].Id));
             }
 
-            Blocks.Clear();
+            var coverAsset = ws.Assets.Resolve(m.Cover);
+            CoverImagePath = coverAsset is null ? null : ws.Assets.GetPath(coverAsset);
+
+            Editor.IsReadOnly = Locked;
             if (IsDatabase)
             {
                 var rows = ws.Databases.GetRows(PageId).Count;
@@ -120,10 +104,10 @@ public sealed partial class PageTabViewModel : ObservableObject
             }
             else
             {
-                AddPreview(PageId, 0);
-                Placeholder = "This page is empty. Block editing arrives in Stage 4.";
+                Editor.Refresh();
+                Placeholder = "";
             }
-            IsEmpty = Blocks.Count == 0;
+            IsEmpty = Editor.IsEmpty;
         }
         finally
         {
@@ -132,15 +116,24 @@ public sealed partial class PageTabViewModel : ObservableObject
         return true;
     }
 
-    private void AddPreview(string parentId, int depth)
+    /// <summary>Enter in the title moves the caret to the first block (creating one on an empty page).</summary>
+    public void TitleEnter()
     {
-        foreach (var b in _main.Workspace.Blocks.GetChildren(parentId))
+        CommitTitle();
+        if (!IsDatabase) Editor.FocusStart();
+    }
+
+    [RelayCommand]
+    private async Task UploadCover()
+    {
+        var path = await _main.Dialogs.PickFileAsync("Choose a cover image", BlockEditor.PageEditorViewModel.ImageExtensions);
+        if (path is null) return;
+        try
         {
-            var text = b.IsPageLike ? (_main.Workspace.Blocks.GetTitle(b.Id) is { Length: > 0 } t ? t : "Untitled") : b.Content.PlainText;
-            var isChecked = b.Type == BlockTypes.Todo && b.Props["checked"]?.GetValue<bool>() == true;
-            Blocks.Add(new BlockPreview(b.Id, b.Type, text, depth, isChecked));
-            if (!b.IsPageLike && depth < 8) AddPreview(b.Id, depth + 1);
+            var asset = _main.Workspace.Assets.Import(path);
+            SetMeta(m => m with { Cover = asset.Reference, CoverOffset = 0.5 }, "Change cover");
         }
+        catch (IOException ex) { _main.ShowError($"Could not import the image: {ex.Message}"); }
     }
 
     private void SetMeta(Func<PageMeta, PageMeta> change, string label)

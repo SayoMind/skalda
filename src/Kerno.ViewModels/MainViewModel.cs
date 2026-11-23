@@ -165,6 +165,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (tab is null) return;
         var idx = Tabs.IndexOf(tab);
         if (idx < 0) return;
+        tab.Editor.FlushPending();
         Tabs.RemoveAt(idx);
         if (SelectedTab == tab || SelectedTab is null)
             SelectedTab = Tabs.Count == 0 ? null : Tabs[Math.Min(idx, Tabs.Count - 1)];
@@ -194,11 +195,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanRedo))]
     private void Redo() => RunHistory(Editor.Redo);
 
-    private bool CanUndo() => Editor.CanUndo;
+    private bool CanUndo() => Editor.CanUndo || Tabs.Any(t => t.Editor.HasPending);
     private bool CanRedo() => Editor.CanRedo;
 
     private void RunHistory(Func<bool> action)
     {
+        FlushAllEditors(); // typing not yet committed becomes its own undo step first
         try { action(); }
         catch (InvalidOperationException ex) { ShowError($"Could not undo/redo: {ex.Message}"); }
     }
@@ -265,8 +267,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>Commits buffered typing in every open page.</summary>
+    public void FlushAllEditors()
+    {
+        foreach (var t in Tabs.ToList()) t.Editor.FlushPending();
+    }
+
     public void Dispose()
     {
+        FlushAllEditors();
         SaveSettings();
         Workspace.Changed -= OnWorkspaceChanged;
         Workspace.Dispose();

@@ -17,6 +17,8 @@ public sealed class FakeDialogs : IDialogService
     public Task<bool> ConfirmAsync(string title, string message, string confirmText) { Confirmations.Add(title); return Task.FromResult(ConfirmResult); }
     public Task<string?> PromptAsync(string title, string initialText) => Task.FromResult(PromptResult);
     public Task<string?> PickFolderAsync(string title) => Task.FromResult(FolderResult);
+    public string? FileResult { get; set; }
+    public Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions) => Task.FromResult(FileResult);
 }
 
 /// <summary>A main view model over a fresh temp vault and settings folder.</summary>

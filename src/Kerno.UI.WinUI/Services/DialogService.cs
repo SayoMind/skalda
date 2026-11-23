@@ -43,6 +43,19 @@ internal sealed class DialogService : IDialogService
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text : null;
     }
 
+    public async Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions)
+    {
+        if (_window is null) return null;
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(_window.AppWindow.Id)
+        {
+            SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
+        };
+        if (extensions.Count == 0) picker.FileTypeFilter.Add("*");
+        else foreach (var ext in extensions) picker.FileTypeFilter.Add(ext);
+        var result = await picker.PickSingleFileAsync();
+        return result?.Path;
+    }
+
     public async Task<string?> PickFolderAsync(string title)
     {
         if (_window is null) return null;

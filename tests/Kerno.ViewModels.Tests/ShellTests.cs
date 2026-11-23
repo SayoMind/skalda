@@ -14,7 +14,7 @@ public class ShellTests
         Assert.Equal("👋", root.DisplayIcon);
         Assert.Equal("Ideas", Assert.Single(root.Children).Title);
         Assert.Equal("Getting started", h.Main.SelectedTab!.Title);
-        Assert.Contains(h.Main.SelectedTab.Blocks, b => b.Type == BlockTypes.Todo && b.Prefix.StartsWith('☐'));
+        Assert.Contains(h.Main.SelectedTab.Editor.Blocks, b => b.IsTodo && !b.Checked);
         Assert.False(h.Main.UndoCommand.CanExecute(null)); // the seed is not undoable
         Assert.StartsWith("Local storage ready", h.Main.StorageStatus);
         Assert.Equal(h.VaultDir, h.Settings.LastVault);

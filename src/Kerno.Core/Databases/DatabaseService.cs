@@ -30,6 +30,9 @@ public sealed class DatabaseService
     /// <summary>Time zone for created/edited times and relative date filters ("today").</summary>
     public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Local;
 
+    /// <summary>Current wall-clock time in <see cref="TimeZone"/>.</summary>
+    public DateTime ToLocalNow() => ToLocal(Workspace.Vault.Clock.NowMs);
+
     internal DateTime ToLocal(long unixMs) =>
         DateTime.SpecifyKind(TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(unixMs), TimeZone).DateTime, DateTimeKind.Unspecified);
 

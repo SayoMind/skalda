@@ -36,8 +36,8 @@ Kerno.sln
 │  │                         search, trash, AppSettings/SettingsStore, LaunchOptions, VaultLauncher,
 │  │                         IDialogService (implemented by the UI layer)
 │  └─ Kerno.UI.WinUI/        net10.0-windows10.0.19041.0, WinUI 3 — a thin view layer that binds (x:Bind)
-│     ├─ Views/              PageView (and later the block editor, database views, pickers)
-│     ├─ Helpers/            x:Bind functions (Bind), snippet highlighting, resize-cursor splitter
+│     ├─ Views/              PageView, PageEditorView, BlockView (and later database views)
+│     ├─ Helpers/            x:Bind functions (Bind), RichTextBridge, snippet highlighting, splitter
 │     └─ Services/           Windows-only adapters (ContentDialog, folder picker)
 └─ tests/
    ├─ Kerno.Core.Tests/       xUnit: storage, formulas, DB engine, undo, trash, FTS, Notion round-trip
@@ -240,14 +240,28 @@ search the trash.
   pages are saved per vault id in `settings.json`.
 - **Page**: `PageView` shows the cover, icon (emoji picker), title (edits in place and commits on
   Enter/blur as one undo step) and the page menu (font, small text, full width, lock, favorite, trash).
-  Until Stage 4, the content is a read-only preview.
+  The content below it is the block editor.
 - **Overlays**: search (Ctrl+P/Ctrl+K, arrow keys + Enter, highlighted snippets, recent pages,
   "include trash") and the trash panel (filter, restore, delete forever, empty — destructive actions are
   confirmed).
 - **Shortcuts**: Ctrl+N new page, Ctrl+W close tab, Ctrl+Tab / Ctrl+Shift+Tab switch tabs,
   Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo/redo (text boxes keep their own undo), Esc closes overlays.
-- Pages will render as a virtualised `ItemsRepeater` of block controls; each text block will be a
-  `RichEditBox` bound to the block's rich-text spans (Stage 4).
+- **Block editor**: `PageEditorView` hosts an `ItemsControl` of `BlockView`s. The template is set from
+  code because a XAML self-reference does not compile. Each `BlockView` renders one block, its children
+  and its gutter. All editing decisions are made in `Kerno.ViewModels.BlockEditor.PageEditorViewModel`,
+  which uses Core's `BlockCommands` and `MarkdownShortcuts`; the view only forwards text changes and keys.
+  Text blocks are `RichEditBox`es converted by `Helpers/RichTextBridge`.
+- **Editor text and focus rules** (each one was a real bug):
+  1. The view reports text to the model synchronously from `TextChanging` (`TextChanged` is coalesced),
+     and syncs again before structural keys (Enter, Backspace, Tab…).
+  2. Typing is buffered in the model and committed after 400 ms idle, on blur, or before any structural
+     edit, so one pause is one undo step and undo never loses text.
+  3. A model-driven reload never overwrites text the user typed but had not reported yet (`_lastSent`
+     and `_lastCodeSent`). After a reload, the last-sent text is set to the model's text.
+  4. Focus requests are applied synchronously after `UpdateLayout()` when the target view exists, never
+     from inside `TextChanging`. Retries run at High priority so they are not overtaken by keystrokes.
+  5. A block that stops being text keeps a hidden `RichEditBox`; keys that still reach it are forwarded
+     (```` ``` ```` → code) and are otherwise ignored.
 - **UI test hooks**: important elements set `AutomationProperties.AutomationId`. Collapsed elements
   and panels with no automation peer don't appear in UIA, and `TreeView` replaces its own
   AutomationId. `AppSession` always launches Kerno on a temp vault and temp settings folder.

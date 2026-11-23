@@ -4,7 +4,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:h="using:Kerno.UI.WinUI.Helpers"
-    xmlns:vm="using:Kerno.ViewModels">
+    xmlns:vm="using:Kerno.ViewModels"
+    xmlns:local="using:Kerno.UI.WinUI.Views">
 
     <ScrollViewer x:Name="Scroller" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid>
@@ -16,9 +17,10 @@
             <!-- Cover -->
             <Grid x:Name="CoverArea" AutomationProperties.AutomationId="CoverArea" Height="200"
                   Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}"
-                  Background="{x:Bind h:Bind.CoverBrush(Tab.Cover), Mode=OneWay}">
+                  Background="{x:Bind h:Bind.CoverBrush(Tab.Cover, Tab.CoverImagePath), Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12">
                     <Button Content="Change cover" AutomationProperties.AutomationId="ChangeCoverButton" Command="{x:Bind Tab.NextCoverCommand, Mode=OneWay}" />
+                    <Button Content="Upload image" AutomationProperties.AutomationId="UploadCoverButton" Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" />
                     <Button Content="Remove" AutomationProperties.AutomationId="RemoveCoverButton" Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
@@ -141,20 +143,13 @@
                     </TextBox.Resources>
                 </TextBox>
 
-                <!-- Content preview (the block editor replaces this in Stage 4) -->
-                <ItemsRepeater x:Name="BlocksList" AutomationProperties.AutomationId="BlocksList" ItemsSource="{x:Bind Tab.Blocks, Mode=OneWay}">
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="vm:BlockPreview">
-                            <TextBlock TextWrapping="Wrap" IsTextSelectionEnabled="True" Margin="{x:Bind h:Bind.Indent(Indent)}"
-                                       FontSize="{x:Bind FontSize}" FontWeight="{x:Bind h:Bind.HeadingWeight(IsHeading)}">
-                                <Run Text="{x:Bind Prefix}" /><Run Text="{x:Bind Text}" />
-                            </TextBlock>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
+                <!-- Block editor -->
+                <local:PageEditorView x:Name="EditorView" Editor="{x:Bind Tab.Editor, Mode=OneWay}"
+                                      FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
+                                      Visibility="{x:Bind h:Bind.Collapsed(Tab.IsDatabase), Mode=OneWay}" />
 
                 <TextBlock AutomationProperties.AutomationId="PagePlaceholder" Text="{x:Bind Tab.Placeholder, Mode=OneWay}"
-                           Visibility="{x:Bind PlaceholderVisibility(Tab.IsEmpty, Tab.IsDatabase), Mode=OneWay}"
+                           Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}"
                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
             </StackPanel>
         </Grid>

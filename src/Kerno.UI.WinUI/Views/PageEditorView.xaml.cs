@@ -1,0 +1,289 @@
+using System.ComponentModel;
+using Kerno.ViewModels.BlockEditor;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Streams;
+using VirtualKey = Windows.System.VirtualKey;
+using Windows.UI.Core;
+
+namespace Kerno.UI.WinUI.Views;
+
+/// <summary>
+/// Hosts the block tree of a page: flush timer (typing → one undo step per pause), focus requests, the
+/// slash/mention popup, block-selection keys and file drops.
+/// </summary>
+public sealed partial class PageEditorView : UserControl
+{
+    public static readonly DependencyProperty EditorProperty = DependencyProperty.Register(
+        nameof(Editor), typeof(PageEditorViewModel), typeof(PageEditorView), new PropertyMetadata(null, (d, e) => ((PageEditorView)d).OnEditorChanged(e.OldValue as PageEditorViewModel)));
+
+    private static readonly TimeSpan FlushDelay = TimeSpan.FromMilliseconds(400);
+    // several views can show the same block for a moment (ItemsRepeater re-creates elements); focus goes to a loaded one
+    private readonly Dictionary<string, List<BlockView>> _views = new(StringComparer.Ordinal);
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _flushTimer;
+    private BlockView? _active;
+    private BlockFocusRequest? _pendingFocus;
+
+    public PageEditorView()
+    {
+        InitializeComponent();
+        BlocksList.ItemTemplate = (DataTemplate)Application.Current.Resources["KernoBlockTemplate"];
+        _flushTimer = DispatcherQueue.CreateTimer();
+        _flushTimer.Interval = FlushDelay;
+        _flushTimer.IsRepeating = false;
+        _flushTimer.Tick += (_, _) => Editor?.FlushPending();
+        Unloaded += (_, _) => { _flushTimer.Stop(); Editor?.FlushPending(); };
+    }
+
+    public PageEditorViewModel? Editor
+    {
+        get => (PageEditorViewModel?)GetValue(EditorProperty);
+        set => SetValue(EditorProperty, value);
+    }
+
+    private void OnEditorChanged(PageEditorViewModel? old)
+    {
+        if (old is not null)
+        {
+            old.FocusRequested -= Editor_FocusRequested;
+            old.PendingChanged -= Editor_PendingChanged;
+            old.Slash.PropertyChanged -= Picker_PropertyChanged;
+            old.Mention.PropertyChanged -= Picker_PropertyChanged;
+        }
+        Bindings.Update();
+        if (Editor is null) return;
+        Editor.FocusRequested += Editor_FocusRequested;
+        Editor.PendingChanged += Editor_PendingChanged;
+        Editor.Slash.PropertyChanged += Picker_PropertyChanged;
+        Editor.Mention.PropertyChanged += Picker_PropertyChanged;
+    }
+
+    // ------------------------------------------------------------------ block view registry and focus
+
+    internal void Register(BlockView view)
+    {
+        if (view.Block is null) return;
+        if (!_views.TryGetValue(view.Block.Id, out var list)) _views[view.Block.Id] = list = [];
+        if (!list.Contains(view)) list.Add(view);
+        if (_pendingFocus is { } f && f.BlockId == view.Block.Id) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ApplyFocus(f));
+    }
+
+    internal void Unregister(BlockView view)
+    {
+        foreach (var list in _views.Values) list.Remove(view);
+    }
+
+    internal void SetActive(BlockView view) => _active = view;
+
+    /// <summary>Drops a pending caret request for the block (its text moved on since the request was made).</summary>
+    internal void CancelFocus(string blockId)
+    {
+        if (_pendingFocus?.BlockId == blockId) _pendingFocus = null;
+        _cancelledFocus = blockId;
+    }
+
+    private string? _cancelledFocus;
+
+    internal void ClearCancelledFocus() => _cancelledFocus = null;
+
+    /// <summary>Applies a waiting caret request for this block now (right after its text was reloaded).</summary>
+    internal void ApplyPendingFocusFor(string blockId)
+    {
+        if (_pendingFocus is { } f && f.BlockId == blockId) ApplyFocus(f);
+    }
+
+    private void Editor_PendingChanged(object? sender, EventArgs e)
+    {
+        _flushTimer.Stop();
+        _flushTimer.Start();
+    }
+
+    private void Editor_FocusRequested(object? sender, BlockFocusRequest request)
+    {
+        if (_cancelledFocus == request.BlockId) { _cancelledFocus = null; return; }
+        _pendingFocus = request;
+        // Try right away (after forcing layout so a new block's view exists), so keys typed next land in the
+        // right block; otherwise retry once the tree has settled.
+        UpdateLayout();
+        ApplyFocus(request);
+        if (ReferenceEquals(_pendingFocus, request))
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ApplyFocus(request));
+    }
+
+    private void ApplyFocus(BlockFocusRequest request)
+    {
+        if (!ReferenceEquals(_pendingFocus, request)) return;
+        var view = (_views.TryGetValue(request.BlockId, out var list)
+            ? list.LastOrDefault(v => v.Block?.Id == request.BlockId && v.XamlRoot is not null)
+            : null) ?? FindInTree(Root, request.BlockId); // a just-created view is in the tree before it registers
+        if (view is null) return; // not created yet; Register() applies the pending request when it loads
+        if (view.IsReloadPending) return; // the reload applies the request itself afterwards
+        if (_active?.IsReportingText == true)
+        {
+            // e.g. "```" turned a text block into code while its editor was reporting the edit: move focus right after
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, () => ApplyFocus(request));
+            return;
+        }
+        _pendingFocus = null;
+        view.FocusAt(request.Caret);
+        // otherwise the view is not created yet; Register() applies the pending request when it loads
+    }
+
+    private static BlockView? FindInTree(DependencyObject node, string blockId)
+    {
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i);
+            if (child is BlockView bv && bv.Block?.Id == blockId) return bv;
+            if (FindInTree(child, blockId) is { } found) return found;
+        }
+        return null;
+    }
+
+    private void ClickBelow_Tapped(object sender, TappedRoutedEventArgs e) => Editor?.FocusEnd();
+
+    // ------------------------------------------------------------------ picker popup
+
+    private void Picker_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (Editor is null || sender is not InlinePickerViewModel picker) return;
+        switch (e.PropertyName)
+        {
+            case nameof(InlinePickerViewModel.IsOpen):
+                if (picker.IsOpen)
+                {
+                    PickerList.ItemsSource = picker.Items;
+                    PickerList.SelectedIndex = picker.SelectedIndex;
+                    if (_active is not null) UpdatePickerPosition(_active);
+                    PickerPopup.IsOpen = true;
+                }
+                else if (!Editor.Slash.IsOpen && !Editor.Mention.IsOpen)
+                {
+                    PickerPopup.IsOpen = false;
+                }
+                break;
+            case nameof(InlinePickerViewModel.SelectedIndex):
+                PickerList.SelectedIndex = picker.SelectedIndex;
+                if (picker.SelectedIndex >= 0 && picker.SelectedIndex < picker.Items.Count) PickerList.ScrollIntoView(picker.Items[picker.SelectedIndex]);
+                break;
+        }
+    }
+
+    internal void UpdatePickerPosition(BlockView view)
+    {
+        if (!PickerPopup.IsOpen && Editor is not { Slash.IsOpen: true } and not { Mention.IsOpen: true }) return;
+        var p = view.CaretPosition(Root);
+        PickerPopup.HorizontalOffset = p.X;
+        PickerPopup.VerticalOffset = p.Y;
+    }
+
+    private void PickerList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is PickerItem item) Editor?.AcceptPicker(item);
+    }
+
+    // ------------------------------------------------------------------ block selection mode
+
+    internal void FocusSelectionMode() => SelectionSink.Focus(FocusState.Programmatic);
+
+    private static bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(CoreVirtualKeyStates.Down);
+
+    private void SelectionSink_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (Editor is not { } ed || ed.SelectedIds.Count == 0) return;
+        var ctrl = Down(VirtualKey.Control);
+        var shift = Down(VirtualKey.Shift);
+        var first = ed.FlatVisible().FirstOrDefault(b => ed.SelectedIds.Contains(b.Id));
+        if (first is null) return;
+        e.Handled = true;
+        switch (e.Key)
+        {
+            case VirtualKey.Up when shift: ed.ExtendSelection(-1); break;
+            case VirtualKey.Down when shift: ed.ExtendSelection(1); break;
+            case VirtualKey.Up:
+            case VirtualKey.Down:
+            {
+                var flat = ed.FlatVisible();
+                var idx = flat.IndexOf(first) + (e.Key == VirtualKey.Up ? -1 : 1);
+                if (idx >= 0 && idx < flat.Count) ed.Select(flat[idx]);
+                break;
+            }
+            case VirtualKey.Delete:
+            case VirtualKey.Back: ed.Delete(first); break;
+            case VirtualKey.Enter: ed.ClearSelection(); ed.Focus(first.Id, -1); break;
+            case VirtualKey.Escape: ed.ClearSelection(); break;
+            case VirtualKey.Tab: if (shift) ed.Outdent(first, 0); else ed.Indent(first, 0); break;
+            case VirtualKey.D when ctrl: ed.Duplicate(first); break;
+            case VirtualKey.C when ctrl: SetClipboard(ed.CopySelection()); break;
+            case VirtualKey.X when ctrl: SetClipboard(ed.CutSelection()); break;
+            case VirtualKey.A when ctrl: ed.SelectAll(); break;
+            case VirtualKey.Z when ctrl && !shift: ed.Undo(); break;
+            case VirtualKey.Y when ctrl: ed.Redo(); break;
+            default: e.Handled = false; break;
+        }
+    }
+
+    private static void SetClipboard(string text)
+    {
+        var data = new DataPackage();
+        data.SetText(text);
+        Clipboard.SetContent(data);
+    }
+
+    // ------------------------------------------------------------------ prompts / clipboard helpers for blocks
+
+    internal async Task<string?> PromptLinkAsync()
+    {
+        var box = new Microsoft.UI.Xaml.Controls.TextBox { PlaceholderText = "https://…" };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = "Link", Content = box, PrimaryButtonText = "Apply", SecondaryButtonText = "Remove link",
+            CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+        };
+        var result = await dialog.ShowAsync();
+        return result switch
+        {
+            ContentDialogResult.Primary => box.Text.Trim(),
+            ContentDialogResult.Secondary => "",
+            _ => null,
+        };
+    }
+
+    /// <summary>Saves a bitmap from the clipboard to a temp PNG (then imported as an image block).</summary>
+    internal async Task<string?> SaveClipboardBitmapAsync(DataPackageView content)
+    {
+        try
+        {
+            var reference = await content.GetBitmapAsync();
+            using var stream = await reference.OpenReadAsync();
+            var path = Path.Combine(Path.GetTempPath(), $"kerno-paste-{Guid.NewGuid():N}.png");
+            using (var file = File.Create(path))
+            using (var input = stream.AsStreamForRead())
+                await input.CopyToAsync(file);
+            return path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ dropping files below the content
+
+    private void Root_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(StandardDataFormats.StorageItems)) e.AcceptedOperation = DataPackageOperation.Copy;
+    }
+
+    private async void Root_Drop(object sender, DragEventArgs e)
+    {
+        if (Editor is null || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var items = await e.DataView.GetStorageItemsAsync();
+        Editor.DropFiles(null, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+    }
+}

@@ -9,11 +9,77 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 1. Environment audit and skeleton | ✅ Done (2026-11-23) |
 | 2. Core data layer (`Kerno.Core`) | ✅ Done (2026-11-23): 2a storage, 2b databases, 2c formulas |
 | 3. WinUI shell | ✅ Done (2026-11-23) |
-| 4. Block editor | ⏭ Next |
-| 5. Database UI (6 views) | ⬜ |
+| 4. Block editor | ✅ Done (2026-11-23) |
+| 5. Database UI (6 views) | ⏭ Next |
 | 6. Notion compatibility | ⬜ |
 | 7. Test, audit, release build in `./dist` | ⬜ |
 
+## Stage 4 — Block editor ✅ (2026-11-23)
+
+**Added:**
+- **Core:**
+  - `Model/RichTextEditing`: slice, insert, delete, toggle marks and set links. Mention, date and
+    equation spans are atomic, so splitting and joining never duplicates or drops them.
+  - `Editing/MarkdownShortcuts`: block shortcuts (`#`, `##`, `###`, `-`/`*`/`+`, `1.`, `[]`/`[x]`, `>`
+    toggle, `"` quote, ```` ``` ```` code, `---` divider, `$$` equation) and inline ones (`**bold**`,
+    `*italic*`/`_italic_`, `` `code` ``, `~~strike~~`). `ParseInline` turns Markdown into rich text.
+  - `Editing/BlockCommands`: split (Enter), merge (Backspace/Delete), indent/outdent, turn into (including
+    page: the subpage takes over the block's children), duplicate, move before/after/inside or by one,
+    delete, and insert.
+  - `Editing/PlainTextBlocks`: paste of plain text or Markdown becomes blocks (nesting by indentation,
+    fenced code, GitHub task items); copy turns blocks into Markdown, and the two round-trip.
+  - `DatabaseService.ToLocalNow()`.
+- **ViewModels (`BlockEditor/`):**
+  - `PageEditorViewModel`, `BlockViewModel` and `BlockCatalog` (slash menu, turn into, colors, code
+    languages).
+  - Typing is buffered and committed after a pause, so one pause is one undo step. Pending typing is
+    always flushed before any structural edit, so undo never loses text.
+  - Keys: Enter, Backspace, Delete, Tab/Shift+Tab, arrow navigation, and Ctrl+Shift+↑/↓ to move a block.
+  - Slash menu with filtering; @-mentions of pages (they create backlinks) and dates.
+  - Block selection (Esc, Shift, Ctrl+A) with delete, duplicate, copy and cut. Multi-line paste.
+  - Toggles, to-dos, callout icons, code languages, equations, bookmarks, tables, columns, synced blocks,
+    table of contents, and image/file blocks (picker, drag-and-drop, clipboard image → vault assets).
+  - Page lock makes the editor read-only. Enter in the title moves the caret to the first block.
+    Cover images can be uploaded.
+- **WinUI:**
+  - `BlockView`: one block plus its children; the gutter has + and a drag handle with a menu.
+  - `PageEditorView`: flush timer (400 ms), focus requests, the slash/mention popup, selection keys and
+    file drops.
+  - `RichTextBridge`: RichEditBox ⇄ `RichText` without loss. Marks become formatting; mentions, dates and
+    equations become `kerno:` links; a position map hides link targets from caret positions.
+
+**Bugs found with FlaUI and fixed** (the rules are in ARCHITECTURE.md → Editor text and focus):
+- A `BlockView` template inside `BlockView` XAML overflowed the stack, and `{Binding}` templates passed
+  the wrong DataContext. Block lists now use an `ItemsControl` with a shared template that is set from code.
+- `TextChanged` is coalesced, so shortcuts and Enter acted on stale text. The model is now updated
+  synchronously from `TextChanging`, and the document is synced before structural keys.
+- Focus after Enter or a shortcut arrived after the next keystrokes. Focus is now applied synchronously
+  when possible, and retries run at High priority.
+- A reload from the model could drop keystrokes. Text the user typed but had not reported yet is never
+  overwritten (`_lastSent` / `_lastCodeSent`).
+- Redo looked like typing (screen ≠ last sent) and overwrote the restored text.
+- After ```` ``` ````, keys typed before the code box had focus landed in the hidden rich editor. They are
+  now forwarded to the code block.
+- Typing continued in bold after `**bold**`. The typing marks are reset.
+
+**Tests:** `dotnet test Kerno.sln` gave 260/260 green, twice in a row: Core 201, ViewModels 41, UI 18.
+New UI tests: `EditorFlowTests` (shortcuts, lists and marks persisted; slash menu and to-do; undo/redo
+and Backspace merge; Tab nesting and block-menu delete). `VaultReader` checks what was stored after the
+app closes. `EditorProbe` writes screenshots with `KERNO_SCREENSHOTS=1`.
+
+**Known limitations (to revisit):**
+- Block drag-and-drop and file drop are implemented but not covered by UI tests (synthetic drag through
+  UIA is unreliable).
+- Equations are shown as TeX source, not rendered. Bookmarks show the host and URL only (no fetching:
+  the app is offline).
+- Synced blocks: references render the source's children read-only from the source; creating a
+  reference ("copy synced block") has no UI yet.
+- Large pages are not virtualised (`ItemsControl`). Measure in Stage 7.
+- Selection across several blocks with the mouse is not supported (use Esc + Shift+↑/↓).
+
+**Next (Stage 5):** the database UI, with table, board, gallery, list, calendar and timeline views over
+`DatabaseService.Query`. It covers property editing, filters, sorts and grouping, and inline databases
+and linked views inside pages.
 ## Stage 3 — WinUI shell ✅ (2026-11-23)
 
 **Decision:** the view models live in a new platform-neutral project, `src/Kerno.ViewModels`

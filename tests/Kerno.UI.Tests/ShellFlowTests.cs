@@ -116,6 +116,8 @@ public class ShellFlowTests
         CreatePage(s, "Undo me");
 
         var undo = s.ById("UndoButton").AsButton();
+        undo.Invoke(); // the first block that Enter in the title created
+        Assert.True(AppSession.WaitUntil(() => s.TreeHas("Undo me")));
         undo.Invoke(); // title
         Assert.True(AppSession.WaitUntil(() => s.TreeHas("Untitled")));
         undo.Invoke(); // creation
@@ -126,6 +128,7 @@ public class ShellFlowTests
         Assert.True(AppSession.WaitUntil(() => s.TreeHas("Untitled")));
         redo.Invoke();
         Assert.True(AppSession.WaitUntil(() => s.TreeHas("Undo me")));
+        redo.Invoke(); // the first block again
     }
 
     [Fact]

@@ -6,4 +6,6 @@ public interface IDialogService
     Task<bool> ConfirmAsync(string title, string message, string confirmText);
     Task<string?> PromptAsync(string title, string initialText);
     Task<string?> PickFolderAsync(string title);
+    /// <summary>Picks one file; <paramref name="extensions"/> like ".png" (empty = any file).</summary>
+    Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions);
 }

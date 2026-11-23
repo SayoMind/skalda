@@ -1,0 +1,756 @@
+using System.ComponentModel;
+using Kerno.Core.Editing;
+using Kerno.Core.Model;
+using Kerno.UI.WinUI.Helpers;
+using Kerno.ViewModels;
+using Kerno.ViewModels.BlockEditor;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
+using Windows.System;
+using Windows.UI.Core;
+
+namespace Kerno.UI.WinUI.Views;
+
+/// <summary>
+/// Renders one block (and, recursively, its children). Text editing goes through <see cref="RichTextBridge"/>;
+/// every gesture is forwarded to <see cref="PageEditorViewModel"/>.
+/// </summary>
+public sealed partial class BlockView : UserControl
+{
+    public const string DragPrefix = "kerno-block:";
+
+    public static readonly DependencyProperty BlockProperty = DependencyProperty.Register(
+        nameof(Block), typeof(object), typeof(BlockView), new PropertyMetadata(null, (d, e) => ((BlockView)d).OnBlockChanged(e.OldValue as BlockViewModel)));
+
+    private DocMap _map = DocMap.Identity;
+    // last text this view reported to the model; if the document has moved past it, a model reload would drop keystrokes
+    private RichText? _lastSent;
+    private bool _loading;
+    private bool _codeLoading;
+    private string _lastCodeSent = "";
+    private PageEditorView? _host;
+
+    public BlockView()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => { _host = FindHost(); _host?.Register(this); };
+        Unloaded += (_, _) => _host?.Unregister(this);
+    }
+
+    public BlockViewModel? Block
+    {
+        // typed as object: a {Binding} template briefly passes the inherited DataContext before the item arrives
+        get => GetValue(BlockProperty) as BlockViewModel;
+        set => SetValue(BlockProperty, value);
+    }
+
+    public IReadOnlyList<string> Languages => BlockCatalog.CodeLanguages;
+    private PageEditorViewModel? Editor => Block?.Editor;
+
+    private void OnBlockChanged(BlockViewModel? old)
+    {
+        if (old is not null)
+        {
+            old.PropertyChanged -= Block_PropertyChanged;
+            old.Children.CollectionChanged -= Children_CollectionChanged;
+        }
+        Bindings.Update();
+        if (Block is null)
+        {
+            _host?.Unregister(this);
+            if (TextEditor is not null) { _loading = true; TextEditor.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, ""); _loading = false; }
+            return;
+        }
+        Block.PropertyChanged += Block_PropertyChanged;
+        Block.Children.CollectionChanged += Children_CollectionChanged;
+        _host ??= FindHost();
+        _host?.Register(this);
+        ReloadAll();
+    }
+
+    /// <summary>Attaches the child template lazily (see the XAML comment) and points the list at the children.</summary>
+    private void EnsureChildren()
+    {
+        if (Block is null) return;
+        if (ChildrenList.ItemTemplate is null)
+        {
+            if (Block.Children.Count == 0 || Block.IsColumnList || Block.IsTable) return;
+            ChildrenList.ItemTemplate = (DataTemplate)Application.Current.Resources["KernoBlockTemplate"];
+        }
+        if (!ReferenceEquals(ChildrenList.ItemsSource, Block.Children)) ChildrenList.ItemsSource = Block.IsColumnList || Block.IsTable ? null : Block.Children;
+    }
+
+    /// <summary>
+    /// Block text color. The default must come from the theme (not a looked-up brush, which is fixed to one
+    /// theme), so it is cleared rather than set.
+    /// </summary>
+    private void ApplyColor()
+    {
+        if (TextEditor is null || Block is null) return;
+        var color = Block.Color;
+        if (color is "default" || color.EndsWith("_background", StringComparison.Ordinal)) TextEditor.ClearValue(Control.ForegroundProperty);
+        else TextEditor.Foreground = Bind.BlockForeground(color);
+    }
+
+    private void ReloadAll()
+    {
+        EnsureChildren();
+        ApplyColor();
+        ReloadText();
+        ReloadCode();
+        ReloadImage();
+        RebuildColumns();
+        RebuildTable();
+    }
+
+    private void Block_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(BlockViewModel.ContentVersion): ReloadText(); ReloadCode(); break;
+            case nameof(BlockViewModel.Type):
+                if (!Block!.IsText && TextEditor is not null)
+                {
+                    // the hidden rich editor must not keep the old text (it would be forwarded as typing)
+                    TextEditor.Document.GetText(Microsoft.UI.Text.TextGetOptions.None, out var stale);
+                    _staleText = stale.TrimEnd('\r');
+                    if (!_inTextChanging) { _loading = true; TextEditor.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, ""); _loading = false; _staleText = ""; }
+                    // inside TextChanging the document cannot be replaced; ForwardToCode strips the stale text later
+                }
+                DispatcherQueue.TryEnqueue(ReloadAll);
+                break;
+            case nameof(BlockViewModel.AssetPath): ReloadImage(); break;
+            case nameof(BlockViewModel.Columns): RebuildTable(); break;
+            case nameof(BlockViewModel.Color): ApplyColor(); break;
+        }
+    }
+
+    private void Children_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        EnsureChildren();
+        RebuildColumns();
+        RebuildTable();
+    }
+
+    // ------------------------------------------------------------------ helpers for x:Bind
+
+    public GridLength GutterWidth(bool isColumn) => new(isColumn ? 0 : 44);
+    public Thickness ChildIndent(bool isColumn, bool isSynced) => new(isColumn || isSynced ? 0 : 24, 0, 0, 0);
+    public string PlaceholderFor(bool focused, string placeholder, bool heading) => focused || heading ? placeholder : "";
+    public string DatabaseHint(bool db) => db ? "  · open to see its rows" : "";
+    public string FileLabel(string name, bool has) => has ? name : "No file yet";
+    public string FileButtonText(bool has) => has ? "Open" : "Upload…";
+    public string BookmarkHost(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
+
+    private PageEditorView? FindHost()
+    {
+        DependencyObject? p = this;
+        while (p is not null)
+        {
+            p = VisualTreeHelper.GetParent(p);
+            if (p is PageEditorView host) return host;
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ text
+
+    private void TextBox_Loaded(object sender, RoutedEventArgs e)
+    {
+        ApplyColor();
+        ReloadText();
+    }
+
+    private void ReloadText()
+    {
+        if (Block is not { IsText: true } || TextEditor is null) return;
+        if (_inTextChanging)
+        {
+            // the document cannot be replaced while it is reporting a change: do it right after
+            if (!_reloadAfterChanging)
+            {
+                _reloadAfterChanging = true;
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () => { _reloadAfterChanging = false; ForceReload(); });
+            }
+            return;
+        }
+        _loading = true;
+        try
+        {
+            var focused = TextEditor.FocusState != FocusState.Unfocused;
+            if (focused && _lastSent is not null && Editor is not null)
+            {
+                var now = RichTextBridge.Read(TextEditor, out var nowMap);
+                if (!now.Equals(_lastSent) && !now.Equals(Block.Content))
+                {
+                    // The user typed on while the model was transforming older text: keep what is on screen. Deferred,
+                    // because we are inside the model's own change notification; the model's caret request is dropped.
+                    _map = nowMap;
+                    _lastSent = now;
+                    var block = Block;
+                    _host?.CancelFocus(block.Id);
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (!ReferenceEquals(Block, block) || TextEditor is null) return;
+                        var latest = RichTextBridge.Read(TextEditor, out _map);
+                        _lastSent = latest;
+                        _host?.ClearCancelledFocus(); // the model's stale request (if any) has been dropped by now
+                        Editor?.TextChanged(block, latest, RichTextBridge.Selection(TextEditor, _map).Start);
+                    });
+                    return;
+                }
+            }
+            var caret = focused ? RichTextBridge.Selection(TextEditor, _map).Start : 0;
+            RichTextBridge.Load(TextEditor, Block.Content);
+            RichTextBridge.Read(TextEditor, out _map);
+            _lastSent = Block.Content; // the screen now matches the model (otherwise redo looked like typing)
+            if (focused) RichTextBridge.SetCaret(TextEditor, _map, Math.Min(caret, _map.VisibleLength));
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    /// <summary>
+    /// Synchronous, per-edit report to the model (TextChanged is coalesced and arrives late, which made shortcuts
+    /// act on stale text). A model change (e.g. a shortcut) is applied to the document right after this edit.
+    /// </summary>
+    private void TextBox_TextChanging(RichEditBox sender, RichEditBoxTextChangingEventArgs args)
+    {
+        if (!args.IsContentChanging) return;
+        _inTextChanging = true;
+        try { ReportText(); }
+        finally { _inTextChanging = false; }
+    }
+
+    private bool _inTextChanging;
+    private string _staleText = "";
+    private bool _reloadAfterChanging;
+
+    /// <summary>The document is about to be replaced; caret requests must wait for that.</summary>
+    internal bool IsReloadPending => (_reloadAfterChanging || _inTextChanging) && Block is { IsText: true };
+
+    /// <summary>Inside this view's TextChanging handler focus must not move yet.</summary>
+    internal bool IsReportingText => _inTextChanging;
+
+    // Fallback for changes TextChanging did not report (e.g. formatting)
+    private void TextBox_TextChanged(object sender, RoutedEventArgs e) => ReportText();
+
+    private void ReportText()
+    {
+        if (_loading || Block is null || Editor is null) return;
+        if (!Block.IsText)
+        {
+            ForwardToCode();
+            return;
+        }
+        var content = RichTextBridge.Read(TextEditor, out _map);
+        if (content.Equals(Block.Content)) return;
+        var (caret, _) = RichTextBridge.Selection(TextEditor, _map);
+        _lastSent = content;
+        Editor.TextChanged(Block, content, caret);
+        _host?.UpdatePickerPosition(this);
+    }
+
+    private void TextBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (Block is null) return;
+        Editor?.BlockFocused(Block);
+        _host?.SetActive(this);
+    }
+
+    private void Editor_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (Block is null) return;
+        Editor?.BlockFocused(Block);
+        _host?.SetActive(this);
+    }
+
+    private void TextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (Block is not null) Block.IsFocused = false;
+        Editor?.FlushPending();
+    }
+
+    private static bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(CoreVirtualKeyStates.Down);
+
+    private async void TextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (Block is null || Editor is not { } ed) return;
+        if (!Block.IsText) return; // stray keys in the hidden editor of a converted block go to ForwardToCode
+        var ctrl = Down(VirtualKey.Control);
+        var shift = Down(VirtualKey.Shift);
+
+        // TextChanged events are coalesced, so a fast typist (or a test) can press Enter before the model has seen
+        // the last characters: sync the document into the model before acting on structural keys.
+        var current = RichTextBridge.Read(TextEditor, out _map);
+        var (start, end) = RichTextBridge.Selection(TextEditor, _map);
+        if (!current.Equals(Block.Content) && e.Key is VirtualKey.Enter or VirtualKey.Back or VirtualKey.Delete or VirtualKey.Tab or VirtualKey.Up or VirtualKey.Down or VirtualKey.Escape or VirtualKey.Space)
+        {
+            _lastSent = current;
+            ed.TextChanged(Block, current, start);
+            start = Math.Min(start, Block.Content.Length());
+            end = Math.Min(end, Block.Content.Length());
+        }
+
+        // Block shortcuts ("# ", "- ", "[] "…) also fire on the space key itself, independent of TextChanged timing.
+        if (e.Key == VirtualKey.Space && !ctrl && start == end && Block.IsText
+            && MarkdownShortcuts.MatchBlock(current.PlainText[..Math.Min(start, current.PlainText.Length)] + " ") is not null)
+        {
+            e.Handled = true;
+            ed.TextChanged(Block, current.InsertText(start, " "), start + 1);
+            return;
+        }
+        var pickerOpen = ed.Slash.IsOpen || ed.Mention.IsOpen;
+        var picker = ed.Slash.IsOpen ? ed.Slash : ed.Mention;
+
+        switch (e.Key)
+        {
+            case VirtualKey.Enter when !shift:
+                e.Handled = true;
+                if (pickerOpen) ed.AcceptPicker(); else ed.Enter(Block, start);
+                return;
+            case VirtualKey.Escape:
+                e.Handled = true;
+                if (pickerOpen) ed.ClosePickers();
+                else { ed.Select(Block); _host?.FocusSelectionMode(); }
+                return;
+            case VirtualKey.Up when pickerOpen: e.Handled = true; picker.MoveSelection(-1); return;
+            case VirtualKey.Down when pickerOpen: e.Handled = true; picker.MoveSelection(1); return;
+            case VirtualKey.Up when ctrl && shift: e.Handled = true; ed.MoveBlock(Block, -1, start); return;
+            case VirtualKey.Down when ctrl && shift: e.Handled = true; ed.MoveBlock(Block, 1, start); return;
+            case VirtualKey.Up when !shift && OnFirstLine(): e.Handled = ed.MoveFocus(Block, -1); return;
+            case VirtualKey.Down when !shift && OnLastLine(): e.Handled = ed.MoveFocus(Block, 1); return;
+            case VirtualKey.Back when start == 0 && end == 0:
+                e.Handled = ed.BackspaceAtStart(Block);
+                return;
+            case VirtualKey.Delete when start == end && start >= _map.VisibleLength:
+                e.Handled = ed.DeleteAtEnd(Block);
+                return;
+            case VirtualKey.Tab:
+                e.Handled = true;
+                if (shift) ed.Outdent(Block, start); else ed.Indent(Block, start);
+                return;
+        }
+
+        if (!ctrl) return;
+        switch (e.Key)
+        {
+            case VirtualKey.Z when !shift: e.Handled = true; ed.Undo(); return;
+            case VirtualKey.Y:
+            case VirtualKey.Z when shift: e.Handled = true; ed.Redo(); return;
+            case VirtualKey.B: e.Handled = true; ed.ToggleMark(Block, start, end, MarkKind.Bold); Restore(start, end); return;
+            case VirtualKey.I: e.Handled = true; ed.ToggleMark(Block, start, end, MarkKind.Italic); Restore(start, end); return;
+            case VirtualKey.U: e.Handled = true; ed.ToggleMark(Block, start, end, MarkKind.Underline); Restore(start, end); return;
+            case VirtualKey.E: e.Handled = true; ed.ToggleMark(Block, start, end, MarkKind.Code); Restore(start, end); return;
+            case VirtualKey.S when shift: e.Handled = true; ed.ToggleMark(Block, start, end, MarkKind.Strike); Restore(start, end); return;
+            case VirtualKey.D: e.Handled = true; ed.Duplicate(Block); return;
+            case VirtualKey.A when start == 0 && end >= _map.VisibleLength:
+                e.Handled = true;
+                ed.SelectAll();
+                _host?.FocusSelectionMode();
+                return;
+            case VirtualKey.K when end > start:
+            {
+                e.Handled = true;
+                var url = await _host!.PromptLinkAsync();
+                if (url is not null) { ed.SetLink(Block, start, end, url.Length == 0 ? null : url); Restore(start, end); }
+                return;
+            }
+        }
+    }
+
+    private void Restore(int start, int end)
+    {
+        if (TextEditor is null) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            RichTextBridge.Read(TextEditor, out _map);
+            RichTextBridge.Select(TextEditor, _map, start, end);
+        });
+    }
+
+    private bool OnFirstLine()
+    {
+        var sel = TextEditor.Document.Selection;
+        return sel.GetIndex(Microsoft.UI.Text.TextRangeUnit.Line) <= 1;
+    }
+
+    private bool OnLastLine()
+    {
+        var doc = TextEditor.Document;
+        var last = doc.GetRange(int.MaxValue, int.MaxValue).GetIndex(Microsoft.UI.Text.TextRangeUnit.Line);
+        return doc.Selection.GetIndex(Microsoft.UI.Text.TextRangeUnit.Line) >= last;
+    }
+
+    private async void TextBox_Paste(object sender, TextControlPasteEventArgs e)
+    {
+        if (Block is null || Editor is not { } ed) return;
+        e.Handled = true;
+        var (start, end) = RichTextBridge.Selection(TextEditor, _map);
+        var content = DataTransferManagerContent();
+        if (content.Contains(StandardDataFormats.StorageItems))
+        {
+            var items = await content.GetStorageItemsAsync();
+            ed.DropFiles(Block, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+            return;
+        }
+        if (content.Contains(StandardDataFormats.Bitmap))
+        {
+            var path = await _host!.SaveClipboardBitmapAsync(content);
+            if (path is not null) ed.DropFiles(Block, [path]);
+            return;
+        }
+        if (!content.Contains(StandardDataFormats.Text)) return;
+        var text = await content.GetTextAsync();
+        if (end > start)
+        {
+            var cut = Block.Content.Delete(start, end);
+            ed.TextChanged(Block, cut, start);
+        }
+        ed.Paste(ed.Find(Block.Id) ?? Block, start, text);
+    }
+
+    private static DataPackageView DataTransferManagerContent() => Clipboard.GetContent();
+
+    /// <summary>
+    /// Puts the caret at a visible position (−1 = end). A freshly created block may not be able to take focus
+    /// yet (x:Load content not realized or not arranged), so this retries for a short while.
+    /// </summary>
+    public void FocusAt(int caret, int attempt = 0)
+    {
+        if (Block is null) return;
+        bool Retry()
+        {
+            // High priority: keys the user types meanwhile must not overtake the focus change
+            if (attempt < 30) DispatcherQueue.TryEnqueue(attempt < 10 ? Microsoft.UI.Dispatching.DispatcherQueuePriority.High : Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FocusAt(caret, attempt + 1));
+            return true;
+        }
+        if (Block.IsText)
+        {
+            if (TextEditor is null || TextEditor.XamlRoot is null) { Retry(); return; }
+            if (!TextEditor.Focus(FocusState.Programmatic)) { Retry(); return; }
+            RichTextBridge.Read(TextEditor, out _map);
+            RichTextBridge.SetCaret(TextEditor, _map, caret < 0 ? _map.VisibleLength : Math.Min(caret, _map.VisibleLength));
+            if (Block.ConsumeTypingReset()) RichTextBridge.ClearTypingMarks(TextEditor);
+        }
+        else if (Block.IsCode)
+        {
+            if (CodeBox is not null && CodeBox.XamlRoot is null) UpdateLayout();
+            if (CodeBox is null || CodeBox.XamlRoot is null || !CodeBox.Focus(FocusState.Programmatic)) { Retry(); return; }
+            CodeBox.SelectionStart = caret < 0 ? CodeBox.Text.Length : Math.Min(caret, CodeBox.Text.Length);
+        }
+        else if (Block.IsEquation && EquationBox is not null)
+        {
+            EquationBox.Focus(FocusState.Programmatic);
+        }
+        StartBringIntoView();
+    }
+
+    /// <summary>Caret position relative to <paramref name="relativeTo"/> (for placing the slash menu).</summary>
+    public Point CaretPosition(UIElement relativeTo)
+    {
+        if (Block is not { IsText: true } || TextEditor is null) return TransformToVisual(relativeTo).TransformPoint(new Point(44, ActualHeight));
+        TextEditor.Document.Selection.GetRect(Microsoft.UI.Text.PointOptions.ClientCoordinates, out var rect, out _);
+        return TextEditor.TransformToVisual(relativeTo).TransformPoint(new Point(rect.X, rect.Bottom + 4));
+    }
+
+    /// <summary>
+    /// After "```" the block becomes code, but keys typed before the code box has focus still land in the (now
+    /// hidden) rich editor. Move that text into the code block and hand the caret over.
+    /// </summary>
+    private void ForwardToCode()
+    {
+        if (Block is not { IsCode: true } block || TextEditor is null) return;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+        {
+            if (!ReferenceEquals(Block, block) || TextEditor is null) return;
+            TextEditor.Document.GetText(Microsoft.UI.Text.TextGetOptions.None, out var raw);
+            var text = raw.TrimEnd('\r');
+            if (_staleText.Length > 0 && text.StartsWith(_staleText, StringComparison.Ordinal)) text = text[_staleText.Length..];
+            _staleText = "";
+            var typed = text.Replace('\r', '\n').Replace('\v', '\n');
+            if (raw.Length > 0) // always empty the hidden editor so nothing is forwarded twice
+            {
+                _loading = true;
+                TextEditor.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "");
+                _loading = false;
+            }
+            if (typed.Length == 0) { FocusAt(-1); return; }
+            Editor?.TextChanged(block, RichText.Plain(block.Content.PlainText + typed), -1);
+            ReloadCode();
+            FocusAt(-1);
+        });
+    }
+
+    /// <summary>Replaces the document with the model text and applies a pending caret request.</summary>
+    private void ForceReload()
+    {
+        if (Block is not { IsText: true } || TextEditor is null) return;
+        _loading = true;
+        try
+        {
+            RichTextBridge.Load(TextEditor, Block.Content);
+            RichTextBridge.Read(TextEditor, out _map);
+            _lastSent = Block.Content;
+        }
+        finally { _loading = false; }
+        _host?.ApplyPendingFocusFor(Block.Id);
+    }
+
+    // ------------------------------------------------------------------ code / equation
+
+    private void CodeBox_Loaded(object sender, RoutedEventArgs e) => ReloadCode();
+
+    private void ReloadCode()
+    {
+        if (Block is not { IsCode: true } || CodeBox is null) return;
+        var text = Block.Content.PlainText;
+        var onScreen = CodeBox.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+        if (onScreen == text) { _lastCodeSent = text; return; }
+        if (onScreen != _lastCodeSent && CodeBox.FocusState != FocusState.Unfocused)
+        {
+            // typed but not reported yet (this reload was queued behind the keys): keep it and report it
+            _lastCodeSent = onScreen;
+            Editor?.TextChanged(Block, RichText.Plain(onScreen), -1);
+            return;
+        }
+        _codeLoading = true;
+        CodeBox.Text = text;
+        _codeLoading = false;
+        _lastCodeSent = text;
+    }
+
+    private void CodeBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_codeLoading || Block is null) return;
+        _lastCodeSent = CodeBox.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+        Editor?.TextChanged(Block, RichText.Plain(_lastCodeSent), -1);
+    }
+
+    private void CodeBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (Block is null || Editor is not { } ed) return;
+        var ctrl = Down(VirtualKey.Control);
+        if (e.Key == VirtualKey.Tab && !Down(VirtualKey.Shift))
+        {
+            e.Handled = true;
+            var pos = CodeBox.SelectionStart;
+            CodeBox.Text = CodeBox.Text.Insert(pos, "    ");
+            CodeBox.SelectionStart = pos + 4;
+        }
+        else if (ctrl && e.Key == VirtualKey.Z) { e.Handled = true; ed.Undo(); }
+        else if (ctrl && e.Key == VirtualKey.Y) { e.Handled = true; ed.Redo(); }
+        else if (e.Key == VirtualKey.Escape) { e.Handled = true; ed.Select(Block); _host?.FocusSelectionMode(); }
+        else if (e.Key == VirtualKey.Back && CodeBox.Text.Length == 0) { e.Handled = true; ed.TurnInto(Block, BlockTypes.Paragraph); }
+    }
+
+    private void Language_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Block is not null && LanguageBox.SelectedItem is string lang && lang != Block.Language) Editor?.SetLanguage(Block, lang);
+    }
+
+    private void EquationBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (Block is not null) Editor?.SetExpression(Block, EquationBox.Text);
+    }
+
+    // ------------------------------------------------------------------ markers and widgets
+
+    private void Todo_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.ToggleChecked(Block); }
+    private void Toggle_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.ToggleOpen(Block); }
+
+    private void CalloutEmoji_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (Block is not null && e.ClickedItem is string emoji) Editor?.SetCalloutIcon(Block, emoji);
+        CalloutFlyout.Hide();
+    }
+
+    private void Link_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.OpenLinked(Block); }
+    private async void Upload_Click(object sender, RoutedEventArgs e) { if (Block is not null && Editor is not null) await Editor.UploadAsset(Block); }
+
+    private async void File_Click(object sender, RoutedEventArgs e)
+    {
+        if (Block is null || Editor is null) return;
+        if (Block.AssetPath is { } path) await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
+        else await Editor.UploadAsset(Block);
+    }
+
+    private void Caption_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (Block is not null && sender is Microsoft.UI.Xaml.Controls.TextBox tb) Editor?.SetCaption(Block, tb.Text);
+    }
+
+    private void BookmarkBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter || Block is null) return;
+        e.Handled = true;
+        Editor?.SetUrl(Block, BookmarkBox.Text);
+    }
+
+    private async void Bookmark_Click(object sender, RoutedEventArgs e)
+    {
+        if (Block is not null && Uri.TryCreate(Block.Url, UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https"))
+            await Launcher.LaunchUriAsync(uri);
+    }
+
+    private void Toc_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id }) Editor?.Focus(id, 0);
+    }
+
+    private void ReloadImage()
+    {
+        if (Block is not { IsImage: true } || ImageView is null) return;
+        ImageView.Source = Block.AssetPath is { } p ? new BitmapImage(new Uri(p)) : null;
+    }
+
+    // ------------------------------------------------------------------ columns and tables (built in code)
+
+    private void RebuildColumns()
+    {
+        if (Block is not { IsColumnList: true } || ColumnsGrid is null) return;
+        ColumnsGrid.Children.Clear();
+        ColumnsGrid.ColumnDefinitions.Clear();
+        for (var i = 0; i < Block.Children.Count; i++)
+        {
+            ColumnsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var col = new BlockView { Block = Block.Children[i] };
+            Grid.SetColumn(col, i);
+            ColumnsGrid.Children.Add(col);
+        }
+    }
+
+    private void RebuildTable()
+    {
+        if (Block is not { IsTable: true } || TableGrid is null) return;
+        TableGrid.Children.Clear();
+        TableGrid.RowDefinitions.Clear();
+        TableGrid.ColumnDefinitions.Clear();
+        for (var c = 0; c < Block.Columns; c++) TableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
+        var divider = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
+        for (var r = 0; r < Block.Children.Count; r++)
+        {
+            TableGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var row = Block.Children[r];
+            foreach (var cell in row.Cells)
+            {
+                if (cell.Index >= Block.Columns) continue;
+                var box = new Microsoft.UI.Xaml.Controls.TextBox
+                {
+                    Text = cell.Text, BorderThickness = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    TextWrapping = TextWrapping.Wrap, Padding = new Thickness(8, 6, 8, 6), Tag = cell,
+                };
+                box.LostFocus += (s, _) => { if (s is Microsoft.UI.Xaml.Controls.TextBox t && t.Tag is CellViewModel cv) Editor?.SetCell(cv, t.Text); };
+                var border = new Border { BorderBrush = divider, BorderThickness = new Thickness(0, 0, 1, 1), Child = box };
+                Grid.SetRow(border, r);
+                Grid.SetColumn(border, cell.Index);
+                TableGrid.Children.Add(border);
+            }
+        }
+    }
+
+    private void AddRow_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.AddTableRow(Block); }
+    private void AddColumn_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.AddTableColumn(Block); }
+
+    // ------------------------------------------------------------------ gutter, menu, drag & drop
+
+    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e) => Gutter.Opacity = 1;
+    private void Root_PointerExited(object sender, PointerRoutedEventArgs e) => Gutter.Opacity = 0;
+
+    private void Plus_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.InsertBelowWithMenu(Block); }
+
+    private void Handle_Click(object sender, RoutedEventArgs e)
+    {
+        if (Block is null || Editor is null) return;
+        if (Down(VirtualKey.Shift)) { Editor.Select(Block, extend: true); _host?.FocusSelectionMode(); return; }
+        BlockMenu.ShowAt(Handle);
+    }
+
+    private void BlockMenu_Opening(object sender, object e)
+    {
+        BlockMenu.Items.Clear();
+        if (Block is null || Editor is not { } ed) return;
+        var b = Block;
+        MenuFlyoutItem Item(string text, string glyph, Action action)
+        {
+            var i = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            i.Click += (_, _) => action();
+            return i;
+        }
+        BlockMenu.Items.Add(Item("Delete", "", () => ed.Delete(b)));
+        BlockMenu.Items.Add(Item("Duplicate", "", () => ed.Duplicate(b)));
+        if (b.IsText)
+        {
+            var turn = new MenuFlyoutSubItem { Text = "Turn into", Icon = new FontIcon { Glyph = "" } };
+            foreach (var k in BlockCatalog.TurnInto)
+            {
+                var item = new MenuFlyoutItem { Text = k.Label };
+                item.Click += (_, _) => ed.TurnInto(b, k.Id);
+                turn.Items.Add(item);
+            }
+            BlockMenu.Items.Add(turn);
+        }
+        var color = new MenuFlyoutSubItem { Text = "Color", Icon = new FontIcon { Glyph = "" } };
+        foreach (var c in BlockCatalog.Colors)
+        {
+            foreach (var variant in c == "default" ? [c] : new[] { c, c + "_background" })
+            {
+                var item = new MenuFlyoutItem { Text = variant.Replace("_", " "), Background = Bind.BlockBackground(variant, false) };
+                if (Bind.BlockForeground(variant) is { } fg) item.Foreground = fg;
+                item.Click += (_, _) => ed.SetColor(b, variant);
+                color.Items.Add(item);
+            }
+        }
+        BlockMenu.Items.Add(color);
+        BlockMenu.Items.Add(new MenuFlyoutSeparator());
+        BlockMenu.Items.Add(Item("Move up", "", () => ed.MoveBlock(b, -1, 0)));
+        BlockMenu.Items.Add(Item("Move down", "", () => ed.MoveBlock(b, 1, 0)));
+    }
+
+    private void Handle_DragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        if (Block is null) { args.Cancel = true; return; }
+        args.Data.SetText(DragPrefix + Block.Id);
+        args.Data.RequestedOperation = DataPackageOperation.Move;
+    }
+
+    private Placement PlacementFor(DragEventArgs e) =>
+        e.GetPosition(Root).Y < Root.ActualHeight / 2 ? Placement.Before : Placement.After;
+
+    private void Root_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(StandardDataFormats.StorageItems) || e.DataView.Contains(StandardDataFormats.Text))
+        {
+            e.AcceptedOperation = e.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.Move;
+            DropLine.VerticalAlignment = PlacementFor(e) == Placement.Before ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+            DropLine.Visibility = Visibility.Visible;
+            e.Handled = true;
+        }
+    }
+
+    private void Root_DragLeave(object sender, DragEventArgs e) => DropLine.Visibility = Visibility.Collapsed;
+
+    private async void Root_Drop(object sender, DragEventArgs e)
+    {
+        DropLine.Visibility = Visibility.Collapsed;
+        if (Block is null || Editor is not { } ed) return;
+        e.Handled = true;
+        if (e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            ed.DropFiles(Block, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+            return;
+        }
+        var text = await e.DataView.GetTextAsync();
+        if (text.StartsWith(DragPrefix, StringComparison.Ordinal))
+            ed.MoveBlocks(text[DragPrefix.Length..], Block.Id, PlacementFor(e));
+    }
+}

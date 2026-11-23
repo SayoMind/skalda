@@ -46,7 +46,36 @@ public static class Bind
         (Color.FromArgb(255, 224, 195, 252), Color.FromArgb(255, 142, 197, 252)),
     ];
 
+    private static readonly Dictionary<string, Color> BlockColors = new()
+    {
+        ["gray"] = Color.FromArgb(255, 120, 119, 116), ["brown"] = Color.FromArgb(255, 159, 107, 83), ["orange"] = Color.FromArgb(255, 217, 115, 13),
+        ["yellow"] = Color.FromArgb(255, 203, 145, 47), ["green"] = Color.FromArgb(255, 68, 131, 97), ["blue"] = Color.FromArgb(255, 51, 126, 169),
+        ["purple"] = Color.FromArgb(255, 144, 101, 176), ["pink"] = Color.FromArgb(255, 193, 76, 138), ["red"] = Color.FromArgb(255, 212, 76, 71),
+    };
+
+    /// <summary>Text brush for a Notion block color ("red"); background variants keep the default text color.</summary>
+    public static Brush? BlockForeground(string color) =>
+        BlockColors.TryGetValue(color, out var c) ? new SolidColorBrush(c) : null;
+
+    /// <summary>Background for "red_background" etc. (translucent so it works in both themes), or the selection highlight.</summary>
+    public static Brush BlockBackground(string color, bool selected)
+    {
+        if (selected) return (Brush)Application.Current.Resources["AccentFillColorSelectedTextBackgroundBrush"] is SolidColorBrush s
+            ? new SolidColorBrush(Color.FromArgb(60, s.Color.R, s.Color.G, s.Color.B))
+            : new SolidColorBrush(Color.FromArgb(60, 0, 120, 215));
+        if (color.EndsWith("_background", StringComparison.Ordinal) && BlockColors.TryGetValue(color[..^11], out var c))
+            return new SolidColorBrush(Color.FromArgb(48, c.R, c.G, c.B));
+        return new SolidColorBrush(Colors.Transparent);
+    }
+
     /// <summary>Brush for a page cover value: "gradient:&lt;n&gt;", "color:#RRGGBB"; anything else is neutral.</summary>
+    public static Brush CoverBrush(string? cover, string? imagePath)
+    {
+        if (imagePath is not null && File.Exists(imagePath))
+            return new ImageBrush { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(imagePath)), Stretch = Stretch.UniformToFill };
+        return CoverBrush(cover);
+    }
+
     public static Brush CoverBrush(string? cover)
     {
         if (cover is not null && cover.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cover[9..], out var n))
