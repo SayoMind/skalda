@@ -1,0 +1,261 @@
+# Kerno — Architecture
+
+Kerno is a local-first, 100% offline block-based workspace for Windows with a native WinUI 3 UI.
+The domain lives in a portable .NET core so it can later be hosted on Linux/macOS/Android.
+
+## Toolchain (pinned)
+
+| Item | Version | Notes |
+|---|---|---|
+| .NET SDK | 10.0.404 (LTS) | The spec asked for .NET 8/9; both reach end of support in Nov 2026, so the current LTS is used. Core still has no Windows dependency. |
+| Windows App SDK | 2.7.0 | Unpackaged and self-contained (`WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`) |
+| Windows SDK BuildTools | 10.0.28000.2957 | No Visual Studio needed; `dotnet build` is enough |
+| Microsoft.Data.Sqlite | 10.0.15 | Bundled `e_sqlite3` with FTS5, JSON1 and WAL (checked at runtime by `SqliteCapabilities`) |
+| CommunityToolkit.Mvvm | 8.4.2 | ViewModels (source generators) |
+| xUnit 2.9.3 / FlaUI.UIA3 5.0.0 | | Core tests / UI automation |
+
+Package versions are central (`Directory.Packages.props`). Shared build settings are in `Directory.Build.props`.
+
+## Solution layout
+
+```
+Kerno.sln
+├─ src/
+│  ├─ Kerno.Core/            net10.0 — NO Windows/WinUI references (enforced by ArchitectureTests)
+│  │  ├─ Storage/            SQLite connection, migrations, repositories, FTS5 indexer
+│  │  ├─ Model/              Block, Page, RichText (spans + marks), Database schema types
+│  │  ├─ Editing/            Operations (insert/delete/update/move), Undo/Redo stack, block transforms
+│  │  ├─ Databases/          Property types, values, filters (AND/OR trees), sorts, grouping, rollups
+│  │  ├─ Formulas/           Lexer → Pratt parser → AST → evaluator (Notion 2.0-compatible syntax)
+│  │  ├─ Assets/             Content-addressed file store (SHA-256) under <vault>/assets
+│  │  ├─ History/            Page snapshots, trash (soft delete / restore / purge)
+│  │  ├─ Search/             FTS5 queries, ranking, snippets
+│  │  └─ NotionCompat/       Notion export ZIP import/export, Markdown/CSV/HTML/JSON, Notion API JSON
+│  ├─ Kerno.ViewModels/      net10.0, CommunityToolkit.Mvvm — platform-neutral view models (no WinUI;
+│  │                         enforced by its ArchitectureTests): MainViewModel, sidebar tree, tabs,
+│  │                         search, trash, AppSettings/SettingsStore, LaunchOptions, VaultLauncher,
+│  │                         IDialogService (implemented by the UI layer)
+│  └─ Kerno.UI.WinUI/        net10.0-windows10.0.19041.0, WinUI 3 — a thin view layer that binds (x:Bind)
+│     ├─ Views/              PageView (and later the block editor, database views, pickers)
+│     ├─ Helpers/            x:Bind functions (Bind), snippet highlighting, resize-cursor splitter
+│     └─ Services/           Windows-only adapters (ContentDialog, folder picker)
+└─ tests/
+   ├─ Kerno.Core.Tests/       xUnit: storage, formulas, DB engine, undo, trash, FTS, Notion round-trip
+   ├─ Kerno.ViewModels.Tests/ xUnit: shell behaviour without a window (fake dialogs, temp vaults)
+   └─ Kerno.UI.Tests/         FlaUI drives the real Kerno.exe through UI Automation
+```
+
+### Dependency rule
+
+`Kerno.UI.WinUI → Kerno.ViewModels → Kerno.Core → Microsoft.Data.Sqlite`. Core never references the UI,
+and the view models never reference WinUI. Platform services
+(clipboard, dialogs, OS theme) are defined as interfaces in Core where Core needs them, and are
+implemented in the UI layer. `ArchitectureTests` fails the build if Core picks up a Windows/WinUI
+assembly or a `-windows` TFM.
+
+## Vault (workspace) on disk
+
+A vault is a plain folder. To move or back up a workspace, copy the folder.
+
+```
+<Vault>/
+├─ kerno.db          SQLite, journal_mode=WAL, foreign_keys=ON
+├─ kerno.db-wal/-shm (transient)
+├─ vault.json        { "formatVersion": 1, "name": "...", "id": "..." }
+└─ assets/
+   └─ ab/abcdef…(sha256).ext    content-addressed, deduplicated
+```
+
+Default vault: `%USERPROFILE%\Documents\Kerno\Default`. The user can create or open other vaults.
+The app-level settings (recent vaults, theme) live in `%LOCALAPPDATA%\Kerno\settings.json`.
+Crash logs go to `%LOCALAPPDATA%\Kerno\logs`.
+
+## Data model
+
+Everything visible is a **block**. A page is a block of type `page`. A database is a block of type
+`database` (full-page or inline). A database row is a `page` whose parent is the database.
+Ordering uses **fractional index keys** (`sort_key TEXT`), so a move or insert rewrites only one row.
+
+### Schema (migration 1)
+
+```sql
+PRAGMA user_version = <schema version>;
+
+CREATE TABLE blocks (
+  id          TEXT PRIMARY KEY,            -- GUID (N format)
+  type        TEXT NOT NULL,               -- paragraph, heading_1..3, bulleted, numbered, todo, toggle,
+                                           -- toggle_heading_1..3, quote, callout, divider, toc, code,
+                                           -- table, table_row, image, file, bookmark, equation,
+                                           -- synced_source, synced_ref, page, database, linked_view,
+                                           -- column_list, column
+  parent_id   TEXT REFERENCES blocks(id),  -- NULL = workspace root page
+  page_id     TEXT,                        -- nearest ancestor page (for fast page loads)
+  sort_key    TEXT NOT NULL,               -- fractional index among siblings
+  content     TEXT NOT NULL DEFAULT '[]',  -- JSON rich text: [{t:"text", marks:{b,i,u,s,code,color,bg,link}, mention?, date?, eq?}]
+  props       TEXT NOT NULL DEFAULT '{}',  -- JSON type-specific (checked, language, color, emoji, width ratio…)
+  created_at  INTEGER NOT NULL,            -- unix ms UTC
+  updated_at  INTEGER NOT NULL,
+  deleted_at  INTEGER,                     -- soft delete (trash); NULL = alive
+  deleted_root INTEGER NOT NULL DEFAULT 0  -- 1 = the user deleted this block (restore point)
+);
+CREATE INDEX ix_blocks_parent ON blocks(parent_id, sort_key) WHERE deleted_at IS NULL;
+CREATE INDEX ix_blocks_page   ON blocks(page_id);
+CREATE INDEX ix_blocks_trash  ON blocks(deleted_at) WHERE deleted_root = 1;
+
+CREATE TABLE pages (                       -- 1:1 with blocks of type page/database
+  id            TEXT PRIMARY KEY REFERENCES blocks(id) ON DELETE CASCADE,
+  title         TEXT NOT NULL DEFAULT '',
+  icon          TEXT,                       -- emoji ("📓") or "asset:<sha256>"
+  cover         TEXT,                       -- "gradient:<n>" | "color:#RRGGBB" | "asset:<sha256>"
+  cover_offset  REAL NOT NULL DEFAULT 0.5,  -- vertical position 0..1 (Reposition)
+  font          TEXT NOT NULL DEFAULT 'sans', -- sans | serif | mono
+  small_text    INTEGER NOT NULL DEFAULT 0,
+  full_width    INTEGER NOT NULL DEFAULT 0,
+  locked        INTEGER NOT NULL DEFAULT 0,
+  favorite_key  TEXT                        -- non-NULL = in Favorites, ordered by key
+);
+
+CREATE TABLE db_properties (
+  id          TEXT PRIMARY KEY,
+  database_id TEXT NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  type        TEXT NOT NULL,   -- title,text,number,select,multi_select,status,date,checkbox,url,email,
+                               -- phone,files,relation,rollup,formula,created_time,last_edited_time
+  config      TEXT NOT NULL DEFAULT '{}', -- options/colors, number format, relation target+synced prop,
+                                          -- rollup {relation,property,fn}, formula expression, status groups
+  sort_key    TEXT NOT NULL
+);
+
+CREATE TABLE db_values (                   -- one row per (row page, property); title is pages.title
+  page_id     TEXT NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+  property_id TEXT NOT NULL REFERENCES db_properties(id) ON DELETE CASCADE,
+  value       TEXT NOT NULL,               -- JSON typed value
+  PRIMARY KEY (page_id, property_id)
+);
+
+CREATE TABLE db_views (
+  id          TEXT PRIMARY KEY,
+  database_id TEXT NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+  owner_block TEXT REFERENCES blocks(id) ON DELETE CASCADE, -- linked_view block that owns it (NULL = source db)
+  name        TEXT NOT NULL,
+  type        TEXT NOT NULL,   -- table, board, gallery, list, calendar, timeline
+  config      TEXT NOT NULL DEFAULT '{}', -- filter tree, sorts, group_by, visible/ordered props, widths,
+                                          -- calc per column, card cover/size, date props, hide empty groups
+  sort_key    TEXT NOT NULL
+);
+
+CREATE TABLE db_templates (
+  id TEXT PRIMARY KEY, database_id TEXT NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, payload TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE links (                       -- page mentions / links (for Backlinks)
+  source_block TEXT NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+  source_page  TEXT NOT NULL,
+  target_page  TEXT NOT NULL,
+  PRIMARY KEY (source_block, target_page)
+);
+CREATE INDEX ix_links_target ON links(target_page);
+
+CREATE TABLE assets (
+  hash TEXT PRIMARY KEY, ext TEXT NOT NULL, mime TEXT NOT NULL,
+  size INTEGER NOT NULL, original_name TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+
+CREATE TABLE snapshots (                   -- page version history
+  id TEXT PRIMARY KEY, page_id TEXT NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, reason TEXT NOT NULL, payload BLOB NOT NULL -- gzip JSON subtree
+);
+CREATE INDEX ix_snapshots_page ON snapshots(page_id, created_at DESC);
+
+CREATE VIRTUAL TABLE search USING fts5(
+  page_id UNINDEXED, block_id UNINDEXED, title, body, deleted UNINDEXED,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+```
+
+Notes on the schema as implemented:
+- `page_id` is the nearest page-like ancestor, **not counting the block itself**. So `page_id = P`
+  returns exactly what page P shows: its content tree plus the link blocks of its child pages. Root
+  pages have `NULL`.
+- An FTS row uses its block's SQLite `rowid` as its own `rowid`, so updating a block's index row needs
+  no scan. Page titles go in `title` (on the page block's row); block text goes in `body`.
+- An extra index, `ix_blocks_children_all (parent_id)`, covers subtree walks that include trashed rows.
+
+The indexer in Core (not SQL triggers) keeps the FTS index in sync, because the indexed text is
+plain text taken from rich-text JSON. Deleted items stay indexed with `deleted=1`, so you can
+search the trash.
+
+## Key mechanisms
+
+- **Autosave**: the UI debounces edits for about 400 ms into `Operation`s. Core applies each batch in
+  one SQLite transaction. A snapshot is taken when a page is first edited in a session, then at most
+  every 10 min, and before a restore.
+- **Entry point**: `Workspace` opens or creates a vault. It exposes `Blocks`, `Search`, `Trash`,
+  `Snapshots`, `Assets` and `CreateEditor()`, and raises `Workspace.Changed` after every committed
+  transaction.
+- **Undo/Redo**: each `Operation` (InsertBlock, DeleteBlock, UpdateBlock, MoveBlock, SetPageMeta,
+  SetValue, …) can be inverted. One user gesture is one transaction of operations. The stack is
+  kept per window.
+- **Trash**: deleting sets `deleted_at` on the subtree and `deleted_root=1` on the root. Restore clears
+  them. Purge deletes rows; FK cascades clean up dependent tables. Unreferenced assets are
+  garbage-collected.
+- **Synced blocks**: a `synced_source` holds the children. A `synced_ref` (props.source) renders the
+  source's children, so an edit anywhere changes the single source.
+- **Columns**: `column_list` → `column` (props.ratio) → child blocks.
+- **Relations**: values store target page IDs. A two-way relation stores the paired property id
+  and both sides are updated in one transaction. Rollups and formulas are computed (not stored),
+  with cycle detection.
+- **Database values**: stored cell JSON per type is documented on `Databases.Cells`. Title, created/
+  last-edited time, rollups and formulas are never stored. For queries, cells become `Databases.Value`
+  (null/text/number/bool/date/page/list/error); filters, sorts, grouping, aggregates and formulas all
+  work on `Value`. Select values are option ids on disk and option names at runtime.
+- **Queries**: `DatabaseService.Query(viewId)` runs filter → sort → group → calculate in memory over one
+  database (plus related databases for relations and rollups), loading each one once per query.
+- **Formula pipeline**: `Formulas.Lexer` → `Parser` (Pratt; `a.f(b)` ≡ `f(a,b)`) → AST → `Interpreter`
+  (lazy control flow, `let`/`current`/`index` scopes) and `Builtins`, all over `Databases.Value`.
+  `FormulaEngine` caches parsed formulas, turns every error into an `ErrorValue`, and offers `Check()`
+  for the editor. It plugs into `DatabaseService.FormulaEngine` through `IFormulaEngine`; property
+  access goes through `FormulaContext.Prop`, which is how the evaluator detects cycles.
+- **Formulas**: Notion-2.0-style expression language: `prop("x")`, `if`, `ifs`, `and/or/not`,
+  arithmetic, comparisons, `concat`, `length`, `contains`, `replace`, `format`, `toNumber`, `now`,
+  `dateAdd`, `dateSubtract`, `dateBetween`, `formatDate`, `round/floor/ceil/abs/min/max`, lists
+  (`map/filter` with `current`), `let`.
+
+## UI layer (WinUI 3)
+
+- **Startup**: `App` parses `--vault <folder>` and `--settings-dir <folder>` (`LaunchOptions`; the
+  `KERNO_SETTINGS_DIR` env var also works). It loads `settings.json` and opens the `--vault`, else the
+  last vault, else the default vault. A new vault gets a "Getting started" page (not undoable). If a
+  vault cannot be opened, the app falls back to the default vault and shows the reason in an InfoBar.
+- **Window**: one `MainWindow` with a custom title bar. Only `TitleDragArea` is the drag region, so the
+  buttons in the title bar stay clickable. Mica backdrop and a theme (system/light/dark) with matching
+  caption-button colors. Switching vaults opens a new window on the new folder and closes the old one.
+- **Sidebar**: favorites and a `TreeView` of pages/databases (database rows are not shown), plus a
+  resizable splitter (180–480 px) and a collapsible sidebar (Ctrl+\). The tree is rebuilt from
+  `BlockStore.GetPageTree()` after every change and reconciled in place, so expansion and scroll
+  position survive. Drag and drop: top quarter = before, bottom quarter = after, middle = inside;
+  a move goes through `SidebarViewModel.Move` → `MoveBlock`.
+- **Tabs**: a `TabView` of `PageTabViewModel`s. Open tabs, the active tab, expanded nodes and recent
+  pages are saved per vault id in `settings.json`.
+- **Page**: `PageView` shows the cover, icon (emoji picker), title (edits in place and commits on
+  Enter/blur as one undo step) and the page menu (font, small text, full width, lock, favorite, trash).
+  Until Stage 4, the content is a read-only preview.
+- **Overlays**: search (Ctrl+P/Ctrl+K, arrow keys + Enter, highlighted snippets, recent pages,
+  "include trash") and the trash panel (filter, restore, delete forever, empty — destructive actions are
+  confirmed).
+- **Shortcuts**: Ctrl+N new page, Ctrl+W close tab, Ctrl+Tab / Ctrl+Shift+Tab switch tabs,
+  Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo/redo (text boxes keep their own undo), Esc closes overlays.
+- Pages will render as a virtualised `ItemsRepeater` of block controls; each text block will be a
+  `RichEditBox` bound to the block's rich-text spans (Stage 4).
+- **UI test hooks**: important elements set `AutomationProperties.AutomationId`. Collapsed elements
+  and panels with no automation peer don't appear in UIA, and `TreeView` replaces its own
+  AutomationId. `AppSession` always launches Kerno on a temp vault and temp settings folder.
+
+## Build and run
+
+```powershell
+dotnet build Kerno.sln
+dotnet test Kerno.sln
+dotnet publish src/Kerno.UI.WinUI -c Release -o dist/Kerno
+```

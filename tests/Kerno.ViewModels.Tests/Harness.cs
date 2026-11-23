@@ -1,0 +1,56 @@
+using Kerno.Core;
+
+namespace Kerno.ViewModels.Tests;
+
+public sealed class FakeClock : IClock
+{
+    public long NowMs { get; set; } = 1_800_000_000_000;
+}
+
+public sealed class FakeDialogs : IDialogService
+{
+    public bool ConfirmResult { get; set; } = true;
+    public string? PromptResult { get; set; }
+    public string? FolderResult { get; set; }
+    public List<string> Confirmations { get; } = [];
+
+    public Task<bool> ConfirmAsync(string title, string message, string confirmText) { Confirmations.Add(title); return Task.FromResult(ConfirmResult); }
+    public Task<string?> PromptAsync(string title, string initialText) => Task.FromResult(PromptResult);
+    public Task<string?> PickFolderAsync(string title) => Task.FromResult(FolderResult);
+}
+
+/// <summary>A main view model over a fresh temp vault and settings folder.</summary>
+public sealed class Harness : IDisposable
+{
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "kerno-vm-tests", Guid.NewGuid().ToString("N"));
+    public string VaultDir => Path.Combine(Root, "vault");
+    public string SettingsDir => Path.Combine(Root, "settings");
+    public FakeClock Clock { get; } = new();
+    public FakeDialogs Dialogs { get; } = new();
+    public SettingsStore Store { get; }
+    public AppSettings Settings { get; private set; }
+    public MainViewModel Main { get; private set; }
+
+    public Harness()
+    {
+        Store = SettingsStore.InDirectory(SettingsDir);
+        Settings = Store.Load();
+        Main = Create();
+    }
+
+    private MainViewModel Create() => new(VaultLauncher.Open(VaultDir, Settings, Clock), Settings, Store, Dialogs);
+
+    /// <summary>Closes the window state and reopens it from disk (simulates an app restart).</summary>
+    public void Restart()
+    {
+        Main.Dispose();
+        Settings = Store.Load();
+        Main = Create();
+    }
+
+    public void Dispose()
+    {
+        Main.Dispose();
+        try { Directory.Delete(Root, true); } catch (IOException) { }
+    }
+}

@@ -1,0 +1,160 @@
+using System.Diagnostics;
+using FlaUI.Core;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Capturing;
+using FlaUI.Core.Input;
+using FlaUI.Core.Tools;
+using FlaUI.UIA3;
+
+namespace Kerno.UI.Tests;
+
+/// <summary>
+/// Launches the real Kerno.exe on a private temp vault and settings folder (never the user's own vault)
+/// and exposes its main window through UI Automation.
+/// </summary>
+public sealed class AppSession : IDisposable
+{
+    private readonly bool _ownsRoot;
+
+    public Application App { get; }
+    public UIA3Automation Automation { get; } = new();
+    public Window MainWindow { get; }
+    /// <summary>Folder holding <c>vault/</c> and <c>settings/</c> for this session.</summary>
+    public string Root { get; }
+    public string VaultDir => Path.Combine(Root, "vault");
+    public string SettingsDir => Path.Combine(Root, "settings");
+
+    /// <param name="root">Reuse an existing session folder (to test persistence across restarts).</param>
+    public AppSession(string? root = null, string? exePath = null)
+    {
+        _ownsRoot = root is null;
+        Root = root ?? Path.Combine(Path.GetTempPath(), "kerno-ui-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Root);
+
+        var path = exePath ?? LocateExe();
+        var psi = new ProcessStartInfo(path) { WorkingDirectory = Path.GetDirectoryName(path)! };
+        psi.ArgumentList.Add("--vault");
+        psi.ArgumentList.Add(VaultDir);
+        psi.ArgumentList.Add("--settings-dir");
+        psi.ArgumentList.Add(SettingsDir);
+        App = Application.Launch(psi);
+        MainWindow = App.GetMainWindow(Automation, TimeSpan.FromSeconds(30))
+            ?? throw new InvalidOperationException("Kerno main window did not appear within 30s");
+        MainWindow.SetForeground();
+    }
+
+    /// <summary>Waits for an element by automation id.</summary>
+    public AutomationElement ById(string id, TimeSpan? timeout = null) =>
+        Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(id)), timeout ?? TimeSpan.FromSeconds(10)).Result
+        ?? throw new InvalidOperationException($"Element '{id}' not found");
+
+    /// <summary>Waits for an element by accessible name (optionally inside <paramref name="scope"/>).</summary>
+    public AutomationElement ByName(string name, AutomationElement? scope = null, TimeSpan? timeout = null) =>
+        TryByName(name, scope, timeout ?? TimeSpan.FromSeconds(10)) ?? throw new InvalidOperationException($"Element named '{name}' not found");
+
+    public AutomationElement? TryByName(string name, AutomationElement? scope = null, TimeSpan? timeout = null) =>
+        Retry.WhileNull(() => (scope ?? MainWindow).FindFirstDescendant(cf => cf.ByName(name)), timeout ?? TimeSpan.FromSeconds(2)).Result;
+
+    /// <summary>Waits until <paramref name="condition"/> holds.</summary>
+    public static bool WaitUntil(Func<bool> condition, double seconds = 10) =>
+        Retry.WhileFalse(condition, TimeSpan.FromSeconds(seconds), TimeSpan.FromMilliseconds(100), throwOnTimeout: false, ignoreException: true).Result;
+
+    /// <summary>The element if it is currently in the UIA tree (collapsed elements are not), else null.</summary>
+    public AutomationElement? Find(string automationId) => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId));
+
+    /// <summary>The sidebar page tree (TreeView replaces its own AutomationId with an internal one).</summary>
+    public AutomationElement Tree() =>
+        Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Tree)), TimeSpan.FromSeconds(10)).Result
+        ?? throw new InvalidOperationException("Page tree not found");
+
+    /// <summary>True when a page with this title is visible in the sidebar tree.</summary>
+    public bool TreeHas(string title) => MainWindow.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Tree))
+        ?.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TreeItem).And(cf.ByName(title))) is not null;
+
+    public void Shortcut(params FlaUI.Core.WindowsAPI.VirtualKeyShort[] keys)
+    {
+        MainWindow.SetForeground();
+        Keyboard.TypeSimultaneously(keys);
+        Wait.UntilInputIsProcessed();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+
+    /// <summary>
+    /// Saves a screenshot of the window (for debugging and visual review). Uses PrintWindow with
+    /// PW_RENDERFULLCONTENT so it works even when other windows cover Kerno.
+    /// </summary>
+    public string Screenshot(string name)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kerno-ui-screenshots");
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, name + ".png");
+        var r = MainWindow.BoundingRectangle;
+        using var bmp = new System.Drawing.Bitmap(Math.Max(1, r.Width), Math.Max(1, r.Height));
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        {
+            var hdc = g.GetHdc();
+            try { PrintWindow(MainWindow.Properties.NativeWindowHandle.Value, hdc, 2); }
+            finally { g.ReleaseHdc(hdc); }
+        }
+        bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        return file;
+    }
+
+    /// <summary>
+    /// Finds Kerno.exe: KERNO_EXE env var, else ./dist, else the newest build output of the WinUI project.
+    /// </summary>
+    public static string LocateExe()
+    {
+        var env = Environment.GetEnvironmentVariable("KERNO_EXE");
+        if (!string.IsNullOrEmpty(env) && File.Exists(env)) return env;
+
+        var root = RepoRoot();
+        var dist = Path.Combine(root, "dist", "Kerno", "Kerno.exe");
+        var buildDir = Path.Combine(root, "src", "Kerno.UI.WinUI", "bin");
+        var built = Directory.Exists(buildDir)
+            ? Directory.GetFiles(buildDir, "Kerno.exe", SearchOption.AllDirectories)
+                .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()
+            : null;
+
+        if (Environment.GetEnvironmentVariable("KERNO_UI_TEST_DIST") == "1" && File.Exists(dist)) return dist;
+        return built ?? (File.Exists(dist) ? dist : throw new FileNotFoundException("Kerno.exe not found; build src/Kerno.UI.WinUI first."));
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Kerno.sln"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("Kerno.sln not found above test output");
+    }
+
+    /// <summary>Closes the app (like the user would) but keeps the session folder.</summary>
+    public void Close()
+    {
+        try
+        {
+            App.Close();
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!App.HasExited && DateTime.UtcNow < deadline) Thread.Sleep(100);
+        }
+        finally
+        {
+            if (!App.HasExited) App.Kill();
+        }
+    }
+
+    public void Dispose()
+    {
+        try { Close(); }
+        finally
+        {
+            App.Dispose();
+            Automation.Dispose();
+            if (_ownsRoot)
+            {
+                try { Directory.Delete(Root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+}

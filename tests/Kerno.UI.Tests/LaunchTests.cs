@@ -1,0 +1,47 @@
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
+
+namespace Kerno.UI.Tests;
+
+// UI tests drive a real desktop window; run them one at a time.
+[CollectionDefinition("UI", DisableParallelization = true)]
+public class UiCollection;
+
+[Collection("UI")]
+public class LaunchTests
+{
+    [Fact]
+    public void App_Launches_ShowsMainWindow_WithStorageReady()
+    {
+        using var s = new AppSession();
+
+        Assert.Equal("Kerno", s.MainWindow.Title);
+
+        var status = s.ById("StorageStatusText");
+        Assert.StartsWith("Local storage ready", status.Name);
+        Assert.Contains("FTS5 on", status.Name);
+    }
+
+    [Fact]
+    public void NewVault_ShowsWelcomePage_InTreeAndTab()
+    {
+        using var s = new AppSession();
+        Assert.True(AppSession.WaitUntil(() => s.TreeHas("Getting started")));
+        Assert.NotNull(s.ByName("Getting started", s.ById("PageTabs")));
+        Assert.Equal("Getting started", s.ById("PageTitleBox").AsTextBox().Text);
+        Assert.True(File.Exists(Path.Combine(s.VaultDir, "kerno.db")));
+    }
+
+    [Fact]
+    public void App_Window_CanBeMaximizedAndRestored()
+    {
+        using var s = new AppSession();
+        var wp = s.MainWindow.Patterns.Window.Pattern;
+
+        wp.SetWindowVisualState(WindowVisualState.Maximized);
+        Assert.True(AppSession.WaitUntil(() => wp.WindowVisualState.Value == WindowVisualState.Maximized), "window maximizes");
+
+        wp.SetWindowVisualState(WindowVisualState.Normal);
+        Assert.True(AppSession.WaitUntil(() => wp.WindowVisualState.Value == WindowVisualState.Normal), "window restores");
+    }
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="Kerno.UI.WinUI.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+            <FontFamily x:Key="KernoSansFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+            <FontFamily x:Key="KernoSerifFont">Georgia, Cambria</FontFamily>
+            <FontFamily x:Key="KernoMonoFont">Cascadia Mono, Consolas</FontFamily>
+            <FontFamily x:Key="KernoEmojiFont">Segoe UI Emoji</FontFamily>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

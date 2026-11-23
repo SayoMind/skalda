@@ -1,0 +1,274 @@
+# Kerno — Progress Log
+
+Update after every sub-stage. Newest entries at the top of each stage.
+
+## Status
+
+| Stage | State |
+|---|---|
+| 1. Environment audit and skeleton | ✅ Done (2026-11-23) |
+| 2. Core data layer (`Kerno.Core`) | ✅ Done (2026-11-23): 2a storage, 2b databases, 2c formulas |
+| 3. WinUI shell | ✅ Done (2026-11-23) |
+| 4. Block editor | ⏭ Next |
+| 5. Database UI (6 views) | ⬜ |
+| 6. Notion compatibility | ⬜ |
+| 7. Test, audit, release build in `./dist` | ⬜ |
+
+## Stage 3 — WinUI shell ✅ (2026-11-23)
+
+**Decision:** the view models live in a new platform-neutral project, `src/Kerno.ViewModels`
+(net10.0 + CommunityToolkit.Mvvm), instead of a folder inside the WinUI app. The shell's behaviour
+is unit-tested without a window, and `ArchitectureTests` keep the project free of WinUI.
+ARCHITECTURE.md is updated.
+
+**Added:**
+- `Kerno.ViewModels`:
+  - `MainViewModel`: tabs, undo/redo, theme, sidebar width and collapse, vault switching, errors
+  - `SidebarViewModel`/`PageNodeViewModel`: tree and favorites reconciled in place, drag-and-drop move,
+    rename, favorite, delete, add subpage
+  - `PageTabViewModel`: header, layout options, breadcrumbs, content preview
+  - `SearchViewModel`: results as you type, snippets, recent pages, include trash
+  - `TrashViewModel`: filter, undoable restore, confirmed purge and empty
+  - `AppSettings`/`SettingsStore`: atomic writes; a corrupt file is kept as `.bad`
+  - `LaunchOptions`, `VaultLauncher` (vault choice and welcome seed), `IDialogService`
+- `Kerno.Core`: `BlockStore.GetPageTree()` (the whole sidebar in one query; database rows excluded).
+- `Kerno.UI.WinUI`:
+  - `MainWindow`: title bar with search/undo/redo; sidebar with search, favorites, page tree, trash,
+    settings (theme, open/create vault, recent vaults) and storage status; resize splitter; `TabView`;
+    error InfoBar; search and trash overlays; shortcuts
+  - `PageView`: cover, emoji icon picker, in-place title, page menu, breadcrumbs, preview
+  - `DialogService`: ContentDialog and the Windows App SDK `FolderPicker`
+  - `App`: startup, fallback vault, window per vault
+- UI test infrastructure:
+  - `AppSession` launches the real exe with `--vault`/`--settings-dir` in a temp folder, so tests never
+    touch the user's vault or settings.
+  - `Screenshot()` uses `PrintWindow(PW_RENDERFULLCONTENT)` and works even when other windows cover Kerno.
+  - `ScreenshotProbe` runs only with `KERNO_SCREENSHOTS=1` and writes to `%TEMP%\kerno-ui-screenshots`.
+
+**Bugs found and fixed during the stage:**
+- Setting `Theme` in the `MainViewModel` constructor saved settings before the tabs were loaded and
+  wiped the saved open tabs. Saving is now suppressed during construction (covered by a restart test).
+- A refresh while typing a title could overwrite the typed text. `IsEditingTitle` now protects it.
+- The tab icon did not update after the page icon changed. The emoji now lives in the tab header.
+- `Ctrl+\` was not matched by `KeyboardAccelerator` (VK 220 has no name). It is now a raw `KeyDown` handler.
+
+**Tests:** `dotnet test Kerno.sln` gave 193/193 green:
+- Core 163
+- ViewModels 17: seeding, create/rename/undo, subpages, drag-and-drop including cycle rejection,
+  favorites, header options, trash, purge confirmation, prompt rename, search, tabs, restart
+  persistence, vault switching, settings recovery, architecture
+- UI 13 (FlaUI against the real exe): launch, welcome page, maximize, new page, persistence across
+  restart, Ctrl+P search, Esc, trash and restore, undo/redo buttons, sidebar toggle, cover/icon,
+  Ctrl+W empty state. The 13th is the screenshot probe, which does nothing unless enabled.
+
+Build: 0 warnings, 0 errors. Checked visually through screenshots (welcome page, cover and icon,
+search overlay, trash). After the runs, `Documents\Kerno` and `%LOCALAPPDATA%\Kerno` do not exist.
+
+**Known limitations (to revisit):**
+- Drag-and-drop in the tree is implemented and its logic is unit-tested, but there is no automated
+  UI test: synthetic drag through UIA is unreliable. Check it by hand in Stage 7.
+- Asset covers and icons (`asset:<hash>`) render as a neutral placeholder. Image upload comes with
+  Stage 4 (image/file blocks).
+- Page content is a read-only preview. `Locked` only makes the title read-only for now.
+- Cover reposition (`cover_offset`) has no UI yet.
+
+**Next (Stage 4):** the block editor in `PageView`:
+- A virtualised list of block controls with `RichEditBox` for text blocks
+- Typing debounced into operations (about 400 ms), Enter/Backspace splitting and merging
+- Slash menu, Markdown shortcuts, inline marks, mentions
+- Indent and outdent, drag handles, multi-block selection, "turn into"
+- Todo, toggle, callout, code, divider, image/file (assets), columns
+- Tests in the ViewModels project and FlaUI
+
+## Stage 2 — Core data layer ✅
+
+Split into sub-stages: **2a** storage foundation ✅ · **2b** database engine ✅ · **2c** formula language ✅.
+
+### 2c — Formula language ✅ (2026-11-23)
+
+**Added `Kerno.Core/Formulas`:**
+- `Syntax`: the lexer, AST and Pratt parser.
+  - Literals: numbers (including `1e3` and `.5`), strings in `"…"` / `'…'` / curly quotes with escapes,
+    `true`/`false`, and lists `[…]`.
+  - Operators: `+ - * / % ^` (`^` is right-associative; `-2^2 = -4`), `== != < > <= >=`,
+    `and/&&`, `or/||`, `not/!`, and `?:`.
+  - Method syntax: `a.f(b)` means `f(a, b)`, and `a.f` works without parentheses.
+  - Errors carry a character position (for example, "Use '==' to compare values"). Nesting is capped at
+    200, so hostile input fails cleanly instead of overflowing the stack.
+- `Interpreter`: tree-walking and lazy where it should be: `if`, `ifs`, `and`, `or`, `?:`, `let`, `lets`,
+  and `map/filter/find/findIndex/some/every/count/sort(list, key)` with `current` and `index`. Evaluation
+  depth is capped. Empty values act as 0 in arithmetic and "" in text, and `+` concatenates when either
+  side is text.
+- `Builtins` (about 90 functions):
+  - Logic: `not`, `empty`, `equal`
+  - Math: `round` (rounds half up, like Notion), `floor`/`ceil`/`abs`/`sqrt`/`pow`/`mod`/`ln`/`log10`…,
+    `min`/`max`/`sum`/`mean`/`median` over values and lists, `toNumber`, `pi`/`e`
+  - Text: `length` (counts grapheme clusters), `contains`, `replace`/`replaceAll`/`test`/`match`
+    (regex with a 250 ms timeout), `split`, `join`, `slice`, `pad*`, `repeat`, `upper`/`lower`/`trim`,
+    `format`, `concat`, `link`, `style`
+  - Dates: `now`, `today`, `dateAdd`/`dateSubtract`/`dateBetween` (years…seconds, whole units truncated),
+    `dateRange`, `dateStart`/`dateEnd`, `formatDate` (Moment-style tokens such as `MMMM Do YYYY` and
+    `[literal]`), `parseDate`, `year`/`month`/`date`/`day` (1 = Monday)/`week` (ISO)/`hour`/`minute`,
+    `timestamp`/`fromTimestamp`
+  - Lists: `at` (negative indexes allowed), `first`, `last`, `sort`, `reverse`, `unique`, `flat`,
+    `includes`
+  - Page: `id()`
+- `FormulaEngine`: a parse cache. Evaluation never throws: errors become an `ErrorValue` with a message.
+  `FormulaEngine.Check(expr)` is for the editor: it gives validity, the error and its position, and the
+  properties referenced through `prop("…")`. `FunctionNames` is for autocomplete.
+- Wired in as the default `DatabaseService.FormulaEngine`. Formulas can use other formulas, rollups and
+  relations (as page lists), and can be filtered, sorted and converted to text. Circular formulas give
+  an error value.
+
+**Tests:** `dotnet test Kerno.sln` gave 165/165 green (Core 163, UI 2). Build: 0 warnings, 0 errors.
+
+**Known limitations (to revisit):**
+- `current.prop("x")` on related pages is not supported yet (Notion 2.0 allows it). It needs
+  cross-row evaluation in `FormulaContext`.
+- `timestamp`/`fromTimestamp` treat wall-clock time as UTC. `style()` drops styling (a formula's value
+  is plain text).
+
+**Next (Stage 3):** the WinUI shell on top of `Workspace`:
+- Vault open/create, with app settings in `%LOCALAPPDATA%\Kerno\settings.json` (recent vaults, theme)
+- Sidebar page tree: favorites, add page, drag to reorder and nest, trash panel
+- `TabView` of pages with breadcrumbs, and page header (icon, cover, title)
+- Search dialog (Ctrl+P), global Undo/Redo, theme switching
+- FlaUI tests for each flow
+
+### 2b — Database engine ✅ (2026-11-23)
+
+**Added `Kerno.Core/Databases` (`Workspace.Databases`):**
+- `Value`: the runtime value model, shared with formulas in 2c. Kinds: null, text, number, bool,
+  date (start/end/has-time), page, list, error. `ValueComparer` orders values across kinds; text
+  comparison ignores case (invariant culture).
+- `DbProperty`, `PropertyTypes` (17 types) and `PropertyConfig` builders: options, status with groups,
+  number format, relation (target database plus the paired property), rollup, formula.
+- `Cells`: the stored JSON format for each type, validation, and conversion to `Value`.
+- `DbOperations` (all undoable): `AddProperty`, `RemoveProperty` (values come back on undo),
+  `UpdateProperty`, `SetValue` (also bumps last-edited time), `ReplaceValues`, `Add/Update/RemoveView`,
+  `Add/Update/RemoveTemplate` (keeps a single default). Also a generic `CompositeOp` in Editing.
+- `Evaluator`: computes title, created/last-edited times, relations (only alive related rows count),
+  rollups and formulas through the pluggable `IFormulaEngine`. It memoizes per query, and circular
+  rollups/formulas give an `ErrorValue` instead of a stack overflow.
+- `Filters`: nested AND/OR trees. Text, number, select, list, checkbox and date operators, relative
+  dates (`today`, `one_week_ago`…) and `is_within` (past/next week, month, year). A condition on a
+  deleted property is ignored.
+- `QueryEngine`: filter → sort → group → calculate.
+  - Sorts put empty values last in both directions and order select/status by option order. Ties fall
+    back to manual order.
+  - Grouping works on select/status/multi-select (every option shown, a row can be in several groups),
+    checkbox, date (day/week/month/year), relation and text. Groups can be manually ordered, hidden,
+    or hidden when empty.
+  - Calculations are per view and per group (22 functions in `Aggregates`, shared with rollups).
+  - A calendar/timeline date window and the view search box are supported.
+- `Views`: `ViewConfig` (filter, sorts, group, property layout and widths, calculations, card, date
+  properties). Unknown JSON fields are preserved for forward compatibility. `TemplatePayload` holds a
+  title, icon, values and a block tree.
+- `DatabaseService`: create a database (title property plus a table view, full-page or inline), add,
+  rename, configure and remove properties, two-way relations (`AddRelation`), and type changes that
+  convert values (text → select creates options, `"1,250.5 kg"` → 1250.5, `"yes"` → checked, and so on).
+  Also add/remove options (removing an option clears it from rows), set values (title writes the page
+  title, relations sync their partner), create rows (default or explicit template, explicit values win),
+  views with defaults per type (board groups by status, calendar picks a date property), linked views,
+  and templates.
+
+**Fixed in 2a code:** two deletions inside the same millisecond could share a `deleted_at`, so
+restoring the parent also restored a child trashed separately. `DeleteBlock` now makes the timestamp
+unique within the subtree (regression test added).
+
+**Tests:** `dotnet test Kerno.sln` gave 118/118 green (Core 116, UI 2). Build: 0 warnings, 0 errors.
+
+**Known limitations (to revisit):**
+- Number grouping uses exact values (no ranges). There is no sub-grouping.
+- Snapshots of a row page don't include its property values.
+- No query caching yet: each query reloads the involved databases (fine for thousands of rows; measure
+  in Stage 7). `DatabaseService.OnSchemaOrValuesChanged` is the hook for a cache.
+
+**Next (2c):** the formula language in `Kerno.Core/Formulas`: lexer → Pratt parser → AST → evaluator
+over `Value`, with Notion 2.0 syntax and the functions listed in ARCHITECTURE.md. Plug it in as
+`DatabaseService.FormulaEngine` by default, with error messages that give positions. Tests for each.
+
+### 2a — Storage foundation ✅ (2026-11-23)
+
+**Added to `Kerno.Core`:**
+- `Storage/Migrations`: schema v1 exactly as in ARCHITECTURE.md, tracked with `PRAGMA user_version`;
+  a newer schema is refused.
+- `Storage/Vault`: create / open / open-or-create, `vault.json`, WAL and `foreign_keys`. Pooling is off,
+  so the folder can be moved after `Dispose`. `InTransaction` can nest, and any failure rolls back the
+  whole transaction.
+- `Storage/BlockStore`: reads, children, page content, subtree, breadcrumbs, favorites, sort-key helpers.
+- `Ordering/FractionalIndex`: base-62 keys, `Between`, and `Sequence` (bulk keys for imports). Appends
+  and prepends step one digit, so keys stay short.
+- `Model/RichText`: spans and marks, plus mention / date / equation. JSON form is
+  `[{t,marks:{b,i,u,s,code,color,bg,link},mention,date,eq}]`. Adjacent runs with equal marks are merged.
+  Also `Model/Block`, `BlockTypes`, `PageMeta`.
+- `Editing/Operations`:
+  - `InsertBlock`
+  - `RemoveBlock`: hard delete. Undo works through `SubtreeCapture`, which also keeps the pages, db_*
+    and snapshots rows.
+  - `InsertSubtree`, `UpdateBlock`
+  - `MoveBlock`: rejects cycles and refreshes `page_id`.
+  - `DeleteBlock` / `RestoreBlock` (trash), `SetPageMeta`
+  - `Ops` factory helpers
+- `Editing/Editor`: one transaction per gesture and Undo/Redo (depth 500, one editor per window). The
+  history is cleared if it can no longer be replayed, for example after a purge.
+- `Search/Indexer` and `SearchService`: FTS rows are keyed by the block's rowid. Queries use prefix
+  matching and ignore diacritics, and the query builder is safe for any input. Ranking is bm25 with title
+  weight 8. Also snippets, one hit per page, and search in the trash. The `links` table feeds
+  `GetBacklinks`.
+- `History/TrashService`: list, undoable restore (a page whose parent is gone goes to the root), purge,
+  purge-older-than, empty.
+- `History/SnapshotService`: gzip JSON. A snapshot is taken on a page's first edit in each session, then
+  at most every 10 min. Restore is undoable, takes a "before-restore" snapshot first, and never deletes
+  child pages.
+- `Assets/AssetStore`: SHA-256 content addressing under `assets/ab/<hash>.<ext>`, deduplication, safe
+  extensions. GC also scans trashed blocks and snapshot payloads.
+- `Workspace`: facade that wires all services and raises a `Changed` event with the touched blocks and pages.
+
+**Tests:** `dotnet test Kerno.sln` gave 75/75 green (Core 73, UI 2). Build: 0 warnings, 0 errors.
+
+**Known limitations (to revisit):**
+- "Turn into page" (content block ↔ page) is not supported by `UpdateBlock`. It needs its own op (Stage 4).
+- Snapshot restore hard-deletes trashed sub-items inside the blocks it replaces. Undo brings them back.
+- `Workspace` is single-threaded by design (UI thread).
+
+**Next (2b):** the database engine on the existing `db_*` tables: property types and typed values,
+two-way relations, rollups, filters (AND/OR trees), sorts, grouping, view config, templates, and
+undoable row create/delete through operations. Tests for each.
+
+## Stage 1 — Environment audit and skeleton ✅
+
+**Environment found:** Windows 11 Pro x64 (10.0.26340), winget present. There was no .NET SDK and no
+Visual Studio / Build Tools, and the project folder was empty.
+
+**Installed:**
+- .NET SDK 10.0.404, machine-wide via `winget install Microsoft.DotNet.SDK.10`
+  (`C:\Program Files\dotnet`). A per-user copy is also in `%USERPROFILE%\.dotnet`, from Microsoft's
+  `dotnet-install.ps1`, installed while the UAC prompt was pending.
+- Visual Studio is not needed: Windows App SDK 2.7.0 and Windows SDK BuildTools come as NuGet packages
+  and build with plain `dotnet build`.
+
+> The shell PATH may not contain dotnet until a new terminal is opened. Use
+> `$env:PATH = "C:\Program Files\dotnet;$env:PATH"` in an old one.
+
+**Created:**
+- `Kerno.sln` with `src/Kerno.Core`, `src/Kerno.UI.WinUI`, `tests/Kerno.Core.Tests`, `tests/Kerno.UI.Tests`
+- `Directory.Build.props` and `Directory.Packages.props` (central package versions)
+- WinUI 3 app: unpackaged and self-contained, Mica backdrop, custom title bar, original generated icon
+  (`tools/make-icon.ps1`), crash log to `%LOCALAPPDATA%\Kerno\logs`
+- `Kerno.Core.Storage.SqliteCapabilities`: runtime probe for FTS5, WAL and JSON1. The window shows its result.
+- `ARCHITECTURE.md`: layers, vault layout, full DB schema, key mechanisms
+
+**Build:** `dotnet build Kerno.sln` gave 0 warnings and 0 errors.
+
+**Tests:** `dotnet test Kerno.sln` gave 6/6 green.
+- Core (4): Core has no Windows/WinUI references; Core TFM is plain `net10.0`; SQLite has FTS5+WAL+JSON1;
+  FTS5 unicode/diacritics/prefix matching (Cyrillic, accented Latin)
+- UI (2, FlaUI driving the real `Kerno.exe`): the window launches with title "Kerno" and storage
+  "ready · FTS5 on"; maximize/restore works
+
+**Next (Stage 2):** in `Kerno.Core`, add the migration runner and schema v1, the vault open/create
+code, block repository with fractional indexing, rich-text model, operations and Undo/Redo, trash,
+snapshots, asset store, FTS indexer and search, and backlinks. Then the database engine: property
+types, values, filters, sorts, grouping, relations, rollups and the formula language. Tests for
+each piece.

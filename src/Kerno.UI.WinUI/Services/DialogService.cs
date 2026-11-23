@@ -1,0 +1,56 @@
+using Kerno.ViewModels;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Kerno.UI.WinUI.Services;
+
+/// <summary>ContentDialog / folder picker implementation of <see cref="IDialogService"/>.</summary>
+internal sealed class DialogService : IDialogService
+{
+    private Window? _window;
+
+    public void Attach(Window window) => _window = window;
+
+    private XamlRoot Root => _window?.Content?.XamlRoot ?? throw new InvalidOperationException("No window attached.");
+
+    public async Task<bool> ConfirmAsync(string title, string message, string confirmText)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root,
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = confirmText,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    public async Task<string?> PromptAsync(string title, string initialText)
+    {
+        var box = new TextBox { Text = initialText, SelectionStart = 0, SelectionLength = initialText.Length };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "PromptBox");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root,
+            Title = title,
+            Content = box,
+            PrimaryButtonText = "OK",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text : null;
+    }
+
+    public async Task<string?> PickFolderAsync(string title)
+    {
+        if (_window is null) return null;
+        var picker = new Microsoft.Windows.Storage.Pickers.FolderPicker(_window.AppWindow.Id)
+        {
+            SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+        };
+        var result = await picker.PickSingleFolderAsync();
+        return result?.Path;
+    }
+}
