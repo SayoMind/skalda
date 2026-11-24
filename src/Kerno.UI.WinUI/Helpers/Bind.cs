@@ -27,6 +27,14 @@ public static class Bind
     public static bool IsSidebarOverlay(Kerno.ViewModels.Layout.LayoutMetrics m) => m.SidebarOverlay;
     public static Thickness PagePadding(Kerno.ViewModels.Layout.LayoutMetrics m) => new(m.PagePadding, 16, m.PagePadding, 64);
 
+    /// <summary>
+    /// The editor reaches left into the page padding so the block gutter (+ and drag handle) hangs outside the text column,
+    /// but never further than the padding: on narrow windows the gutter takes part of the content width instead of
+    /// leaving the window.
+    /// </summary>
+    public static Thickness EditorMargin(Kerno.ViewModels.Layout.LayoutMetrics m) =>
+        new(-Math.Min(Kerno.UI.WinUI.Views.BlockView.GutterColumnWidth, m.PagePadding), 0, 0, 0);
+
     public static FontFamily Font(string font) => (FontFamily)Application.Current.Resources[font switch
     {
         "serif" => "KernoSerifFont",

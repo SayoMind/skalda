@@ -27,7 +27,7 @@ internal sealed class DialogService : IDialogService
     private ContentDialog Dialog(string title, object content, string primary, ContentDialogButton defaultButton = ContentDialogButton.Primary)
     {
         var root = RootElement;
-        return new ContentDialog
+        var dialog = new ContentDialog
         {
             XamlRoot = root.XamlRoot,
             RequestedTheme = root.ActualTheme,
@@ -38,6 +38,9 @@ internal sealed class DialogService : IDialogService
             CloseButtonText = L.T("common.cancel"),
             DefaultButton = defaultButton,
         };
+        // a soft pop-in (scale 0.96 → 1 + fade) at the configured animation speed
+        dialog.Opened += (_, _) => { if (dialog.Content is FrameworkElement fe) Helpers.Motion.Pop(fe); };
+        return dialog;
     }
 
     private async Task<ContentDialogResult> Show(ContentDialog dialog)
@@ -56,6 +59,60 @@ internal sealed class DialogService : IDialogService
         AutomationProperties.SetAutomationId(box, "PromptBox");
         AutomationProperties.SetName(box, title);
         return await Show(Dialog(title, box, L.T("common.ok"))) == ContentDialogResult.Primary ? box.Text : null;
+    }
+
+    public async Task<string?> PromptPinAsync(string title)
+    {
+        var box = new PasswordBox { PlaceholderText = L.T("id.pin") };
+        AutomationProperties.SetAutomationId(box, "PinBox");
+        AutomationProperties.SetName(box, title);
+        var dialog = Dialog(title, box, L.T("common.ok"));
+        dialog.Opened += (_, _) => { box.Focus(FocusState.Programmatic); };
+        box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; dialog.Hide(); _pinEnter = true; } };
+        _pinEnter = false;
+        var result = await Show(dialog);
+        return result == ContentDialogResult.Primary || _pinEnter && box.Password.Length > 0 ? box.Password : null;
+    }
+
+    private bool _pinEnter;
+
+    /// <summary>
+    /// The profile editor. The photo crop is a dialog of its own and WinUI shows one dialog at a time, so "Upload photo"
+    /// closes the editor, runs the file picker and the crop, and opens the editor again.
+    /// </summary>
+    public async Task ShowProfileEditorAsync(Kerno.ViewModels.Identity.ProfileEditorViewModel editor)
+    {
+        while (true)
+        {
+            var view = new Views.ProfileEditorView(editor);
+            var uploadAsked = false;
+            var dialog = Dialog(L.T("prof.editorTitle"), new ScrollViewer { Content = view, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 16, 0) }, "");
+            dialog.PrimaryButtonText = "";
+            dialog.CloseButtonText = L.T("common.done");
+            dialog.DefaultButton = ContentDialogButton.Close;
+            dialog.Resources["ContentDialogMaxWidth"] = 720.0;
+            dialog.Resources["ContentDialogMaxHeight"] = 860.0;
+            view.UploadPhotoRequested += (_, _) => { uploadAsked = true; dialog.Hide(); };
+            await Show(dialog);
+            if (!uploadAsked) return;
+
+            var path = await PickFileAsync(L.T("prof.uploadPhoto"), [".png", ".jpg", ".jpeg", ".webp", ".bmp"]);
+            if (path is null) continue;
+            try
+            {
+                await _one.WaitAsync();
+                (byte[] Large, byte[] Small)? result;
+                try { result = await Views.PhotoCropDialog.CropAsync(RootElement.XamlRoot, RootElement.ActualTheme, path); }
+                finally { _one.Release(); }
+                if (result is { } r) editor.SetPhoto(r.Large, r.Small);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Log.Warning("The photo could not be used", ex);
+                editor.Message = ex.Message;
+                editor.IsError = true;
+            }
+        }
     }
 
     public async Task<ProfileForm?> ShowProfileFormAsync(IReadOnlyList<string> avatars)

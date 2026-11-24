@@ -37,6 +37,12 @@ public partial class App : Application
         UnhandledException += OnUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             Log.Fatal($"Unhandled exception (terminating: {e.IsTerminating})", e.ExceptionObject as Exception);
+        // last chance at shutdown (logoff, Task Manager "End task" sends WM_CLOSE first; a kill skips this)
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { _window?.ViewModel.AutoSave.FlushNow("process exit"); _window?.ViewModel.FlushAllEditors(); }
+            catch (Exception ex) { Log.Warning("Saving at process exit failed", ex); }
+        };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             Log.Error("Unobserved task exception", e.Exception);
@@ -86,7 +92,8 @@ public partial class App : Application
         ApplyWinUiLanguage(_loc.LanguageTag);
         Log.Context = () => $"language={L.Service.LanguageTag} theme={_settings.Theme} backdrop={_settings.Appearance.Backdrop} gradient={(_settings.Appearance.Gradient.Enabled ? "on" : "off")}";
         Log.Info($"Kerno {Log.Version} started ({System.Runtime.InteropServices.RuntimeInformation.OSDescription}, {L.Service.LanguageTag})");
-        OpenWindow(VaultLauncher.ChooseVaultPath(options, _settings));
+        _resolver = new UserVaultResolver(settingsDir, options, _settings);
+        OpenWindowForCurrentUser();
         if (options.ImportPath is { } import && _window is not null)
         {
             var vm = _window.ViewModel;
@@ -94,8 +101,29 @@ public partial class App : Application
         }
     }
 
+    private UserVaultResolver _resolver = null!;
+
+    private Kerno.Core.Identity.IdentityService NewIdentity() => new(
+        Path.Combine(Path.GetDirectoryName(_resolver.GlobalStore.Path)!, "profiles.json"), new DpapiSecretProtector(), new WindowsDomainProvider());
+
+    /// <summary>
+    /// Opens the window of the person signed in: their own vault (Users\&lt;folder&gt;\Default), settings, open tabs,
+    /// language and theme. Nobody signed in uses the shared settings and, until someone adopts it, the existing vault.
+    /// </summary>
+    private void OpenWindowForCurrentUser(string? vaultOverride = null)
+    {
+        var identity = NewIdentity();
+        var target = _resolver.For(identity.Current);
+        _store = target.Store;
+        _settings = _store.Load();
+        // --language wins for the whole run (tests); otherwise each person keeps their own language
+        if (_options.Language is null) _loc.SetLanguage(_settings.Language);
+        ApplyWinUiLanguage(_loc.LanguageTag);
+        OpenWindow(vaultOverride ?? target.VaultPath, identity, target.Key);
+    }
+
     /// <summary>Opens a window on a vault. If it cannot be opened, falls back to the default vault and says why.</summary>
-    private void OpenWindow(string vaultPath)
+    private void OpenWindow(string vaultPath, Kerno.Core.Identity.IdentityService identity, string userKey)
     {
         string? error = null;
         Workspace ws;
@@ -106,24 +134,54 @@ public partial class App : Application
         catch (Exception ex) when (ex is VaultFormatException or IOException or UnauthorizedAccessException or SqliteException)
         {
             Log.Error($"Could not open the vault {vaultPath}", ex);
-            if (string.Equals(Path.GetFullPath(vaultPath), Path.GetFullPath(Vault.DefaultPath), StringComparison.OrdinalIgnoreCase)) throw;
+            var fallback = _resolver.Router.ResolveKey(userKey);
+            if (string.Equals(Path.GetFullPath(vaultPath), Path.GetFullPath(fallback), StringComparison.OrdinalIgnoreCase)) throw;
             error = L.T("error.openVault", vaultPath, ex.Message);
-            ws = VaultLauncher.Open(Vault.DefaultPath, _settings, seedDemo: !_options.NoDemo);
+            ws = VaultLauncher.Open(fallback, _settings, seedDemo: !_options.NoDemo);
         }
 
         var dialogs = new DialogService();
-        var identity = new Kerno.Core.Identity.IdentityService(
-            Path.Combine(Path.GetDirectoryName(_store.Path)!, "profiles.json"), new DpapiSecretProtector(), new WindowsDomainProvider());
         var vm = new MainViewModel(ws, _settings, _store, dialogs, _loc, identity);
         if (error is not null) vm.ShowError(error);
         vm.VaultSwitchRequested += (_, path) =>
         {
-            var old = _window;
-            OpenWindow(path);
-            old?.Close();
+            // a folder opened by hand becomes this person's vault
+            _resolver.Router.Bind(identity.Current, path);
+            Reopen(() => OpenWindow(path, identity, userKey));
         };
+        vm.UserSwitchRequested += (_, _) => SwitchUser(vm, identity);
 
         _window = new MainWindow(vm, dialogs, _options);
         _window.Activate();
+    }
+
+    /// <summary>
+    /// Another person signed in (or the current one signed out). Unsaved edits were written and the vault is closed with
+    /// a WAL checkpoint when the old window closes; the new window opens the person's vault. When both share the vault
+    /// (the first sign-in adopts the existing one) the window stays and only the settings file changes.
+    /// </summary>
+    private void SwitchUser(MainViewModel vm, Kerno.Core.Identity.IdentityService identity)
+    {
+        var target = _resolver.For(identity.Current);
+        Log.Info($"Signed-in user changed to {target.Key}");
+        if (string.Equals(Path.GetFullPath(target.VaultPath), Path.GetFullPath(vm.VaultPath), StringComparison.OrdinalIgnoreCase))
+        {
+            _store = target.Store;
+            vm.UseSettingsStore(target.Store);
+            return;
+        }
+        Reopen(() => OpenWindowForCurrentUser());
+    }
+
+    /// <summary>Opens the new window first, then closes the old one (its view model writes everything and closes the vault).</summary>
+    private void Reopen(Action open)
+    {
+        var old = _window;
+        old?.DispatcherQueue.TryEnqueue(() =>
+        {
+            try { old.ViewModel.FlushAllEditors(); } catch (Exception ex) { Log.Warning("Flushing before the switch failed", ex); }
+            open();
+            old.Close();
+        });
     }
 }

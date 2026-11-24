@@ -35,7 +35,9 @@ public class ContentFlowUiTests
         Assert.True(AppSession.WaitUntil(() => s.ById("PrimaryButton").IsEnabled));
         s.ById("PrimaryButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.TreeHas("Task tracker")), "the template appears in the sidebar");
-        Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("ViewTab")).Length >= 6), "it has its views");
+        // Views that do not fit the header are in its "+N" menu: count both.
+        Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("ViewTab")).Length
+            + (s.Find("ViewOverflowButton") is { } more ? int.Parse(more.Name.Split(' ')[0]) : 0) >= 6), "it has its views");
     }
 
     [Fact]

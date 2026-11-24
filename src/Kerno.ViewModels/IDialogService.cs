@@ -23,4 +23,8 @@ public interface IDialogService
     void OpenFolder(string path);
     /// <summary>Puts text on the clipboard.</summary>
     void CopyText(string text);
+    /// <summary>The profile editor (avatar, emoji, photo, contacts, directory data). Every change saves itself.</summary>
+    Task ShowProfileEditorAsync(Identity.ProfileEditorViewModel editor);
+    /// <summary>Asks for the PIN of a profile (a password box); null when cancelled.</summary>
+    Task<string?> PromptPinAsync(string title);
 }

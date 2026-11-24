@@ -34,6 +34,11 @@ public sealed class FakeDialogs : IDialogService
     public void OpenFolder(string path) => OpenedFolders.Add(path);
     public string? Clipboard { get; private set; }
     public void CopyText(string text) => Clipboard = text;
+    public int ProfileEditorShown { get; private set; }
+    public Kerno.ViewModels.Identity.ProfileEditorViewModel? LastProfileEditor { get; private set; }
+    public Task ShowProfileEditorAsync(Kerno.ViewModels.Identity.ProfileEditorViewModel editor) { ProfileEditorShown++; LastProfileEditor = editor; return Task.CompletedTask; }
+    public string? PinResult { get; set; }
+    public Task<string?> PromptPinAsync(string title) => Task.FromResult(PinResult);
 }
 
 /// <summary>A main view model over a fresh temp vault and settings folder.</summary>

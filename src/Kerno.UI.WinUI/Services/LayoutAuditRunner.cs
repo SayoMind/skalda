@@ -105,7 +105,8 @@ internal sealed class LayoutAuditRunner(MainWindow window, MainViewModel vm, str
     {
         if (node is FrameworkElement fe)
         {
-            if (fe.Visibility == Visibility.Collapsed || fe.Opacity < 0.01) return;
+            // Hover-only affordances (the block gutter) are audited as if the pointer were over them.
+            if (fe.Visibility == Visibility.Collapsed || (fe.Opacity < 0.01 && fe.Name != "Gutter")) return;
             if (fe.ActualWidth > 0 && fe.ActualHeight > 0) { count++; Check(fe, issues, rootBounds); }
             CheckOverlaps(fe, issues);
         }
@@ -153,13 +154,20 @@ internal sealed class LayoutAuditRunner(MainWindow window, MainViewModel vm, str
             }
 
         // 2. click targets
-        if (fe is Button or ToggleButton or CheckBox or ComboBox or ToggleSwitch or AppBarButton && !IgnoredButtons.Contains(fe.Name) && !InsideTabHeader(fe))
+        if (fe is Button or ToggleButton or CheckBox or ComboBox or ToggleSwitch or AppBarButton && !IgnoredButtons.Contains(fe.Name) && !InsideTabHeader(fe) && !HoverAffordance(fe))
             if (fe.ActualWidth < 31.5 || fe.ActualHeight < 31.5)
                 issues.Add(Describe("SMALL_TARGET", fe, b));
 
         // 3. text
         if (fe is TextBlock tb && !string.IsNullOrEmpty(tb.Text)) CheckText(tb, issues, b);
     }
+
+    /// <summary>
+    /// The block gutter (+ and drag handle) and the table row handles: pointer-only shortcuts next to the content. Every
+    /// one of their commands is also on the keyboard and in the context menu, so they may be narrower than 32 DIPs.
+    /// </summary>
+    private static bool HoverAffordance(FrameworkElement fe) =>
+        fe.Tag as string == "hover-affordance" || VisualTreeHelper.GetParent(fe) is FrameworkElement { Name: "Gutter" };
 
     /// <summary>The close button inside a tab header is part of the standard TabView template (20×20 by design).</summary>
     private static bool InsideTabHeader(FrameworkElement fe) => fe.Name == "CloseButton";
@@ -216,7 +224,7 @@ internal sealed class LayoutAuditRunner(MainWindow window, MainViewModel vm, str
         var kids = new List<(FrameworkElement El, Rect B)>();
         foreach (var c in ((Panel)fe).Children)
         {
-            if (c is not FrameworkElement k || k.Visibility == Visibility.Collapsed || k.Opacity < 0.01 || k.ActualWidth < 1 || k.ActualHeight < 1) continue;
+            if (c is not FrameworkElement k || k.Visibility == Visibility.Collapsed || (k.Opacity < 0.01 && k.Name != "Gutter") || k.ActualWidth < 1 || k.ActualHeight < 1) continue;
             if (k is Microsoft.UI.Xaml.Shapes.Shape) continue; // scrims, lines, drop indicators
             kids.Add((k, BoundsOf(k)));
         }

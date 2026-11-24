@@ -143,10 +143,12 @@ public sealed class AccountsPanel : StackPanel
         var status = DbUi.Text(vm.StatusText, 14, trim: false);
         status.TextWrapping = TextWrapping.Wrap;
         AutomationProperties.SetAutomationId(status, "IdentityStatusText");
-        _current.Children.Add(DbUi.Row(10, new TextBlock { Text = vm.Avatar, FontSize = 28, FontFamily = Emoji, VerticalAlignment = VerticalAlignment.Center }, status));
+        _current.Children.Add(DbUi.Row(10, AvatarView.Create(vm.Avatar, vm.AvatarImage, 48), status));
         if (vm.CurrentDetails.Length > 0) _current.Children.Add(Note(vm.CurrentDetails));
         if (vm.HasUser)
-            _current.Children.Add(DbUi.Button(L.T("id.signOut"), (_, _) => vm.SignOutCommand.Execute(null), id: "SignOutButton", subtle: false));
+            _current.Children.Add(DbUi.Row(8,
+                DbUi.Button(L.T("sw.editProfile"), (_, _) => vm.EditProfileCommand.Execute(null), id: "EditProfileButton", subtle: false),
+                DbUi.Button(L.T("id.signOut"), (_, _) => vm.SignOutCommand.Execute(null), id: "SignOutButton", subtle: false)));
 
         _profiles.Children.Clear();
         foreach (var item in vm.Profiles)

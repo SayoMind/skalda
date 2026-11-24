@@ -18,9 +18,33 @@ public sealed class AppSession : IDisposable
 
     public Application App { get; }
     public UIA3Automation Automation { get; } = new() { ConnectionTimeout = TimeSpan.FromSeconds(60), TransactionTimeout = TimeSpan.FromSeconds(60) };
-    public Window MainWindow { get; }
+    public Window MainWindow { get; private set; }
     /// <summary>Native handle of the main window (read once: a UIA property read is a cross-process call).</summary>
-    public IntPtr Hwnd { get; }
+    public IntPtr Hwnd { get; private set; }
+
+    /// <summary>
+    /// Signing in another person reopens the window on their own vault: waits for the new window (another handle) and
+    /// uses it from now on.
+    /// </summary>
+    public void ReattachMainWindow(TimeSpan? timeout = null)
+    {
+        var old = Hwnd;
+        Window? next = null;
+        WaitUntil(() =>
+        {
+            next = App.GetAllTopLevelWindows(Automation).FirstOrDefault(w =>
+            {
+                try { return w.Properties.NativeWindowHandle.Value != old && w.Title == "Kerno"; }
+                catch (Exception) { return false; }
+            });
+            return next is not null && (old == IntPtr.Zero || !IsWindow(old));
+        }, (timeout ?? TimeSpan.FromSeconds(30)).TotalSeconds);
+        MainWindow = next ?? throw new InvalidOperationException("The new Kerno window did not appear");
+        Hwnd = MainWindow.Properties.NativeWindowHandle.Value;
+        MainWindow.SetForeground();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
     /// <summary>Folder holding <c>vault/</c> and <c>settings/</c> for this session.</summary>
     public string Root { get; }
     public string VaultDir => Path.Combine(Root, "vault");

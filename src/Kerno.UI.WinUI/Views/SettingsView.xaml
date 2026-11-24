@@ -48,7 +48,7 @@
                 </Border>
 
                 <!-- Content -->
-                <Grid Grid.Column="1" Padding="24,16,16,16" RowSpacing="8">
+                <Grid x:Name="CategoryContent" Grid.Column="1" Padding="24,16,16,16" RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -263,6 +263,35 @@
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                                             <Slider AutomationProperties.AutomationId="GrainSlider" h:Loc.Header="thm.grain" Minimum="0" Maximum="15" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientGrain, Mode=TwoWay}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientGrain), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
+                                        </Grid>
+
+                                        <!-- Animations: on/off and speed, with a live preview next to the slider -->
+                                        <TextBlock h:Loc.Text="anim.title" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
+                                        <TextBlock h:Loc.Text="anim.desc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
+                                        <ToggleSwitch x:Name="AnimationsSwitch" AutomationProperties.AutomationId="AnimationsSwitch" h:Loc.Header="anim.enabled" IsOn="{x:Bind Vm.AnimationsEnabled, Mode=TwoWay}" Toggled="AnimationSetting_Changed" />
+                                        <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.AnimationsEnabled), Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <Slider x:Name="AnimationSpeedSlider" AutomationProperties.AutomationId="AnimationSpeedSlider" h:Loc.Header="anim.speed" Minimum="0" Maximum="4" StepFrequency="1" TickFrequency="1"
+                                                    TickPlacement="BottomRight" SnapsTo="Ticks" IsThumbToolTipEnabled="False" HorizontalAlignment="Stretch"
+                                                    Value="{x:Bind Vm.AnimationSpeedIndex, Mode=TwoWay}" ValueChanged="AnimationSpeed_ValueChanged" />
+                                            <TextBlock Grid.Column="1" AutomationProperties.AutomationId="AnimationSpeedLabel" Text="{x:Bind Vm.AnimationSpeedLabel, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,18" />
+                                        </Grid>
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <!-- the preview: a pill that slides like the view indicator of databases, at the chosen speed -->
+                                            <Border x:Name="AnimationPreview" AutomationProperties.AutomationId="AnimationPreview" Height="44" CornerRadius="8" Padding="12,0"
+                                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                                <Grid>
+                                                    <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
+                                                        <TextBlock h:Loc.Text="db.view.table" />
+                                                        <TextBlock h:Loc.Text="db.view.board" />
+                                                        <TextBlock h:Loc.Text="db.view.calendar" />
+                                                    </StackPanel>
+                                                    <Border x:Name="AnimationPreviewPill" Width="18" Height="3" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,0,0,4"
+                                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                                                </Grid>
+                                            </Border>
+                                            <Button Grid.Column="1" AutomationProperties.AutomationId="AnimationPreviewButton" h:Loc.Content="anim.preview" Click="AnimationPreview_Click" VerticalAlignment="Center" />
                                         </Grid>
                                     </StackPanel>
                                 </Expander>

@@ -8,7 +8,7 @@
     xmlns:be="using:Kerno.ViewModels.BlockEditor">
 
     <Grid x:Name="Root" AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop">
-        <StackPanel Margin="-44,0,0,0">
+        <StackPanel>
             <!-- ItemsRepeater virtualizes inside the page's ScrollViewer: only blocks near the viewport get views
                  (an ItemsControl built all of them; a 2,000-block page took ~18 s to open). -->
             <ItemsRepeater x:Name="BlocksList" AutomationProperties.AutomationId="BlocksList" ItemsSource="{x:Bind Editor.Blocks, Mode=OneWay}"
@@ -16,7 +16,7 @@
 
             <!-- Clicking below the content puts the caret in a (new) last paragraph -->
             <Border x:Name="ClickBelow" AutomationProperties.AutomationId="EditorClickArea" h:Loc.AutomationName="editor.clickToWrite"
-                    MinHeight="160" Background="Transparent" Tapped="ClickBelow_Tapped" Margin="44,0,0,0">
+                    MinHeight="160" Background="Transparent" Tapped="ClickBelow_Tapped" Margin="52,0,0,0">
                 <TextBlock h:Loc.Text="editor.clickHint" VerticalAlignment="Top" Margin="2,6,0,0"
                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind h:Bind.Visible(Editor.IsEmpty), Mode=OneWay}" />
             </Border>

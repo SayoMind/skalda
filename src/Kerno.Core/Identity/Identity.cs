@@ -25,7 +25,34 @@ public sealed class UserProfile
     public string? DomainAccount { get; set; }
     public string? UserPrincipalName { get; set; }
     public string? Sid { get; set; }
+    /// <summary>Real directory groups (security and distribution groups of the domain), sorted.</summary>
     public List<string> Groups { get; set; } = [];
+    /// <summary>Technical tokens of the Windows logon (NT AUTHORITY\…, BUILTIN\…, Everyone, console logon…), kept apart.</summary>
+    public List<string> SystemGroups { get; set; } = [];
+    /// <summary>The last answer of the directory (cached, so a domain profile opens without the domain controller).</summary>
+    public DirectorySnapshot? Directory { get; set; }
+
+    // contact card, entered by the user (for a domain profile: on top of the directory values)
+    public string FirstName { get; set; } = "";
+    public string LastName { get; set; } = "";
+    public string About { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Department { get; set; } = "";
+    public string Company { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string WorkPhone { get; set; } = "";
+    public string PersonalPhone { get; set; } = "";
+    public string Messenger { get; set; } = "";
+    public string Website { get; set; } = "";
+
+    /// <summary>What the avatar shows: <see cref="AvatarKinds"/>.</summary>
+    public string AvatarKind { get; set; } = AvatarKinds.Emoji;
+    /// <summary>True once the user picked an avatar themselves: a directory photo then never replaces it.</summary>
+    public bool AvatarChosen { get; set; }
+    /// <summary>SHA-256 (hex) of the uploaded 256×256 photo; the files live in <c>avatars/&lt;id&gt;/</c> next to profiles.json.</summary>
+    public string? PhotoHash { get; set; }
+    /// <summary>The directory photo (thumbnailPhoto / jpegPhoto) was cached as <c>avatars/&lt;id&gt;/directory.jpg</c>.</summary>
+    public bool HasDirectoryPhoto { get; set; }
     /// <summary>Ed25519 public key, base64.</summary>
     public string PublicKey { get; set; } = "";
     /// <summary>The private seed protected by the platform (DPAPI on Windows), base64.</summary>
@@ -36,12 +63,52 @@ public sealed class UserProfile
 
     [JsonIgnore] public bool HasPin => PinHash is not null;
     [JsonIgnore] public string DisplayName => string.IsNullOrWhiteSpace(Nickname) ? Name : Nickname;
+
+    // effective values: what the user typed, else what the directory says
+    [JsonIgnore] public string EffectiveTitle => Pick(Title, Directory?.Title);
+    [JsonIgnore] public string EffectiveDepartment => Pick(Department, Directory?.Department);
+    [JsonIgnore] public string EffectiveCompany => Pick(Company, Directory?.Company);
+    [JsonIgnore] public string EffectiveEmail => Pick(Email, Directory?.Mail, UserPrincipalName);
+    [JsonIgnore] public string EffectivePhone => Pick(WorkPhone, Directory?.Phone, Directory?.Mobile);
+
+    private static string Pick(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? "";
+}
+
+/// <summary>Which picture a profile shows.</summary>
+public static class AvatarKinds
+{
+    public const string Emoji = "emoji", Photo = "photo", Directory = "directory";
+}
+
+/// <summary>The directory attributes of a user (Active Directory or Samba AD), as last read.</summary>
+public sealed class DirectorySnapshot
+{
+    public string? DisplayName { get; set; }
+    public string? Mail { get; set; }
+    public string? Title { get; set; }
+    public string? Department { get; set; }
+    public string? Company { get; set; }
+    public string? Phone { get; set; }
+    public string? Mobile { get; set; }
+    public string? Office { get; set; }
+    public DateTimeOffset RefreshedUtc { get; set; }
 }
 
 public sealed record DomainInfo(bool IsJoined, string? DomainName);
 
 /// <summary>What the domain tells us about a user.</summary>
-public sealed record DomainUser(string DomainAccount, string? UserPrincipalName, string DisplayName, string Sid, IReadOnlyList<string> Groups);
+public sealed record DomainUser(string DomainAccount, string? UserPrincipalName, string DisplayName, string Sid, IReadOnlyList<string> Groups)
+{
+    /// <summary>Directory attributes (null when the directory could not be asked, e.g. offline).</summary>
+    public DirectoryDetails? Details { get; init; }
+    /// <summary>thumbnailPhoto / jpegPhoto bytes, when the directory has a photo.</summary>
+    public byte[]? Photo { get; init; }
+    /// <summary>Technical logon tokens already separated by the provider (it may also leave them in <see cref="Groups"/>).</summary>
+    public IReadOnlyList<string> SystemGroups { get; init; } = [];
+}
+
+/// <summary>displayName/cn, mail, title, department, company, telephoneNumber, mobile, physicalDeliveryOfficeName.</summary>
+public sealed record DirectoryDetails(string? DisplayName, string? Mail, string? Title, string? Department, string? Company, string? Phone, string? Mobile, string? Office);
 
 /// <summary>Windows (or other) access to the directory. Implemented in the platform layer.</summary>
 public interface IDomainProvider
@@ -55,6 +122,12 @@ public interface IDomainProvider
     /// throws <see cref="IdentityException"/> when the directory cannot be asked.
     /// </summary>
     DomainUser? Authenticate(string login, string password, string? server = null);
+
+    /// <summary>
+    /// Reads a known account again (attributes, groups, photo) with the credentials of the Windows session. Null when the
+    /// account is not found; throws <see cref="IdentityException"/> when the directory cannot be reached.
+    /// </summary>
+    DomainUser? Lookup(string domainAccount) => null;
 }
 
 /// <summary>Protects the private key at rest (DPAPI on Windows).</summary>
@@ -97,6 +170,17 @@ public interface IIdentityService
     void DeleteProfile(string profileId);
     AuthorInfo CurrentAuthor { get; }
     byte[] Sign(byte[] data);
+
+    /// <summary>Changes a profile's card (name, nickname, contacts, emoji avatar…) and saves it.</summary>
+    void UpdateProfile(string profileId, Action<UserProfile> edit);
+    /// <summary>Stores an uploaded photo (already cropped: 256×256 and 64×64 PNG) and shows it as the avatar.</summary>
+    void SetPhoto(string profileId, byte[] png256, byte[] png64);
+    /// <summary>Back to the emoji avatar (<paramref name="useDirectoryPhoto"/>: to the directory photo, when there is one).</summary>
+    void ResetPhoto(string profileId, bool useDirectoryPhoto);
+    /// <summary>The picture file the avatar shows, or null for an emoji avatar.</summary>
+    string? AvatarImagePath(UserProfile profile, bool small = false);
+    /// <summary>Reads a domain profile again from the directory and caches the answer. Throws <see cref="IdentityException"/> when offline.</summary>
+    UserProfile RefreshFromDirectory(string profileId);
 }
 
 /// <summary>
@@ -117,6 +201,8 @@ public sealed class IdentityService : IIdentityService
     private readonly IDomainProvider? _domain;
     private readonly Func<DateTimeOffset> _now;
     private Store _store;
+    /// <summary>Sign-ins and directory refreshes run on worker threads: profile changes and file writes take turns.</summary>
+    private readonly object _gate = new();
 
     public IdentityService(string path, ISecretProtector protector, IDomainProvider? domain = null, Func<DateTimeOffset>? now = null)
     {
@@ -149,6 +235,7 @@ public sealed class IdentityService : IIdentityService
     {
         if (string.IsNullOrWhiteSpace(name)) throw new IdentityException(IdentityException.NameRequired, "A name is required.");
         var p = NewProfile(ProfileKind.Local, name.Trim(), nickname?.Trim() ?? "", avatar);
+        p.AvatarChosen = !string.IsNullOrWhiteSpace(avatar);
         if (!string.IsNullOrEmpty(pin))
         {
             if (pin.Length < 4) throw new IdentityException(IdentityException.PinTooShort, "A PIN has at least 4 characters.");
@@ -182,18 +269,132 @@ public sealed class IdentityService : IIdentityService
 
     private UserProfile AdoptDomainUser(DomainUser user)
     {
+        lock (_gate) return AdoptDomainUserCore(user);
+    }
+
+    private UserProfile AdoptDomainUserCore(DomainUser user)
+    {
         var existing = _store.Profiles.FirstOrDefault(p => p.Kind == ProfileKind.Domain &&
             (p.Sid is not null ? p.Sid == user.Sid : string.Equals(p.DomainAccount, user.DomainAccount, StringComparison.OrdinalIgnoreCase)));
         var p = existing ?? NewProfile(ProfileKind.Domain, user.DisplayName, "", null);
         p.Name = string.IsNullOrWhiteSpace(user.DisplayName) ? user.DomainAccount : user.DisplayName;
         p.DomainAccount = user.DomainAccount;
-        p.UserPrincipalName = user.UserPrincipalName;
+        p.UserPrincipalName = user.UserPrincipalName ?? p.UserPrincipalName;
         p.Sid = user.Sid;
-        p.Groups = user.Groups.ToList();
+        ApplyDirectory(p, user);
         if (existing is null) _store.Profiles.Add(p);
         _store.CurrentId = p.Id;
         Save();
         return p;
+    }
+
+    /// <summary>Groups split into real directory groups and logon tokens; attributes and photo cached when the directory answered.</summary>
+    private void ApplyDirectory(UserProfile p, DomainUser user)
+    {
+        var (groups, system) = GroupClassifier.Split(user.Groups.Concat(user.SystemGroups), Environment.MachineName);
+        if (groups.Count > 0 || system.Count > 0 || p.Groups.Count == 0) { p.Groups = groups; p.SystemGroups = system; }
+        if (user.Details is { } d)
+        {
+            p.Directory = new DirectorySnapshot
+            {
+                DisplayName = d.DisplayName, Mail = d.Mail, Title = d.Title, Department = d.Department, Company = d.Company,
+                Phone = d.Phone, Mobile = d.Mobile, Office = d.Office, RefreshedUtc = _now(),
+            };
+            if (!string.IsNullOrWhiteSpace(d.DisplayName)) p.Name = d.DisplayName!;
+        }
+        if (user.Photo is { Length: > 0 } photo)
+        {
+            var dir = AvatarDirectory(p.Id);
+            System.IO.Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, "directory.jpg"), photo);
+            p.HasDirectoryPhoto = true;
+            // the directory photo becomes the default avatar until the user picks one
+            if (!p.AvatarChosen) p.AvatarKind = AvatarKinds.Directory;
+        }
+    }
+
+    /// <summary><c>avatars/&lt;profile id&gt;</c> next to profiles.json.</summary>
+    public string AvatarDirectory(string profileId) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_path))!, "avatars", profileId);
+
+    public void UpdateProfile(string profileId, Action<UserProfile> edit)
+    {
+        var p = Find(profileId);
+        // edit a copy: a rejected edit leaves the saved profile untouched
+        var copy = JsonSerializer.Deserialize<UserProfile>(JsonSerializer.Serialize(p))!;
+        edit(copy);
+        if (string.IsNullOrWhiteSpace(copy.Name)) throw new IdentityException(IdentityException.NameRequired, "A name is required.");
+        copy.Id = p.Id;
+        copy.Kind = p.Kind;
+        copy.PublicKey = p.PublicKey;
+        copy.ProtectedSeed = p.ProtectedSeed;
+        _store.Profiles[_store.Profiles.IndexOf(p)] = copy;
+        Save();
+    }
+
+    public void SetPhoto(string profileId, byte[] png256, byte[] png64)
+    {
+        var p = Find(profileId);
+        var dir = AvatarDirectory(p.Id);
+        System.IO.Directory.CreateDirectory(dir);
+        WriteAtomically(Path.Combine(dir, "photo-256.png"), png256);
+        WriteAtomically(Path.Combine(dir, "photo-64.png"), png64);
+        p.PhotoHash = Convert.ToHexString(SHA256.HashData(png256)).ToLowerInvariant();
+        p.AvatarKind = AvatarKinds.Photo;
+        p.AvatarChosen = true;
+        Save();
+    }
+
+    public void ResetPhoto(string profileId, bool useDirectoryPhoto)
+    {
+        var p = Find(profileId);
+        var dir = AvatarDirectory(p.Id);
+        foreach (var f in new[] { "photo-256.png", "photo-64.png" })
+            if (File.Exists(Path.Combine(dir, f))) File.Delete(Path.Combine(dir, f));
+        p.PhotoHash = null;
+        p.AvatarKind = useDirectoryPhoto && p.HasDirectoryPhoto ? AvatarKinds.Directory : AvatarKinds.Emoji;
+        p.AvatarChosen = !useDirectoryPhoto;
+        Save();
+    }
+
+    public string? AvatarImagePath(UserProfile profile, bool small = false)
+    {
+        var dir = AvatarDirectory(profile.Id);
+        var path = profile.AvatarKind switch
+        {
+            AvatarKinds.Photo => Path.Combine(dir, small ? "photo-64.png" : "photo-256.png"),
+            AvatarKinds.Directory when profile.HasDirectoryPhoto => Path.Combine(dir, "directory.jpg"),
+            _ => null,
+        };
+        return path is not null && File.Exists(path) ? path : null;
+    }
+
+    public UserProfile RefreshFromDirectory(string profileId)
+    {
+        var p = Find(profileId);
+        if (p.Kind != ProfileKind.Domain || p.DomainAccount is null)
+            throw new IdentityException(IdentityException.NotDomainAccount, "Only a domain profile has directory data.");
+        if (_domain is null) throw new IdentityException(IdentityException.NotAvailable, "Domain access is not available on this platform.");
+        // the network call runs outside the lock; applying the answer and writing the file take turns
+        var user = _domain.Lookup(p.DomainAccount) ?? throw new IdentityException(IdentityException.Rejected, $"The account {p.DomainAccount} was not found in the directory.");
+        lock (_gate)
+        {
+            p = Find(profileId);
+            ApplyDirectory(p, user);
+            if (user.UserPrincipalName is not null) p.UserPrincipalName = user.UserPrincipalName;
+            Save();
+            return p;
+        }
+    }
+
+    private UserProfile Find(string profileId) =>
+        _store.Profiles.FirstOrDefault(x => x.Id == profileId) ?? throw new IdentityException(IdentityException.ProfileNotFound, "Profile not found.");
+
+    private static void WriteAtomically(string path, byte[] data)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllBytes(tmp, data);
+        File.Move(tmp, path, overwrite: true);
     }
 
     public void SwitchTo(string profileId, string? pin = null)
@@ -213,6 +414,8 @@ public sealed class IdentityService : IIdentityService
     public void DeleteProfile(string profileId)
     {
         if (_store.Profiles.RemoveAll(p => p.Id == profileId) == 0) return;
+        try { if (System.IO.Directory.Exists(AvatarDirectory(profileId))) System.IO.Directory.Delete(AvatarDirectory(profileId), true); }
+        catch (IOException) { /* a picture in use: left behind, harmless */ }
         if (_store.CurrentId == profileId) _store.CurrentId = null;
         Save();
     }
@@ -267,7 +470,13 @@ public sealed class IdentityService : IIdentityService
     private Store Load()
     {
         if (!File.Exists(_path)) return new Store();
-        try { return JsonSerializer.Deserialize<Store>(File.ReadAllText(_path)) ?? new Store(); }
+        try
+        {
+            var store = JsonSerializer.Deserialize<Store>(File.ReadAllText(_path)) ?? new Store();
+            foreach (var p in store.Profiles.Where(p => p.Kind == ProfileKind.Domain && p.SystemGroups.Count == 0 && p.Groups.Count > 0))
+                (p.Groups, p.SystemGroups) = GroupClassifier.Split(p.Groups, Environment.MachineName);
+            return store;
+        }
         catch (JsonException)
         {
             File.Move(_path, _path + ".bad", overwrite: true);
@@ -277,10 +486,13 @@ public sealed class IdentityService : IIdentityService
 
     private void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
-        var tmp = _path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(_store, Json));
-        File.Move(tmp, _path, overwrite: true);
+        lock (_gate)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
+            var tmp = _path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(_store, Json));
+            File.Move(tmp, _path, overwrite: true);
+        }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 }

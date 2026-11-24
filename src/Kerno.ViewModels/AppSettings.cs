@@ -12,7 +12,7 @@ public sealed class AppSettings
     [JsonPropertyName("recentVaults")] public List<string> RecentVaults { get; set; } = [];
     [JsonPropertyName("lastVault")] public string? LastVault { get; set; }
     [JsonPropertyName("theme")] public string Theme { get; set; } = ThemeSystem;
-    [JsonPropertyName("sidebarWidth")] public double SidebarWidth { get; set; } = 260;
+    [JsonPropertyName("sidebarWidth")] public double SidebarWidth { get; set; } = MainViewModel.DefaultSidebarWidth;
     [JsonPropertyName("sidebarCollapsed")] public bool SidebarCollapsed { get; set; }
     /// <summary>Interface language: <c>auto</c> (follow the system, detected at every start) or a tag such as <c>ru-RU</c>.</summary>
     [JsonPropertyName("language")] public string Language { get; set; } = "auto";
@@ -22,6 +22,10 @@ public sealed class AppSettings
     [JsonPropertyName("collaboration")] public CollaborationSettings Collaboration { get; set; } = new();
     [JsonPropertyName("calendar")] public CalendarSettings Calendar { get; set; } = new();
     [JsonPropertyName("ai")] public AiSettings Ai { get; set; } = new();
+    /// <summary>Emoji picked recently (newest first), for the "Recent" row of the emoji picker.</summary>
+    [JsonPropertyName("recentEmoji")] public List<string> RecentEmoji { get; set; } = [];
+    /// <summary>Skin tone of the emoji picker: 0 = default, 1–5 = light … dark.</summary>
+    [JsonPropertyName("emojiSkinTone")] public int EmojiSkinTone { get; set; }
     /// <summary>Per-vault UI state, keyed by vault id.</summary>
     [JsonPropertyName("vaults")] public Dictionary<string, VaultUiState> Vaults { get; set; } = [];
 
@@ -64,6 +68,10 @@ public sealed class AppearanceSettings
     [JsonPropertyName("gradient")] public ThemeSpec Gradient { get; set; } = new ThemeSpec { Name = "Aurora" }.Normalize();
     /// <summary>Themes the user saved.</summary>
     [JsonPropertyName("myThemes")] public List<ThemeSpec> MyThemes { get; set; } = [];
+    /// <summary>Animations on (they also follow the Windows "Animation effects" setting).</summary>
+    [JsonPropertyName("animations")] public bool Animations { get; set; } = true;
+    /// <summary>Duration multiplier of every animation: 0 (off), 0.5 (snappy), 1 (standard), 1.5 (smooth), 2 (slow).</summary>
+    [JsonPropertyName("animationSpeed")] public double AnimationSpeed { get; set; } = 1.0;
 }
 
 /// <summary>The window materials of Windows 11 that Kerno can use.</summary>

@@ -50,7 +50,9 @@ public sealed partial class SettingsView : UserControl
         Vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SettingsViewModel.SelectedTitle) or nameof(SettingsViewModel.SelectedCategory) or "") SyncSelection();
+            if (e.PropertyName == nameof(SettingsViewModel.SelectedCategory)) Helpers.Motion.Enter(CategoryContent, 6);
         };
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => { if (Visibility == Visibility.Visible) Helpers.Motion.Pop(Panel); });
         SyncSelection();
     }
 
@@ -105,5 +107,30 @@ public sealed partial class SettingsView : UserControl
         Panel.Height = narrow ? e.NewSize.Height : Math.Max(320, Math.Min(PanelHeight, e.NewSize.Height - 48));
         Panel.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         Panel.VerticalAlignment = narrow ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+    }
+
+    // ------------------------------------------------------------------ animation preview
+
+    private int _previewStep;
+
+    private void AnimationSetting_Changed(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(PlayAnimationPreview);
+
+    private void AnimationSpeed_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) =>
+        DispatcherQueue.TryEnqueue(PlayAnimationPreview);
+
+    private void AnimationPreview_Click(object sender, RoutedEventArgs e) => PlayAnimationPreview();
+
+    /// <summary>Moves the preview pill to the next label at the configured speed (it jumps when animations are off).</summary>
+    private void PlayAnimationPreview()
+    {
+        if (AnimationPreview is null || AnimationPreviewPill is null) return;
+        var labels = ((StackPanel)((Grid)AnimationPreview.Child).Children[0]).Children.OfType<FrameworkElement>().ToList();
+        if (labels.Count == 0) return;
+        var oldX = AnimationPreviewPill.Margin.Left;
+        _previewStep = (_previewStep + 1) % labels.Count;
+        var target = labels[_previewStep];
+        var x = target.TransformToVisual((UIElement)AnimationPreview.Child).TransformPoint(new Windows.Foundation.Point(0, 0)).X + (target.ActualWidth - 18) / 2;
+        AnimationPreviewPill.Margin = new Thickness(x, 0, 0, 4);
+        Helpers.Motion.SlideFromX(AnimationPreviewPill, (float)(oldX - x));
     }
 }

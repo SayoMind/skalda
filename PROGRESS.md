@@ -17,6 +17,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 9. Window materials and gradient themes in OKLCH (`v0.2.0-pre-alpha.2`) | ✅ Done (2026-11-24) |
 | 10. Identity (local + Samba/Windows AD), comments, revision history (`v0.3.0-pre-alpha.3`) | ✅ Done (2026-11-24) |
 | 11. Audit: logging, crash fixes, themes, layout, databases/templates/examples (`v0.3.1-pre-alpha.4`) | ✅ Done (2026-11-24) |
+| 12. UI geometry, per-user vaults, Windows 11 account switcher, profile editor, autosave, animations, 12 languages | ✅ Done (2026-11-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -57,6 +58,126 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 12 — UI polish without overlaps, per-user vaults, profile, autosave, animations, translations ✅ (2026-11-24)
+
+### Phase 2 — account switcher, a vault per person, directory data, profile editor ✅
+- **Account switcher** (`Views/AccountSwitcher`): the sidebar card opens a Windows 11 Start-menu style flyout (acrylic,
+  8 DIP corners, pop-in): 48 DIP avatar, name, `CRB\sayo · sayo@crb.tih`, job title · department, **Edit profile** and
+  **Sign out**; the other profiles one click away (a PIN is asked in a password box); **Create profile**, **Sign in to
+  domain** (the Windows account when the PC is joined, else the form in Settings) and a gear for Settings → Accounts.
+- **A vault per person** (`Kerno.Core/Storage/ProfileVaultRouter`, `Kerno.ViewModels/UserVaults`): `Users\local_<id>\Default`,
+  `Users\CRB_sayo\Default` (sanitized `DOMAIN_user`, no path tricks), `Users\guest\Default`, each with its own SQLite
+  database and assets, and its own settings file `settings\users\<folder>\settings.json` (open tabs, language, theme,
+  materials, recent emoji), started as a copy of the shared one. `vaults.json` keeps the bindings. **Migration**: the vault
+  used before (Documents\Kerno\Default or the last vault opened) is adopted by the first person who signs in, so no data is
+  lost; a folder opened by hand (Settings → Storage) is remembered for that person. **Switching**: `IdentityViewModel`
+  notices that the signed-in person changed → `MainViewModel.UserSwitchRequested` (auto-save flushed, settings saved) →
+  the app opens that person's vault in a new window and closes the old one (its view model writes everything and closes
+  SQLite with `wal_checkpoint(TRUNCATE)`); a new vault is seeded in that person's language. When two people share a vault
+  (the first adoption) only the settings file changes and the window stays.
+- **Directory data** (`WindowsDomainProvider`): displayName/cn, mail, title, department, company, telephoneNumber, mobile,
+  physicalDeliveryOfficeName and thumbnailPhoto/jpegPhoto through `UserPrincipal.GetUnderlyingObject()` (Samba AD and AD use
+  the same names); `Lookup(account)` refreshes a known account. **Groups**: `GroupClassifier` keeps only real directory
+  groups (the SID decides: only `S-1-5-21-…`; names of English and Russian Windows: NT AUTHORITY, BUILTIN, Everyone/Все,
+  CONSOLE LOGON/КОНСОЛЬНЫЙ ВХОД, LOCAL/ЛОКАЛЬНЫЕ, integrity labels, claims, local groups of this PC); the tokens are kept
+  apart (`SystemGroups`) and shown under "Show Windows system tokens". Profiles saved by older versions are cleaned on load.
+  **Cache**: the answer is stored in the profile (`DirectorySnapshot`, `avatars/<id>/directory.jpg`); a domain profile opens
+  at once from the cache, the Windows sign-in of a known account switches immediately, and the directory is asked again in
+  the background (worker thread, 20 s limit; an unreachable controller keeps the cached card and says why). The directory
+  photo becomes the default avatar until the person picks one. Profile writes are serialized (a background refresh and an
+  explicit one raced on profiles.json; found by a test).
+- **Profile editor** (`ProfileEditorViewModel`, `Views/ProfileEditorView`): avatar from **every Unicode emoji**, an
+  **uploaded photo** (PNG/JPG/WebP/BMP) with a round crop dialog (drag, 1–4× zoom slider and mouse wheel; `PhotoCropMath`),
+  saved as 256×256 and 64×64 PNG with its SHA-256, reset to the emoji or to the directory photo; card fields (full, first and
+  last name, display name, status/about, job title, department, organization, e-mail, work and personal phone, messenger,
+  website; directory values show as placeholders and local values win); for a domain user the block "Data from the domain"
+  with **Update from domain**, login, UPN, title, department, mail, phones, office, SID and the groups. No Save button: the
+  fields are written by the auto-save coordinator. Opens from the switcher and from Settings → Accounts.
+- **Emoji library** (`Kerno.Core/Content/Emoji/EmojiCatalog`, data built by `tools/build-emoji.py` from the official Unicode
+  `emoji-test.txt` and CLDR annotations, ~500 KB gzip): 1,898 emoji (RGI up to Emoji 15.1, what the Windows 11 font shows) in
+  nine categories, 315 with five skin tones, names and keywords in all 12 languages; search matches the interface language
+  and English. `Views/EmojiPicker`: search, categories + Recent (per person), skin tone, localized names as tooltips and
+  automation names. Used for profile avatars, page icons and callouts.
+
+### Phase 3 — Notion-like auto-save, GPU animations with a speed setting ✅
+- **`AutoSaveCoordinator`** (`Kerno.Core/Saving`): sources register "has pending" + flush; `MarkDirty` writes 350 ms after the
+  last change and never later than 2 s after the first unsaved one (continuous typing is written too); `FlushNow` on tab
+  switch, page switch, user switch, window deactivated or minimized, window closed and `ProcessExit`. Sources: the typing
+  buffer of every page editor, a page title being typed (saved without trimming the text box), the profile card. Immediate
+  commits (cells, drag and drop, covers, icons) are reported as saved. The 400 ms timer of the editor view is gone.
+- **Save indicator**: "Saving…" → "Saved" in the page top bar, fading out after 1.5 s; fixed width, only the opacity changes,
+  so the bar never shifts; "Not saved: see the log" on failure.
+- **`AnimationConfigService`** (`AnimationSpeedMultiplier` = 0 / 0.5 / 1 / 1.5 / 2; 0 when Kerno or Windows "Animation
+  effects" turns animations off) and **`Motion`** (composition animations off the UI thread, Fluent decelerate curve,
+  120–180 ms bases): the database view pill glides to the new view (its last position is remembered per database); pages,
+  tabs and settings categories enter with a fade and a 6–8 DIP rise; the account switcher, cover picker, emoji picker, slash
+  menu, settings window and every dialog pop in (0.96 → 1 + fade); tree items glide when the tree changes (implicit offset);
+  toggles open with an entrance; the sidebar slides in; the database search grows from the magnifier; toolbar buttons fade
+  their hover and press fill (the WinUI brush transition, scaled).
+- **Settings → Appearance → Experimental → Animations**: on/off, a five-step speed slider with its name, and a live preview
+  (a pill sliding between three labels at the chosen speed; "Preview" replays it). "Reset appearance" resets it.
+
+### Phase 4 — 12 languages complete, checks ✅
+- **Final run (2026-11-24)**: `dotnet build -c Release` 0 errors, 0 warnings. Core 582, ViewModels 234, Setup 21, UI 94 — all
+  green (the language-cycle UI test now reads the expected texts from each language dictionary, since none is English any more).
+  Not verified: a live Samba / Windows domain controller (attributes, photo and groups are covered with a scripted provider).
+- **Translations**: the ~330 strings of stages 9–12 that were still English in ten languages (themes, identity and domain,
+  comments, history, diagnostics, sample data, templates, example pages, covers, inline databases, the database toolbar, the
+  sidebar card) and every new string of this stage (account switcher, profile editor, directory fields, emoji categories and
+  skin tones, auto-save, animation speeds) are translated into all 12 languages (`tools/strings/translate-*.json`,
+  `stage12-phase2.json`; `tools/add-strings.py` takes rows of 10 or 12 languages).
+- **`LocalizationCompletenessTests`**: no non-English dictionary may keep an English phrase (a text identical to en-US),
+  except international terms (Kerno, OK, SQLite, SID, PIN, Email, URL, Windows…), acronyms, texts without letters and the
+  reviewed `identical-by-design.json` (words that are the same in that language such as German "Status", French "Date",
+  Italian "Password", formula keywords, a sample host name); stale entries fail too; placeholders must match.
+  `tools/untranslated.py` applies the same rule, `tools/missing-strings.py` lists keys used in code but missing in the dictionaries.
+- **Tests added**: Core — `AutoSaveCoordinatorTests` (5), `EmojiCatalogTests` (11), `DirectoryProfileTests` (6), localization
+  completeness (34); ViewModels — `UserVaultIsolationTests` (7: A's edits are physically absent from B's database, WAL,
+  full-text index and assets; adoption of the existing vault; folders opened by hand; per-person settings; switch events;
+  seeding), `AutoSaveTests` (5: debounce, tab switch, title, close + restart, crash simulated with a second connection),
+  `ProfileEditorTests` (7); UI — `AccountSwitcherUiTests` (2: switching people through the flyout, each window shows only its
+  own vault; editor autosave and emoji search); `LayoutOverlapUiTests` now covers 1920/1600/1280/1100/1024/960/860/760/720/680/560/480.
+
+### Phase 1 — geometry: no overlaps, one 32 DIP height, adaptive database toolbar, text that fits ✅
+- **Adaptive database header** (`Views/Database/ResponsiveDatabaseToolbar`, rules in `Kerno.ViewModels/Layout/DatabaseToolbarLayout`):
+  view tabs, `+`, search, Filter / Sort / Group / Properties and New in one row. The cascade as the width drops:
+  (1) the search box (200 DIPs) folds into a 32×32 magnifier that grows back into the field on click (160 ms animation) and
+  folds again when it loses focus empty; (2) the tools lose their labels (icon + tooltip, an accent dot when filter / sort /
+  group is active); (3) the view tabs that do not fit move into a `+N ▾` menu right after the last tab that fits — the
+  selected view always stays visible; (4) the tools fold into one `…` menu; (5) in a very narrow place (an inline database
+  in a column) the tools take a second line under the tabs. Nothing scrolls, nothing is cut off. The forms are chosen in
+  `MeasureOverride` from the width actually offered (an element wider than its slot is arranged at its own width and
+  clipped, so `ActualWidth` never reports the shortage — this was why the old toolbar ran under the view tabs). Every control
+  gets an explicit width computed from its text, so the arithmetic and the real layout agree.
+- **One height and one look** (`Helpers/Toolbar`, `h:Toolbar.Kind="Subtle|Accent|Field"`): every toolbar control is exactly
+  32 DIPs (`Height`/`MinHeight`/`MaxHeight`, centred), flat at rest, a soft 6 DIP rounded fill on hover; New keeps the accent
+  fill at the same height and radius. Applied to the database header, the title bar (sidebar toggle, search, undo, redo),
+  the sidebar "Pages" buttons, the tab strip `+`, the page top bar (breadcrumbs, comments, history, `…`), Add icon / Add cover,
+  the cover buttons and the trash panel.
+- **No overlaps in the block row**: the gutter `+`/`⋮⋮` buttons were 20 DIPs wide in XAML but the app-wide 32 DIP minimum made
+  them 64 DIPs in a 44 DIP column, so they ran over the to-do box. Now the gutter column is 52 DIPs (two 22 DIP buttons with
+  the minimum switched off + an 8 DIP gap), and the content column starts after it. The table of a database has two fixed
+  lead columns of its own: a `⋮⋮` drag handle (drag onto another row to move it; click for the row menu) and a row selection
+  box (select all in the header; "N selected · Delete · Clear selection" bar).
+- **Text that does not fit**: the sidebar splitter (210–420 DIPs, default 270, saved; accent line on hover; double-click
+  restores the default); `h:TextTrimmingToolTip.IsEnabled` shows the full text in a tooltip **only** when a text is really
+  cut off (sidebar tree and favorites, footer, search results, trash, database cells and headers, profile card); the
+  profile is a fixed 52 DIP two-line card — 32 DIP round avatar with a domain/local badge, the display name (bold, one line),
+  the short id (`CRB\sayo` or "Local profile", one line); page tabs are 120–220 DIPs with an ellipsis and the full title in a tooltip.
+- Also fixed: the "Load more" glyph in database lists was mojibake (UTF-8 read as CP1251).
+- **Layout audit** (`--audit-out`) now audits the block gutter as if hovered and exempts only the pointer-only gutter and row
+  handles from the 32×32 target rule (their commands are on the keyboard and in context menus).
+- **Tests**: `DatabaseToolbarLayoutTests` (14: every level, selected view kept, fits at every width 190–1400, levels grow
+  monotonically, read-only), `IdentityViewModelTests.SidebarCard_…`, UI `LayoutOverlapUiTests` (6: header at 9 window widths —
+  no overlap, 32 DIPs high, one centre line, every view reachable; magnifier open/fold; `+N` menu brings a view back;
+  inline database in a ⅓ column wraps and stays inside the column; to-do box vs gutter; sidebar footer and the two-line card).
+- **Found by the audit once the hovered gutter was included**: on Compact/Standard widths the page padding (16/48 DIPs) is
+  narrower than the gutter, so `+` hung outside the window — the editor now reaches into the padding only as far as the
+  padding goes (`Bind.EditorMargin`); breadcrumbs (max 240 DIPs) used a StackPanel, so long titles ran out of the button
+  instead of ending in an ellipsis — now a Grid with a star column.
+- Build: 0 errors, 0 warnings. Core 521, ViewModels 215, Setup 21 green. UI 92: the full run passed everything except the
+  27 audit cases hit by the two findings above; after the fixes the audit matrix, layout and editor tests (46) all pass.
 
 ## Stage 11 — Audit: crashes, themes, layout, databases, demo content ✅ (2026-11-24, `v0.3.1-pre-alpha.4`, built locally, not published)
 

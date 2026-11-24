@@ -13,7 +13,9 @@ public class CollaborationFlowTests
         using var s = new AppSession();
         Assert.Contains("Not signed in", s.ById("SidebarIdentityStatus").Name);
 
-        s.ById("ProfileButton").AsButton().Invoke(); // the sidebar status opens Settings on the Accounts page
+        s.ById("ProfileButton").AsButton().Invoke(); // the profile card opens the account switcher
+        Assert.True(AppSession.WaitUntil(() => s.Find("SwitcherManageAccounts") is not null), "the account switcher opens");
+        s.ById("SwitcherManageAccounts").AsButton().Invoke(); // "Manage accounts": Settings on the Accounts page
         Assert.True(AppSession.WaitUntil(() => s.Find("CreateProfileButton") is not null), "the Accounts page opens");
         s.ById("CreateProfileButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("ProfileNameBox") is not null), "the profile form opens");

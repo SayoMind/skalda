@@ -50,9 +50,12 @@ public class LanguageCycleTests
                 s.ById("SettingsNav").FindFirstDescendant(cf => cf.ByName(general)) is not null, 8),
                 $"the settings menu is in {tag} ('{general}')");
             Assert.True(AppSession.WaitUntil(() => s.ById("TrashButton").Name == trash, 8), $"the sidebar is in {tag} ('{trash}')");
-            var ru = tag == "ru-RU";
-            Assert.True(AppSession.WaitUntil(() => s.ById("ProfileButton").Name == (ru ? "Вход не выполнен" : "Not signed in"), 8), $"the profile status follows {tag}");
-            Assert.True(AppSession.WaitUntil(() => s.ById("CloseButton").Name == (ru ? "Закрыть вкладку" : "Close tab"), 8), $"the tab close button follows {tag}");
+            // every language is complete now: the texts come from that language's own dictionary
+            var (dict, _) = Kerno.Core.Localization.LocalizationService.Inspect(tag);
+            var status = dict["id.statusNone"];
+            var close = dict["tab.close"];
+            Assert.True(AppSession.WaitUntil(() => s.ById("ProfileButton").Name == status, 8), $"the profile status follows {tag} ('{status}')");
+            Assert.True(AppSession.WaitUntil(() => s.ById("CloseButton").Name == close, 8), $"the tab close button follows {tag} ('{close}')");
         }
         Assert.False(s.App.HasExited);
     }

@@ -383,6 +383,44 @@ per theme dictionary. Material and gradient are chrome only (title bar, sidebar,
 examples" section, created in new vaults unless `--no-demo`). Texts come from the dictionaries (`kit.*`, `tpl.*`, `demo.*`).
 Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, procedural), `asset:<hash>` (image, `cover_offset`).
 
+## Toolbar geometry (stage 12)
+
+- **One toolbar style** — `Helpers/Toolbar` (`h:Toolbar.Kind="Subtle|Accent|Field"` in XAML, `Toolbar.Subtle(...)` in code):
+  32 DIPs high (`Height` = `MinHeight` = `MaxHeight`), centred, 6 DIP corners, transparent at rest with a subtle fill on
+  hover (lightweight `ButtonBackground*` resources on the control). The accent action uses `AccentButtonStyle` at the same size.
+- **Adaptive database header** — the rules are pure arithmetic in `Kerno.ViewModels/Layout/DatabaseToolbarLayout`
+  (`Compute(input, width)` → level 0–5: full, magnifier, icon tools, view overflow `+N`, tools in `…`, second line), unit
+  tested. `ResponsiveDatabaseToolbar` (a `Grid`) measures each control's text once, gives every control an explicit width,
+  and applies a level in `MeasureOverride` from the width actually offered, never from `ActualWidth` (an element wider than
+  its slot is arranged at its own width and clipped, so `ActualWidth` cannot report a shortage). It never asks for more width
+  than it is offered.
+- **Fixed columns instead of overlap** — the block gutter is a 52 DIP column (two 22 DIP buttons with the 32 DIP minimum
+  switched off + 8 DIP gap); database tables have their own handle and selection columns before the properties.
+- **Conditional tooltips** — `h:TextTrimmingToolTip.IsEnabled` follows `TextBlock.IsTextTrimmedChanged` and text changes and
+  sets the tooltip only while the text is cut off. `DbUi.Text` enables it for every trimmed database text.
+- **Checks** — the in-app layout audit (`--audit-out`) treats the hover gutter as visible; `LayoutOverlapUiTests` reads
+  `BoundingRectangle`s through UI Automation at several window widths.
+
+## People, saving and motion (stage 12)
+
+- **A vault per person** — `Kerno.Core/Storage/ProfileVaultRouter` maps a profile to a key (`guest`, `local_<id>`,
+  `domain_<DOMAIN>_<user>`) and a folder under `<vault parent>\Users` (sanitized; bindings in `settings\vaults.json`; the
+  pre-existing vault goes to the first person who signs in). `Kerno.ViewModels/UserVaultResolver` adds the settings file
+  (`settings\users\<folder>\settings.json`, copied from the shared one the first time; nobody signed in uses the shared
+  file). `App` opens the window for the current person; `IdentityViewModel.Reload` detects a change of person and
+  `MainViewModel.UserSwitchRequested` makes `App` open the new person's window and close the old one (dispose = auto-save
+  flush + `wal_checkpoint(TRUNCATE)`). `profiles.json` (identities) stays shared next to the settings.
+- **Directory** — `IDomainProvider.Lookup` (default: null) refreshes a known account; `DomainUser.Details/Photo/SystemGroups`;
+  `UserProfile.Directory` caches the answer; `GroupClassifier` splits groups from logon tokens; `IdentityService` serializes
+  profile writes (sign-ins and refreshes run on worker threads). Avatars live in `avatars/<profile id>/` next to profiles.json
+  (`photo-256.png`, `photo-64.png`, `directory.jpg`).
+- **Emoji** — `EmojiCatalog` reads embedded gzip JSON built by `tools/build-emoji.py` (Unicode emoji-test + CLDR annotations).
+- **Auto-save** — `Kerno.Core/Saving/AutoSaveCoordinator` (debounce 350 ms, max wait 2 s, `FlushNow`, `ReportSaved`, states)
+  with an `ISaveScheduler`: `SyncContextSaveScheduler` posts to the UI thread; tests use `ManualSaveScheduler`. Owned by
+  `MainViewModel.AutoSave`; tabs register their editor buffer and title; the profile editor registers its card.
+- **Motion** — `Services/AnimationConfigService` (speed multiplier, Windows animation setting) and `Helpers/Motion` (Enter, Pop,
+  SlideFromX, EnableImplicitOffset on `ElementCompositionPreview` visuals). Every helper is a no-op when the multiplier is 0.
+
 ## Performance and safety rules
 
 - **Big content is virtualized or paged** (measured in Stage 7 on a vault with a 2,000-block page, a

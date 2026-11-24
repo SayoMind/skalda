@@ -18,8 +18,10 @@ public sealed partial class PageView : UserControl
         InitializeComponent();
         Loaded += (_, _) => L.Service.LanguageChanged += OnLanguageChanged;
         Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
-        EmojiGrid.ItemsSource = PageTabViewModel.Emojis;
         Loaded += (_, _) => FocusTitleIfNew();
+        Loaded += (_, _) => Helpers.Motion.Enter(Scroller);
+        Loaded += (_, _) => { if (Tab is not null) { Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged; } };
+        Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; _saveFade?.Stop(); };
     }
 
     public PageTabViewModel? Tab
@@ -215,11 +217,69 @@ public sealed partial class PageView : UserControl
         if (sender is FrameworkElement { Tag: string id }) Tab?.OpenBreadcrumbCommand.Execute(id);
     }
 
-    private void Emoji_ItemClick(object sender, ItemClickEventArgs e)
+    private void IconFlyout_Opening(object sender, object e)
     {
-        if (e.ClickedItem is string emoji) Tab?.SetIconCommand.Execute(emoji);
-        IconFlyout.Hide();
+        if (Tab is null) return;
+        var picker = new EmojiPicker(Tab.Main);
+        picker.Picked += (_, emoji) => { Tab?.SetIconCommand.Execute(emoji); IconFlyout.Hide(); };
+        IconPickerHost.Child = picker;
     }
 
     private void IconAction_Click(object sender, RoutedEventArgs e) => IconFlyout.Hide();
+
+    // ------------------------------------------------------------------ auto-save indicator
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _saveFade;
+
+    /// <summary>
+    /// "Saving…" while edits wait or are written, "Saved" when done, then it fades out after 1.5 s. Only the opacity changes
+    /// (the indicator has a fixed width), so the top bar never shifts.
+    /// </summary>
+    private void AutoSave_StateChanged(object? sender, Kerno.Core.Saving.SaveState state)
+    {
+        if (!DispatcherQueue.HasThreadAccess) { DispatcherQueue.TryEnqueue(() => AutoSave_StateChanged(sender, state)); return; }
+        _saveFade?.Stop();
+        switch (state)
+        {
+            case Kerno.Core.Saving.SaveState.Pending or Kerno.Core.Saving.SaveState.Saving:
+                SaveIndicatorText.Text = L.T("save.saving");
+                SaveIndicatorIcon.Glyph = "";
+                break;
+            case Kerno.Core.Saving.SaveState.Saved:
+                SaveIndicatorText.Text = L.T("save.saved");
+                SaveIndicatorIcon.Glyph = "";
+                break;
+            case Kerno.Core.Saving.SaveState.Failed:
+                SaveIndicatorText.Text = L.T("save.failed");
+                SaveIndicatorIcon.Glyph = "";
+                break;
+            default: return;
+        }
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SaveIndicator, SaveIndicatorText.Text);
+        FadeIndicator(1);
+        if (state != Kerno.Core.Saving.SaveState.Saved) return;
+        _saveFade ??= DispatcherQueue.CreateTimer();
+        _saveFade.Interval = TimeSpan.FromSeconds(1.5);
+        _saveFade.IsRepeating = false;
+        _saveFade.Tick += SaveFade_Tick;
+        _saveFade.Start();
+    }
+
+    private void SaveFade_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        sender.Tick -= SaveFade_Tick;
+        FadeIndicator(0);
+    }
+
+    private void FadeIndicator(double to)
+    {
+        var duration = Services.AnimationConfigService.Duration(to > 0 ? 120 : 320);
+        if (duration == TimeSpan.Zero) { SaveIndicator.Opacity = to; return; }
+        var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { To = to, Duration = duration };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, SaveIndicator);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, "Opacity");
+        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        sb.Children.Add(anim);
+        sb.Begin();
+    }
 }

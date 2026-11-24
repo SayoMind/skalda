@@ -164,7 +164,9 @@ public sealed partial class BlockView : UserControl
 
     // ------------------------------------------------------------------ helpers for x:Bind
 
-    public GridLength GutterWidth(bool isColumn) => new(isColumn ? 0 : 44);
+    /// <summary>The gutter column: two 22 DIP buttons and an 8 DIP gap before the content (<see cref="GutterColumnWidth"/>).</summary>
+    public const double GutterColumnWidth = 22 + 22 + 8;
+    public GridLength GutterWidth(bool isColumn) => new(isColumn ? 0 : GutterColumnWidth);
     public Thickness ChildIndent(bool isColumn, bool isSynced) => new(isColumn || isSynced ? 0 : 24, 0, 0, 0);
     public string PlaceholderFor(bool focused, string placeholder, bool heading) => focused || heading ? placeholder : "";
     public string DatabaseHint(bool db) => db ? "  · open to see its rows" : "";
@@ -568,7 +570,7 @@ public sealed partial class BlockView : UserControl
     /// <summary>Caret position relative to <paramref name="relativeTo"/> (for placing the slash menu).</summary>
     public Point CaretPosition(UIElement relativeTo)
     {
-        if (Block is not { IsText: true } || TextEditor is null) return TransformToVisual(relativeTo).TransformPoint(new Point(44, ActualHeight));
+        if (Block is not { IsText: true } || TextEditor is null) return TransformToVisual(relativeTo).TransformPoint(new Point(GutterColumnWidth, ActualHeight));
         TextEditor.Document.Selection.GetRect(Microsoft.UI.Text.PointOptions.ClientCoordinates, out var rect, out _);
         return TextEditor.TransformToVisual(relativeTo).TransformPoint(new Point(rect.X, rect.Bottom + 4));
     }
@@ -676,12 +678,19 @@ public sealed partial class BlockView : UserControl
     // ------------------------------------------------------------------ markers and widgets
 
     private void Todo_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.ToggleChecked(Block); }
-    private void Toggle_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.ToggleOpen(Block); }
-
-    private void CalloutEmoji_ItemClick(object sender, ItemClickEventArgs e)
+    private void Toggle_Click(object sender, RoutedEventArgs e)
     {
-        if (Block is not null && e.ClickedItem is string emoji) Editor?.SetCalloutIcon(Block, emoji);
-        CalloutFlyout.Hide();
+        if (Block is null) return;
+        Editor?.ToggleOpen(Block);
+        if (Block.ShowChildren) DispatcherQueue.TryEnqueue(() => Helpers.Motion.Enter(ChildrenList, 6));
+    }
+
+    private void CalloutFlyout_Opening(object sender, object e)
+    {
+        if (Editor is null) return;
+        var picker = new EmojiPicker(Editor.Main);
+        picker.Picked += (_, emoji) => { if (Block is not null) Editor?.SetCalloutIcon(Block, emoji); CalloutFlyout.Hide(); };
+        CalloutPickerHost.Child = picker;
     }
 
     private void Link_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.OpenLinked(Block); }

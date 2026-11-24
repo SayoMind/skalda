@@ -8,7 +8,7 @@ using Kerno.Core.Localization;
 namespace Kerno.ViewModels.Identity;
 
 /// <summary>One profile in the list on the Accounts page.</summary>
-public sealed record ProfileItem(string Id, string Avatar, string Title, string Subtitle, bool IsCurrent, bool IsDomain, bool HasPin);
+public sealed record ProfileItem(string Id, string Avatar, string Title, string Subtitle, bool IsCurrent, bool IsDomain, bool HasPin, string? AvatarImage = null);
 
 /// <summary>
 /// Who is using Kerno: the sign-in status shown in the sidebar and the Accounts page (local profiles, the current
@@ -36,7 +36,12 @@ public sealed partial class IdentityViewModel : ObservableObject
         _service.Changed += (_, _) => OnUi(Reload);
         Reload();
         DomainInfoLoaded = LoadDomainInfoAsync();
+        // a domain profile opens from its cached card at once; the directory is asked again in the background
+        if (_service.Current is { Kind: ProfileKind.Domain } cur && (cur.Directory is null || DateTimeOffset.UtcNow - cur.Directory.RefreshedUtc > TimeSpan.FromHours(12)))
+            _ = RefreshFromDirectoryAsync(cur.Id, quiet: true);
     }
+
+    public MainViewModel Main => _main;
 
     private readonly SynchronizationContext? _ui;
 
@@ -60,6 +65,18 @@ public sealed partial class IdentityViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasUser))] public partial string CurrentName { get; set; } = "";
     [ObservableProperty] public partial string CurrentDetails { get; set; } = "";
     [ObservableProperty] public partial bool IsDomainUser { get; set; }
+    /// <summary>Sidebar card, first line: the display name (nickname or name), or "Not signed in".</summary>
+    [ObservableProperty] public partial string CardTitle { get; set; } = "";
+    /// <summary>Sidebar card, second line: the short account id (CRB\sayo) or "Local profile".</summary>
+    [ObservableProperty] public partial string CardSubtitle { get; set; } = "";
+    /// <summary>Small badge on the avatar: a building for a domain account, a person for a local profile, empty when signed out.</summary>
+    [ObservableProperty] public partial string AccountBadge { get; set; } = "";
+    /// <summary>The avatar picture (uploaded or directory photo) of the person signed in, or null for an emoji.</summary>
+    [ObservableProperty] public partial string? AvatarImage { get; set; }
+    /// <summary>Account switcher: <c>CRB\sayo · sayo@crb.tih</c>, or the e-mail of a local profile.</summary>
+    [ObservableProperty] public partial string AccountLine { get; set; } = "";
+    /// <summary>Account switcher: job title · department (from the card or the directory).</summary>
+    [ObservableProperty] public partial string RoleLine { get; set; } = "";
     [ObservableProperty] public partial string DomainText { get; set; } = "";
     [ObservableProperty] public partial DomainInfo DomainInfo { get; set; } = new(false, null);
     [ObservableProperty] public partial string? Message { get; set; }
@@ -94,12 +111,19 @@ public sealed partial class IdentityViewModel : ObservableObject
     }
 
     /// <summary>Re-reads the profiles and re-translates the status line (also after a language switch).</summary>
+    private string? _lastUserId;
+    private bool _loaded;
+
     public void Reload()
     {
         var cur = _service.Current;
+        // another person signed in (or nobody now): their own vault opens, see MainViewModel.UserSwitchRequested
+        var changed = _loaded && cur?.Id != _lastUserId;
+        _lastUserId = cur?.Id;
+        _loaded = true;
         Profiles.Clear();
         foreach (var p in _service.Profiles)
-            Profiles.Add(new ProfileItem(p.Id, p.Avatar, p.DisplayName, Subtitle(p), p.Id == cur?.Id, p.Kind == ProfileKind.Domain, p.HasPin));
+            Profiles.Add(new ProfileItem(p.Id, p.Avatar, p.DisplayName, Subtitle(p), p.Id == cur?.Id, p.Kind == ProfileKind.Domain, p.HasPin, _service.AvatarImagePath(p, small: true)));
         if (cur is null)
         {
             StatusText = L.T("id.statusNone");
@@ -107,6 +131,12 @@ public sealed partial class IdentityViewModel : ObservableObject
             CurrentName = "";
             CurrentDetails = "";
             IsDomainUser = false;
+            CardTitle = L.T("id.statusNone");
+            CardSubtitle = L.T("id.cardSignIn");
+            AccountBadge = "";
+            AvatarImage = null;
+            AccountLine = "";
+            RoleLine = "";
         }
         else
         {
@@ -115,11 +145,20 @@ public sealed partial class IdentityViewModel : ObservableObject
             Avatar = cur.Avatar;
             CurrentName = cur.DisplayName;
             CurrentDetails = Details(cur);
+            CardTitle = cur.DisplayName.Length > 0 ? cur.DisplayName : cur.DomainAccount ?? cur.Name;
+            CardSubtitle = IsDomainUser ? cur.DomainAccount ?? cur.UserPrincipalName ?? L.T("id.domain") : L.T("id.cardLocal");
+            AccountBadge = IsDomainUser ? "\uE821" : "\uE77B";
+            AvatarImage = _service.AvatarImagePath(cur);
+            AccountLine = string.Join(" · ", new[] { IsDomainUser ? cur.DomainAccount : null, cur.EffectiveEmail }
+                .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase));
+            if (AccountLine.Length == 0) AccountLine = L.T("id.cardLocal");
+            RoleLine = string.Join(" · ", new[] { cur.EffectiveTitle, cur.EffectiveDepartment }.Where(x => x.Length > 0));
         }
         OnPropertyChanged(nameof(HasUser));
         _main.Workspace.Author = _service.CurrentAuthor;
         if (_domainChecked) RefreshDomainText();
         Reloaded?.Invoke(this, EventArgs.Empty);
+        if (changed) _main.OnSignedInUserChanged();
     }
 
     private static string Subtitle(UserProfile p) =>
@@ -133,6 +172,7 @@ public sealed partial class IdentityViewModel : ObservableObject
             lines.Add(p.DomainAccount ?? "");
             if (p.UserPrincipalName is not null) lines.Add(p.UserPrincipalName);
             if (p.Sid is not null) lines.Add(L.T("id.sid", p.Sid));
+            if (p.EffectiveTitle.Length > 0) lines.Add(string.Join(" · ", new[] { p.EffectiveTitle, p.EffectiveDepartment }.Where(x => x.Length > 0)));
             if (p.Groups.Count > 0) lines.Add(L.T("id.groups", string.Join(", ", p.Groups.Take(12)) + (p.Groups.Count > 12 ? "…" : "")));
         }
         return string.Join("\n", lines.Where(l => l.Length > 0));
@@ -155,7 +195,67 @@ public sealed partial class IdentityViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task UseWindowsAccount() => await RunDomainAsync(_service.SignInWithCurrentDomainUser);
+    private async Task UseWindowsAccount()
+    {
+        // the Windows session's account already has a profile: switch now, refresh from the directory in the background
+        var account = $"{Environment.UserDomainName}\\{Environment.UserName}";
+        if (_service.Profiles.FirstOrDefault(p => p.Kind == ProfileKind.Domain && string.Equals(p.DomainAccount, account, StringComparison.OrdinalIgnoreCase)) is { } cached)
+        {
+            Run(() =>
+            {
+                if (_service.Current?.Id != cached.Id) _service.SwitchTo(cached.Id);
+                Say(L.T("id.signedIn", cached.DisplayName));
+            });
+            _ = RefreshFromDirectoryAsync(cached.Id, quiet: true);
+            return;
+        }
+        await RunDomainAsync(_service.SignInWithCurrentDomainUser);
+        if (_service.Current is { Kind: ProfileKind.Domain } p) _ = RefreshFromDirectoryAsync(p.Id, quiet: true);
+    }
+
+    /// <summary>
+    /// Reads a domain profile again from the directory on a worker thread, with the usual time limit. The cached card
+    /// stays when the domain controller cannot be reached. <paramref name="quiet"/>: no message (background refresh).
+    /// </summary>
+    public async Task<bool> RefreshFromDirectoryAsync(string profileId, bool quiet)
+    {
+        try
+        {
+            await Task.Run(() => _service.RefreshFromDirectory(profileId)).WaitAsync(DomainTimeout);
+            OnUi(Reload);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning($"Refreshing the profile from the directory failed ({(quiet ? "background" : "asked")})", ex);
+            var text = ex switch
+            {
+                IdentityException ie => Describe(ie),
+                TimeoutException => L.T("id.err.Timeout", Math.Max(1, (int)Math.Ceiling(DomainTimeout.TotalSeconds)).ToString()),
+                _ => L.T("id.err.DomainError", ex.Message),
+            };
+            if (!quiet) OnUi(() => Say(text, true));
+            return false;
+        }
+    }
+
+    /// <summary>Opens the profile editor for the person signed in.</summary>
+    [RelayCommand]
+    private async Task EditProfile()
+    {
+        if (_service.Current is not { } p) { await CreateLocal(); return; }
+        using var editor = new ProfileEditorViewModel(this, _service, p);
+        await _main.Dialogs.ShowProfileEditorAsync(editor);
+    }
+
+    /// <summary>"Sign in to the domain" in the account switcher: the Windows account when the PC is in a domain, else the form in Settings.</summary>
+    [RelayCommand]
+    private async Task SignInToDomain()
+    {
+        await DomainInfoLoaded;
+        if (DomainInfo.IsJoined) await UseWindowsAccount();
+        else _main.Settings.Open(Settings.SettingsCategoryId.Accounts);
+    }
 
     [RelayCommand]
     private async Task SignInDomain()
@@ -174,7 +274,7 @@ public sealed partial class IdentityViewModel : ObservableObject
         string? pin = null;
         if (item.HasPin)
         {
-            pin = await _main.Dialogs.PromptAsync(L.T("id.pinPrompt", item.Title), "");
+            pin = await _main.Dialogs.PromptPinAsync(L.T("id.pinPrompt", item.Title));
             if (pin is null) return;
         }
         Run(() =>

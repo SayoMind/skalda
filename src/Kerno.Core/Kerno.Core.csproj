@@ -14,6 +14,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Kerno.Core.Tests" />
     <EmbeddedResource Include="Localization\Strings\*.json" />
+    <!-- Unicode emoji list and CLDR keywords in 12 languages, built by tools/build-emoji.py -->
+    <EmbeddedResource Include="Content\Emoji\*.json.gz" LogicalName="Kerno.Core.Emoji.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

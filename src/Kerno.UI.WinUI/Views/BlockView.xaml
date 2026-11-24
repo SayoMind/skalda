@@ -22,17 +22,19 @@
 
         <Border x:Name="DropLine" Grid.ColumnSpan="2" Height="2" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
 
-        <!-- Gutter: + and drag handle (shown on hover) -->
-        <StackPanel x:Name="Gutter" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,3,0,0" Opacity="0"
+        <!-- Gutter (column 0, fixed width): + and drag handle, shown on hover. The buttons have explicit sizes with the
+             app-wide 32 DIP minimum switched off, so they always fit inside the column and never reach the content
+             (to-do box, bullet, toggle) in column 1. The 8 DIP right margin keeps a clear gap to the content. -->
+        <StackPanel x:Name="Gutter" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,2,8,0" Opacity="0" Spacing="0"
                     Visibility="{x:Bind h:Bind.Collapsed(Block.IsColumn), Mode=OneWay}">
-            <Button Click="Plus_Click" h:Loc.AutomationName="block.addBelow" h:Loc.Tooltip="block.addBelowTip"
-                    Background="Transparent" BorderThickness="0" Padding="2" Width="20" Height="24">
+            <Button x:Name="PlusButton" AutomationProperties.AutomationId="BlockAddButton" Click="Plus_Click" h:Loc.AutomationName="block.addBelow" h:Loc.Tooltip="block.addBelowTip"
+                    Background="Transparent" BorderThickness="0" Padding="0" Width="22" Height="28" MinWidth="0" MinHeight="0" CornerRadius="4">
                 <FontIcon Glyph="&#xE710;" FontSize="11" />
             </Button>
-            <Button x:Name="Handle" h:Loc.AutomationName="block.options" h:Loc.Tooltip="block.optionsTip"
-                    Background="Transparent" BorderThickness="0" Padding="2" Width="20" Height="24"
+            <Button x:Name="Handle" AutomationProperties.AutomationId="BlockHandle" h:Loc.AutomationName="block.options" h:Loc.Tooltip="block.optionsTip"
+                    Background="Transparent" BorderThickness="0" Padding="0" Width="22" Height="28" MinWidth="0" MinHeight="0" CornerRadius="4"
                     CanDrag="True" DragStarting="Handle_DragStarting" Click="Handle_Click">
-                <FontIcon Glyph="&#xE76F;" FontSize="12" />
+                <FontIcon Glyph="&#xE784;" FontSize="12" />
                 <Button.ContextFlyout>
                     <MenuFlyout x:Name="BlockMenu" Opening="BlockMenu_Opening" />
                 </Button.ContextFlyout>
@@ -60,18 +62,14 @@
             <TextBlock x:Name="Bullet" x:Load="{x:Bind Block.IsBulleted, Mode=OneWay}" Text="•" FontSize="20" Margin="2,0,8,0" VerticalAlignment="Top" />
             <TextBlock x:Name="NumberText" x:Load="{x:Bind Block.IsNumbered, Mode=OneWay}" Text="{x:Bind Block.Number, Mode=OneWay}" Margin="0,5,8,0" VerticalAlignment="Top" MinWidth="18" />
             <CheckBox x:Name="TodoBox" x:Load="{x:Bind Block.IsTodo, Mode=OneWay}" IsChecked="{x:Bind Block.Checked, Mode=OneWay}" Click="Todo_Click"
-                      MinWidth="32" Padding="0" Margin="0,2,6,0" VerticalAlignment="Top" h:Loc.AutomationName="block.done" />
+                      AutomationProperties.AutomationId="TodoCheck" MinWidth="32" Width="32" Padding="0" Margin="0,0,6,0" VerticalAlignment="Top" h:Loc.AutomationName="block.done" />
             <Button x:Name="ToggleButton" x:Load="{x:Bind Block.IsToggle, Mode=OneWay}" Content="{x:Bind Block.ToggleGlyph, Mode=OneWay}" Click="Toggle_Click"
                     Background="Transparent" BorderThickness="0" Padding="4,0" Margin="0,2,2,0" VerticalAlignment="Top" h:Loc.AutomationName="block.expandCollapse" />
             <Button x:Name="CalloutIcon" x:Load="{x:Bind Block.IsCallout, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="2" Margin="6,4,6,0" VerticalAlignment="Top">
                 <TextBlock Text="{x:Bind Block.Icon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" FontSize="18" />
                 <Button.Flyout>
-                    <Flyout x:Name="CalloutFlyout">
-                        <GridView x:Name="CalloutEmojis" Width="320" MaxHeight="240" SelectionMode="None" IsItemClickEnabled="True" ItemClick="CalloutEmoji_ItemClick">
-                            <GridView.ItemTemplate>
-                                <DataTemplate x:DataType="x:String"><TextBlock Text="{x:Bind}" FontSize="20" FontFamily="{StaticResource KernoEmojiFont}" /></DataTemplate>
-                            </GridView.ItemTemplate>
-                        </GridView>
+                    <Flyout x:Name="CalloutFlyout" Opening="CalloutFlyout_Opening">
+                        <Border x:Name="CalloutPickerHost" />
                     </Flyout>
                 </Button.Flyout>
             </Button>

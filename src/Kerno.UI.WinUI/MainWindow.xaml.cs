@@ -50,7 +50,18 @@ public sealed partial class MainWindow : Window
         ApplyTheme();
         ApplyAppearance();
         SyncSelectedTab();
-        Closed += (_, _) => { L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Dispose(); };
+        // the profile card opens the account switcher (Windows 11 Start menu style); the avatar shows the photo when there is one
+        ProfileButton.Flyout = Views.AccountSwitcher.Create(ViewModel.Identity);
+        ViewModel.Identity.PropertyChanged += Identity_PropertyChanged;
+        UpdateProfileAvatar();
+        Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
+        ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
+        Closed += (_, _) => { L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
+        // minimized, or another window took the focus: write everything now (a crash or shutdown can follow)
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) ViewModel.AutoSave.FlushNow("window deactivated");
+        };
         RootGrid.Loaded += (_, _) =>
         {
             ApplyViewport();
@@ -176,6 +187,10 @@ public sealed partial class MainWindow : Window
 
     private void SidebarScrim_Tapped(object sender, TappedRoutedEventArgs e) => ViewModel.IsSidebarOpen = false;
 
+    private float FlowDirectionSign() => RootGrid.FlowDirection == FlowDirection.RightToLeft ? -1f : 1f;
+
+    private void TreeItem_Loaded(object sender, RoutedEventArgs e) => Helpers.Motion.EnableImplicitOffset((UIElement)sender);
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
@@ -225,7 +240,28 @@ public sealed partial class MainWindow : Window
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ViewModel.Settings.Open();
-    private void Profile_Click(object sender, RoutedEventArgs e) => ViewModel.Settings.Open(Kerno.ViewModels.Settings.SettingsCategoryId.Accounts);
+    private void Identity_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(Kerno.ViewModels.Identity.IdentityViewModel.AvatarImage) or nameof(Kerno.ViewModels.Identity.IdentityViewModel.Avatar))
+            UpdateProfileAvatar();
+    }
+
+    /// <summary>The round avatar of the sidebar card: the photo (uploaded or from the directory), else the emoji.</summary>
+    private void UpdateProfileAvatar()
+    {
+        var path = ViewModel.Identity.AvatarImage;
+        if (path is not null && File.Exists(path))
+        {
+            var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { CreateOptions = Microsoft.UI.Xaml.Media.Imaging.BitmapCreateOptions.IgnoreImageCache, DecodePixelWidth = 64, UriSource = new Uri(path) };
+            ProfileAvatarCircle.Background = new Microsoft.UI.Xaml.Media.ImageBrush { ImageSource = bmp, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill };
+            ProfileAvatarText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            ProfileAvatarCircle.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["ControlAltFillColorSecondaryBrush"];
+            ProfileAvatarText.Visibility = Visibility.Visible;
+        }
+    }
 
     // ------------------------------------------------------------------ view model sync
 
@@ -240,6 +276,10 @@ public sealed partial class MainWindow : Window
             case nameof(MainViewModel.Theme): ApplyTheme(); break;
             case nameof(MainViewModel.Metrics):
             case nameof(MainViewModel.IsSidebarOpen):
+                ApplyLayout();
+                // opening the sidebar: it slides in from the edge instead of popping up
+                if (ViewModel.IsSidebarOpen) { Helpers.Motion.Enter(Sidebar, 0); Helpers.Motion.SlideFromX(Sidebar, FlowDirectionSign() * -24); }
+                break;
             case nameof(MainViewModel.SidebarWidth): ApplyLayout(); break;
         }
     }
@@ -358,7 +398,29 @@ public sealed partial class MainWindow : Window
         ViewModel.SaveSettings();
     }
 
-    private void Splitter_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => _resizing = false;
+    private void Splitter_PointerCaptureLost(object sender, PointerRoutedEventArgs e) { _resizing = false; Splitter_PointerExited(sender, e); }
+
+    /// <summary>The handle shows itself under the pointer: an accent line, two DIPs wide.</summary>
+    private void Splitter_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        SplitterLine.Width = 2;
+        SplitterLine.Fill = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+    }
+
+    private void Splitter_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (_resizing) return;
+        SplitterLine.Width = 1;
+        SplitterLine.Fill = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
+    }
+
+    /// <summary>Double-click the handle: back to the default sidebar width.</summary>
+    private void Splitter_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        ViewModel.SidebarWidth = MainViewModel.DefaultSidebarWidth;
+        ViewModel.SaveSettings();
+        e.Handled = true;
+    }
 
     // ------------------------------------------------------------------ overlays
 

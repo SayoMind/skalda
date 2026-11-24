@@ -40,7 +40,7 @@ internal static class DbUi
         var t = new TextBlock { Text = text, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
         if (fg is not null) t.Foreground = fg;
         if (bold) t.FontWeight = FontWeights.SemiBold;
-        if (trim) { t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }
+        if (trim) { t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; Helpers.TextTrimmingToolTip.Enable(t); }
         return t;
     }
 

@@ -22,10 +22,8 @@ public sealed partial class PageEditorView : UserControl
     public static readonly DependencyProperty EditorProperty = DependencyProperty.Register(
         nameof(Editor), typeof(PageEditorViewModel), typeof(PageEditorView), new PropertyMetadata(null, (d, e) => ((PageEditorView)d).OnEditorChanged(e.OldValue as PageEditorViewModel)));
 
-    private static readonly TimeSpan FlushDelay = TimeSpan.FromMilliseconds(400);
     // several views can show the same block for a moment (ItemsRepeater re-creates elements); focus goes to a loaded one
     private readonly Dictionary<string, List<BlockView>> _views = new(StringComparer.Ordinal);
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _flushTimer;
     private BlockView? _active;
     private BlockFocusRequest? _pendingFocus;
 
@@ -33,11 +31,8 @@ public sealed partial class PageEditorView : UserControl
     {
         InitializeComponent();
         BlocksList.ItemTemplate = new BlockElementFactory();
-        _flushTimer = DispatcherQueue.CreateTimer();
-        _flushTimer.Interval = FlushDelay;
-        _flushTimer.IsRepeating = false;
-        _flushTimer.Tick += (_, _) => Editor?.FlushPending();
-        Unloaded += (_, _) => { _flushTimer.Stop(); Editor?.FlushPending(); };
+        // typing is written by the main view model's AutoSaveCoordinator (350 ms after a pause, 2 s at the latest)
+        Unloaded += (_, _) => Editor?.FlushPending();
     }
 
     public PageEditorViewModel? Editor
@@ -97,11 +92,7 @@ public sealed partial class PageEditorView : UserControl
         if (_pendingFocus is { } f && f.BlockId == blockId) ApplyFocus(f);
     }
 
-    private void Editor_PendingChanged(object? sender, EventArgs e)
-    {
-        _flushTimer.Stop();
-        _flushTimer.Start();
-    }
+    private void Editor_PendingChanged(object? sender, EventArgs e) { }
 
     private void Editor_FocusRequested(object? sender, BlockFocusRequest request)
     {
@@ -177,7 +168,9 @@ public sealed partial class PageEditorView : UserControl
                     PickerList.ItemsSource = picker.Items;
                     PickerList.SelectedIndex = picker.SelectedIndex;
                     if (_active is not null) UpdatePickerPosition(_active);
+                    var wasOpen = PickerPopup.IsOpen;
                     PickerPopup.IsOpen = true;
+                    if (!wasOpen && PickerPopup.Child is FrameworkElement menu) Helpers.Motion.Pop(menu);
                 }
                 else if (!Editor.Slash.IsOpen && !Editor.Mention.IsOpen)
                 {

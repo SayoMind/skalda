@@ -1,0 +1,14 @@
+[
+  ["db.viewActions", "View actions", "Действия с представлением"],
+  ["db.moreViews", "{0} more views", "Ещё представлений: {0}"],
+  ["db.dragRow", "Drag to move the row; click for options", "Перетащите, чтобы переместить строку; щёлкните для действий"],
+  ["db.selectRow", "Select row {0}", "Выбрать строку «{0}»"],
+  ["db.selectAll", "Select all rows", "Выбрать все строки"],
+  ["db.selectedCount", "{0} selected", "Выбрано: {0}"],
+  ["db.deleteSelected", "Delete", "Удалить"],
+  ["db.clearSelection", "Clear selection", "Снять выделение"],
+  ["id.cardSignIn", "Click to sign in", "Нажмите, чтобы войти"],
+  ["id.cardLocal", "Local profile", "Локальный профиль"],
+  ["shell.resizeSidebar", "Resize the sidebar", "Изменить ширину боковой панели"],
+  ["shell.resizeSidebarTip", "Drag to resize, double-click for the default width", "Перетащите, чтобы изменить ширину; двойной щелчок — ширина по умолчанию"]
+]

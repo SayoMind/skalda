@@ -39,6 +39,33 @@ public class IdentityViewModelTests
     }
 
     [Fact]
+    public async Task SidebarCard_ShowsNameAndShortId_ForEachKindOfAccount()
+    {
+        using var h = new Harness(new ScriptedDomain
+        {
+            Info = () => new DomainInfo(true, "crb.local"),
+            Current = () => new DomainUser(@"CRB\sayo", "sayo@crb.local", "Sayo Ivanova", "S-1-5-21-1-2-3-1105", [@"CRB\Domain Users"]),
+        });
+        var id = h.Main.Identity;
+        Assert.Equal("Not signed in", id.CardTitle);
+        Assert.Equal("Click to sign in", id.CardSubtitle);
+        Assert.Equal("", id.AccountBadge);
+
+        h.Dialogs.ProfileFormResult = new ProfileForm("Ada Lovelace", "", "🦊", null);
+        await id.CreateLocalCommand.ExecuteAsync(null);
+        Assert.Equal("Ada Lovelace", id.CardTitle);
+        Assert.Equal("Local profile", id.CardSubtitle);
+        Assert.Equal("", id.AccountBadge);
+
+        await id.DomainInfoLoaded;
+        await id.UseWindowsAccountCommand.ExecuteAsync(null);
+        Assert.Equal("Sayo Ivanova", id.CardTitle);   // the display name, not "Domain user CRB\sayo"
+        Assert.Equal(@"CRB\sayo", id.CardSubtitle);   // the short id on its own line
+        Assert.Equal("", id.AccountBadge);
+        Assert.Contains(@"CRB\sayo", id.StatusText); // the full status stays for screen readers
+    }
+
+    [Fact]
     public async Task CreateProfile_Cancelled_ChangesNothing()
     {
         using var h = new Harness();
@@ -70,12 +97,12 @@ public class IdentityViewModelTests
         await id.CreateLocalCommand.ExecuteAsync(null);
         var locked = id.Profiles.Single(p => p.Title == "Locked");
 
-        h.Dialogs.PromptResult = "0000";
+        h.Dialogs.PinResult = "0000";
         await id.SwitchCommand.ExecuteAsync(locked);
         Assert.Equal("Local profile: Open", id.StatusText);
         Assert.Equal("Wrong PIN.", id.Message);
 
-        h.Dialogs.PromptResult = "1234";
+        h.Dialogs.PinResult = "1234";
         await id.SwitchCommand.ExecuteAsync(locked);
         Assert.Equal("Local profile: Locked", id.StatusText);
     }

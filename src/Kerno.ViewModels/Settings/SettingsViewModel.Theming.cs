@@ -51,6 +51,37 @@ public sealed partial class SettingsViewModel
         _main.NotifyAppearanceChanged();
     }
 
+    // ------------------------------------------------------------------ animations (Experimental)
+
+    public static readonly IReadOnlyList<double> AnimationSpeeds = [0, 0.5, 1.0, 1.5, 2.0];
+
+    /// <summary>Raised when animations are switched on/off or their speed changes (the window reconfigures them live).</summary>
+    public event EventHandler? AnimationChanged;
+
+    public bool AnimationsEnabled { get => Ap.Animations; set => Set(AnimationsEnabled, value, v => Ap.Animations = v, OnAnimationChanged); }
+
+    public double AnimationSpeed => Math.Clamp(Ap.AnimationSpeed, 0, 2);
+
+    /// <summary>0 off (0×), 1 snappy (0.5×), 2 standard (1×), 3 smooth (1.5×), 4 slow (2×).</summary>
+    public double AnimationSpeedIndex
+    {
+        get
+        {
+            var i = AnimationSpeeds.Select((v, idx) => (v, idx)).OrderBy(t => Math.Abs(t.v - Ap.AnimationSpeed)).First().idx;
+            return i;
+        }
+        set => Set(AnimationSpeedIndex, Math.Clamp(Math.Round(value), 0, AnimationSpeeds.Count - 1), v => Ap.AnimationSpeed = AnimationSpeeds[(int)v], OnAnimationChanged);
+    }
+
+    public string AnimationSpeedLabel => _loc["anim.speed" + (int)AnimationSpeedIndex];
+
+    private void OnAnimationChanged()
+    {
+        OnPropertyChanged(nameof(AnimationSpeed));
+        OnPropertyChanged(nameof(AnimationSpeedLabel));
+        AnimationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     // ------------------------------------------------------------------ gradient palette
 
     public bool GradientEnabled { get => Spec.Enabled; set => SetSpec(GradientEnabled, value, v => Spec.Enabled = v); }
@@ -249,6 +280,8 @@ public sealed partial class SettingsViewModel
         Ap.Gradient = d.Gradient;
         Ap.Density = d.Density;
         Ap.LimitTextWidth = d.LimitTextWidth;
+        Ap.Animations = d.Animations;
+        Ap.AnimationSpeed = d.AnimationSpeed;
         _main.Theme = AppSettings.ThemeSystem; // saves
         ApplyAppearance();
         Save();
@@ -256,6 +289,7 @@ public sealed partial class SettingsViewModel
         _main.NotifyAppearanceChanged();
         OnPropertyChanged(string.Empty);
         ResetNotice = _loc["thm.resetDone"];
+        AnimationChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // ---- plumbing

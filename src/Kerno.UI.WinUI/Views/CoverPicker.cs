@@ -20,6 +20,7 @@ internal static class CoverPicker
     public static Flyout Build(PageTabViewModel tab)
     {
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        flyout.Opened += (_, _) => { if (flyout.Content is FrameworkElement fe) Helpers.Motion.Pop(fe); };
         var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 200 };
         var bar = new SelectorBar();
         AutomationProperties.SetAutomationId(bar, "CoverPickerTabs");

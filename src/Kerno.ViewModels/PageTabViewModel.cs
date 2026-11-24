@@ -44,12 +44,40 @@ public sealed partial class PageTabViewModel : ObservableObject
         PageId = pageId;
         Editor = new BlockEditor.PageEditorViewModel(main, pageId);
         Refresh();
+        // auto-save: typing in the blocks and in the title is written 350 ms after a pause (2 s at the latest)
+        _saveSources =
+        [
+            main.AutoSave.Register("editor:" + pageId, () => Editor.HasPending, Editor.FlushPending),
+            main.AutoSave.Register("title:" + pageId, () => IsEditingTitle && NormalizeTitle(Title) != Meta.Title, SaveTitleWhileTyping),
+        ];
+        Editor.PendingChanged += (_, _) => _main.AutoSave.MarkDirty();
+    }
+
+    private readonly IDisposable[] _saveSources;
+
+    partial void OnTitleChanged(string value)
+    {
+        if (IsEditingTitle) _main.AutoSave.MarkDirty();
+    }
+
+    private static string NormalizeTitle(string? title) => (title ?? "").ReplaceLineEndings(" ").Trim();
+
+    /// <summary>Writes the title being typed without touching the text box (no trimming under the caret).</summary>
+    private void SaveTitleWhileTyping()
+    {
+        var title = NormalizeTitle(Title);
+        SetMeta(m => m with { Title = title }, "Rename page");
     }
 
     public string PageId { get; }
 
     /// <summary>Called when the tab closes: drops the subscriptions that would keep it alive.</summary>
-    public void Detach() => Editor.Comments.Detach();
+    public void Detach()
+    {
+        Editor.FlushPending();
+        Editor.Comments.Detach();
+        foreach (var s in _saveSources) s.Dispose();
+    }
 
     /// <summary>Comment threads of this page (created on first use).</summary>
     public Collaboration.PageCommentsViewModel Comments => Editor.Comments;

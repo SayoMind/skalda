@@ -5,6 +5,59 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.4.0-pre-alpha.5] - 2026-11-24
+
+People, polish and speed: every person on the PC gets a vault of their own and switches from the sidebar, a full profile with
+directory data, Notion-like saving without a Save button, smooth animations with a speed setting, and all 12 languages
+complete.
+
+### Added
+- **Account switcher** on the sidebar profile card (Windows 11 Start-menu style): the person signed in with avatar, login,
+  e-mail and job title, Edit profile, Sign out, the other profiles one click away (PIN asked when set), Create profile and
+  Sign in to domain.
+- **A vault per person**: each local profile and each domain user has an own folder (`Documents\Kerno\Users\CRB_sayo\Default`,
+  `Users\local_<id>\Default`) with an own database, attachments, open tabs, language and theme. Switching writes everything,
+  closes the database and opens the other person's vault. The existing vault is adopted by the first person who signs in,
+  so nothing is lost; a folder opened by hand is remembered for that person.
+- **Directory data** from Samba AD / Active Directory: full name, e-mail, job title, department, organization, phones,
+  office and photo (used as the default avatar), cached so a domain profile opens without the domain controller, refreshed
+  in the background.
+- **Profile editor**: any emoji, an uploaded photo with a round crop (drag and zoom), the directory photo; name, display name,
+  status, job, department, organization, e-mail, phones, messenger, website; for domain users a "Data from the domain" block
+  with "Update from domain" and the groups.
+- **Full emoji picker** (1,898 emoji in nine categories plus Recent, skin tones, search in all 12 languages and English),
+  also for page icons and callouts.
+- **Auto-save** like Notion: 350 ms after you stop typing, at least every 2 s while you type, and at once on tab, page or user
+  switch, when the window is minimized or closed; a small "Saving… / Saved" indicator in the page bar.
+- **Animations** on the composition layer: the database view pill glides between views, pages and settings categories fade in,
+  menus and dialogs pop in, tree items glide, the sidebar slides in. Settings → Appearance → Experimental → Animations: on/off
+  and five speeds (off, 0.5×, 1×, 1.5×, 2×) with a live preview; Windows "Animation effects" is respected.
+
+### Changed
+- Domain groups show only real directory groups; Windows logon tokens (NT AUTHORITY, BUILTIN, Everyone, console logon…) are
+  folded under "Show Windows system tokens".
+- All 12 languages are complete: about 330 strings that were still in English in ten languages are translated, and a test
+  now fails on any English phrase left in another language.
+
+### Changed (UI geometry)
+- The database header adapts to its width instead of running under the view tabs: the search folds into a magnifier, the
+  tools lose their labels, views that do not fit go into a "+N" menu (the selected one stays visible), the tools fold into
+  one "…" menu, and in a narrow column they take a second line. Nothing overlaps, scrolls or gets cut off.
+- Every toolbar control is exactly 32 DIPs high with one flat, rounded style; "New" keeps its accent colour at the same height.
+- The sidebar is resizable from 210 to 420 DIPs (default 270, saved; double-click the edge to reset).
+- The profile at the bottom of the sidebar is a two-line card: avatar with a domain/local badge, the name, and the short
+  account id (`CRB\sayo` instead of a cut-off "Domain user CRB\…").
+- Page tabs are 120–220 DIPs wide and show the full title in a tooltip; cut-off texts show a tooltip only when they really are cut off.
+
+### Added (tables)
+- Database tables have a drag handle column (drag a row onto another to move it) and a row selection column with
+  "select all", a count, Delete and Clear selection.
+
+### Fixed
+- Two profile refreshes at the same moment could collide while writing the profiles file.
+- The block gutter (+ and drag handle) no longer covers the to-do check box: the buttons were forced to 32 DIPs inside a 44 DIP column.
+- The "Load more" icon in database lists was a broken character.
+
 ## [0.3.1-pre-alpha.4] - 2026-11-24
 
 An audit release: crashes fixed, every error logged, readable themes, an opaque page, and databases, templates and examples that

@@ -19,7 +19,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private const int MaxRecentPages = 20;
     private readonly AppSettings _settings;
-    private readonly SettingsStore _store;
+    private SettingsStore _store;
     private readonly VaultUiState _state;
     private readonly List<string> _recent;
     private bool _initializing = true; // property setters in the constructor must not save half-built state
@@ -27,9 +27,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly ILocalizationService _loc;
     private SqliteCapabilities _caps;
 
-    public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null, IIdentityService? identity = null)
+    public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null, IIdentityService? identity = null,
+        Kerno.Core.Saving.ISaveScheduler? saveScheduler = null)
     {
         _loc = loc ?? L.Service;
+        AutoSave = new Kerno.Core.Saving.AutoSaveCoordinator(saveScheduler ?? SyncContextSaveScheduler.ForCurrentThread());
         Workspace = workspace;
         _settings = settings;
         _store = store;
@@ -67,9 +69,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SaveSettings();
     }
 
-    public const double MinSidebarWidth = 180, MaxSidebarWidth = 480;
+    public const double MinSidebarWidth = 210, DefaultSidebarWidth = 270, MaxSidebarWidth = 420;
 
     public Workspace Workspace { get; }
+    /// <summary>Writes every edit without a Save button (see <see cref="Kerno.Core.Saving.AutoSaveCoordinator"/>).</summary>
+    public Kerno.Core.Saving.AutoSaveCoordinator AutoSave { get; }
     public Editor Editor { get; }
     public IDialogService Dialogs { get; }
     /// <summary>Who is signed in (local profile or domain user); stamps comments and the revision log.</summary>
@@ -106,6 +110,54 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Raised when the user picks another vault; the app reopens the window on that folder.</summary>
     public event EventHandler<string>? VaultSwitchRequested;
 
+    /// <summary>
+    /// Raised (on the UI thread) after another person signed in or the current one signed out. Every unsaved edit has
+    /// been written by then; the app opens that person's own vault, tabs, language and theme.
+    /// </summary>
+    public event EventHandler? UserSwitchRequested;
+
+    /// <summary>Called by <see cref="Identity"/> when the signed-in person changed.</summary>
+    internal void OnSignedInUserChanged()
+    {
+        AutoSave.FlushNow("user switch");
+        FlushAllEditors();
+        SaveSettings();
+        UserSwitchRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The settings file is now another person's (same vault, e.g. the first sign-in adopting the existing vault).</summary>
+    public void UseSettingsStore(SettingsStore store)
+    {
+        _store = store;
+        SaveSettings();
+    }
+
+    public string SettingsPath => _store.Path;
+
+    // ------------------------------------------------------------------ emoji picker state (per person)
+
+    public const int MaxRecentEmoji = 36;
+    public IReadOnlyList<string> RecentEmoji => _settings.RecentEmoji;
+
+    /// <summary>Skin tone of the emoji picker (0 = default, 1–5 = light … dark).</summary>
+    public int EmojiSkinTone
+    {
+        get => _settings.EmojiSkinTone;
+        set { _settings.EmojiSkinTone = Math.Clamp(value, 0, 5); SaveSettings(); }
+    }
+
+    /// <summary>Puts an emoji first in the "Recent" row.</summary>
+    public void RememberEmoji(string emoji)
+    {
+        if (string.IsNullOrWhiteSpace(emoji)) return;
+        _settings.RecentEmoji.Remove(emoji);
+        _settings.RecentEmoji.Insert(0, emoji);
+        if (_settings.RecentEmoji.Count > MaxRecentEmoji) _settings.RecentEmoji.RemoveRange(MaxRecentEmoji, _settings.RecentEmoji.Count - MaxRecentEmoji);
+        SaveSettings();
+    }
+
+    partial void OnSelectedTabChanging(PageTabViewModel? value) => AutoSave.FlushNow("tab switch");
+
     partial void OnSelectedTabChanged(PageTabViewModel? value)
     {
         if (value is not null) Touch(value.PageId);
@@ -140,6 +192,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void OpenPage(string pageId)
     {
+        AutoSave.FlushNow("page switch");
         if (Workspace.Blocks.Get(pageId) is not { IsPageLike: true }) return;
         var tab = Tabs.FirstOrDefault(t => t.PageId == pageId);
         if (tab is null)
@@ -476,6 +529,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void OnWorkspaceChanged(object? sender, ChangeSet change)
     {
         CurrentChange = change;
+        AutoSave.ReportSaved(); // edits committed at once (cells, drag and drop, covers…) show up in the indicator too
         try
         {
             Sidebar.Refresh();
@@ -574,6 +628,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _loc.LanguageChanged -= OnLanguageChanged;
+        AutoSave.FlushNow("close");
         FlushAllEditors();
         SaveSettings();
         Workspace.Changed -= OnWorkspaceChanged;

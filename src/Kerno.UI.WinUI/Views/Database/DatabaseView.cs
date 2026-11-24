@@ -104,6 +104,7 @@ public sealed partial class DatabaseView : UserControl
         if (ShowTitle) _root.Children.Add(TitleBox());
         _root.Children.Add(Header());
         _root.Children.Add(FilterBar());
+        if (SelectionBar() is { } selection) _root.Children.Add(selection);
         _root.Children.Add(Vm.ViewType switch
         {
             ViewTypes.Board => Board(),
@@ -131,109 +132,43 @@ public sealed partial class DatabaseView : UserControl
     }
 
     /// <summary>
-    /// The view switcher marks the active view like the Windows 11 taskbar: a short rounded accent "pill" centered under it.
-    /// Hovering an inactive view shows a soft background and a shorter neutral pill.
+    /// The header: view tabs, search, tools and "New" in one 32 DIP row that adapts to the width without ever overlapping
+    /// or scrolling (see <see cref="ResponsiveDatabaseToolbar"/>), with a divider underneath.
     /// </summary>
-    private static Grid ViewTabWithIndicator(Button button, bool selected)
-    {
-        var pill = new Border
-        {
-            Height = 3, Width = selected ? 18 : 0, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Center,
-            Background = selected ? DbUi.Res("AccentFillColorDefaultBrush") : DbUi.Res("ControlStrongStrokeColorDefaultBrush"),
-            Margin = new Thickness(0, 1, 0, 3),
-        };
-        var cell = new Grid();
-        cell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        cell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        cell.Children.Add(button);
-        Grid.SetRow(pill, 1);
-        cell.Children.Add(pill);
-        if (!selected)
-        {
-            button.PointerEntered += (_, _) => { pill.Width = 8; button.Background = DbUi.Res("SubtleFillColorSecondaryBrush"); };
-            button.PointerExited += (_, _) => { pill.Width = 0; button.Background = DbUi.Transparent; };
-        }
-        return cell;
-    }
-
     private UIElement Header()
     {
-        var grid = new Grid { ColumnSpacing = 8 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.BorderBrush = DbUi.Divider;
-        grid.BorderThickness = new Thickness(0, 0, 0, 1);
-
-        // view tabs
-        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        foreach (var v in Vm.Views)
-        {
-            var selected = v.Id == Vm.SelectedView?.Id;
-            var content = DbUi.Row(6, DbUi.Glyph(v.Glyph), DbUi.Text(v.Name, 14, selected ? null : DbUi.Secondary, selected));
-            var b = DbUi.Button(content, (_, _) => Vm.SelectedView = v, v.Name);
-            AutomationProperties.SetAutomationId(b, "ViewTab");
-            AutomationProperties.SetItemStatus(b, selected ? "selected" : "");
-            b.ContextFlyout = ViewMenu(v);
-            tabs.Children.Add(ViewTabWithIndicator(b, selected));
-        }
+        var views = Vm.Views.Select(v => new ViewSpec(v.Name, v.Glyph, v.Id == Vm.SelectedView?.Id, () => Vm.SelectedView = v, ReadOnly ? null : ViewMenu(v))).ToList();
+        Button? add = null;
         if (!ReadOnly)
         {
-            var add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("db.addView"), "AddViewButton");
+            add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("db.addView"), "AddViewButton");
             var menu = new MenuFlyout();
             foreach (var (type, label) in new[] { (ViewTypes.Table, L.T("db.view.table")), (ViewTypes.Board, L.T("db.view.board")), (ViewTypes.Gallery, L.T("db.view.gallery")), (ViewTypes.List, L.T("db.view.list")), (ViewTypes.Calendar, L.T("db.view.calendar")), (ViewTypes.Timeline, L.T("db.view.timeline")) })
                 menu.Items.Add(DbUi.Item(label, () => Vm.AddView(type), new ViewTab("", "", type).Glyph));
             add.Flyout = menu;
-            tabs.Children.Add(add);
         }
-        grid.Children.Add(new ScrollViewer { Content = tabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled });
-
-        // toolbar
-        // A CommandBar moves the commands that do not fit into its "…" overflow menu, so the toolbar never runs off the window.
-        var tools = new CommandBar
+        var tools = new List<ToolSpec>
         {
-            DefaultLabelPosition = CommandBarDefaultLabelPosition.Right, IsDynamicOverflowEnabled = true, OverflowButtonVisibility = CommandBarOverflowButtonVisibility.Auto,
-            Background = DbUi.Transparent, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
+            new("FilterButton", "", L.T("db.filter"), FilterMenu, Vm.HasActiveFilter),
+            new("SortButton", "", L.T("db.sort"), SortMenu, Vm.Sorts.Count > 0),
         };
-        AutomationProperties.SetAutomationId(tools, "DatabaseToolbar");
-        var search = new TextBox { Text = Vm.Search, PlaceholderText = L.T("common.search"), Width = 150, Padding = new Thickness(8, 3, 8, 3), MinHeight = 32, Name = "DbSearchBox" };
-        AutomationProperties.SetAutomationId(search, "DatabaseSearch");
-        search.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Vm.Search = search.Text; } };
-        search.LostFocus += (_, _) => { if (search.Text != Vm.Search) Vm.Search = search.Text; };
-        tools.PrimaryCommands.Add(new AppBarElementContainer { Content = search });
-        tools.PrimaryCommands.Add(ToolButton("", L.T("db.filter"), FilterMenu(), Vm.HasActiveFilter, "FilterButton"));
-        tools.PrimaryCommands.Add(ToolButton("", L.T("db.sort"), SortMenu(), Vm.Sorts.Count > 0, "SortButton"));
         if (Vm.ViewType is ViewTypes.Table or ViewTypes.Board or ViewTypes.List or ViewTypes.Gallery)
-            tools.PrimaryCommands.Add(ToolButton("", L.T("db.group"), GroupMenu(), Vm.Group is not null, "GroupButton"));
-        tools.PrimaryCommands.Add(ToolButton("", L.T("db.properties"), PropertiesMenu(), false, "PropertiesButton"));
+            tools.Add(new("GroupButton", "", L.T("db.group"), GroupMenu, Vm.Group is not null));
+        tools.Add(new("PropertiesButton", "", L.T("db.properties"), PropertiesMenu, false));
+        Button? newRow = null;
         if (!ReadOnly)
         {
-            var newRow = new Button { Content = L.T("common.new"), Style = (Style)Application.Current.Resources["AccentButtonStyle"], Padding = new Thickness(12, 3, 12, 3) };
+            newRow = new Button { Content = L.T("common.new") };
             AutomationProperties.SetAutomationId(newRow, "NewRowButton");
             newRow.Click += (_, _) => NewRow();
-            tools.PrimaryCommands.Add(new AppBarElementContainer { Content = newRow });
         }
-        if (Vm.Main.Metrics.CompactToolbars)
-        {
-            // Narrow window: the toolbar gets its own full-width row under the view tabs.
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(tools, 1);
-            Grid.SetColumnSpan(tools, 2);
-            tools.HorizontalAlignment = HorizontalAlignment.Stretch;
-        }
-        else Grid.SetColumn(tools, 1);
-        grid.Children.Add(tools);
-        return grid;
+        var search = new SearchSpec(Vm.Search, () => _searchOpen, open => _searchOpen = open, q => { if (q != Vm.Search) Vm.Search = q; });
+        _toolbar = new ResponsiveDatabaseToolbar(views, add, search, tools, newRow, motionKey: Vm);
+        return new Border { BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 4), Child = _toolbar };
     }
 
-    private AppBarButton ToolButton(string glyph, string name, FlyoutBase menu, bool active, string id)
-    {
-        var b = new AppBarButton { Icon = new FontIcon { Glyph = glyph, FontSize = 14 }, Label = name, Flyout = menu };
-        if (active) b.Foreground = DbUi.Res("AccentTextFillColorPrimaryBrush");
-        AutomationProperties.SetName(b, name);
-        AutomationProperties.SetAutomationId(b, id);
-        return b;
-    }
+    private bool _searchOpen;
+    private ResponsiveDatabaseToolbar? _toolbar;
 
     private void NewRow()
     {
@@ -572,11 +507,111 @@ public sealed partial class DatabaseView : UserControl
         return cell;
     }
 
+    private const double HandleColumn = 28, SelectColumn = 40;
+    private readonly HashSet<string> _selectedRows = [];
+
+    private FrameworkElement FreezeLead(FrameworkElement cell)
+    {
+        if (!Vm.Main.Metrics.FreezeFirstColumn) return cell;
+        if (cell is Border b) b.Background = DbUi.Res("SolidBackgroundFillColorBaseBrush");
+        cell.RenderTransform = new TranslateTransform();
+        Canvas.SetZIndex(cell, 5);
+        _frozen.Add(cell);
+        return cell;
+    }
+
+    /// <summary>The drag handle: drag it onto another row to move the row there (only when the view is not sorted); a click opens the row menu.</summary>
+    private FrameworkElement RowHandle(RowViewModel row)
+    {
+        var handle = new Button
+        {
+            Content = DbUi.Glyph("\uE784", 12), Width = 24, MinWidth = 0, Height = 32, MinHeight = 0, Padding = new Thickness(0),
+            Background = DbUi.Transparent, BorderThickness = new Thickness(0), CornerRadius = Helpers.Toolbar.Radius,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.55, Tag = "hover-affordance",
+        };
+        AutomationProperties.SetAutomationId(handle, "RowHandle");
+        AutomationProperties.SetName(handle, L.T("db.dragRow"));
+        ToolTipService.SetToolTip(handle, L.T("db.dragRow"));
+        handle.Flyout = RowMenu(row);
+        handle.PointerEntered += (_, _) => handle.Opacity = 1;
+        handle.PointerExited += (_, _) => handle.Opacity = 0.55;
+        if (!ReadOnly && Vm.Sorts.Count == 0)
+        {
+            handle.CanDrag = true;
+            handle.DragStarting += (_, e) => { e.Data.SetText(RowDragPrefix + row.PageId + "|"); e.Data.RequestedOperation = DataPackageOperation.Move; };
+        }
+        return handle;
+    }
+
+    private void AcceptRowDrop(Border target, RowViewModel row)
+    {
+        if (ReadOnly || Vm.Sorts.Count > 0) return;
+        target.AllowDrop = true;
+        target.DragOver += (_, e) => { if (e.DataView.Contains(StandardDataFormats.Text)) e.AcceptedOperation = DataPackageOperation.Move; };
+        target.Drop += async (_, e) =>
+        {
+            var text = await e.DataView.GetTextAsync();
+            if (!text.StartsWith(RowDragPrefix, StringComparison.Ordinal)) return;
+            var id = text[RowDragPrefix.Length..].Split('|')[0];
+            if (id != row.PageId) Vm.MoveRow(id, row.PageId);
+        };
+    }
+
+    private CheckBox RowSelectBox(RowViewModel row)
+    {
+        var box = new CheckBox { IsChecked = _selectedRows.Contains(row.PageId), MinWidth = 32, MinHeight = 32, Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAutomationId(box, "RowSelect");
+        AutomationProperties.SetName(box, L.T("db.selectRow", row.Title));
+        box.Click += (_, _) =>
+        {
+            if (box.IsChecked == true) _selectedRows.Add(row.PageId); else _selectedRows.Remove(row.PageId);
+            QueueRebuild();
+        };
+        return box;
+    }
+
+    private CheckBox SelectAllBox(IReadOnlyList<RowViewModel> rows)
+    {
+        var selected = rows.Count(r => _selectedRows.Contains(r.PageId));
+        var box = new CheckBox
+        {
+            IsChecked = selected == 0 ? false : selected == rows.Count ? true : null,
+            MinWidth = 32, MinHeight = 32, Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetAutomationId(box, "RowSelectAll");
+        AutomationProperties.SetName(box, L.T("db.selectAll"));
+        box.Click += (_, _) =>
+        {
+            if (rows.Count > 0 && selected == rows.Count) foreach (var r in rows) _selectedRows.Remove(r.PageId);
+            else foreach (var r in rows) _selectedRows.Add(r.PageId);
+            QueueRebuild();
+        };
+        return box;
+    }
+
+    /// <summary>Shown while rows are selected: how many, delete them, clear the selection.</summary>
+    private UIElement? SelectionBar()
+    {
+        _selectedRows.IntersectWith(Vm.Rows.Select(r => r.PageId));
+        if (_selectedRows.Count == 0 || Vm.ViewType != ViewTypes.Table) return null;
+        var delete = Helpers.Toolbar.Subtle(DbUi.Button(DbUi.Row(6, DbUi.Glyph("\uE74D"), DbUi.Text(L.T("db.deleteSelected"), 13)), (_, _) =>
+        {
+            var ids = _selectedRows.ToList();
+            _selectedRows.Clear();
+            Vm.DeleteRows(ids);
+        }, L.T("db.deleteSelected"), "DeleteSelectedRows"));
+        delete.IsEnabled = !ReadOnly;
+        var clear = Helpers.Toolbar.Subtle(DbUi.Button(DbUi.Text(L.T("db.clearSelection"), 13), (_, _) => { _selectedRows.Clear(); QueueRebuild(); }, L.T("db.clearSelection"), "ClearSelection"));
+        var count = DbUi.Text(L.T("db.selectedCount", _selectedRows.Count), 13, bold: true);
+        AutomationProperties.SetAutomationId(count, "SelectedRowsCount");
+        return DbUi.Row(8, count, delete, clear);
+    }
+
     /// <summary>"Load more" under a list of rows that is cut at <see cref="DatabaseViewModel.RowLimit"/>.</summary>
     private Button LoadMoreButton(int hidden)
     {
         var next = Math.Min(hidden, DatabaseViewModel.RowPageSize);
-        var b = DbUi.Button(DbUi.Row(6, DbUi.Glyph("оќ‹"), DbUi.Text(L.T("db.loadMore", next, L.Service.FormatNumber(hidden)), 13, DbUi.Secondary)),
+        var b = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text(L.T("db.loadMore", next, L.Service.FormatNumber(hidden)), 13, DbUi.Secondary)),
             (_, _) => Vm.LoadMoreRows(), L.T("db.loadMoreRows"), "LoadMoreRows");
         b.HorizontalAlignment = HorizontalAlignment.Stretch;
         b.HorizontalContentAlignment = HorizontalAlignment.Left;
@@ -595,8 +630,12 @@ public sealed partial class DatabaseView : UserControl
         var hidden = Vm.HiddenCount(allRows);
         var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetAutomationId(grid, "DatabaseTable");
+        // Two fixed lead columns that never share space with a property: the drag handle, then the row selection box.
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(HandleColumn) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SelectColumn) });
         foreach (var c in columns) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(c.Width) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
+        const int lead = 2;
 
         // header
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -608,15 +647,17 @@ public sealed partial class DatabaseView : UserControl
             head.HorizontalAlignment = HorizontalAlignment.Stretch;
             head.HorizontalContentAlignment = HorizontalAlignment.Left;
             head.Flyout = PropertyMenu(col.Property);
-            Place(grid, Freezable(Cell(head, true), i), 0, i);
+            Place(grid, Freezable(Cell(head, true), i), 0, i + lead);
         }
+        Place(grid, FreezeLead(new Border { BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 1, 0, 1), MinHeight = 34 }), 0, 0);
+        Place(grid, FreezeLead(Cell(SelectAllBox(rows), true)), 0, 1);
         if (!ReadOnly)
         {
             var add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("page.addProperty"), "AddPropertyButton");
             var fl = new MenuFlyout();
             AddPropertyItems(fl.Items);
             add.Flyout = fl;
-            Place(grid, Cell(add, true), 0, columns.Count);
+            Place(grid, Cell(add, true), 0, columns.Count + lead);
         }
 
         // rows
@@ -629,11 +670,17 @@ public sealed partial class DatabaseView : UserControl
                 var col = columns[i];
                 UIElement content = new CellView(row.Cell(col.Id), Vm.Cells, Vm.Dialogs, ReadOnly);
                 if (col.IsTitle) content = TitleCell(row, content);
-                Place(grid, Freezable(Cell(content, false), i), r + 1, i);
+                var cell = Freezable(Cell(content, false), i);
+                if (i == 0) AcceptRowDrop(cell, row);
+                Place(grid, cell, r + 1, i + lead);
             }
+            var handleCell = new Border { BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 0, 0, 1), MinHeight = 34, Child = RowHandle(row) };
+            AcceptRowDrop(handleCell, row);
+            Place(grid, FreezeLead(handleCell), r + 1, 0);
+            Place(grid, FreezeLead(Cell(RowSelectBox(row), false)), r + 1, 1);
             var rowMenuButton = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("db.rowOptions"));
             rowMenuButton.Flyout = RowMenu(row);
-            Place(grid, Cell(rowMenuButton, false), r + 1, columns.Count);
+            Place(grid, Cell(rowMenuButton, false), r + 1, columns.Count + lead);
         }
 
         // footer: load more, new row + calculations
@@ -642,7 +689,7 @@ public sealed partial class DatabaseView : UserControl
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var more = LoadMoreButton(hidden);
-            Place(grid, more, footer, 0);
+            Place(grid, more, footer, lead);
             Grid.SetColumnSpan(more, Math.Max(1, columns.Count));
             footer++;
         }
@@ -652,7 +699,7 @@ public sealed partial class DatabaseView : UserControl
             var newRow = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text(L.T("common.new"), 13, DbUi.Secondary)), (_, _) => Vm.AddRow(groupKey), L.T("db.newRow"), "TableNewRow");
             newRow.HorizontalAlignment = HorizontalAlignment.Stretch;
             newRow.HorizontalContentAlignment = HorizontalAlignment.Left;
-            Place(grid, newRow, footer, 0);
+            Place(grid, newRow, footer, lead);
             Grid.SetColumnSpan(newRow, Math.Max(1, columns.Count));
         }
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -670,7 +717,7 @@ public sealed partial class DatabaseView : UserControl
             foreach (var (fn, name) in DatabaseViewModel.CalculationsFor(col.Property.Type))
                 menu.Items.Add(DbUi.Toggle(name, col.CalcFunction == fn, _ => Vm.SetCalculation(col.Id, fn)));
             b.Flyout = menu;
-            Place(grid, b, footer + 1, i);
+            Place(grid, b, footer + 1, i + lead);
         }
         return grid;
     }

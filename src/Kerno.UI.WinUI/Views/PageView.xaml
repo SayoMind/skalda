@@ -29,6 +29,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
                         <ItemsRepeater.Layout>
@@ -37,32 +38,41 @@
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:BreadcrumbItem">
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Click="Breadcrumb_Click" Tag="{x:Bind PageId}" Padding="6,2" Background="Transparent" BorderThickness="0"
-                                            AutomationProperties.Name="{x:Bind Title}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <TextBlock Text="{x:Bind Icon}" FontFamily="{StaticResource KernoEmojiFont}" />
-                                            <TextBlock Text="{x:Bind Title}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        </StackPanel>
+                                    <Button Click="Breadcrumb_Click" Tag="{x:Bind PageId}" h:Toolbar.Kind="Subtle" MaxWidth="240"
+                                            AutomationProperties.Name="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}">
+                                        <!-- A Grid, not a StackPanel: only a constrained column lets a long title end in an ellipsis -->
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{x:Bind Icon}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Title}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                        </Grid>
                                     </Button>
                                     <TextBlock Text="/" VerticalAlignment="Center" Margin="2,0" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind h:Bind.Visible(ShowSeparator)}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
-                    <Button Grid.Column="1" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
-                            Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="8,4" MinWidth="32" MinHeight="32">
+                    <!-- Auto-save indicator: "Saving…" → "Saved", then it fades away. A fixed width, so nothing moves. -->
+                    <StackPanel x:Name="SaveIndicator" Grid.Column="1" AutomationProperties.AutomationId="SaveIndicator" Orientation="Horizontal" Spacing="6"
+                                Width="132" VerticalAlignment="Center" HorizontalAlignment="Right" Opacity="0" IsHitTestVisible="False">
+                        <FontIcon x:Name="SaveIndicatorIcon" Glyph="&#xE74E;" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <TextBlock x:Name="SaveIndicatorText" AutomationProperties.AutomationId="SaveIndicatorText" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button Grid.Column="2" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
+                            Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <FontIcon Glyph="&#xE90A;" FontSize="16" />
+                            <FontIcon Glyph="&#xE90A;" FontSize="14" />
                             <TextBlock x:Name="CommentCountText" AutomationProperties.AutomationId="CommentCountText" FontSize="12" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Grid.Column="2" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
-                            Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="8,4" MinWidth="32" MinHeight="32">
-                        <FontIcon Glyph="&#xE81C;" FontSize="16" />
+                    <Button Grid.Column="3" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
+                            Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle" Width="32" Padding="0">
+                        <FontIcon Glyph="&#xE81C;" FontSize="14" />
                     </Button>
-                    <Button Grid.Column="3" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options"
-                            Background="Transparent" BorderThickness="0" Padding="8,4">
-                        <FontIcon Glyph="&#xE712;" FontSize="16" />
+                    <Button Grid.Column="4" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
+                            h:Toolbar.Kind="Subtle" Width="32" Padding="0">
+                        <FontIcon Glyph="&#xE712;" FontSize="14" />
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}">
@@ -103,9 +113,9 @@
                   Background="{x:Bind h:Bind.CoverBackground(Tab.Cover, Tab.CoverImagePath), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
                 <Image x:Name="CoverImage" Stretch="Fill" VerticalAlignment="Top" HorizontalAlignment="Stretch" ImageOpened="CoverImage_ImageOpened" />
                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12">
-                    <Button h:Loc.Content="cover.change" AutomationProperties.AutomationId="ChangeCoverButton" Click="ChangeCover_Click" />
-                    <Button h:Loc.Content="page.uploadImage" AutomationProperties.AutomationId="UploadCoverButton" Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" />
-                    <Button h:Loc.Content="cover.remove" AutomationProperties.AutomationId="RemoveCoverButton" Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" />
+                    <Button h:Loc.Content="cover.change" AutomationProperties.AutomationId="ChangeCoverButton" Click="ChangeCover_Click" Height="32" CornerRadius="6" Padding="12,0" VerticalContentAlignment="Center" />
+                    <Button h:Loc.Content="page.uploadImage" AutomationProperties.AutomationId="UploadCoverButton" Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" Height="32" CornerRadius="6" Padding="12,0" VerticalContentAlignment="Center" />
+                    <Button h:Loc.Content="cover.remove" AutomationProperties.AutomationId="RemoveCoverButton" Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" Height="32" CornerRadius="6" Padding="12,0" VerticalContentAlignment="Center" />
                 </StackPanel>
             </Grid>
 
@@ -118,20 +128,14 @@
                         Background="Transparent" BorderThickness="0" Padding="4" Margin="{x:Bind h:Bind.IconMargin(Tab.HasCover), Mode=OneWay}" Canvas.ZIndex="2">
                     <TextBlock Text="{x:Bind Tab.DisplayIcon, Mode=OneWay}" FontSize="64" FontFamily="{StaticResource KernoEmojiFont}" />
                     <Button.Flyout>
-                        <Flyout x:Name="IconFlyout">
-                            <StackPanel Width="340" Spacing="8">
+                        <Flyout x:Name="IconFlyout" Opening="IconFlyout_Opening">
+                            <StackPanel Width="360" Spacing="8">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button h:Loc.Content="page.randomIcon" AutomationProperties.AutomationId="RandomIconButton" Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" Click="IconAction_Click" />
                                     <Button h:Loc.Content="common.remove" AutomationProperties.AutomationId="RemoveIconButton" Command="{x:Bind Tab.RemoveIconCommand, Mode=OneWay}" Click="IconAction_Click" />
                                 </StackPanel>
-                                <GridView x:Name="EmojiGrid" AutomationProperties.AutomationId="EmojiGrid" MaxHeight="260"
-                                          SelectionMode="None" IsItemClickEnabled="True" ItemClick="Emoji_ItemClick">
-                                    <GridView.ItemTemplate>
-                                        <DataTemplate x:DataType="x:String">
-                                            <TextBlock Text="{x:Bind}" FontSize="22" FontFamily="{StaticResource KernoEmojiFont}" AutomationProperties.Name="{x:Bind}" />
-                                        </DataTemplate>
-                                    </GridView.ItemTemplate>
-                                </GridView>
+                                <!-- the full emoji picker (all categories, skin tones, search), built when the flyout opens -->
+                                <Border x:Name="IconPickerHost" />
                             </StackPanel>
                         </Flyout>
                     </Button.Flyout>
@@ -140,12 +144,12 @@
                 <!-- Add icon / add cover -->
                 <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0">
                     <Button AutomationProperties.AutomationId="AddIconButton" h:Loc.AutomationName="page.addIcon" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
-                            Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0"
+                            Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE76E;" FontSize="14" /><TextBlock h:Loc.Text="page.addIcon" /></StackPanel>
                     </Button>
                     <Button AutomationProperties.AutomationId="AddCoverButton" h:Loc.AutomationName="page.addCover" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
-                            Click="AddCover_Click" Background="Transparent" BorderThickness="0"
+                            Click="AddCover_Click" h:Toolbar.Kind="Subtle"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xEB9F;" FontSize="14" /><TextBlock h:Loc.Text="page.addCover" /></StackPanel>
                     </Button>
@@ -184,6 +188,7 @@
 
                 <!-- Block editor -->
                 <local:PageEditorView x:Name="EditorView" Editor="{x:Bind Tab.Editor, Mode=OneWay}"
+                                      Margin="{x:Bind h:Bind.EditorMargin(Tab.Main.Metrics), Mode=OneWay}"
                                       FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
                                       Visibility="{x:Bind h:Bind.Collapsed(Tab.IsDatabase), Mode=OneWay}" />
 
