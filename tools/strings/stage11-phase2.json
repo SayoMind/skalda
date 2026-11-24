@@ -1,0 +1,7 @@
+[
+  ["thm.reset", "Reset appearance to defaults", "Сбросить оформление по умолчанию"],
+  ["thm.resetDone", "The appearance was reset to the defaults. Your saved themes are kept.", "Оформление сброшено к заводским настройкам. Сохранённые темы остались."],
+  ["thm.experimental", "Experimental", "Экспериментальные"],
+  ["thm.experimentalBadge", "beta", "бета"],
+  ["thm.experimentalDesc", "Window material, transparency, glow intensity and grain. They only affect the window frame, the sidebar, the tab strip and menus — never the page you write on.", "Материал окна, прозрачность, интенсивность свечения и зернистость. Они влияют только на рамку окна, сайдбар, полосу вкладок и меню — но никогда на страницу, где вы пишете."]
+]

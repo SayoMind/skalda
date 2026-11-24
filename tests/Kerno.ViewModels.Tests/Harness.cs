@@ -25,6 +25,15 @@ public sealed class FakeDialogs : IDialogService
     public Task<string?> PickSaveFileAsync(string title, string suggestedName, string extension) => Task.FromResult(SaveResult);
     public string? ChooseResult { get; set; }
     public Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items) => Task.FromResult(ChooseResult ?? (items.Count > 0 ? items[0].Id : null));
+    public ProfileForm? ProfileFormResult { get; set; }
+    public int ProfileFormShown { get; private set; }
+    public Task<ProfileForm?> ShowProfileFormAsync(IReadOnlyList<string> avatars) { ProfileFormShown++; return Task.FromResult(ProfileFormResult); }
+    public string? TemplateResult { get; set; }
+    public Task<string?> ChooseTemplateAsync(IReadOnlyList<Kerno.Core.Content.StarterTemplate> templates) => Task.FromResult(TemplateResult);
+    public List<string> OpenedFolders { get; } = [];
+    public void OpenFolder(string path) => OpenedFolders.Add(path);
+    public string? Clipboard { get; private set; }
+    public void CopyText(string text) => Clipboard = text;
 }
 
 /// <summary>A main view model over a fresh temp vault and settings folder.</summary>

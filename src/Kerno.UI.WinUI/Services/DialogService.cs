@@ -1,47 +1,119 @@
-using Kerno.ViewModels;
+using System.Diagnostics;
+using Kerno.Core.Diagnostics;
 using Kerno.Core.Localization;
+using Kerno.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Kerno.UI.WinUI.Services;
 
-/// <summary>ContentDialog / folder picker implementation of <see cref="IDialogService"/>.</summary>
+/// <summary>
+/// ContentDialog / picker / shell implementation of <see cref="IDialogService"/>. Every dialog gets the window's
+/// <see cref="XamlRoot"/>, the window's current theme and reading direction (so dialogs follow the light/dark theme and Arabic),
+/// and only one dialog is shown at a time (WinUI throws when a second ContentDialog opens).
+/// </summary>
 internal sealed class DialogService : IDialogService
 {
     private Window? _window;
+    private readonly SemaphoreSlim _one = new(1, 1);
 
     public void Attach(Window window) => _window = window;
 
-    private XamlRoot Root => _window?.Content?.XamlRoot ?? throw new InvalidOperationException("No window attached.");
+    private FrameworkElement RootElement => _window?.Content as FrameworkElement ?? throw new InvalidOperationException("No window attached.");
 
-    public async Task<bool> ConfirmAsync(string title, string message, string confirmText)
+    /// <summary>A dialog themed like the window it belongs to.</summary>
+    private ContentDialog Dialog(string title, object content, string primary, ContentDialogButton defaultButton = ContentDialogButton.Primary)
     {
-        var dialog = new ContentDialog
+        var root = RootElement;
+        return new ContentDialog
         {
-            XamlRoot = Root,
+            XamlRoot = root.XamlRoot,
+            RequestedTheme = root.ActualTheme,
+            FlowDirection = L.Service.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Title = title,
-            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = confirmText,
+            Content = content,
+            PrimaryButtonText = primary,
             CloseButtonText = L.T("common.cancel"),
-            DefaultButton = ContentDialogButton.Close,
+            DefaultButton = defaultButton,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
+
+    private async Task<ContentDialogResult> Show(ContentDialog dialog)
+    {
+        await _one.WaitAsync();
+        try { return await dialog.ShowAsync(); }
+        finally { _one.Release(); }
+    }
+
+    public async Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
+        await Show(Dialog(title, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, confirmText, ContentDialogButton.Close)) == ContentDialogResult.Primary;
 
     public async Task<string?> PromptAsync(string title, string initialText)
     {
         var box = new TextBox { Text = initialText, SelectionStart = 0, SelectionLength = initialText.Length };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "PromptBox");
-        var dialog = new ContentDialog
+        AutomationProperties.SetAutomationId(box, "PromptBox");
+        AutomationProperties.SetName(box, title);
+        return await Show(Dialog(title, box, L.T("common.ok"))) == ContentDialogResult.Primary ? box.Text : null;
+    }
+
+    public async Task<ProfileForm?> ShowProfileFormAsync(IReadOnlyList<string> avatars)
+    {
+        var name = new TextBox { Header = L.T("id.name") };
+        AutomationProperties.SetAutomationId(name, "ProfileNameBox");
+        var nick = new TextBox { Header = L.T("id.nickname") };
+        AutomationProperties.SetAutomationId(nick, "ProfileNicknameBox");
+        var pin = new PasswordBox { Header = L.T("id.pin") };
+        AutomationProperties.SetAutomationId(pin, "ProfilePinBox");
+        var grid = new GridView { SelectionMode = ListViewSelectionMode.Single, ItemsSource = avatars, SelectedIndex = 0, MaxHeight = 160 };
+        AutomationProperties.SetAutomationId(grid, "ProfileAvatarGrid");
+        AutomationProperties.SetName(grid, L.T("id.avatar"));
+        grid.ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+            "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock Text=\"{Binding}\" FontSize=\"22\" FontFamily=\"Segoe UI Emoji\" /></DataTemplate>");
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] };
+        AutomationProperties.SetAutomationId(error, "ProfileFormError");
+        var note = new TextBlock { Text = L.T("id.keyInfo"), TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+        var panel = new StackPanel { Spacing = 10, Width = 380, Children = { name, nick, new TextBlock { Text = L.T("id.avatar") }, grid, pin, note, error } };
+        var dialog = Dialog(L.T("id.newLocal"), new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, L.T("id.create"));
+        dialog.IsPrimaryButtonEnabled = false;
+        name.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = name.Text.Trim().Length > 0;
+        dialog.PrimaryButtonClick += (_, e) =>
         {
-            XamlRoot = Root,
-            Title = title,
-            Content = box,
-            PrimaryButtonText = L.T("common.ok"),
-            CloseButtonText = L.T("common.cancel"),
-            DefaultButton = ContentDialogButton.Primary,
+            if (pin.Password.Length is > 0 and < 4) { error.Text = L.T("id.pinTooShort"); e.Cancel = true; }
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text : null;
+        dialog.Opened += (_, _) => name.Focus(FocusState.Programmatic);
+        if (await Show(dialog) != ContentDialogResult.Primary) return null;
+        return new ProfileForm(name.Text.Trim(), nick.Text.Trim(), grid.SelectedItem as string ?? avatars[0], pin.Password.Length == 0 ? null : pin.Password);
+    }
+
+    public async Task<string?> ChooseTemplateAsync(IReadOnlyList<Kerno.Core.Content.StarterTemplate> templates)
+    {
+        var list = new GridView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 460, SelectedIndex = -1 };
+        AutomationProperties.SetAutomationId(list, "TemplateGallery");
+        AutomationProperties.SetName(list, L.T("tpl.gallery"));
+        foreach (var t in templates)
+        {
+            var card = new StackPanel { Width = 196, Height = 132, Padding = new Thickness(12), Spacing = 4 };
+            card.Children.Add(new TextBlock { Text = t.Icon, FontSize = 28, FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["KernoEmojiFont"] });
+            card.Children.Add(new TextBlock { Text = t.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            card.Children.Add(new TextBlock
+            {
+                Text = t.Description, TextWrapping = TextWrapping.Wrap, MaxLines = 3, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            });
+            var item = new GridViewItem { Content = card, Tag = t.Id };
+            AutomationProperties.SetName(item, t.Name);
+            AutomationProperties.SetAutomationId(item, "Template_" + t.Id);
+            list.Items.Add(item);
+        }
+        var dialog = Dialog(L.T("tpl.gallery"), list, L.T("tpl.use"));
+        dialog.IsPrimaryButtonEnabled = false;
+        list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is not null;
+        var doubleTapped = false;
+        list.DoubleTapped += (_, _) => { if (list.SelectedItem is not null) { doubleTapped = true; dialog.Hide(); } };
+        var result = await Show(dialog);
+        return (result == ContentDialogResult.Primary || doubleTapped) && list.SelectedItem is GridViewItem { Tag: string id } ? id : null;
     }
 
     public async Task<string?> PickSaveFileAsync(string title, string suggestedName, string extension)
@@ -60,19 +132,11 @@ internal sealed class DialogService : IDialogService
     public async Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items)
     {
         var list = new ListView { ItemsSource = items.Select(i => i.Label).ToList(), SelectionMode = ListViewSelectionMode.Single, MaxHeight = 360, SelectedIndex = items.Count > 0 ? 0 : -1 };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(list, "ChooseList");
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root,
-            Title = title,
-            Content = list,
-            PrimaryButtonText = L.T("common.ok"),
-            CloseButtonText = L.T("common.cancel"),
-            DefaultButton = ContentDialogButton.Primary,
-        };
+        AutomationProperties.SetAutomationId(list, "ChooseList");
+        var dialog = Dialog(title, list, L.T("common.ok"));
         var doubleTapped = false;
         list.DoubleTapped += (_, _) => { doubleTapped = true; dialog.Hide(); };
-        var result = await dialog.ShowAsync();
+        var result = await Show(dialog);
         var accepted = result == ContentDialogResult.Primary || doubleTapped;
         return accepted && list.SelectedIndex >= 0 ? items[list.SelectedIndex].Id : null;
     }
@@ -99,5 +163,27 @@ internal sealed class DialogService : IDialogService
         };
         var result = await picker.PickSingleFolderAsync();
         return result?.Path;
+    }
+
+    public void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log.Error($"Could not open the folder {path}", ex);
+            throw new InvalidOperationException(ex.Message, ex);
+        }
+    }
+
+    public void CopyText(string text)
+    {
+        var package = new DataPackage();
+        package.SetText(text);
+        Clipboard.SetContent(package);
+        Clipboard.Flush();
     }
 }

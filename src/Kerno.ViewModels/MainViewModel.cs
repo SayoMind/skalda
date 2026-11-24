@@ -167,6 +167,73 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand] private void NewPage() => CreatePage();
 
+    /// <summary>Creates a full-page database whose first view is <paramref name="viewType"/> and opens it.</summary>
+    public string? CreateDatabase(string? parentId, string viewType)
+    {
+        try
+        {
+            var info = Kerno.Core.Content.DatabaseKit.Create(Workspace, Editor, parentId, Workspace.Blocks.KeyAtEnd(parentId), "", viewType);
+            if (parentId is not null) Sidebar.Reveal(info.DatabaseId);
+            Sidebar.Refresh();
+            OpenPage(info.DatabaseId);
+            return info.DatabaseId;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            ShowError(ex.Message);
+            return null;
+        }
+    }
+
+    [RelayCommand] private void NewDatabase(string viewType) => CreateDatabase(null, viewType);
+
+    /// <summary>Shows the template gallery and creates the chosen template (under <paramref name="parentId"/>), then opens it.</summary>
+    public async Task<string?> CreateFromTemplateAsync(string? parentId = null)
+    {
+        var id = await Dialogs.ChooseTemplateAsync(Kerno.Core.Content.StarterTemplates.All);
+        if (id is null) return null;
+        return CreateFromTemplate(id, parentId);
+    }
+
+    public string? CreateFromTemplate(string templateId, string? parentId = null)
+    {
+        try
+        {
+            var page = Kerno.Core.Content.StarterTemplates.Create(Workspace, Editor, templateId, parentId);
+            if (parentId is not null) Sidebar.Reveal(page);
+            Sidebar.Refresh();
+            OpenPage(page);
+            return page;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException)
+        {
+            Kerno.Core.Diagnostics.Log.Error($"Creating template {templateId} failed", ex);
+            ShowError(ex.Message);
+            return null;
+        }
+    }
+
+    [RelayCommand] private Task NewFromTemplate() => CreateFromTemplateAsync();
+
+    /// <summary>Adds the "Kerno examples" section to this vault and opens its welcome page.</summary>
+    public Kerno.Core.Content.DemoContent.Result? AddExamplePages()
+    {
+        try
+        {
+            var r = Kerno.Core.Content.DemoContent.Create(Workspace, Editor);
+            Sidebar.Refresh();
+            Sidebar.Reveal(r.WelcomeId);
+            OpenPage(r.WelcomeId);
+            return r;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException)
+        {
+            Kerno.Core.Diagnostics.Log.Error("Adding the example pages failed", ex);
+            ShowError(ex.Message);
+            return null;
+        }
+    }
+
     public void DeletePage(string pageId)
     {
         if (Workspace.Blocks.Get(pageId) is null) return;
@@ -205,6 +272,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (idx < 0) return;
         tab.Editor.FlushPending();
         Tabs.RemoveAt(idx);
+        tab.Detach();
         if (SelectedTab == tab || SelectedTab is null)
             SelectedTab = Tabs.Count == 0 ? null : Tabs[Math.Min(idx, Tabs.Count - 1)];
         OnPropertyChanged(nameof(HasNoTabs));

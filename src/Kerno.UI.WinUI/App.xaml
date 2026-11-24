@@ -9,6 +9,21 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- The page (and the active tab) is always opaque: nothing shows through the text you write. -->
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="KernoPageBackground" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="KernoInactiveTabBackground" Color="#59FFFFFF" />
+                    <SolidColorBrush x:Key="KernoInactiveTabBackgroundPointerOver" Color="#99FFFFFF" />
+                    <SolidColorBrush x:Key="KernoSettingsContentBackground" Color="#FFF9F9F9" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="KernoPageBackground" Color="#FF1E1E1E" />
+                    <SolidColorBrush x:Key="KernoInactiveTabBackground" Color="#1FFFFFFF" />
+                    <SolidColorBrush x:Key="KernoInactiveTabBackgroundPointerOver" Color="#33FFFFFF" />
+                    <SolidColorBrush x:Key="KernoSettingsContentBackground" Color="#FF242424" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <FontFamily x:Key="KernoSansFont">Segoe UI Variable Text, Segoe UI</FontFamily>
             <FontFamily x:Key="KernoSerifFont">Georgia, Cambria</FontFamily>
             <FontFamily x:Key="KernoMonoFont">Cascadia Mono, Consolas</FontFamily>
@@ -24,6 +39,17 @@
             </Style>
             <Style TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
                 <Setter Property="MinHeight" Value="32" />
+                <Setter Property="MinWidth" Value="32" />
+            </Style>
+            <!-- The sidebar footer (profile, trash, settings): one icon column, one height, one left edge. -->
+            <Style x:Key="KernoSidebarFooterButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="12,0,8,0" />
+                <Setter Property="MinHeight" Value="36" />
                 <Setter Property="MinWidth" Value="32" />
             </Style>
             <!-- One block in the editor; assigned from code so BlockView never references itself in XAML -->

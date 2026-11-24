@@ -44,12 +44,23 @@ public sealed partial class BlockView : UserControl
         {
             _host = FindHost();
             _host?.Register(this);
-            if (Editor is { } ed) { _stacked = ed.Main.Metrics.StackColumns; ed.Main.PropertyChanged += Main_PropertyChanged; }
+            if (Editor is { } ed)
+            {
+                _stacked = ed.Main.Metrics.StackColumns;
+                ed.Main.PropertyChanged -= Main_PropertyChanged;
+                ed.Main.PropertyChanged += Main_PropertyChanged;
+                ed.Comments.Reloaded -= Comments_Reloaded;
+                ed.Comments.Reloaded += Comments_Reloaded;
+            }
         };
         Unloaded += (_, _) =>
         {
             _host?.Unregister(this);
-            if (Editor is { } ed) ed.Main.PropertyChanged -= Main_PropertyChanged;
+            if (Editor is { } ed)
+            {
+                ed.Main.PropertyChanged -= Main_PropertyChanged;
+                ed.Comments.Reloaded -= Comments_Reloaded; // a removed block view must not stay attached to the page
+            }
         };
     }
 
@@ -80,6 +91,7 @@ public sealed partial class BlockView : UserControl
         }
         Block.PropertyChanged += Block_PropertyChanged;
         Block.Children.CollectionChanged += Children_CollectionChanged;
+        Block.Editor.Comments.Reloaded -= Comments_Reloaded;
         Block.Editor.Comments.Reloaded += Comments_Reloaded;
         _host ??= FindHost();
         _host?.Register(this);

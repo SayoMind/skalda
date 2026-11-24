@@ -16,6 +16,9 @@ public static class Bind
     public static Visibility Collapsed(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility VisibleIfText(string? value) => string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
     public static bool Not(bool value) => !value;
+    /// <summary>Slider read-outs ("45 %", "120°") in the interface culture.</summary>
+    public static string Percent(double value) => string.Format(L.Service.Culture, "{0:0} %", value);
+    public static string Degrees(double value) => string.Format(L.Service.Culture, "{0:0}°", value);
     public static InfoBarSeverity NoticeSeverity(bool isInfo) => isInfo ? InfoBarSeverity.Success : InfoBarSeverity.Warning;
 
     /// <summary>The sidebar column is empty when it is collapsed or floats over the content (compact layout).</summary>
@@ -79,7 +82,42 @@ public static class Bind
         (Color.FromArgb(255, 67, 233, 123), Color.FromArgb(255, 56, 249, 215)),
         (Color.FromArgb(255, 48, 207, 208), Color.FromArgb(255, 51, 8, 103)),
         (Color.FromArgb(255, 224, 195, 252), Color.FromArgb(255, 142, 197, 252)),
+        (Color.FromArgb(255, 255, 236, 210), Color.FromArgb(255, 252, 182, 159)),
+        (Color.FromArgb(255, 168, 237, 234), Color.FromArgb(255, 254, 214, 227)),
+        (Color.FromArgb(255, 210, 153, 194), Color.FromArgb(255, 254, 249, 215)),
+        (Color.FromArgb(255, 137, 247, 254), Color.FromArgb(255, 102, 166, 255)),
+        (Color.FromArgb(255, 253, 251, 251), Color.FromArgb(255, 235, 237, 238)),
+        (Color.FromArgb(255, 245, 87, 108), Color.FromArgb(255, 240, 147, 251)),
+        (Color.FromArgb(255, 79, 172, 254), Color.FromArgb(255, 0, 242, 254)),
+        (Color.FromArgb(255, 43, 88, 118), Color.FromArgb(255, 78, 67, 118)),
     ];
+
+    /// <summary>The two colors of cover gradient <paramref name="n"/> (for the picker swatches).</summary>
+    public static (Color A, Color B) CoverGradientColors(int n) => Gradients[((n % Gradients.Length) + Gradients.Length) % Gradients.Length];
+
+    /// <summary>The page icon overlaps the lower edge of the cover by half its height (Notion layout).</summary>
+    public static Thickness IconMargin(bool hasCover) => hasCover ? new Thickness(-4, -58, 0, 4) : new Thickness(-4, 0, 0, 4);
+
+    /// <summary>The cover background for gradients, colors and patterns; an image cover is drawn by an Image (it can be repositioned).</summary>
+    public static Brush CoverBackground(string? cover, string? imagePath) =>
+        imagePath is not null && File.Exists(imagePath) ? new SolidColorBrush(Colors.Transparent) : CoverBrush(cover);
+
+    private static readonly Dictionary<string, Brush> PatternBrushes = new(StringComparer.Ordinal);
+
+    /// <summary>A procedural pattern cover, rendered once (1600 × 400) and reused.</summary>
+    public static Brush PatternBrush(string name)
+    {
+        if (PatternBrushes.TryGetValue(name, out var cached)) return cached;
+        const int w = 1600, h = 400;
+        var bmp = new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(w, h);
+        var pixels = Kerno.Core.Theming.CoverPattern.Render(name, w, h);
+        using (var stream = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsStream(bmp.PixelBuffer))
+            stream.Write(pixels, 0, pixels.Length);
+        bmp.Invalidate();
+        var brush = new ImageBrush { ImageSource = bmp, Stretch = Stretch.UniformToFill };
+        PatternBrushes[name] = brush;
+        return brush;
+    }
 
     private static readonly Dictionary<string, Color> BlockColors = new()
     {
@@ -121,6 +159,8 @@ public static class Bind
             brush.GradientStops.Add(new GradientStop { Color = b, Offset = 1 });
             return brush;
         }
+        if (cover is not null && cover.StartsWith("pattern:", StringComparison.Ordinal) && Kerno.Core.Theming.CoverPattern.IsKnown(cover[8..]))
+            return PatternBrush(cover[8..]);
         if (cover is not null && cover.StartsWith("color:#", StringComparison.Ordinal) && cover.Length == 13
             && uint.TryParse(cover[7..], System.Globalization.NumberStyles.HexNumber, null, out var rgb))
             return new SolidColorBrush(Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));

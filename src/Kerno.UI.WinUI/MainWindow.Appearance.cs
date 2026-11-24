@@ -14,6 +14,7 @@ namespace Kerno.UI.WinUI;
 public sealed partial class MainWindow
 {
     private KernoBackdrop? _backdrop;
+    private Brush? _gradientBrush;
     private WriteableBitmap? _grain;
     private bool _applyingAppearance;
 
@@ -84,6 +85,7 @@ public sealed partial class MainWindow
         {
             ThemeLayer.Visibility = Visibility.Collapsed;
             ContentVeil.Visibility = Visibility.Collapsed;
+            _gradientBrush = null;
             return;
         }
 
@@ -94,11 +96,14 @@ public sealed partial class MainWindow
             brush.GradientStops.Add(new GradientStop { Offset = offset, Color = ToColor(color) });
         GradientRect.Fill = brush;
 
+        // The gradient is chrome only (title bar, sidebar and, in the workspace zone, the tab strip): the page itself is
+        // always the opaque page color, so text never sits on a gradient.
         var frame = spec.Zone == GradientZone.Frame;
-        ThemeLayer.Opacity = frame ? 1.0 : 0.6; // the workspace gets a soft version
+        ThemeLayer.Opacity = 1.0;
         ThemeLayer.Visibility = Visibility.Visible;
         ContentVeil.Background = new SolidColorBrush(SolidBase(dark));
         ContentVeil.Visibility = frame ? Visibility.Visible : Visibility.Collapsed;
+        _gradientBrush = brush;
 
         if (spec.Grain > 0.0005)
         {
@@ -133,25 +138,38 @@ public sealed partial class MainWindow
         return new SolidColorBrush(ap.Gradient.Enabled ? Color.FromArgb(153, c.R, c.G, c.B) : c);
     }
 
-    private void ApplyPopupMaterial(AppearanceSettings ap, bool dark)
+    private static Brush PopupBrush(bool translucent, bool dark)
     {
         var solid = SolidBase(dark);
-        Brush popup = ap.TranslucentPopups
+        return translucent
             ? new AcrylicBrush
             {
                 TintColor = dark ? Color.FromArgb(255, 44, 44, 44) : Color.FromArgb(255, 252, 252, 252),
                 TintOpacity = 0.55, TintLuminosityOpacity = 0.85, FallbackColor = solid,
             }
             : new SolidColorBrush(solid);
+    }
+
+    private void ApplyPopupMaterial(AppearanceSettings ap, bool dark)
+    {
+        var popup = PopupBrush(ap.TranslucentPopups, dark);
         SearchPanelBorder.Background = popup;
         TrashPanelBorder.Background = popup;
-        SettingsOverlay.SetPanelBackground(popup);
+        // the settings menu is chrome: gradient when there is one, otherwise the popup material; its content stays opaque
+        SettingsOverlay.SetNavBackground(_gradientBrush is { } g && ap.Gradient.Enabled ? g : popup);
         try
         {
-            // Menus and flyouts created from now on pick these up.
-            Application.Current.Resources["FlyoutPresenterBackground"] = popup;
-            Application.Current.Resources["MenuFlyoutPresenterBackground"] = popup;
+            // Menus and flyouts follow their own theme: each theme dictionary gets the brush made for it, so a menu is never a
+            // light surface with the dark theme's white text (or the other way round).
+            foreach (var (key, isDark) in new[] { ("Light", false), ("Dark", true) })
+            {
+                if (Application.Current.Resources.ThemeDictionaries.TryGetValue(key, out var d) && d is ResourceDictionary dict)
+                {
+                    dict["FlyoutPresenterBackground"] = PopupBrush(ap.TranslucentPopups, isDark);
+                    dict["MenuFlyoutPresenterBackground"] = PopupBrush(ap.TranslucentPopups, isDark);
+                }
+            }
         }
-        catch (Exception) { /* a resource that cannot be overridden only keeps the system look */ }
+        catch (Exception ex) { Kerno.Core.Diagnostics.Log.Warning("Could not override the menu background", ex); }
     }
 }

@@ -172,17 +172,19 @@ public sealed class SettingsStore(string path)
 /// <c>--import &lt;file or folder&gt;</c> (imports a Notion or Kerno export at startup).
 /// </summary>
 public sealed record LaunchOptions(string? VaultPath, string? SettingsDir, string? ImportPath = null,
-    string? Language = null, string? Viewport = null, string? AuditOut = null)
+    string? Language = null, string? Viewport = null, string? AuditOut = null, bool NoDemo = false)
 {
     /// <summary>
     /// <c>--language &lt;tag&gt;</c> overrides the saved language for this run (UI tests use en-US),
     /// <c>--viewport WxH@S</c> simulates a screen of W×H physical pixels at S% scale (for example <c>7680x4320@250</c>),
-    /// <c>--audit-out &lt;file&gt;</c> runs the layout audit on every screen, writes the report and exits.
+    /// <c>--audit-out &lt;file&gt;</c> runs the layout audit on every screen, writes the report and exits,
+    /// <c>--no-demo</c> (or <c>KERNO_NO_DEMO=1</c>) creates a new vault without the example pages (UI tests use it).
     /// </summary>
     public static LaunchOptions Parse(IReadOnlyList<string> args)
     {
         string? vault = null, import = null, settings = Environment.GetEnvironmentVariable("KERNO_SETTINGS_DIR");
         string? language = Environment.GetEnvironmentVariable("KERNO_LANGUAGE"), viewport = null, audit = null;
+        var noDemo = Environment.GetEnvironmentVariable("KERNO_NO_DEMO") == "1";
         for (var i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -193,9 +195,10 @@ public sealed record LaunchOptions(string? VaultPath, string? SettingsDir, strin
                 case "--language" when i + 1 < args.Count: language = args[++i]; break;
                 case "--viewport" when i + 1 < args.Count: viewport = args[++i]; break;
                 case "--audit-out" when i + 1 < args.Count: audit = args[++i]; break;
+                case "--no-demo": noDemo = true; break;
             }
         }
         return new LaunchOptions(vault, string.IsNullOrWhiteSpace(settings) ? null : settings, import,
-            string.IsNullOrWhiteSpace(language) ? null : language, viewport, audit);
+            string.IsNullOrWhiteSpace(language) ? null : language, viewport, audit, noDemo);
     }
 }

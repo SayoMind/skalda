@@ -10,9 +10,15 @@ namespace Kerno.ViewModels.Settings;
 public enum SettingsCategoryId { General, Appearance, Accounts, Storage, Collaboration, Calendar, Ai, About }
 
 /// <summary>One entry of the left menu. <paramref name="TitleKey"/> is a dictionary key.</summary>
-public sealed record SettingsCategory(SettingsCategoryId Id, string TitleKey, string Glyph)
+/// <summary>One entry of the settings menu. Its title follows the interface language (<see cref="Refresh"/>).</summary>
+public sealed class SettingsCategory(SettingsCategoryId id, string titleKey, string glyph) : ObservableObject
 {
+    public SettingsCategoryId Id { get; } = id;
+    public string TitleKey { get; } = titleKey;
+    public string Glyph { get; } = glyph;
     public string Title => L.T(TitleKey);
+    public void Refresh() => OnPropertyChanged(nameof(Title));
+    public override string ToString() => Title;
 }
 
 /// <summary>One row of the language picker. <see cref="Tag"/> is <c>auto</c> for "follow the system".</summary>
@@ -155,8 +161,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void RefreshLocalized()
     {
         RebuildLanguages();
+        foreach (var c in Categories) c.Refresh();
         OnPropertyChanged(string.Empty); // every bound text and sample changes with the language
-        OnPropertyChanged(nameof(Categories));
     }
 
     public void NotifyLayoutChanged() => OnPropertyChanged(nameof(LayoutInfo));
@@ -270,6 +276,41 @@ public sealed partial class SettingsViewModel : ObservableObject
     // ------------------------------------------------------------------ about
 
     public string VersionText => _loc.Get("about.version", AppVersion);
+
+    /// <summary>"Added" after Settings ▸ General ▸ Add example pages.</summary>
+    [ObservableProperty] public partial string? DemoNotice { get; set; }
+
+    [RelayCommand]
+    private void AddExamplePages()
+    {
+        if (_main.AddExamplePages() is not null)
+        {
+            DemoNotice = _loc["demo.added"];
+            IsOpen = false; // show the new pages
+        }
+    }
+
+    /// <summary>Folder of the application log (kerno-YYYY-MM-DD.log).</summary>
+    public string LogsFolder => Kerno.Core.Diagnostics.Log.Directory;
+
+    /// <summary>Result of the last log action ("Copied.", "No errors recorded.").</summary>
+    [ObservableProperty] public partial string? LogNotice { get; set; }
+
+    [RelayCommand]
+    private void OpenLogsFolder()
+    {
+        try { _main.Dialogs.OpenFolder(LogsFolder); LogNotice = null; }
+        catch (InvalidOperationException ex) { LogNotice = ex.Message; }
+    }
+
+    [RelayCommand]
+    private void CopyLastError()
+    {
+        var last = Kerno.Core.Diagnostics.Log.LastError;
+        if (last is null) { LogNotice = _loc["about.noError"]; return; }
+        _main.Dialogs.CopyText(last);
+        LogNotice = _loc["about.copied"];
+    }
     public string RuntimeText => _loc.Get("about.runtime", System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
     public string OsText => _loc.Get("about.os", System.Runtime.InteropServices.RuntimeInformation.OSDescription);
 

@@ -130,6 +130,32 @@ public sealed partial class DatabaseView : UserControl
         return box;
     }
 
+    /// <summary>
+    /// The view switcher marks the active view like the Windows 11 taskbar: a short rounded accent "pill" centered under it.
+    /// Hovering an inactive view shows a soft background and a shorter neutral pill.
+    /// </summary>
+    private static Grid ViewTabWithIndicator(Button button, bool selected)
+    {
+        var pill = new Border
+        {
+            Height = 3, Width = selected ? 18 : 0, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Center,
+            Background = selected ? DbUi.Res("AccentFillColorDefaultBrush") : DbUi.Res("ControlStrongStrokeColorDefaultBrush"),
+            Margin = new Thickness(0, 1, 0, 3),
+        };
+        var cell = new Grid();
+        cell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        cell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        cell.Children.Add(button);
+        Grid.SetRow(pill, 1);
+        cell.Children.Add(pill);
+        if (!selected)
+        {
+            button.PointerEntered += (_, _) => { pill.Width = 8; button.Background = DbUi.Res("SubtleFillColorSecondaryBrush"); };
+            button.PointerExited += (_, _) => { pill.Width = 0; button.Background = DbUi.Transparent; };
+        }
+        return cell;
+    }
+
     private UIElement Header()
     {
         var grid = new Grid { ColumnSpacing = 8 };
@@ -146,9 +172,9 @@ public sealed partial class DatabaseView : UserControl
             var content = DbUi.Row(6, DbUi.Glyph(v.Glyph), DbUi.Text(v.Name, 14, selected ? null : DbUi.Secondary, selected));
             var b = DbUi.Button(content, (_, _) => Vm.SelectedView = v, v.Name);
             AutomationProperties.SetAutomationId(b, "ViewTab");
-            if (selected) { b.BorderThickness = new Thickness(0, 0, 0, 2); b.BorderBrush = DbUi.Res("TextFillColorPrimaryBrush"); }
+            AutomationProperties.SetItemStatus(b, selected ? "selected" : "");
             b.ContextFlyout = ViewMenu(v);
-            tabs.Children.Add(b);
+            tabs.Children.Add(ViewTabWithIndicator(b, selected));
         }
         if (!ReadOnly)
         {

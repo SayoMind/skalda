@@ -5,6 +5,46 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.3.1-pre-alpha.4] - 2026-11-24
+
+An audit release: crashes fixed, every error logged, readable themes, an opaque page, and databases, templates and examples that
+can be created straight from the interface.
+
+### Fixed
+- **Crash or half-translated interface when switching languages (RU → EN → DE).** The Accounts page re-added elements that still
+  belonged to its old layout; the exception escaped from the language switch. The settings menu now changes language at once, as
+  does the tab close button. A failing view can no longer interrupt a language switch.
+- **Crash when signing in to a domain.** LDAP errors were not caught and the profile list was changed from a worker thread. Every
+  directory call now runs in the background with a 20-second limit; an unreachable or missing domain shows a clear message (and
+  you can type the domain controller's name), the app never closes.
+- **"Create profile" seemed to do nothing.** It now opens a form (name, nickname, avatar, optional PIN), creates the key pair, signs
+  you in and shows your name and avatar in the sidebar.
+- **White text on a white background in the light theme** (page title while typing, some menus when Windows uses the dark theme).
+- **The color gradient looked switched off in the dark theme**; it now keeps the colors visible inside the dark lightness band.
+- The page area did not reach the bottom of the window.
+
+### Added
+- **Error log**: `%LOCALAPPDATA%\Kerno\logs\kerno-YYYY-MM-DD.log` (rolls over at 10 MB, kept 14 days) with version, OS, language and
+  theme; unexpected errors are shown in the window instead of closing it. Settings ▸ About: *Open logs folder*, *Copy last error*.
+- **Cover picker**: 16 gradients, 16 colors, 6 patterns, image upload with *Reposition* and *Remove*.
+- **Databases from the interface**: sidebar menu (page, database as table/board/calendar/gallery/list/timeline, template), one-click
+  choices on a new empty page, inline board/calendar/list/gallery/timeline in the `/` menu. Views get a Windows 11 style indicator.
+- **Template gallery**: task tracker, content calendar, knowledge base, meeting notes, project tracker, to-dos & habits.
+- **Kerno examples**: welcome page, a task tracker database in seven views and a monthly calendar; created in every new
+  workspace and available from Settings ▸ General ▸ *Add example pages*.
+- *Reset appearance to defaults*; materials, transparency, intensity and grain moved to an *Experimental* section.
+
+### Changed
+- Transparency (Mica, Acrylic, gradient) is used only for the title bar, sidebar, tab strip, settings menu and menus; the page and
+  the settings content are always opaque. The active tab is opaque, inactive tabs are translucent.
+- One search box: the sidebar search button is removed (use Ctrl+P / the title bar).
+- The page header: breadcrumbs and page actions sit above the cover; the page icon overlaps the cover by half.
+- The settings window keeps one size; all sliders have the same width with their value on the right.
+
+### Known limitations
+- Domain sign-in is still not tested against a live Samba or Windows domain controller.
+- New texts are translated into Russian; other languages show English until translated.
+
 ## [0.3.0-pre-alpha.3] - 2026-11-24
 
 People, comments and history: Kerno now knows who edits, lets you discuss a block or a phrase, and keeps a signed,

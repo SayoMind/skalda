@@ -22,7 +22,18 @@ public sealed partial class PageTabViewModel : ObservableObject
         "👋", "🙂", "😎", "🤔", "👀", "👍", "🙏", "✨", "🧩", "🔖",
     ];
 
-    public const int GradientCount = 8;
+    /// <summary>Number of built-in cover gradients ("gradient:0" … "gradient:15").</summary>
+    public const int GradientCount = 16;
+
+    /// <summary>Solid cover colors ("color:#RRGGBB").</summary>
+    public static readonly IReadOnlyList<string> CoverColors =
+    [
+        "#E03E3E", "#D9730D", "#DFAB01", "#0F7B6C", "#0B6E99", "#6940A5", "#AD1A72", "#64473A",
+        "#9B9A97", "#2F3437", "#F7D6D6", "#FADEC9", "#FBF3DB", "#DDEDEA", "#DDEBF1", "#EAE4F2",
+    ];
+
+    /// <summary>Procedural pattern covers ("pattern:dots" …), drawn by the app (no third-party images).</summary>
+    public static readonly IReadOnlyList<string> CoverPatterns = ["dots", "stripes", "grid", "waves", "checks", "rings"];
 
     private readonly MainViewModel _main;
     private bool _loading;
@@ -36,6 +47,9 @@ public sealed partial class PageTabViewModel : ObservableObject
     }
 
     public string PageId { get; }
+
+    /// <summary>Called when the tab closes: drops the subscriptions that would keep it alive.</summary>
+    public void Detach() => Editor.Comments.Detach();
 
     /// <summary>Comment threads of this page (created on first use).</summary>
     public Collaboration.PageCommentsViewModel Comments => Editor.Comments;
@@ -120,6 +134,7 @@ public sealed partial class PageTabViewModel : ObservableObject
             if (!IsEditingTitle) Title = m.Title; // never clobber text the user is typing
             Icon = m.Icon;
             Cover = m.Cover;
+            CoverOffset = m.CoverOffset;
             Font = m.Font;
             FullWidth = m.FullWidth;
             SmallText = m.SmallText;
@@ -154,6 +169,7 @@ public sealed partial class PageTabViewModel : ObservableObject
             }
             RefreshRowProperties();
             IsEmpty = Editor.IsEmpty;
+            OnPropertyChanged(nameof(IsEmptyPage));
             if (IsHistoryOpen) History.Refresh();
         }
         finally
@@ -247,6 +263,56 @@ public sealed partial class PageTabViewModel : ObservableObject
         return m with { Cover = $"gradient:{(n + 1) % GradientCount}" };
     }, "Change cover");
     [RelayCommand] private void RemoveCover() => SetMeta(m => m with { Cover = null }, "Remove cover");
+
+    /// <summary>Applies a cover from the picker: "gradient:n", "color:#RRGGBB" or "pattern:name".</summary>
+    [RelayCommand]
+    private void SetCover(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        SetMeta(m => m with { Cover = value, CoverOffset = 0.5 }, "Change cover");
+    }
+
+    /// <summary>Vertical position of an image cover, 0 (top) … 1 (bottom).</summary>
+    [ObservableProperty] public partial double CoverOffset { get; set; } = 0.5;
+
+    public bool HasImageCover => CoverImagePath is not null;
+    partial void OnCoverImagePathChanged(string? value) => OnPropertyChanged(nameof(HasImageCover));
+
+    /// <summary>Moves an image cover; the drag previews, the release (<paramref name="commit"/>) saves one undo step.</summary>
+    public void SetCoverOffset(double offset, bool commit)
+    {
+        var o = Math.Clamp(offset, 0, 1);
+        if (!commit) { CoverOffset = o; return; }
+        SetMeta(m => m with { CoverOffset = o }, "Reposition cover");
+    }
+
+    // ---- an empty page offers to become a database or a template (like a new Notion page)
+
+    public bool IsEmptyPage => IsEmpty && !IsDatabase && !IsRow && !Locked;
+
+    /// <summary>Turns this empty page into a full-page database showing <paramref name="viewType"/>.</summary>
+    [RelayCommand]
+    private void MakeDatabase(string viewType)
+    {
+        try { Kerno.Core.Content.DatabaseKit.Convert(_main.Workspace, _main.Editor, PageId, viewType); }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { _main.ShowError(ex.Message); }
+        _main.Sidebar.Refresh();
+        Refresh();
+    }
+
+    /// <summary>
+    /// Picks a template and creates it where this page is. An untitled, still empty page is then moved to the trash, so the
+    /// template simply takes its place (Undo brings it back).
+    /// </summary>
+    [RelayCommand]
+    private async Task UseTemplate()
+    {
+        var id = await _main.Dialogs.ChooseTemplateAsync(Kerno.Core.Content.StarterTemplates.All);
+        if (id is null) return;
+        var parent = _main.Workspace.Blocks.Get(PageId)?.ParentId;
+        var created = _main.CreateFromTemplate(id, parent);
+        if (created is not null && Title.Length == 0 && Editor.IsEmpty) _main.DeletePage(PageId);
+    }
 
     [RelayCommand] private void ToggleFullWidth() => SetMeta(m => m with { FullWidth = !m.FullWidth }, "Full width");
     [RelayCommand] private void ToggleSmallText() => SetMeta(m => m with { SmallText = !m.SmallText }, "Small text");

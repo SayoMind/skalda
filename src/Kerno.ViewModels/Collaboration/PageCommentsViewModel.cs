@@ -17,9 +17,17 @@ public sealed partial class PageCommentsViewModel : ObservableObject
     {
         _main = main;
         _pageId = pageId;
-        _main.Workspace.Comments.Changed += (_, page) => { if (page == _pageId) Refresh(); };
+        _main.Workspace.Comments.Changed += OnCommentsChanged;
         Refresh();
     }
+
+    private void OnCommentsChanged(object? sender, string page)
+    {
+        if (page == _pageId) Refresh();
+    }
+
+    /// <summary>Stops listening to the workspace (the tab was closed): a closed tab must not be kept alive by the event.</summary>
+    public void Detach() => _main.Workspace.Comments.Changed -= OnCommentsChanged;
 
     public CommentService Service => _main.Workspace.Comments;
     public MainViewModel Main => _main;

@@ -45,7 +45,9 @@ public sealed class AppSession : IDisposable
         psi.ArgumentList.Add(SettingsDir);
         // The tests read English labels; never depend on the language of the PC that runs them.
         if (!(extraArgs ?? []).Contains("--language")) { psi.ArgumentList.Add("--language"); psi.ArgumentList.Add("en-US"); }
-        foreach (var a in extraArgs ?? []) psi.ArgumentList.Add(a);
+        // A small, predictable vault: the example pages are only created when a test asks for them with "--demo".
+        if (!(extraArgs ?? []).Contains("--demo")) psi.ArgumentList.Add("--no-demo");
+        foreach (var a in (extraArgs ?? []).Where(a => a != "--demo")) psi.ArgumentList.Add(a);
         App = Application.Launch(psi);
         MainWindow = App.GetMainWindow(Automation, TimeSpan.FromSeconds(30))
             ?? throw new InvalidOperationException("Kerno main window did not appear within 30s");

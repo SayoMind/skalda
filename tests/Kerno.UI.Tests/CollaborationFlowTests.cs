@@ -14,9 +14,12 @@ public class CollaborationFlowTests
         Assert.Contains("Not signed in", s.ById("SidebarIdentityStatus").Name);
 
         s.ById("ProfileButton").AsButton().Invoke(); // the sidebar status opens Settings on the Accounts page
-        Assert.True(AppSession.WaitUntil(() => s.Find("DisplayNameBox") is not null), "the Accounts page opens");
-        s.ById("DisplayNameBox").AsTextBox().Enter("Ada Lovelace");
+        Assert.True(AppSession.WaitUntil(() => s.Find("CreateProfileButton") is not null), "the Accounts page opens");
         s.ById("CreateProfileButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("ProfileNameBox") is not null), "the profile form opens");
+        s.ById("ProfileNameBox").AsTextBox().Enter("Ada Lovelace");
+        Assert.True(AppSession.WaitUntil(() => s.ById("PrimaryButton").IsEnabled), "Create is enabled once a name is typed");
+        s.ById("PrimaryButton").AsButton().Invoke();
 
         Assert.True(AppSession.WaitUntil(() => s.ById("IdentityStatusText").Name.Contains("Local profile: Ada Lovelace")), "the page shows the new user");
         Assert.Contains("Local profile: Ada Lovelace", s.ById("SidebarIdentityStatus").Name);

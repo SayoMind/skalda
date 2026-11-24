@@ -19,8 +19,8 @@
     <!-- Overlay like search and trash: a scrim over the window, so open tabs are never touched. -->
     <Grid x:Name="Scrim" AutomationProperties.AutomationId="SettingsPanel" Background="{ThemeResource SmokeFillColorDefaultBrush}"
           Tapped="Scrim_Tapped" SizeChanged="Scrim_SizeChanged">
-        <Border x:Name="Panel" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="1100" MaxHeight="820" Margin="24"
-                CornerRadius="8" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1"
+        <Border x:Name="Panel" HorizontalAlignment="Center" VerticalAlignment="Center" Width="1000" Height="720" Margin="24"
+                CornerRadius="8" Background="{ThemeResource KernoSettingsContentBackground}" BorderThickness="1"
                 BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" Tapped="Panel_Tapped">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -29,18 +29,18 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Left menu of categories -->
-                <Border x:Name="NavPane" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8,0,0,8" Padding="8,12">
+                <Border x:Name="NavPane" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8,0,0,8" Padding="8,12" Width="260">
                     <ListView x:Name="NavList" AutomationProperties.AutomationId="SettingsNav" h:Loc.AutomationName="settings.categories"
                               ItemsSource="{x:Bind Vm.Categories, Mode=OneWay}" SelectionMode="Single" SelectionChanged="NavList_SelectionChanged">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="set:SettingsCategory">
-                                <Grid ColumnSpacing="12" MinHeight="32" AutomationProperties.Name="{x:Bind Title}">
+                                <Grid ColumnSpacing="12" MinHeight="32" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Title}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,4" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,4" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -129,15 +129,34 @@
                                     <TextBlock Grid.Row="4" h:Loc.Text="gen.direction" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind Vm.DirectionText, Mode=OneWay}" TextWrapping="Wrap" />
                                 </Grid>
+                                <!-- example content -->
+                                <MenuFlyoutSeparator />
+                                <TextBlock h:Loc.Text="demo.section" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock h:Loc.Text="demo.addDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Button AutomationProperties.AutomationId="AddExamplesButton" Command="{x:Bind Vm.AddExamplePagesCommand}" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7BE;" FontSize="14" /><TextBlock h:Loc.Text="demo.add" /></StackPanel>
+                                </Button>
+                                <TextBlock AutomationProperties.AutomationId="DemoNotice" Text="{x:Bind Vm.DemoNotice, Mode=OneWay}" TextWrapping="Wrap"
+                                           Visibility="{x:Bind h:Bind.VisibleIfText(Vm.DemoNotice), Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
 
                             <!-- ============ 2. Appearance and themes ============ -->
                             <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsAppearance), Mode=OneWay}">
-                                <ComboBox AutomationProperties.AutomationId="ThemeCombo" h:Loc.Header="app.theme" MinWidth="240" SelectedIndex="{x:Bind Vm.ThemeIndex, Mode=TwoWay}">
-                                    <ComboBoxItem h:Loc.Content="shell.themeSystem" />
-                                    <ComboBoxItem h:Loc.Content="shell.themeLight" />
-                                    <ComboBoxItem h:Loc.Content="shell.themeDark" />
-                                </ComboBox>
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <ComboBox AutomationProperties.AutomationId="ThemeCombo" h:Loc.Header="app.theme" Width="320" SelectedIndex="{x:Bind Vm.ThemeIndex, Mode=TwoWay}">
+                                        <ComboBoxItem h:Loc.Content="shell.themeSystem" />
+                                        <ComboBoxItem h:Loc.Content="shell.themeLight" />
+                                        <ComboBoxItem h:Loc.Content="shell.themeDark" />
+                                    </ComboBox>
+                                    <!-- one click back to the factory look -->
+                                    <Button Grid.Column="1" AutomationProperties.AutomationId="ResetAppearanceButton" Command="{x:Bind Vm.ResetAppearanceCommand}" VerticalAlignment="Bottom">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                            <TextBlock h:Loc.Text="thm.reset" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
                                 <TextBlock h:Loc.Text="app.themeDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
                                 <ToggleSwitch AutomationProperties.AutomationId="DensityCompactSwitch" h:Loc.Header="app.density" IsOn="{x:Bind Vm.DensityCompact, Mode=TwoWay}">
                                     <ToggleSwitch.OnContent><TextBlock h:Loc.Text="app.densityCompact" /></ToggleSwitch.OnContent>
@@ -148,28 +167,8 @@
                                 <ToggleSwitch AutomationProperties.AutomationId="StartCollapsedSwitch" h:Loc.Header="app.sidebarCollapsed" IsOn="{x:Bind Vm.StartSidebarCollapsed, Mode=TwoWay}" />
                                 <TextBlock AutomationProperties.AutomationId="LayoutInfo" Text="{x:Bind Vm.LayoutInfo, Mode=OneWay}" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                                <!-- window material -->
-                                <MenuFlyoutSeparator />
-                                <TextBlock h:Loc.Text="thm.material" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock h:Loc.Text="thm.materialDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                <ComboBox AutomationProperties.AutomationId="BackdropCombo" h:Loc.AutomationName="thm.material" MinWidth="240" SelectedIndex="{x:Bind Vm.BackdropIndex, Mode=TwoWay}">
-                                    <ComboBoxItem h:Loc.Content="thm.mica" />
-                                    <ComboBoxItem h:Loc.Content="thm.micaAlt" />
-                                    <ComboBoxItem h:Loc.Content="thm.acrylic" />
-                                    <ComboBoxItem h:Loc.Content="thm.solid" />
-                                </ComboBox>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning" IsTabStop="False" Visibility="{x:Bind h:Bind.Visible(Vm.HasBackdropNotice), Mode=OneWay}">
-                                    <InfoBar.Content>
-                                        <TextBlock Text="{x:Bind Vm.BackdropNotice, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    </InfoBar.Content>
-                                </InfoBar>
-                                <Slider AutomationProperties.AutomationId="TintSlider" h:Loc.Header="thm.tint" Minimum="0" Maximum="100" StepFrequency="1" MaxWidth="420" HorizontalAlignment="Left"
-                                        Value="{x:Bind Vm.TintPercent, Mode=TwoWay}" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}" />
-                                <Slider AutomationProperties.AutomationId="LuminositySlider" h:Loc.Header="thm.luminosity" Minimum="0" Maximum="100" StepFrequency="1" MaxWidth="420" HorizontalAlignment="Left"
-                                        Value="{x:Bind Vm.LuminosityPercent, Mode=TwoWay}" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}" />
-                                <ToggleSwitch AutomationProperties.AutomationId="TranslucentSidebarSwitch" h:Loc.Header="thm.sidebarGlass" IsOn="{x:Bind Vm.TranslucentSidebar, Mode=TwoWay}" />
-                                <ToggleSwitch AutomationProperties.AutomationId="TranslucentPopupsSwitch" h:Loc.Header="thm.popupGlass" IsOn="{x:Bind Vm.TranslucentPopups, Mode=TwoWay}" />
+                                <TextBlock AutomationProperties.AutomationId="ResetNotice" Text="{x:Bind Vm.ResetNotice, Mode=OneWay}" TextWrapping="Wrap"
+                                           Visibility="{x:Bind h:Bind.VisibleIfText(Vm.ResetNotice), Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                                 <!-- gradient palette -->
                                 <MenuFlyoutSeparator />
@@ -181,7 +180,7 @@
                                 <ItemsControl AutomationProperties.AutomationId="PresetList" ItemsSource="{x:Bind Vm.Presets}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="th:ThemeSpec">
-                                            <Button Click="Preset_Click" Tag="{x:Bind}" HorizontalAlignment="Left" HorizontalContentAlignment="Left" AutomationProperties.Name="{x:Bind Name}" Margin="0,0,0,6" MinWidth="200">
+                                            <Button Click="Preset_Click" Tag="{x:Bind}" HorizontalContentAlignment="Left" AutomationProperties.Name="{x:Bind Name}" Margin="0,0,6,6" Width="200">
                                                 <Grid ColumnSpacing="8">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                                     <Border Width="28" Height="18" CornerRadius="4" Background="{x:Bind h:Bind.ColorsGradient(Colors)}" />
@@ -194,21 +193,79 @@
 
                                 <views:ColorWheelView Vm="{x:Bind Vm}" />
 
-                                <ComboBox AutomationProperties.AutomationId="HarmonyCombo" h:Loc.Header="thm.harmony" MinWidth="280" SelectedIndex="{x:Bind Vm.HarmonyIndex, Mode=TwoWay}">
+                                <ComboBox AutomationProperties.AutomationId="HarmonyCombo" h:Loc.Header="thm.harmony" Width="320" SelectedIndex="{x:Bind Vm.HarmonyIndex, Mode=TwoWay}">
                                     <ComboBoxItem h:Loc.Content="thm.harmonyAnalogous" />
                                     <ComboBoxItem h:Loc.Content="thm.harmonyComplementary" />
                                     <ComboBoxItem h:Loc.Content="thm.harmonySplit" />
                                     <ComboBoxItem h:Loc.Content="thm.harmonyTriadic" />
                                     <ComboBoxItem h:Loc.Content="thm.harmonyCustom" />
                                 </ComboBox>
-                                <Slider AutomationProperties.AutomationId="AngleSlider" h:Loc.Header="thm.angle" Minimum="0" Maximum="360" StepFrequency="1" MaxWidth="420" HorizontalAlignment="Left" Value="{x:Bind Vm.GradientAngle, Mode=TwoWay}" />
-                                <Slider AutomationProperties.AutomationId="SpreadSlider" h:Loc.Header="thm.spread" Minimum="15" Maximum="85" StepFrequency="1" MaxWidth="420" HorizontalAlignment="Left" Value="{x:Bind Vm.GradientSpread, Mode=TwoWay}" />
-                                <Slider AutomationProperties.AutomationId="IntensitySlider" h:Loc.Header="thm.intensity" Minimum="0" Maximum="100" StepFrequency="1" MaxWidth="420" HorizontalAlignment="Left" Value="{x:Bind Vm.GradientIntensity, Mode=TwoWay}" />
-                                <Slider AutomationProperties.AutomationId="GrainSlider" h:Loc.Header="thm.grain" Minimum="0" Maximum="15" StepFrequency="1" MaxWidth="420" HorizontalAlignment="Left" Value="{x:Bind Vm.GradientGrain, Mode=TwoWay}" />
-                                <ComboBox AutomationProperties.AutomationId="ZoneCombo" h:Loc.Header="thm.zone" MinWidth="320" SelectedIndex="{x:Bind Vm.ZoneIndex, Mode=TwoWay}">
+                                <!-- every slider: same width column, value on the right -->
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                    <Slider AutomationProperties.AutomationId="AngleSlider" h:Loc.Header="thm.angle" Minimum="0" Maximum="360" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientAngle, Mode=TwoWay}" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Degrees(Vm.GradientAngle), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
+                                </Grid>
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                    <Slider AutomationProperties.AutomationId="SpreadSlider" h:Loc.Header="thm.spread" Minimum="15" Maximum="85" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientSpread, Mode=TwoWay}" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientSpread), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
+                                </Grid>
+                                <ComboBox AutomationProperties.AutomationId="ZoneCombo" h:Loc.Header="thm.zone" Width="320" SelectedIndex="{x:Bind Vm.ZoneIndex, Mode=TwoWay}">
                                     <ComboBoxItem h:Loc.Content="thm.zoneFrame" />
                                     <ComboBoxItem h:Loc.Content="thm.zoneWorkspace" />
                                 </ComboBox>
+
+                                <!-- experimental: materials and fine effects -->
+                                <Expander AutomationProperties.AutomationId="ExperimentalExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                                    <Expander.Header>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE9D9;" FontSize="14" />
+                                            <TextBlock h:Loc.Text="thm.experimental" VerticalAlignment="Center" />
+                                            <Border CornerRadius="4" Padding="6,1" Background="{ThemeResource SystemFillColorCautionBackgroundBrush}" VerticalAlignment="Center">
+                                                <TextBlock h:Loc.Text="thm.experimentalBadge" FontSize="11" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <StackPanel Spacing="16">
+                                        <TextBlock h:Loc.Text="thm.experimentalDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock h:Loc.Text="thm.material" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock h:Loc.Text="thm.materialDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
+                                        <ComboBox AutomationProperties.AutomationId="BackdropCombo" h:Loc.AutomationName="thm.material" Width="320" SelectedIndex="{x:Bind Vm.BackdropIndex, Mode=TwoWay}">
+                                            <ComboBoxItem h:Loc.Content="thm.mica" />
+                                            <ComboBoxItem h:Loc.Content="thm.micaAlt" />
+                                            <ComboBoxItem h:Loc.Content="thm.acrylic" />
+                                            <ComboBoxItem h:Loc.Content="thm.solid" />
+                                        </ComboBox>
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning" IsTabStop="False" Visibility="{x:Bind h:Bind.Visible(Vm.HasBackdropNotice), Mode=OneWay}">
+                                            <InfoBar.Content>
+                                                <TextBlock Text="{x:Bind Vm.BackdropNotice, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                            </InfoBar.Content>
+                                        </InfoBar>
+                                        <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                            <Slider AutomationProperties.AutomationId="TintSlider" h:Loc.Header="thm.tint" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.TintPercent, Mode=TwoWay}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.TintPercent), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
+                                        </Grid>
+                                        <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                            <Slider AutomationProperties.AutomationId="LuminositySlider" h:Loc.Header="thm.luminosity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.LuminosityPercent, Mode=TwoWay}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.LuminosityPercent), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
+                                        </Grid>
+                                        <ToggleSwitch AutomationProperties.AutomationId="TranslucentSidebarSwitch" h:Loc.Header="thm.sidebarGlass" IsOn="{x:Bind Vm.TranslucentSidebar, Mode=TwoWay}" />
+                                        <ToggleSwitch AutomationProperties.AutomationId="TranslucentPopupsSwitch" h:Loc.Header="thm.popupGlass" IsOn="{x:Bind Vm.TranslucentPopups, Mode=TwoWay}" />
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                            <Slider AutomationProperties.AutomationId="IntensitySlider" h:Loc.Header="thm.intensity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientIntensity, Mode=TwoWay}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientIntensity), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
+                                        </Grid>
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                            <Slider AutomationProperties.AutomationId="GrainSlider" h:Loc.Header="thm.grain" Minimum="0" Maximum="15" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientGrain, Mode=TwoWay}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientGrain), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Expander>
 
                                 <!-- live preview of both themes, with the contrast check -->
                                 <TextBlock h:Loc.Text="thm.preview" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -363,6 +420,15 @@
                                 <TextBlock AutomationProperties.AutomationId="VersionText" Text="{x:Bind Vm.VersionText, Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind Vm.RuntimeText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock Text="{x:Bind Vm.OsText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Spacing="6">
+                                    <TextBlock h:Loc.Text="about.logs" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind Vm.LogsFolder}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button AutomationProperties.AutomationId="OpenLogsButton" h:Loc.Content="about.openLogs" Command="{x:Bind Vm.OpenLogsFolderCommand}" />
+                                        <Button AutomationProperties.AutomationId="CopyLastErrorButton" h:Loc.Content="about.copyError" Command="{x:Bind Vm.CopyLastErrorCommand}" />
+                                    </StackPanel>
+                                    <TextBlock AutomationProperties.AutomationId="LogNoticeText" Text="{x:Bind Vm.LogNotice, Mode=OneWay}" TextWrapping="Wrap" />
+                                </StackPanel>
                                 <TextBlock h:Loc.Text="about.stage" TextWrapping="Wrap" />
                                 <TextBlock h:Loc.Text="about.ai" TextWrapping="Wrap" />
                                 <TextBlock h:Loc.Text="about.license" TextWrapping="Wrap" Margin="0,8,0,0" />

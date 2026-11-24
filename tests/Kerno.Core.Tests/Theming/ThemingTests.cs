@@ -227,12 +227,12 @@ public class GradientEngineTests
     }
 
     [Fact]
-    public void Dark_theme_inverts_the_lightness_order()
+    public void Both_themes_keep_the_lightness_order_inside_their_band()
     {
-        Assert.True(GradientEngine.MapLightness(0.9, dark: true) < GradientEngine.MapLightness(0.2, dark: true));
+        Assert.True(GradientEngine.MapLightness(0.9, dark: true) > GradientEngine.MapLightness(0.2, dark: true));
         Assert.True(GradientEngine.MapLightness(0.9, dark: false) > GradientEngine.MapLightness(0.2, dark: false));
-        Assert.Equal(GradientEngine.DarkMax, GradientEngine.MapLightness(0, true), 9);
-        Assert.Equal(GradientEngine.DarkMin, GradientEngine.MapLightness(1, true), 9);
+        Assert.Equal(GradientEngine.DarkMin, GradientEngine.MapLightness(0, true), 9);
+        Assert.Equal(GradientEngine.DarkMax, GradientEngine.MapLightness(1, true), 9);
         Assert.Equal(GradientEngine.LightMin, GradientEngine.MapLightness(0, false), 9);
         Assert.Equal(GradientEngine.LightMax, GradientEngine.MapLightness(1, false), 9);
     }
@@ -243,7 +243,7 @@ public class GradientEngineTests
         var spec = new ThemeSpec { Colors = ["#FF0000", "#00FF00", "#0000FF"], Intensity = 1 }.Normalize();
         foreach (var dark in new[] { false, true })
             foreach (var stop in GradientEngine.Generate(spec, dark).Stops)
-                Assert.True(ColorSpace.ToOklch(stop).C <= 0.09, $"dark={dark} {stop.Hex}");
+                Assert.True(ColorSpace.ToOklch(stop).C <= (dark ? 0.115 : 0.09), $"dark={dark} {stop.Hex}");
     }
 
     [Fact]

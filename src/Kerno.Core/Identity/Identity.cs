@@ -49,8 +49,12 @@ public interface IDomainProvider
     DomainInfo GetDomainInfo();
     /// <summary>The Windows account running Kerno, when the PC is in a domain and the user signed in with a domain account.</summary>
     DomainUser? GetCurrentUser();
-    /// <summary>Checks a login (<c>user@domain.local</c> or <c>DOMAIN\user</c>) and password against the directory.</summary>
-    DomainUser? Authenticate(string login, string password);
+    /// <summary>
+    /// Checks a login (<c>user@domain.local</c> or <c>DOMAIN\user</c>) and password against the directory. <paramref name="server"/>
+    /// names a domain controller or domain to ask (null: the domain of the login). Returns null when the password is rejected;
+    /// throws <see cref="IdentityException"/> when the directory cannot be asked.
+    /// </summary>
+    DomainUser? Authenticate(string login, string password, string? server = null);
 }
 
 /// <summary>Protects the private key at rest (DPAPI on Windows).</summary>
@@ -67,7 +71,16 @@ public sealed class PlainSecretProtector : ISecretProtector
     public byte[] Unprotect(byte[] data) => data.ToArray();
 }
 
-public sealed class IdentityException(string message) : Exception(message);
+/// <summary>Why a sign-in or profile action failed. <see cref="Code"/> is stable (the UI translates it); the message is for the log.</summary>
+public sealed class IdentityException(string code, string message, Exception? inner = null) : Exception(message, inner)
+{
+    public string Code { get; } = code;
+
+    public const string NameRequired = "NameRequired", NotJoined = "NotJoined", NotDomainAccount = "NotDomainAccount",
+        NotAvailable = "NotAvailable", LoginFormat = "LoginFormat", PasswordRequired = "PasswordRequired", Rejected = "Rejected",
+        ProfileNotFound = "ProfileNotFound", WrongPin = "WrongPin", NobodySignedIn = "NobodySignedIn", Unreachable = "Unreachable",
+        Timeout = "Timeout", DomainError = "DomainError", PinTooShort = "PinTooShort";
+}
 
 public interface IIdentityService
 {
@@ -78,7 +91,7 @@ public interface IIdentityService
     UserProfile CreateLocalProfile(string name, string? nickname, string? avatar, string? pin);
     DomainInfo GetDomainInfo();
     UserProfile SignInWithCurrentDomainUser();
-    UserProfile SignInWithDomainCredentials(string login, string password);
+    UserProfile SignInWithDomainCredentials(string login, string password, string? server = null);
     void SwitchTo(string profileId, string? pin = null);
     void SignOut();
     void DeleteProfile(string profileId);
@@ -134,9 +147,13 @@ public sealed class IdentityService : IIdentityService
 
     public UserProfile CreateLocalProfile(string name, string? nickname, string? avatar, string? pin)
     {
-        if (string.IsNullOrWhiteSpace(name)) throw new IdentityException("A name is required.");
+        if (string.IsNullOrWhiteSpace(name)) throw new IdentityException(IdentityException.NameRequired, "A name is required.");
         var p = NewProfile(ProfileKind.Local, name.Trim(), nickname?.Trim() ?? "", avatar);
-        if (!string.IsNullOrEmpty(pin)) SetPin(p, pin);
+        if (!string.IsNullOrEmpty(pin))
+        {
+            if (pin.Length < 4) throw new IdentityException(IdentityException.PinTooShort, "A PIN has at least 4 characters.");
+            SetPin(p, pin);
+        }
         _store.Profiles.Add(p);
         _store.CurrentId = p.Id;
         Save();
@@ -148,18 +165,18 @@ public sealed class IdentityService : IIdentityService
     public UserProfile SignInWithCurrentDomainUser()
     {
         var info = GetDomainInfo();
-        if (!info.IsJoined) throw new IdentityException("This PC is not joined to a domain.");
-        var user = _domain!.GetCurrentUser() ?? throw new IdentityException("The current Windows account is not a domain account.");
+        if (!info.IsJoined) throw new IdentityException(IdentityException.NotJoined, "This PC is not joined to a domain.");
+        var user = _domain!.GetCurrentUser() ?? throw new IdentityException(IdentityException.NotDomainAccount, "The current Windows account is not a domain account.");
         return AdoptDomainUser(user);
     }
 
-    public UserProfile SignInWithDomainCredentials(string login, string password)
+    public UserProfile SignInWithDomainCredentials(string login, string password, string? server = null)
     {
-        if (_domain is null) throw new IdentityException("Domain sign-in is not available on this platform.");
+        if (_domain is null) throw new IdentityException(IdentityException.NotAvailable, "Domain sign-in is not available on this platform.");
         if (!DomainAccountName.TryParse(login, out var name) || name!.Form == AccountNameForm.Plain)
-            throw new IdentityException("Enter the login as user@domain.local or DOMAIN\\user.");
-        if (string.IsNullOrEmpty(password)) throw new IdentityException("A password is required.");
-        var user = _domain.Authenticate(login.Trim(), password) ?? throw new IdentityException("The domain rejected the user name or password.");
+            throw new IdentityException(IdentityException.LoginFormat, "Enter the login as user@domain.local or DOMAIN\\user.");
+        if (string.IsNullOrEmpty(password)) throw new IdentityException(IdentityException.PasswordRequired, "A password is required.");
+        var user = _domain.Authenticate(login.Trim(), password, string.IsNullOrWhiteSpace(server) ? null : server.Trim()) ?? throw new IdentityException(IdentityException.Rejected, "The domain rejected the user name or password.");
         return AdoptDomainUser(user);
     }
 
@@ -181,8 +198,8 @@ public sealed class IdentityService : IIdentityService
 
     public void SwitchTo(string profileId, string? pin = null)
     {
-        var p = _store.Profiles.FirstOrDefault(x => x.Id == profileId) ?? throw new IdentityException("Profile not found.");
-        if (p.HasPin && !VerifyPin(p, pin)) throw new IdentityException("Wrong PIN.");
+        var p = _store.Profiles.FirstOrDefault(x => x.Id == profileId) ?? throw new IdentityException(IdentityException.ProfileNotFound, "Profile not found.");
+        if (p.HasPin && !VerifyPin(p, pin)) throw new IdentityException(IdentityException.WrongPin, "Wrong PIN.");
         _store.CurrentId = p.Id;
         Save();
     }
@@ -202,7 +219,7 @@ public sealed class IdentityService : IIdentityService
 
     public byte[] Sign(byte[] data)
     {
-        var p = Current ?? throw new IdentityException("Nobody is signed in.");
+        var p = Current ?? throw new IdentityException(IdentityException.NobodySignedIn, "Nobody is signed in.");
         return Ed25519.Sign(UnprotectSeed(p), data);
     }
 

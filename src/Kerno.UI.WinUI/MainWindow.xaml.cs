@@ -72,8 +72,39 @@ public sealed partial class MainWindow : Window
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
+        App.ApplyWinUiLanguage(L.Service.LanguageTag);
         Loc.Refresh();
         ApplyFlowDirection();
+        foreach (var item in Descendants(PageTabs).OfType<TabViewItem>()) LocalizeTabChrome(item);
+    }
+
+    /// <summary>
+    /// The close button inside a tab comes from WinUI's own resources (it followed the language of Windows, not of Kerno):
+    /// its name and tooltip are set from the dictionary instead.
+    /// </summary>
+    private void TabItem_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is TabViewItem item) DispatcherQueue.TryEnqueue(() => LocalizeTabChrome(item));
+    }
+
+    private static void LocalizeTabChrome(DependencyObject item)
+    {
+        foreach (var b in Descendants(item).OfType<Button>().Where(b => b.Name == "CloseButton"))
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, L.T("tab.close"));
+            ToolTipService.SetToolTip(b, L.T("tab.closeTip"));
+        }
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var d in Descendants(child)) yield return d;
+        }
     }
 
     /// <summary>Arabic mirrors the whole layout (sidebar on the right, text right-to-left); the title bar stays as it is.</summary>

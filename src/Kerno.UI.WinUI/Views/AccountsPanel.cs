@@ -4,28 +4,34 @@ using Kerno.ViewModels.Identity;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Kerno.UI.WinUI.Views;
 
 /// <summary>
-/// The Accounts &amp; Domain page: current user, new local profile, domain sign-in (current Windows user or typed
-/// credentials) and the list of profiles. Built in code like the database views; the form fields are created once so typing
-/// is never interrupted, only the status and the profile list are rebuilt.
+/// The Accounts &amp; Domain page: current user, "Create profile" (opens the profile form), domain sign-in (current Windows
+/// user, or login + password + optional server) and the list of profiles. Built in code like the database views.
+/// <para>
+/// A language switch rebuilds the page from new elements: an element can have one parent only, and re-adding an old one
+/// to a new section threw <c>0x800F1000</c> from inside the language switch (the crash on RU → EN → DE).
+/// The language subscription lives only while the page is in the visual tree.
+/// </para>
 /// </summary>
 public sealed class AccountsPanel : StackPanel
 {
     private IdentityViewModel? _vm;
-    private readonly StackPanel _current = new() { Spacing = 8 };
-    private readonly StackPanel _profiles = new() { Spacing = 4 };
-    private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _domainText = new() { TextWrapping = TextWrapping.Wrap };
+    private StackPanel _current = new();
+    private StackPanel _profiles = new();
+    private TextBlock _message = new();
+    private TextBlock _domainText = new();
     private Button? _windowsButton, _domainButton;
-    private TextBox? _name, _nick, _avatar, _login;
-    private PasswordBox? _pin, _password;
+    private PasswordBox? _password;
 
     public AccountsPanel()
     {
         Spacing = 16;
+        Loaded += (_, _) => L.Service.LanguageChanged += OnLanguageChanged;
+        Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
     }
 
     public void Attach(IdentityViewModel vm)
@@ -33,71 +39,89 @@ public sealed class AccountsPanel : StackPanel
         if (_vm is not null) return;
         _vm = vm;
         Build();
-        vm.PropertyChanged += (_, e) =>
+        vm.PropertyChanged += (_, e) => DispatcherQueue.TryEnqueue(() => OnVmChanged(e.PropertyName));
+        vm.Reloaded += (_, _) => DispatcherQueue.TryEnqueue(Rebuild);
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        Children.Clear();
+        Build();
+    }
+
+    private void OnVmChanged(string? property)
+    {
+        if (_vm is not { } vm) return;
+        switch (property)
         {
-            switch (e.PropertyName)
-            {
-                case nameof(IdentityViewModel.Message): UpdateMessage(); break;
-                case nameof(IdentityViewModel.DomainText): _domainText.Text = vm.DomainText; break;
-                case nameof(IdentityViewModel.IsBusy):
-                case nameof(IdentityViewModel.CanUseWindowsAccount):
-                    if (_windowsButton is not null) _windowsButton.IsEnabled = vm.CanUseWindowsAccount;
-                    if (_domainButton is not null) _domainButton.IsEnabled = !vm.IsBusy;
-                    break;
-                case nameof(IdentityViewModel.DomainPassword) when vm.DomainPassword.Length == 0 && _password is not null: _password.Password = ""; break;
-                case nameof(IdentityViewModel.NewName) when vm.NewName.Length == 0 && _name is not null:
-                    _name.Text = ""; if (_nick is not null) _nick.Text = ""; if (_pin is not null) _pin.Password = ""; break;
-            }
-        };
-        vm.Reloaded += (_, _) => Rebuild();
-        L.Service.LanguageChanged += (_, _) => { Children.Clear(); _windowsButton = null; Build(); };
+            case nameof(IdentityViewModel.Message):
+            case nameof(IdentityViewModel.IsError): UpdateMessage(); break;
+            case nameof(IdentityViewModel.DomainText): _domainText.Text = vm.DomainText; break;
+            case nameof(IdentityViewModel.IsBusy):
+                if (_windowsButton is not null) _windowsButton.IsEnabled = !vm.IsBusy;
+                if (_domainButton is not null) _domainButton.IsEnabled = !vm.IsBusy;
+                break;
+            case nameof(IdentityViewModel.DomainPassword) when vm.DomainPassword.Length == 0 && _password is not null:
+                _password.Password = "";
+                break;
+        }
     }
 
     private void Build()
     {
         var vm = _vm!;
-        Children.Add(Section("id.current", _current));
+        _current = new StackPanel { Spacing = 8 };
+        _profiles = new StackPanel { Spacing = 4 };
+        _message = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetAutomationId(_message, "IdentityMessage");
+        AutomationProperties.SetLiveSetting(_message, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        _domainText = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = vm.DomainText };
+        AutomationProperties.SetAutomationId(_domainText, "DomainStatusText");
 
-        // ---- new local profile
-        _name = new TextBox { Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Header = L.T("id.name"), Text = vm.NewName };
-        AutomationProperties.SetAutomationId(_name, "DisplayNameBox");
-        _name.TextChanged += (_, _) => vm.NewName = _name.Text;
-        _nick = new TextBox { Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Header = L.T("id.nickname"), Text = vm.NewNickname };
-        AutomationProperties.SetAutomationId(_nick, "NicknameBox");
-        _nick.TextChanged += (_, _) => vm.NewNickname = _nick.Text;
-        _avatar = new TextBox { Width = 120, HorizontalAlignment = HorizontalAlignment.Left, Header = L.T("id.avatar"), Text = vm.NewAvatar };
-        AutomationProperties.SetAutomationId(_avatar, "AvatarBox");
-        _avatar.TextChanged += (_, _) => vm.NewAvatar = _avatar.Text;
-        _pin = new PasswordBox { Width = 200, HorizontalAlignment = HorizontalAlignment.Left, Header = L.T("id.pin") };
-        AutomationProperties.SetAutomationId(_pin, "PinBox");
-        _pin.PasswordChanged += (_, _) => vm.NewPin = _pin.Password;
-        var create = DbUi.Button(L.T("id.create"), (_, _) => vm.CreateLocalCommand.Execute(null), id: "CreateProfileButton", subtle: false);
+        // ---- current user + message right under it (always visible, no need to scroll to see the result)
+        Children.Add(Section("id.current", _current, _message));
+
+        // ---- new local profile: the form opens in a dialog
+        var create = DbUi.Button(DbUi.Row(8, DbUi.Glyph("", 14), DbUi.Text(L.T("id.create"), 14, trim: false)),
+            (_, _) => vm.CreateLocalCommand.Execute(null), id: "CreateProfileButton", subtle: false);
         create.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        Children.Add(Section("id.newLocal", _name, _nick, _avatar, _pin, Note(L.T("id.keyInfo")), create));
+        AutomationProperties.SetName(create, L.T("id.create"));
+        Children.Add(Section("id.newLocal", Note(L.T("id.keyInfo")), create));
 
         // ---- domain
-        _domainText.Text = vm.DomainText;
         _windowsButton = DbUi.Button(L.T("id.useWindows"), (_, _) => vm.UseWindowsAccountCommand.Execute(null), id: "UseWindowsAccountButton", subtle: false);
-        _windowsButton.IsEnabled = vm.CanUseWindowsAccount;
-        _login = new TextBox { Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Header = L.T("id.login"), Text = vm.DomainLogin };
-        AutomationProperties.SetAutomationId(_login, "DomainLoginBox");
-        _login.TextChanged += (_, _) => vm.DomainLogin = _login.Text;
-        _password = new PasswordBox { Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Header = L.T("id.password") };
+        _windowsButton.IsEnabled = !vm.IsBusy;
+        var login = Field(L.T("id.login"), vm.DomainLogin, "DomainLoginBox", t => vm.DomainLogin = t);
+        var server = Field(L.T("id.server"), vm.DomainServer, "DomainServerBox", t => vm.DomainServer = t);
+        server.PlaceholderText = L.T("id.serverHint");
+        _password = new PasswordBox { MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch, Header = L.T("id.password") };
         AutomationProperties.SetAutomationId(_password, "DomainPasswordBox");
         _password.PasswordChanged += (_, _) => vm.DomainPassword = _password.Password;
         _domainButton = DbUi.Button(L.T("id.signInDomain"), (_, _) => vm.SignInDomainCommand.Execute(null), id: "DomainSignInButton", subtle: false);
+        _domainButton.IsEnabled = !vm.IsBusy;
         Children.Add(Section("id.domainSection", _domainText, _windowsButton,
-            DbUi.Text(L.T("id.manualHeader"), 14, bold: true, trim: false), _login, _password, _domainButton, Note(L.T("id.passwordNote"))));
+            DbUi.Text(L.T("id.manualHeader"), 14, bold: true, trim: false), login, _password, server, _domainButton, Note(L.T("id.passwordNote"))));
 
         Children.Add(Section("id.profiles", _profiles));
-        _message.Foreground = DbUi.Secondary;
-        AutomationProperties.SetAutomationId(_message, "IdentityMessage");
-        Children.Add(_message);
         Rebuild();
         UpdateMessage();
     }
 
-    private void UpdateMessage() => _message.Text = _vm?.Message ?? "";
+    private static TextBox Field(string header, string value, string id, Action<string> changed)
+    {
+        var box = new TextBox { MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch, Header = header, Text = value };
+        AutomationProperties.SetAutomationId(box, id);
+        box.TextChanged += (_, _) => changed(box.Text);
+        return box;
+    }
+
+    private void UpdateMessage()
+    {
+        if (_vm is null) return;
+        _message.Text = _vm.Message ?? "";
+        _message.Visibility = string.IsNullOrEmpty(_vm.Message) ? Visibility.Collapsed : Visibility.Visible;
+        _message.Foreground = _vm.IsError ? (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] : DbUi.Secondary;
+    }
 
     private static TextBlock Note(string text) =>
         new() { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = DbUi.Secondary, FontSize = 12 };
@@ -110,14 +134,16 @@ public sealed class AccountsPanel : StackPanel
         return p;
     }
 
+    private static FontFamily Emoji => (FontFamily)Application.Current.Resources["KernoEmojiFont"];
+
     private void Rebuild()
     {
-        var vm = _vm!;
+        if (_vm is not { } vm) return;
         _current.Children.Clear();
         var status = DbUi.Text(vm.StatusText, 14, trim: false);
         status.TextWrapping = TextWrapping.Wrap;
         AutomationProperties.SetAutomationId(status, "IdentityStatusText");
-        _current.Children.Add(DbUi.Row(10, new TextBlock { Text = vm.Avatar, FontSize = 28, FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["KernoEmojiFont"] }, status));
+        _current.Children.Add(DbUi.Row(10, new TextBlock { Text = vm.Avatar, FontSize = 28, FontFamily = Emoji, VerticalAlignment = VerticalAlignment.Center }, status));
         if (vm.CurrentDetails.Length > 0) _current.Children.Add(Note(vm.CurrentDetails));
         if (vm.HasUser)
             _current.Children.Add(DbUi.Button(L.T("id.signOut"), (_, _) => vm.SignOutCommand.Execute(null), id: "SignOutButton", subtle: false));
@@ -127,24 +153,23 @@ public sealed class AccountsPanel : StackPanel
         {
             var title = DbUi.Text(item.Title + (item.IsCurrent ? $" · {L.T("id.isCurrent")}" : ""), 14, bold: item.IsCurrent, trim: false);
             title.TextWrapping = TextWrapping.Wrap;
-            var sub = Note(item.Subtitle + (item.HasPin ? " · PIN" : ""));
-            var text = new StackPanel { Children = { title, sub } };
-            var switchBtn = DbUi.Button(L.T("id.switch"), (_, _) => vm.SwitchCommand.Execute(item), id: "SwitchProfile_" + item.Title, subtle: false);
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, Note(item.Subtitle + (item.HasPin ? " · PIN" : "")) } };
+            var switchBtn = DbUi.Button(L.T("id.switch"), (_, _) => vm.SwitchCommand.Execute(item), id: "SwitchProfile_" + item.Id, subtle: false);
             switchBtn.IsEnabled = !item.IsCurrent;
-            var delBtn = DbUi.Button(DbUi.Glyph(""), (_, _) => vm.DeleteCommand.Execute(item), L.T("common.delete"), "DeleteProfile_" + item.Title);
+            var delBtn = DbUi.Button(DbUi.Glyph(""), (_, _) => vm.DeleteCommand.Execute(item), L.T("common.delete"), "DeleteProfile_" + item.Id);
             var grid = new Grid { ColumnSpacing = 8 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var avatar = new TextBlock { Text = item.Avatar, FontSize = 22, VerticalAlignment = VerticalAlignment.Center, FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["KernoEmojiFont"] };
-            Add(grid, avatar, 0); Add(grid, text, 1); Add(grid, switchBtn, 2); Add(grid, delBtn, 3);
+            var avatar = new TextBlock { Text = item.Avatar, FontSize = 22, VerticalAlignment = VerticalAlignment.Center, FontFamily = Emoji };
+            Place(grid, avatar, 0); Place(grid, text, 1); Place(grid, switchBtn, 2); Place(grid, delBtn, 3);
             _profiles.Children.Add(grid);
         }
-        _profiles.Visibility = vm.Profiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (vm.Profiles.Count == 0) _profiles.Children.Add(Note(L.T("id.noProfiles")));
     }
 
-    private static void Add(Grid g, FrameworkElement e, int col)
+    private static void Place(Grid g, FrameworkElement e, int col)
     {
         Grid.SetColumn(e, col);
         g.Children.Add(e);

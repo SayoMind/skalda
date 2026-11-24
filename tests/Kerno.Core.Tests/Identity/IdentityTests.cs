@@ -183,7 +183,7 @@ public class IdentityServiceTests : IDisposable
         public DomainUser? Current = new(@"CORP\alice", "alice@corp.local", "Alice Liddell", "S-1-5-21-1-2-3-1100", ["CORP\\Domain Users", "CORP\\Editors"]);
         public DomainInfo GetDomainInfo() => new(Joined, Joined ? "corp.local" : null);
         public DomainUser? GetCurrentUser() => Current;
-        public DomainUser? Authenticate(string login, string password) =>
+        public DomainUser? Authenticate(string login, string password, string? server = null) =>
             password == "right" ? new DomainUser(@"CORP\bob", "bob@corp.local", "Bob", "S-1-5-21-1-2-3-1200", []) : null;
     }
 

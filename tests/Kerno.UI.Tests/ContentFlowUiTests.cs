@@ -1,0 +1,58 @@
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
+
+namespace Kerno.UI.Tests;
+
+/// <summary>Databases, templates, covers and example pages created through the real window.</summary>
+[Collection("UI")]
+public class ContentFlowUiTests
+{
+    private static AutomationElement? SelectedViewTab(AppSession s) =>
+        s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("ViewTab")).FirstOrDefault(e => e.Properties.ItemStatus.ValueOrDefault == "selected");
+
+    [Fact]
+    public void SidebarNewMenu_CreatesABoardDatabase_AndViewsCanBeAdded()
+    {
+        using var s = new AppSession();
+        s.ById("NewMenuButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("NewMenu_Database")))!.AsMenuItem().Expand();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("NewMenu_board")))!.AsMenuItem().Invoke();
+        Assert.True(AppSession.WaitUntil(() => SelectedViewTab(s)?.Name == "Board"), "the new database opens on its board view");
+
+        s.ById("AddViewButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByControlType(ControlType.MenuItem).And(cf.ByName("Calendar"))))!.AsMenuItem().Invoke();
+        Assert.True(AppSession.WaitUntil(() => SelectedViewTab(s)?.Name == "Calendar"), "the added view is selected");
+        Assert.Equal(2, s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("ViewTab")).Length);
+    }
+
+    [Fact]
+    public void TemplateGallery_CreatesTheTaskTracker()
+    {
+        using var s = new AppSession();
+        s.ById("TemplatesButton").AsButton().Invoke();
+        var item = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("Template_tasks")))!;
+        item.Patterns.SelectionItem.Pattern.Select();
+        Assert.True(AppSession.WaitUntil(() => s.ById("PrimaryButton").IsEnabled));
+        s.ById("PrimaryButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.TreeHas("Task tracker")), "the template appears in the sidebar");
+        Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("ViewTab")).Length >= 6), "it has its views");
+    }
+
+    [Fact]
+    public void NewVault_WithExamples_ShowsTheExamplesSection()
+    {
+        using var s = new AppSession(extraArgs: ["--demo"]);
+        Assert.True(AppSession.WaitUntil(() => s.TreeHas("Kerno examples")), "the examples are in the sidebar");
+    }
+
+    [Fact]
+    public void CoverPicker_AppliesAColorCover()
+    {
+        using var s = new AppSession();
+        s.ById("AddCoverButton").AsButton().Invoke();
+        var colors = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_colors")))!;
+        if (colors.Patterns.SelectionItem.IsSupported) colors.Patterns.SelectionItem.Pattern.Select(); else colors.Click();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColor")))!.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("ChangeCoverButton") is not null), "the cover is shown");
+    }
+}

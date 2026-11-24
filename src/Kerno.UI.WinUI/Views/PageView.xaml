@@ -8,7 +8,8 @@
     xmlns:local="using:Kerno.UI.WinUI.Views"
     xmlns:db="using:Kerno.UI.WinUI.Views.Database">
 
-    <Grid>
+    <!-- The page is always opaque (the window material and the gradient are chrome only); the active tab has the same color. -->
+    <Grid Background="{ThemeResource KernoPageBackground}">
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -18,31 +19,18 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Cover -->
-            <Grid x:Name="CoverArea" AutomationProperties.AutomationId="CoverArea" Height="200"
-                  Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}"
-                  Background="{x:Bind h:Bind.CoverBrush(Tab.Cover, Tab.CoverImagePath), Mode=OneWay}">
-                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12">
-                    <Button h:Loc.Content="page.changeCover" AutomationProperties.AutomationId="ChangeCoverButton" Command="{x:Bind Tab.NextCoverCommand, Mode=OneWay}" />
-                    <Button h:Loc.Content="page.uploadImage" AutomationProperties.AutomationId="UploadCoverButton" Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" />
-                    <Button h:Loc.Content="common.remove" AutomationProperties.AutomationId="RemoveCoverButton" Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" />
-                </StackPanel>
-            </Grid>
-
-            <StackPanel Grid.Row="1" Padding="{x:Bind h:Bind.PagePadding(Tab.Main.Metrics), Mode=OneWay}" HorizontalAlignment="Stretch"
-                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.Main.Metrics), Mode=OneWay}">
-
-                <!-- Breadcrumbs and page menu -->
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <ItemsRepeater x:Name="Breadcrumbs" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
+            <!-- Top bar: breadcrumbs and page actions sit above the cover, as in Notion -->
+            <Grid x:Name="PageTopBar" Padding="16,8,12,8" ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <StackLayout Orientation="Horizontal" Spacing="2" />
                         </ItemsRepeater.Layout>
@@ -61,7 +49,6 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
-
                     <Button Grid.Column="1" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
                             Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="8,4" MinWidth="32" MinHeight="32">
                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -108,12 +95,27 @@
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
-                </Grid>
+            </Grid>
+
+            <!-- Cover: gradient, color, pattern or an image that can be moved up and down -->
+            <Grid x:Name="CoverArea" Grid.Row="1" AutomationProperties.AutomationId="CoverArea" Height="200"
+                  Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}"
+                  Background="{x:Bind h:Bind.CoverBackground(Tab.Cover, Tab.CoverImagePath), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
+                <Image x:Name="CoverImage" Stretch="Fill" VerticalAlignment="Top" HorizontalAlignment="Stretch" ImageOpened="CoverImage_ImageOpened" />
+                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12">
+                    <Button h:Loc.Content="cover.change" AutomationProperties.AutomationId="ChangeCoverButton" Click="ChangeCover_Click" />
+                    <Button h:Loc.Content="page.uploadImage" AutomationProperties.AutomationId="UploadCoverButton" Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" />
+                    <Button h:Loc.Content="cover.remove" AutomationProperties.AutomationId="RemoveCoverButton" Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Grid.Row="2" Padding="{x:Bind h:Bind.PagePadding(Tab.Main.Metrics), Mode=OneWay}" HorizontalAlignment="Stretch"
+                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.Main.Metrics), Mode=OneWay}">
 
                 <!-- Icon -->
                 <Button x:Name="IconButton" AutomationProperties.AutomationId="PageIconButton" h:Loc.AutomationName="page.icon"
                         Visibility="{x:Bind h:Bind.Visible(Tab.HasIcon), Mode=OneWay}"
-                        Background="Transparent" BorderThickness="0" Padding="4" Margin="-4,0,0,4">
+                        Background="Transparent" BorderThickness="0" Padding="4" Margin="{x:Bind h:Bind.IconMargin(Tab.HasCover), Mode=OneWay}" Canvas.ZIndex="2">
                     <TextBlock Text="{x:Bind Tab.DisplayIcon, Mode=OneWay}" FontSize="64" FontFamily="{StaticResource KernoEmojiFont}" />
                     <Button.Flyout>
                         <Flyout x:Name="IconFlyout">
@@ -143,7 +145,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE76E;" FontSize="14" /><TextBlock h:Loc.Text="page.addIcon" /></StackPanel>
                     </Button>
                     <Button AutomationProperties.AutomationId="AddCoverButton" h:Loc.AutomationName="page.addCover" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
-                            Command="{x:Bind Tab.AddCoverCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0"
+                            Click="AddCover_Click" Background="Transparent" BorderThickness="0"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xEB9F;" FontSize="14" /><TextBlock h:Loc.Text="page.addCover" /></StackPanel>
                     </Button>
@@ -165,7 +167,6 @@
                         <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
                         <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                         <SolidColorBrush x:Key="TextControlBackgroundReadOnly" Color="Transparent" />
-                        <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="TextFillColorPrimaryBrush" />
                         <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                     </TextBox.Resources>
                 </TextBox>
@@ -173,6 +174,13 @@
                 <!-- Properties of a database row (built in code) -->
                 <StackPanel x:Name="RowPropertiesPanel" AutomationProperties.AutomationId="RowProperties" Spacing="2" Margin="0,0,0,16"
                             Visibility="{x:Bind h:Bind.Visible(Tab.IsRow), Mode=OneWay}" />
+
+                <!-- A new, empty page offers to become a database or a template -->
+                <StackPanel x:Name="QuickStart" AutomationProperties.AutomationId="QuickStart" Spacing="6" Margin="0,0,0,12"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.IsEmptyPage), Mode=OneWay}">
+                    <TextBlock h:Loc.Text="quick.title" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel x:Name="QuickStartButtons" Orientation="Horizontal" Spacing="4" />
+                </StackPanel>
 
                 <!-- Block editor -->
                 <local:PageEditorView x:Name="EditorView" Editor="{x:Bind Tab.Editor, Mode=OneWay}"

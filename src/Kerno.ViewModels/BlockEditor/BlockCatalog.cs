@@ -17,6 +17,20 @@ public sealed record BlockKind(string Id, string Icon, string Group, params stri
 public static class BlockCatalog
 {
     public const string Columns2 = "columns_2", Columns3 = "columns_3", DatabaseInline = "database_inline";
+    public const string DatabaseBoard = "database_board", DatabaseCalendar = "database_calendar", DatabaseList = "database_list",
+        DatabaseGallery = "database_gallery", DatabaseTimeline = "database_timeline";
+
+    /// <summary>The view type of an inline-database entry ("database_board" → board), or null.</summary>
+    public static string? InlineDatabaseView(string id) => id switch
+    {
+        DatabaseInline => Kerno.Core.Databases.ViewTypes.Table,
+        DatabaseBoard => Kerno.Core.Databases.ViewTypes.Board,
+        DatabaseCalendar => Kerno.Core.Databases.ViewTypes.Calendar,
+        DatabaseList => Kerno.Core.Databases.ViewTypes.List,
+        DatabaseGallery => Kerno.Core.Databases.ViewTypes.Gallery,
+        DatabaseTimeline => Kerno.Core.Databases.ViewTypes.Timeline,
+        _ => null,
+    };
 
     public static readonly IReadOnlyList<BlockKind> All =
     [
@@ -42,7 +56,12 @@ public static class BlockCatalog
         new(Columns2, "▥", "Advanced", "columns", "layout", "колонки"),
         new(Columns3, "▥", "Advanced", "columns", "layout", "колонки"),
         new(BlockTypes.SyncedSource, "⟳", "Advanced", "sync", "reuse"),
-        new(DatabaseInline, "🗃️", "Database", "table", "db", "база"),
+        new(DatabaseInline, "🗃️", "Database", "table", "db", "база", "таблица"),
+        new(DatabaseBoard, "🗂️", "Database", "board", "kanban", "доска", "канбан"),
+        new(DatabaseCalendar, "📅", "Database", "calendar", "календарь"),
+        new(DatabaseList, "📋", "Database", "list", "список"),
+        new(DatabaseGallery, "🖼️", "Database", "gallery", "cards", "галерея"),
+        new(DatabaseTimeline, "📊", "Database", "timeline", "gantt", "таймлайн"),
         new(BlockTypes.LinkedView, "🔗", "Database", "linked", "view", "db"),
         new(BlockTypes.Image, "🖼️", "Media", "picture", "photo", "картинка"),
         new(BlockTypes.File, "📎", "Media", "attachment", "upload", "файл"),

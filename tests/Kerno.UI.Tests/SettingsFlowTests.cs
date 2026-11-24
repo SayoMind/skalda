@@ -43,7 +43,7 @@ public class SettingsFlowTests
         var nav = s.ById("SettingsNav");
         var expected = new[]
         {
-            ("General & Language", "LanguageSearch"), ("Appearance & Themes", "ThemeCombo"), ("Accounts & Domain", "DisplayNameBox"),
+            ("General & Language", "LanguageSearch"), ("Appearance & Themes", "ThemeCombo"), ("Accounts & Domain", "CreateProfileButton"),
             ("Storage & Backups", "BackupNowButton"), ("LAN Collaboration", "CollabSwitch"), ("Calendars & Notifications", "WeekStartCombo"),
             ("AI Assistant", "AiSwitch"), ("About & Licenses", "VersionText"),
         };

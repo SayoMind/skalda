@@ -228,6 +228,36 @@ public sealed partial class SettingsViewModel
         }
     }
 
+    // ---- reset
+
+    /// <summary>"Appearance reset" after the reset button; cleared on the next change.</summary>
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] public partial string? ResetNotice { get; set; }
+
+    /// <summary>
+    /// Back to the factory look: theme follows Windows, default material, tint and luminosity, translucent sidebar and menus, the
+    /// default gradient (off) with no grain, standard density and the limited text width. Saved themes are kept. Applied at once.
+    /// </summary>
+    [RelayCommand]
+    private void ResetAppearance()
+    {
+        var d = new AppearanceSettings();
+        Ap.Backdrop = d.Backdrop;
+        Ap.TranslucentSidebar = d.TranslucentSidebar;
+        Ap.TranslucentPopups = d.TranslucentPopups;
+        Ap.TintOpacity = d.TintOpacity;
+        Ap.LuminosityOpacity = d.LuminosityOpacity;
+        Ap.Gradient = d.Gradient;
+        Ap.Density = d.Density;
+        Ap.LimitTextWidth = d.LimitTextWidth;
+        _main.Theme = AppSettings.ThemeSystem; // saves
+        ApplyAppearance();
+        Save();
+        SpecChanged?.Invoke(this, EventArgs.Empty);
+        _main.NotifyAppearanceChanged();
+        OnPropertyChanged(string.Empty);
+        ResetNotice = _loc["thm.resetDone"];
+    }
+
     // ---- plumbing
 
     private void SetSpec<T>(T current, T value, Action<T> apply, [CallerMemberName] string? name = null)

@@ -151,7 +151,8 @@ public class ShellFlowTests
         Assert.Null(s.Find("ChangeCoverButton"));
         Assert.Null(s.Find("PageIconButton"));
 
-        s.ById("AddCoverButton").AsButton().Invoke();
+        s.ById("AddCoverButton").AsButton().Invoke(); // opens the cover picker
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("ChangeCoverButton") is not null), "cover appears");
         s.ById("AddIconButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("PageIconButton") is not null), "icon appears");

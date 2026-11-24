@@ -1,0 +1,4 @@
+[
+  ["tab.close", "Close tab", "Закрыть вкладку"],
+  ["tab.closeTip", "Close tab (Ctrl+W)", "Закрыть вкладку (Ctrl+W)"]
+]

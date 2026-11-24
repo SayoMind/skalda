@@ -361,6 +361,28 @@ word-level LCS diff for the viewer.
 `CommentsPanel` / `HistoryPanel` (`PageTabViewModel.SidePanel`); `BlockView` shows a badge and a soft background marker on
 commented fragments (a background colour only — `RichTextBridge.Read` ignores it) and opens the thread pop-over.
 
+## Diagnostics, themes, starter content (stage 11)
+
+**Log** (`Kerno.Core/Diagnostics/Log`): static, thread-safe, never throws. `App` points it at `<settings dir>\logs` and sets
+`Log.Context` (language, theme, backdrop, gradient). Global handlers: `Application.UnhandledException` (logged; kept running and shown
+in the error bar unless > 10 errors per minute), `AppDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`. Code that
+can fail for outside reasons (directory, files, user content) logs with `Log.Error/Warning` before turning the failure into a message.
+
+**Events and lifetimes:** listeners of the static `L.Service.LanguageChanged` subscribe in `Loaded` and unsubscribe in `Unloaded`
+(a window closed after a vault switch must not be called). `LocalizationService` invokes each listener separately and logs a failure.
+A view that rebuilds itself creates new elements: an element can have one parent only.
+
+**Theme resources:** `App.xaml` theme dictionaries hold `KernoPageBackground` (opaque page and active tab),
+`KernoInactiveTabBackground(…PointerOver)` and `KernoSettingsContentBackground`. Never alias a theme brush with `StaticResource` in a
+local dictionary (it freezes the theme at load time). The app starts in the saved theme (`Application.RequestedTheme`), later
+switches go to the window root (`RequestedTheme`) and to every dialog (`DialogService` factory); menu/flyout backgrounds are written
+per theme dictionary. Material and gradient are chrome only (title bar, sidebar, tab strip, settings menu, popups).
+
+**Starter content** (`Kerno.Core/Content`): `DatabaseKit` (database with a ready first view, or an empty page converted in place),
+`StarterTemplates` (six templates built from operations and `DatabaseService`, one undo step each) and `DemoContent` (the "Kerno
+examples" section, created in new vaults unless `--no-demo`). Texts come from the dictionaries (`kit.*`, `tpl.*`, `demo.*`).
+Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, procedural), `asset:<hash>` (image, `cover_offset`).
+
 ## Performance and safety rules
 
 - **Big content is virtualized or paged** (measured in Stage 7 on a vault with a 2,000-block page, a

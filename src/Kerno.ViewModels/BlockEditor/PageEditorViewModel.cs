@@ -526,10 +526,19 @@ public sealed partial class PageEditorViewModel : ObservableObject
                 return;
             }
             case BlockCatalog.DatabaseInline:
+            case BlockCatalog.DatabaseBoard:
+            case BlockCatalog.DatabaseCalendar:
+            case BlockCatalog.DatabaseList:
+            case BlockCatalog.DatabaseGallery:
+            case BlockCatalog.DatabaseTimeline:
             {
                 if (ops.Count > 0) Commit(ops, "Typing");
-                Ws.Databases.CreateDatabase(_main.Editor, parent, key, "", inline: true);
-                if (replace) Commit([new RemoveBlock(b.Id)], "Remove empty block");
+                try
+                {
+                    Kerno.Core.Content.DatabaseKit.Create(Ws, _main.Editor, parent, key, "", BlockCatalog.InlineDatabaseView(kindId)!, inline: true);
+                    if (replace) Commit([new RemoveBlock(b.Id)], "Remove empty block");
+                }
+                catch (InvalidOperationException ex) { _main.ShowError(ex.Message); }
                 Refresh();
                 return;
             }

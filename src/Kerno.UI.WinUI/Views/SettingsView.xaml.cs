@@ -9,6 +9,7 @@ namespace Kerno.UI.WinUI.Views;
 public sealed partial class SettingsView : UserControl
 {
     private const double NarrowBelow = 760;
+    public const double PanelWidth = 1000, PanelHeight = 720;
     private bool _syncing;
 
     public SettingsView()
@@ -25,8 +26,11 @@ public sealed partial class SettingsView : UserControl
         set => SetValue(VmProperty, value);
     }
 
-    /// <summary>Sets the panel material (acrylic or solid) chosen in Appearance &amp; Themes.</summary>
-    public void SetPanelBackground(Microsoft.UI.Xaml.Media.Brush brush) => Panel.Background = brush;
+    /// <summary>
+    /// The left menu is chrome: it gets the window material or the gradient chosen in Appearance &amp; Themes. The content on the
+    /// right stays opaque (<c>KernoSettingsContentBackground</c>), so text is never read over a see-through surface.
+    /// </summary>
+    public void SetNavBackground(Microsoft.UI.Xaml.Media.Brush brush) => NavPane.Background = brush;
 
     private void Preset_Click(object sender, RoutedEventArgs e)
     {
@@ -96,8 +100,9 @@ public sealed partial class SettingsView : UserControl
         SectionTitle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         Panel.Margin = narrow ? new Thickness(0) : new Thickness(24);
         Panel.CornerRadius = narrow ? new CornerRadius(0) : new CornerRadius(8);
-        Panel.Width = narrow ? e.NewSize.Width : double.NaN;
-        Panel.Height = narrow ? e.NewSize.Height : double.NaN;
+        // A fixed size: switching categories or languages never resizes the dialog; only the right-hand page scrolls.
+        Panel.Width = narrow ? e.NewSize.Width : Math.Max(320, Math.Min(PanelWidth, e.NewSize.Width - 48));
+        Panel.Height = narrow ? e.NewSize.Height : Math.Max(320, Math.Min(PanelHeight, e.NewSize.Height - 48));
         Panel.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         Panel.VerticalAlignment = narrow ? VerticalAlignment.Stretch : VerticalAlignment.Center;
     }

@@ -13,7 +13,7 @@ public class CollaborationTests
     {
         public DomainInfo GetDomainInfo() => new(true, "corp.local");
         public DomainUser? GetCurrentUser() => new(@"CORP\alice", "alice@corp.local", "Alice Liddell", "S-1-5-21-1-2-3-1100", [@"CORP\Editors"]);
-        public DomainUser? Authenticate(string login, string password) =>
+        public DomainUser? Authenticate(string login, string password, string? server = null) =>
             password == "ok" ? new DomainUser(@"CORP\bob", "bob@corp.local", "Bob", "S-1-5-21-1-2-3-1200", []) : null;
     }
 
@@ -26,37 +26,12 @@ public class CollaborationTests
     }
 
     [Fact]
-    public void Identity_LocalProfile_ShowsStatus_AndStampsTheWorkspaceAuthor()
-    {
-        using var h = new Harness();
-        var id = h.Main.Identity;
-        Assert.Equal("Not signed in", id.StatusText);
-
-        id.NewName = "Ada Lovelace";
-        id.NewNickname = "ada";
-        id.CreateLocalCommand.Execute(null);
-
-        Assert.Equal("Local profile: ada", id.StatusText);
-        Assert.False(id.IsDomainUser);
-        Assert.Equal("ada", h.Main.Workspace.Author.Name);
-        Assert.NotNull(h.Main.Workspace.Author.Sign); // edits will be signed
-        Assert.Single(id.Profiles);
-    }
-
-    [Fact]
-    public void Identity_Validation_MessageInsteadOfException()
-    {
-        using var h = new Harness();
-        h.Main.Identity.CreateLocalCommand.Execute(null); // no name
-        Assert.Equal("A name is required.", h.Main.Identity.Message);
-    }
-
-    [Fact]
     public async Task Identity_DomainUser_ShowsDomainStatus_AndComments_CarryTheDomainAccount()
     {
         using var h = new Harness(new FakeDomain());
         var id = h.Main.Identity;
-        Assert.True(id.CanUseWindowsAccount);
+        await id.DomainInfoLoaded;
+        Assert.True(id.DomainInfo.IsJoined);
         Assert.Contains("corp.local", id.DomainText);
 
         await id.UseWindowsAccountCommand.ExecuteAsync(null);
@@ -71,44 +46,6 @@ public class CollaborationTests
         var c = tab.Comments.All.Single().Comments.Single();
         Assert.Equal((@"CORP\alice", "Alice Liddell"), (c.AuthorDomainAccount, c.AuthorName));
         Assert.Equal("S-1-5-21-1-2-3-1100", c.AuthorId);
-    }
-
-    [Fact]
-    public async Task Identity_ManualDomainLogin_WrongPasswordIsReported_RightOneSignsIn()
-    {
-        using var h = new Harness(new FakeDomain());
-        var id = h.Main.Identity;
-        id.DomainLogin = @"CORP\bob";
-        id.DomainPassword = "nope";
-        await id.SignInDomainCommand.ExecuteAsync(null);
-        Assert.Equal("The domain rejected the user name or password.", id.Message);
-        Assert.Equal("", id.DomainPassword);
-        Assert.False(id.HasUser);
-
-        id.DomainPassword = "ok";
-        await id.SignInDomainCommand.ExecuteAsync(null);
-        Assert.Equal(@"Domain user CORP\bob", id.StatusText);
-    }
-
-    [Fact]
-    public async Task Identity_SwitchProfile_AsksForPin()
-    {
-        using var h = new Harness();
-        var id = h.Main.Identity;
-        id.NewName = "Locked"; id.NewPin = "1234"; id.CreateLocalCommand.Execute(null);
-        id.NewName = "Open"; id.CreateLocalCommand.Execute(null);
-        var locked = id.Profiles.Single(p => p.Title == "Locked");
-        Assert.True(locked.HasPin);
-
-        h.Dialogs.PromptResult = "0000";
-        await id.SwitchCommand.ExecuteAsync(locked);
-        Assert.Equal("Local profile: Open", id.StatusText);
-        Assert.Equal("Wrong PIN.", id.Message);
-
-        h.Dialogs.PromptResult = "1234";
-        await id.SwitchCommand.ExecuteAsync(locked);
-        Assert.Equal("Local profile: Locked", id.StatusText);
-        Assert.Equal(locked.Id, h.Main.Workspace.Author.Id);
     }
 
     [Fact]

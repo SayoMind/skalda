@@ -44,13 +44,13 @@ public sealed record ThemePalette(
 
 /// <summary>
 /// Turns the user's colors into a readable palette for the light or the dark theme, in OKLCH. Hue is kept; lightness is
-/// replaced (light theme: 88–97%, soft chroma; dark theme: inverted into 10–22%); text and accents are pushed to WCAG AA.
+/// replaced (light theme: 88–97%, soft chroma; dark theme: 10–22%, same order, stronger chroma); text and accents are pushed to WCAG AA.
 /// </summary>
 public static class GradientEngine
 {
     public const double LightMin = 0.88, LightMax = 0.97;
     public const double DarkMin = 0.10, DarkMax = 0.22;
-    private const double LightChromaCap = 0.075, DarkChromaCap = 0.085;
+    private const double LightChromaCap = 0.075, DarkChromaCap = 0.11;
 
     public static ThemePalette Generate(ThemeSpec input, bool dark)
     {
@@ -70,7 +70,15 @@ public static class GradientEngine
         {
             var l = MapLightness(s.L, dark);
             var relative = Math.Clamp(s.C / 0.22, 0, 1);
-            var chroma = Math.Min(ColorSpace.MaxChroma(l, s.H) * relative * intensityScale, dark ? DarkChromaCap : LightChromaCap);
+            // At 10–22% lightness the gamut allows very little chroma; scaling it down again (as in the light theme) left the
+            // dark gradient almost black, so in the dark theme any colored source keeps at least a strong share of what is possible.
+            var scale = intensityScale;
+            if (dark && relative > 0.02)
+            {
+                relative = 0.7 + 0.3 * relative;
+                scale = 0.4 + 0.6 * spec.Intensity;
+            }
+            var chroma = Math.Min(ColorSpace.MaxChroma(l, s.H) * relative * scale, dark ? DarkChromaCap : LightChromaCap);
             return ColorSpace.ToRgb(new Oklch(l, chroma, s.H));
         }).ToList();
 
@@ -99,11 +107,13 @@ public static class GradientEngine
         return new ThemePalette(dark, stops, positions, spec.Angle, surface, text, textSecondary, accent, onAccent, border, checks);
     }
 
-    /// <summary>Maps the source lightness (0..1) into the theme's band. In the dark theme the order is inverted.</summary>
+    /// <summary>Maps the source lightness (0..1) into the theme's band (both themes keep the order of the source).</summary>
     public static double MapLightness(double sourceL, bool dark)
     {
         var t = Math.Clamp(sourceL, 0, 1);
-        return dark ? DarkMax - t * (DarkMax - DarkMin) : LightMin + t * (LightMax - LightMin);
+        // Dark theme: the order is kept (a light source sits at the top of the band). Inverting it put the lightest hues (yellow,
+        // cyan) at 10%, where the gamut leaves almost no chroma, so they turned black and the gradient looked switched off.
+        return dark ? DarkMin + t * (DarkMax - DarkMin) : LightMin + t * (LightMax - LightMin);
     }
 
     /// <summary>

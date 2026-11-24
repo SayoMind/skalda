@@ -16,6 +16,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 8. Settings hub, 12-language i18n, adaptive layout, installer (`v0.1.0-pre-alpha.1`) | ✅ Done (2026-11-24) |
 | 9. Window materials and gradient themes in OKLCH (`v0.2.0-pre-alpha.2`) | ✅ Done (2026-11-24) |
 | 10. Identity (local + Samba/Windows AD), comments, revision history (`v0.3.0-pre-alpha.3`) | ✅ Done (2026-11-24) |
+| 11. Audit: logging, crash fixes, themes, layout, databases/templates/examples (`v0.3.1-pre-alpha.4`) | ✅ Done (2026-11-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -56,6 +57,85 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 11 — Audit: crashes, themes, layout, databases, demo content ✅ (2026-11-24, `v0.3.1-pre-alpha.4`, built locally, not published)
+
+### Phase 1 — logging, crashes, dead buttons ✅
+- **Log** (`Kerno.Core/Diagnostics/Log`): `kerno-YYYY-MM-DD.log` next to `settings.json` (`%LOCALAPPDATA%\Kerno\logs`, or `<--settings-dir>\logs`),
+  Info/Warning/Error/Fatal, errors carry version, OS, runtime, language, theme, backdrop and the full exception; rolls over at 10 MB
+  (`.1.log`…), keeps 14 days, never throws. `App` hooks `Application.UnhandledException` (logs, keeps running and shows the error
+  bar; more than 10 errors a minute ends the process), `AppDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`.
+  Settings ▸ About: *Open logs folder*, *Copy last error*. `CrashLog` is gone. Test runs log into `%TEMP%` (module initializers).
+- **Language switch crash (RU → EN → DE)** — root cause from the crash log: `AccountsPanel` rebuilt itself on `LanguageChanged` but
+  re-added its long-lived `_current`/`_profiles`/`_message` elements to new sections while they still had their old parent →
+  `COMException 0x800F1000` thrown inside `LocalizationService.SetLanguage` from the click handler; the first switch left the UI half
+  translated, the second ended the process. Fixed: the page is rebuilt from new elements; listeners subscribe on `Loaded` and
+  unsubscribe on `Unloaded` (`AccountsPanel`, `ColorWheelView` — both leaked into closed windows after a vault switch);
+  `LocalizationService` now calls every listener separately and logs a failing one instead of aborting the switch.
+- **Settings menu stayed in the old language:** `SettingsCategory` was a record bound `OneTime`; it is now observable and bound `OneWay`.
+  The TabView close button (a WinUI resource in the Windows language) gets its name/tooltip from the dictionary;
+  `ApplicationLanguages.PrimaryLanguageOverride` follows the app language for built-in WinUI texts.
+- **Domain sign-in crash:** `ValidateCredentials` throws `LdapException` (not caught), and the service raised `Changed` on the worker
+  thread, so the bound profile list changed off the UI thread. Now: every directory call runs in `Task.Run` with a 20 s limit
+  (`WaitAsync`), domain membership is read in the background, `WindowsDomainProvider` turns every failure into an `IdentityException`
+  with a code (Unreachable, Timeout, DomainError, NotJoined…) and logs it, the view model catches everything and shows a translated
+  message, and `Changed` is marshalled to the UI thread. The form has an optional *domain controller / domain* field.
+- **"Create profile" did nothing visible:** with an empty name it only set an English error message at the very bottom of a long page.
+  It now opens a profile dialog (name, nickname, avatar grid, optional PIN; *Create* is disabled until a name is typed), creates the
+  key pair, signs in and updates the sidebar status; messages appear right under the current user. Dialogs are created by one factory
+  (window theme and reading direction, one dialog at a time).
+- Tests: `LogTests` (8), `IdentityViewModelTests` (10), `DiagnosticsSettingsTests`, UI `LanguageCycleTests` (12 languages in a row:
+  settings menu, sidebar, profile status, tab close button), updated `CollaborationFlowTests` (profile dialog).
+
+### Phase 2 — themes, transparency, tabs, settings window, alignment ✅
+- **White text on white (light theme):** the page title overrode `TextControlForegroundFocused` with a `StaticResource` alias of
+  `TextFillColorPrimaryBrush`, frozen at load time in the *application* theme (Windows dark → white). The alias is gone, the app
+  starts in the saved theme (`Application.RequestedTheme` set in the `App` constructor), and menus/flyouts get one background brush
+  per theme dictionary (before: one brush for the current theme on every popup, so a light menu could carry dark-theme white text).
+  UI test `ThemeContrastTests` measures rendered pixels: typed title and block text ≥ 4.5:1 in light/dark, with and without gradient.
+- **Dark-theme gradient looked switched off:** the dark lightness band (10–22%) was filled in reverse order, so light hues (yellow,
+  cyan) landed at 10% where the gamut leaves no chroma (black), and chroma was scaled down twice. The order is kept now and each
+  colored stop keeps ≥ 50% of the chroma the gamut allows (`DarkGradientTests`). The palette is applied to the settings menu too.
+- **Transparency only on chrome:** the page (`PageView` root) and the active tab use the opaque `KernoPageBackground`
+  (#FFFFFF / #1E1E1E); the settings content uses `KernoSettingsContentBackground`; material and gradient show only in the title bar,
+  sidebar, tab strip, settings menu and popups. Found on the way: the `TabView` was 103 px shorter than its area (default
+  `VerticalAlignment` Top), so the window background showed under every page; it is stretched now (the contrast test checks the
+  page reaches the window bottom and is the exact page color).
+- **Tabs:** active = opaque page color with a thin outline and full-contrast title; inactive = translucent (#59FFFFFF / #1FFFFFFF),
+  softer text, a stronger veil on hover.
+- **Appearance page:** *Reset appearance to defaults* (theme, material, tint, luminosity, transparency, gradient incl. grain,
+  density, text width; saved themes kept; applied at once); material, transparency, intensity and grain moved into a collapsed
+  *Experimental* expander; every slider sits in one 320 px column with its value on the right (they used to size to their header).
+- **Settings window:** fixed 1000 × 720 (shrinks only to fit the window), 260 px menu, only the right page scrolls.
+- **One search:** the sidebar search button is removed (Ctrl+P in the title bar stays). Sidebar footer buttons (profile, templates,
+  trash, settings) share one style: 36 px high, 20 px icon column, the same left edge. Search dialog: "Include trash" checkbox and the
+  heading sit on one centre line.
+
+### Phase 3 — page header, covers, databases, templates, examples ✅
+- **Cover picker** (`CoverPicker`): tabs Gradients (16), Colors (16), Patterns (6 procedural, `Kerno.Core.Theming.CoverPattern`, no
+  third-party images), Upload (image, reposition slider that previews while dragging and saves on release, remove). "Add cover"
+  opens it too. Image covers are an `Image` moved by `CoverOffset` (it used to be a centered brush).
+- **Header:** breadcrumbs and page actions moved to a top bar above the cover; the page icon overlaps the cover's lower edge by half.
+- **Databases from the UI:** sidebar `▾` menu → Page / Database (Table, Board, Calendar, Gallery, List, Timeline) / From template;
+  a new empty page offers the same in one click (`DatabaseKit.Convert` turns the page itself into a database; a template takes the
+  empty page's place); the slash menu (and the `+` next to a block) inserts inline Table/Board/Calendar/List/Gallery/Timeline.
+  `DatabaseKit.Create` adds what a view needs (status for boards, dates for calendar/timeline). The view switcher shows a Windows
+  11 style accent pill under the active view and a short neutral pill on hover; `+` adds views (it existed, unchanged).
+- **Template gallery** (sidebar *Templates*, *From template…*): task tracker (all six views, formula, filtered view), content
+  calendar, knowledge base (with subpages), meeting notes, project timeline, to-dos & habits (inline habit database).
+- **Examples** (`DemoContent`): "Kerno examples" section with *Welcome to Kerno* (formatted text, callout, to-dos, toggle, code,
+  quote, columns), *Task tracker (database example)* (8 rows in the current month, 7 views, formula, filter) and *Calendar and plan
+  for the month* (linked calendar view + goals). Created in every new vault (`--no-demo` / `KERNO_NO_DEMO=1` skip it; UI tests pass
+  it unless they ask for `--demo`) and from Settings ▸ General ▸ *Add example pages*.
+- Strings: `tools/add-strings.py` + `tools/strings/*.json` (English everywhere, Russian translated).
+
+### Phase 4 — sweep ✅
+- Subscriptions that outlived their view: closed tabs stayed subscribed to `Workspace.Comments.Changed` (`PageTabViewModel.Detach`),
+  block views to their page's comment reloads (now only while loaded), language listeners of `AccountsPanel`, `ColorWheelView`,
+  `PageView` (now `Loaded`/`Unloaded`).
+- Buttons: a scan of every XAML and code-built button found none without a click handler, command or flyout.
+- Blocking calls: directory/network work runs off the UI thread with a time limit; SQLite stays synchronous by design (single
+  writer, milliseconds per query, see Stage 7 numbers).
 
 ## Stage 10 — Identity, comments, revision history ✅ (2026-11-24, `v0.3.0-pre-alpha.3`)
 

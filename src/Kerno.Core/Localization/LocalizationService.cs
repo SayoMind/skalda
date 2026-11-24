@@ -63,7 +63,24 @@ public sealed class LocalizationService : ILocalizationService
         _language = next;
         _current = Load(next.Tag);
         _culture = CreateCulture(next.Tag);
-        if (changed) LanguageChanged?.Invoke(this, EventArgs.Empty);
+        if (changed) RaiseLanguageChanged();
+    }
+
+    /// <summary>
+    /// Every listener is called on its own: one that throws is logged and the others still run, so a broken view can never
+    /// leave the interface half translated (or take the app down from inside a click handler).
+    /// </summary>
+    private void RaiseLanguageChanged()
+    {
+        if (LanguageChanged is not { } handlers) return;
+        foreach (EventHandler h in handlers.GetInvocationList())
+        {
+            try { h(this, EventArgs.Empty); }
+            catch (Exception ex)
+            {
+                Diagnostics.Log.Error($"A language-change listener failed ({h.Method.DeclaringType?.Name}.{h.Method.Name}) while switching to {_language.Tag}", ex);
+            }
+        }
     }
 
     public string DetectSystemLanguage(CultureInfo? culture = null) => Resolve((culture ?? CultureInfo.CurrentUICulture).Name);

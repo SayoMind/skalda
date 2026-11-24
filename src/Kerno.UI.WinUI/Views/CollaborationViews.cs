@@ -167,7 +167,7 @@ public sealed class CommentsPanel : Grid
         AutomationProperties.SetAutomationId(this, "CommentsPanel");
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Padding(12);
+        Margin = new Thickness(12);
 
         var title = DbUi.Text(L.T("cmt.title"), 16, bold: true);
         _count = DbUi.Text("", 12, DbUi.Secondary);
@@ -202,8 +202,6 @@ public sealed class CommentsPanel : Grid
         Unloaded += (_, _) => _vm.Reloaded -= OnReloaded;
         Rebuild();
     }
-
-    private void Padding(double v) => Margin = new Thickness(v);
 
     private static void Place(Grid g, FrameworkElement e, int col, int row, int span = 1)
     {

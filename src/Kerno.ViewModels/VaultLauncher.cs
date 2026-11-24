@@ -17,12 +17,26 @@ public static class VaultLauncher
         return defaultPath ?? Vault.DefaultPath;
     }
 
-    /// <summary>Opens (or creates) the vault and records it in the settings' recent list.</summary>
-    public static Workspace Open(string path, AppSettings settings, IClock? clock = null)
+    /// <summary>
+    /// Opens (or creates) the vault and records it in the settings' recent list. A new vault gets the welcome page and, with
+    /// <paramref name="seedDemo"/>, the "Kerno examples" section.
+    /// </summary>
+    public static Workspace Open(string path, AppSettings settings, IClock? clock = null, bool seedDemo = false)
     {
         var isNew = !Vault.Exists(path);
         var ws = isNew ? Workspace.Create(path, DefaultName(path), clock) : Workspace.Open(path, clock);
-        if (isNew) SeedWelcome(ws);
+        if (isNew)
+        {
+            SeedWelcome(ws);
+            if (seedDemo)
+            {
+                try { Kerno.Core.Content.DemoContent.Create(ws, ws.CreateEditor()); }
+                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException)
+                {
+                    Kerno.Core.Diagnostics.Log.Error("Creating the example pages failed", ex);
+                }
+            }
+        }
         settings.RememberVault(path);
         return ws;
     }

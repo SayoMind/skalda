@@ -16,6 +16,8 @@ public sealed partial class PageView : UserControl
     public PageView()
     {
         InitializeComponent();
+        Loaded += (_, _) => L.Service.LanguageChanged += OnLanguageChanged;
+        Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
         EmojiGrid.ItemsSource = PageTabViewModel.Emojis;
         Loaded += (_, _) => FocusTitleIfNew();
     }
@@ -27,6 +29,8 @@ public sealed partial class PageView : UserControl
     }
 
     private PageTabViewModel? _subscribed;
+
+    private void OnLanguageChanged(object? sender, EventArgs e) => BuildQuickStart();
 
     private void OnTabChanged()
     {
@@ -46,13 +50,89 @@ public sealed partial class PageView : UserControl
         Bindings.Update();
         BuildSidePanel();
         UpdateCommentCount();
+        UpdateCoverImage();
+        BuildQuickStart();
         BuildRowProperties();
         FocusTitleIfNew();
     }
 
     private void Tab_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PageTabViewModel.SidePanel)) BuildSidePanel();
+        switch (e.PropertyName)
+        {
+            case nameof(PageTabViewModel.SidePanel): BuildSidePanel(); break;
+            case nameof(PageTabViewModel.CoverImagePath): UpdateCoverImage(); break;
+            case nameof(PageTabViewModel.CoverOffset): LayoutCoverImage(); break;
+        }
+    }
+
+    // ------------------------------------------------------------------ cover
+
+    private void AddCover_Click(object sender, RoutedEventArgs e) { if (Tab is not null) CoverPicker.Build(Tab).ShowAt((FrameworkElement)sender); }
+    private void ChangeCover_Click(object sender, RoutedEventArgs e) { if (Tab is not null) CoverPicker.Build(Tab).ShowAt((FrameworkElement)sender); }
+
+    private string? _coverSource;
+
+    /// <summary>An image cover is an Image (not a brush) so it can be moved up and down (<see cref="PageTabViewModel.CoverOffset"/>).</summary>
+    private void UpdateCoverImage()
+    {
+        var path = Tab?.CoverImagePath;
+        if (path is null || !File.Exists(path))
+        {
+            CoverImage.Source = null;
+            CoverImage.Visibility = Visibility.Collapsed;
+            _coverSource = null;
+            return;
+        }
+        if (_coverSource != path)
+        {
+            CoverImage.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path));
+            _coverSource = path;
+        }
+        CoverImage.Visibility = Visibility.Visible;
+        LayoutCoverImage();
+    }
+
+    private void CoverArea_SizeChanged(object sender, SizeChangedEventArgs e) => LayoutCoverImage();
+    private void CoverImage_ImageOpened(object sender, RoutedEventArgs e) => LayoutCoverImage();
+
+    private void LayoutCoverImage()
+    {
+        var w = CoverArea.ActualWidth;
+        var boxH = CoverArea.Height;
+        if (w <= 0) return;
+        CoverArea.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, w, boxH) };
+        if (CoverImage.Source is not Microsoft.UI.Xaml.Media.Imaging.BitmapImage bmp || bmp.PixelWidth == 0 || bmp.PixelHeight == 0) return;
+        // cover the box (like UniformToFill), then slide the overflow by the offset
+        var scale = Math.Max(w / bmp.PixelWidth, boxH / bmp.PixelHeight);
+        CoverImage.Width = bmp.PixelWidth * scale;
+        CoverImage.Height = bmp.PixelHeight * scale;
+        CoverImage.HorizontalAlignment = HorizontalAlignment.Center;
+        var overflow = Math.Max(0, CoverImage.Height - boxH);
+        CoverImage.RenderTransform = new Microsoft.UI.Xaml.Media.TranslateTransform { Y = -overflow * (Tab?.CoverOffset ?? 0.5) };
+    }
+
+    // ------------------------------------------------------------------ empty page: database or template in one click
+
+    private void BuildQuickStart()
+    {
+        QuickStartButtons.Children.Clear();
+        if (Tab is not { } tab) return;
+        foreach (var (type, glyph) in new[]
+                 {
+                     (Kerno.Core.Databases.ViewTypes.Table, "\uE80A"), (Kerno.Core.Databases.ViewTypes.Board, "\uF0E2"),
+                     (Kerno.Core.Databases.ViewTypes.Calendar, "\uE787"), (Kerno.Core.Databases.ViewTypes.Gallery, "\uE8B9"),
+                     (Kerno.Core.Databases.ViewTypes.List, "\uE8FD"), (Kerno.Core.Databases.ViewTypes.Timeline, "\uE9D2"),
+                 })
+        {
+            var label = L.T("db.view." + type);
+            var b = Database.DbUi.Button(Database.DbUi.Row(6, Database.DbUi.Glyph(glyph, 14), Database.DbUi.Text(label, 13, trim: false)),
+                (_, _) => tab.MakeDatabaseCommand.Execute(type), label, "QuickStart_" + type);
+            QuickStartButtons.Children.Add(b);
+        }
+        var template = L.T("quick.template");
+        QuickStartButtons.Children.Add(Database.DbUi.Button(Database.DbUi.Row(6, Database.DbUi.Glyph("\uE8A5", 14), Database.DbUi.Text(template, 13, trim: false)),
+            (_, _) => tab.UseTemplateCommand.Execute(null), template, "QuickStart_template"));
     }
 
     private void Comments_Reloaded(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(UpdateCommentCount);

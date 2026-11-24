@@ -53,7 +53,14 @@ public sealed class ColorWheelView : UserControl
         panel.Children.Add(_disc);
         panel.Children.Add(_hexRows);
         Content = panel;
-        L.Service.LanguageChanged += (_, _) => { AutomationProperties.SetName(_disc, L.T("thm.wheel")); RebuildHexRows(); };
+        Loaded += (_, _) => L.Service.LanguageChanged += OnLanguageChanged;
+        Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        AutomationProperties.SetName(_disc, L.T("thm.wheel"));
+        RebuildHexRows();
     }
 
     public static readonly DependencyProperty VmProperty = DependencyProperty.Register(
