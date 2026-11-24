@@ -33,6 +33,12 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- Gradient theme: painted behind everything (title bar, sidebar and, softly, the workspace) -->
+        <Grid x:Name="ThemeLayer" Grid.RowSpan="2" IsHitTestVisible="False" Visibility="Collapsed">
+            <Rectangle x:Name="GradientRect" />
+            <Image x:Name="GrainImage" Stretch="Fill" />
+        </Grid>
+
         <!-- ============ Title bar ============ -->
         <Grid x:Name="AppTitleBar" Grid.Row="0">
             <Grid.ColumnDefinitions>
@@ -197,6 +203,8 @@
             </h:SplitterGrid>
 
             <!-- Content -->
+            <!-- Behind the content: makes the workspace opaque when the gradient is limited to the window frame -->
+            <Border x:Name="ContentVeil" Grid.Column="2" CornerRadius="8,0,0,0" Visibility="Collapsed" />
             <Grid Grid.Column="2" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8,0,0,0">
                 <TabView x:Name="PageTabs" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
                          SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
@@ -245,7 +253,7 @@
         <Grid x:Name="SearchOverlay" Grid.RowSpan="2" AutomationProperties.AutomationId="SearchOverlay"
               Visibility="{x:Bind h:Bind.Visible(ViewModel.Search.IsOpen), Mode=OneWay}"
               Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="Overlay_Tapped">
-            <Border Width="640" MaxHeight="520" VerticalAlignment="Top" Margin="0,80,0,0" CornerRadius="8" Padding="12"
+            <Border x:Name="SearchPanelBorder" Width="640" MaxHeight="520" VerticalAlignment="Top" Margin="0,80,0,0" CornerRadius="8" Padding="12"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1"
                     Tapped="Panel_Tapped">
                 <Grid RowSpacing="8">
@@ -293,7 +301,7 @@
         <Grid x:Name="TrashOverlay" Grid.RowSpan="2" AutomationProperties.AutomationId="TrashPanel"
               Visibility="{x:Bind h:Bind.Visible(ViewModel.Trash.IsOpen), Mode=OneWay}"
               Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="Overlay_Tapped">
-            <Border Width="560" MaxHeight="560" VerticalAlignment="Center" CornerRadius="8" Padding="16"
+            <Border x:Name="TrashPanelBorder" Width="560" MaxHeight="560" VerticalAlignment="Center" CornerRadius="8" Padding="16"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1"
                     Tapped="Panel_Tapped">
                 <Grid RowSpacing="10">

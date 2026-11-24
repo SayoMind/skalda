@@ -31,6 +31,7 @@ Kerno.sln
 │  │  ├─ History/            Page snapshots, trash (soft delete / restore / purge)
 │  │  ├─ Search/             FTS5 queries, ranking, snippets
 │  │  ├─ NotionCompat/       Notion export ZIP import/export, Markdown/CSV/HTML/JSON, Notion API JSON
+│  │  ├─ Theming/            OKLCH color space, WCAG, harmony, gradient engine, color wheel geometry, grain, theme JSON, presets
 │  │  └─ Localization/       ILocalizationService, plural rules, Strings/<tag>.json (12 embedded dictionaries)
 │  ├─ Kerno.ViewModels/      net10.0, CommunityToolkit.Mvvm — platform-neutral view models (no WinUI;
 │  │                         enforced by its ArchitectureTests): MainViewModel, sidebar tree, tabs,
@@ -304,6 +305,24 @@ search the trash.
   icons are vectors (`FontIcon`/`PathIcon`).
 - **Audit.** `Kerno.exe --viewport 7680x4320@250 --audit-out report.json` lays the app out at that size, walks every screen and
   reports defects; `ResolutionAuditTests` runs it over the resolution/DPI/language matrix.
+
+## Appearance: materials and gradient themes
+
+- **Core (`Kerno.Core/Theming`, no UI):** `ColorSpace` (sRGB ⇄ OKLab ⇄ OKLCH, gamut mapping that keeps lightness and hue, OKLab mixing),
+  `Wcag` (contrast, `EnsureContrast`), `ThemeSpec` (1–3 HEX colors, harmony, angle, spread, intensity, grain 0–15%, zone; `Normalize()`
+  makes any input valid), `ThemeSerializer` (the `kerno-theme` JSON, validated, 64 KB limit), `ThemePresets`, `Harmony` (offsets, anchor
+  re-targeting while dragging, add/remove), `GradientEngine` (palette for light or dark, see below), `ColorWheel` (disc geometry and
+  pixels), `Grain` (deterministic noise tile).
+- **Palette rules (`GradientEngine.Generate`):** hue is kept; lightness is replaced. Light: 88–97%, chroma soft (relative to what the gamut
+  allows, capped). Dark: the order is inverted into 10–22%. Text, secondary text and accent are moved in lightness until every stop gives at
+  least 4.5:1; `ThemePalette.Checks` lists the measured ratios. The user's picked colors are never rewritten by a theme switch.
+- **View model:** `AppearanceSettings` holds the backdrop kind, tint/luminosity, the two translucency switches, the active `ThemeSpec` and the
+  user's saved themes. `SettingsViewModel.Theming.cs` edits them; every change raises `MainViewModel.AppearanceChanged` (live preview), and a
+  drag on the wheel writes to disk only on release (`MovePoint(..., commit:false)` then `CommitTheme()`).
+- **WinUI:** `Services/KernoBackdrop` (a `SystemBackdrop` that hosts `MicaController`/`DesktopAcrylicController` with live tint). `MainWindow.Appearance.cs`
+  applies everything: the backdrop (an unsupported one becomes a solid color plus a notice), the gradient layer behind the title bar and sidebar
+  (opacity 1 for the frame zone, 0.6 for the workspace zone; in the frame zone `ContentVeil` keeps the page opaque), the grain image (one noise
+  bitmap, the slider is its opacity), the sidebar brush and acrylic or solid popups. `Views/ColorWheelView` is the interactive disc.
 
 ## Performance and safety rules
 

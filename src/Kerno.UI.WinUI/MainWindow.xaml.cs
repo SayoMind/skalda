@@ -42,16 +42,19 @@ public sealed partial class MainWindow : Window
 
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Search.PropertyChanged += Search_PropertyChanged;
-        RootGrid.ActualThemeChanged += (_, _) => UpdateCaptionButtons();
+        RootGrid.ActualThemeChanged += (_, _) => { UpdateCaptionButtons(); ApplyAppearance(); };
+        ViewModel.AppearanceChanged += (_, _) => ApplyAppearance();
         L.Service.LanguageChanged += OnLanguageChanged;
         AppTitleBar.FlowDirection = FlowDirection.LeftToRight; // the caption buttons stay on the right in every language
         ApplyFlowDirection();
         ApplyTheme();
+        ApplyAppearance();
         SyncSelectedTab();
         Closed += (_, _) => { L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Dispose(); };
         RootGrid.Loaded += (_, _) =>
         {
             ApplyViewport();
+            ApplyAppearance();
             // A scheduled backup runs a few seconds after start so it never delays the first paint.
             var timer = DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromSeconds(5);
@@ -132,7 +135,7 @@ public sealed partial class MainWindow : Window
             Grid.SetColumnSpan(Sidebar, 1);
             Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;
             Sidebar.ClearValue(FrameworkElement.WidthProperty);
-            Sidebar.Background = null;
+            Sidebar.Background = SidebarBrush();
             Canvas.SetZIndex(SidebarScrim, 0);
             Canvas.SetZIndex(Sidebar, 0);
         }
@@ -176,6 +179,7 @@ public sealed partial class MainWindow : Window
             _ => ElementTheme.Default,
         };
         UpdateCaptionButtons();
+        ApplyAppearance();
     }
 
     private void UpdateCaptionButtons()

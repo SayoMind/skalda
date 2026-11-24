@@ -38,6 +38,34 @@ public static class Bind
     public static Thickness Indent(double left) => new(left, 2, 0, 2);
     public static string FavoriteText(bool isFavorite) => isFavorite ? L.T("shell.removeFavorite") : L.T("shell.addFavorite");
     public static Windows.UI.Text.FontWeight HeadingWeight(bool heading) => heading ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+    // ---- gradient theme previews
+    private static SolidColorBrush Solid(Kerno.Core.Theming.Rgb c) => new(Color.FromArgb(255, c.R, c.G, c.B));
+    public static Brush PaletteText(Kerno.Core.Theming.ThemePalette p) => Solid(p.Text);
+    public static Brush PaletteSecondary(Kerno.Core.Theming.ThemePalette p) => Solid(p.TextSecondary);
+    public static Brush PaletteAccent(Kerno.Core.Theming.ThemePalette p) => Solid(p.Accent);
+    public static Brush PaletteOnAccent(Kerno.Core.Theming.ThemePalette p) => Solid(p.OnAccent);
+
+    /// <summary>The generated gradient of a palette (many stops, so the blend stays perceptual).</summary>
+    public static Brush PaletteGradient(Kerno.Core.Theming.ThemePalette p)
+    {
+        var (x0, y0, x1, y1) = Kerno.Core.Theming.GradientEngine.Endpoints(p.AngleDegrees);
+        var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(x0, y0), EndPoint = new Windows.Foundation.Point(x1, y1) };
+        foreach (var (offset, c) in p.Sample(9)) brush.GradientStops.Add(new GradientStop { Offset = offset, Color = Color.FromArgb(255, c.R, c.G, c.B) });
+        return brush;
+    }
+
+    /// <summary>A small swatch of a theme's picked colors (not lightness-mapped).</summary>
+    public static Brush ColorsGradient(IList<string> hex)
+    {
+        var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
+        var colors = hex.Select(h => Kerno.Core.Theming.Rgb.TryParse(h, out var c) ? c : new Kerno.Core.Theming.Rgb(128, 128, 128)).ToList();
+        if (colors.Count == 0) colors.Add(new Kerno.Core.Theming.Rgb(128, 128, 128));
+        for (var i = 0; i < colors.Count; i++)
+            brush.GradientStops.Add(new GradientStop { Offset = colors.Count == 1 ? 0 : (double)i / (colors.Count - 1), Color = Color.FromArgb(255, colors[i].R, colors[i].G, colors[i].B) });
+        if (colors.Count == 1) brush.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(255, colors[0].R, colors[0].G, colors[0].B) });
+        return brush;
+    }
+
     public static bool IsTheme(string current, string theme) => current == theme;
     public static bool IsFont(string current, string font) => current == font;
 

@@ -414,6 +414,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         finally { CurrentChange = null; }
     }
 
+    /// <summary>The appearance preferences (window material, gradient theme); the window re-applies them on <see cref="AppearanceChanged"/>.</summary>
+    public AppearanceSettings Appearance => _settings.Appearance;
+
+    /// <summary>Raised after any change of the window material or the gradient theme (also while a color is being dragged: live preview).</summary>
+    public event EventHandler? AppearanceChanged;
+
+    public void NotifyAppearanceChanged() => AppearanceChanged?.Invoke(this, EventArgs.Empty);
+
     public void SaveSettings()
     {
         if (_initializing) return;

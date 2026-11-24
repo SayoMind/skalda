@@ -5,6 +5,42 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.2.0-pre-alpha.2] - 2026-11-24
+
+Appearance & Themes grows into a real theming system: Windows 11 materials and a Zen-style color gradient that stays
+readable in both the light and the dark theme.
+
+### Added
+- **Window materials** (Settings ▸ Appearance & Themes): Mica, Mica Alt, Acrylic and Solid, through the Windows App SDK
+  system backdrop controllers (`MicaController`, `DesktopAcrylicController`) with `IsSupported()` checks. A system that
+  cannot show the chosen material gets a solid color and a notice. Sliders for tint and luminosity opacity update the
+  window live. Separate switches make the sidebar and the menus, flyouts and modal panels translucent (acrylic) or solid.
+- **Gradient theme in the style of Zen Browser:** a native color wheel (a bitmap plus draggable points, no third-party
+  library). Click to place up to three points, drag them, nudge with the arrow keys, add or remove with + / −, type exact
+  HEX codes. Harmony modes: Analogous, Complementary, Split-complementary, Triadic and Custom (free). Sliders for angle,
+  distribution of the middle color, intensity and grain (0–15%, procedural noise). The gradient can cover the window
+  frame and sidebar only, or softly the whole workspace. Eight presets; save your own themes; export and import them as
+  JSON (`kerno-theme` files are validated and size-limited before use).
+- **Perceptual color engine** (`Kerno.Core.Theming`, OKLCH): in the light theme the gradient stops are held at 88–97%
+  lightness with soft chroma; in the dark theme the same palette is inverted into 10–22% lightness with the hue kept.
+  Text, secondary text and accent colors are pushed to WCAG AA (4.5:1) on every stop, and the settings page shows a live
+  light/dark preview with the measured contrast.
+- 88 new tests (72 Core, 13 view-model, 3 UI): OKLCH/sRGB conversion against reference values, gamut mapping, WCAG contrast, harmony offsets, lightness
+  bands and hue preservation, contrast on every preset, color wheel geometry, grain, theme JSON, and the settings logic.
+
+### Changed
+- The base theme (System / Light / Dark) is unchanged and combines with the gradient; the Mica backdrop is now chosen from
+  settings instead of being fixed.
+
+### Known limitations
+- The app keeps Windows' own text colors on top of the gradient (the lightness bands guarantee 4.5:1 for them; a test
+  checks every preset). The generated text and accent colors are shown in the preview, not applied to every control.
+- The grain is one 1024×1024 noise bitmap stretched over the window, so on very large windows it is softer than at 1:1.
+- `SystemBackdropElement` is not used: translucent panels use the in-app `AcrylicBrush`, and the sidebar lets the window
+  backdrop show through.
+- New interface texts are translated into Russian; the other ten languages show the English text until they are translated.
+- Not checked by hand on a machine without Mica/Acrylic support; the fallback logic follows the controllers' `IsSupported()`.
+
 ## [0.1.0-pre-alpha.1] - 2026-11-24
 
 First pre-release with an installer. Builds on the `v0.0.1-mvp` feature set (block editor, six database views,

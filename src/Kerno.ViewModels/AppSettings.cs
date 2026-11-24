@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kerno.Core.Theming;
 
 namespace Kerno.ViewModels;
 
@@ -48,6 +49,29 @@ public sealed class AppearanceSettings
     [JsonPropertyName("density")] public string Density { get; set; } = DensityStandard;
     /// <summary>Keeps the page text column readable on very wide windows (pages set to Full width ignore it).</summary>
     [JsonPropertyName("limitTextWidth")] public bool LimitTextWidth { get; set; } = true;
+
+    /// <summary>Window material (see <see cref="BackdropKinds"/>).</summary>
+    [JsonPropertyName("backdrop")] public string Backdrop { get; set; } = BackdropKinds.Mica;
+    /// <summary>The sidebar lets the window material show through (otherwise it is a solid panel).</summary>
+    [JsonPropertyName("translucentSidebar")] public bool TranslucentSidebar { get; set; } = true;
+    /// <summary>Menus, flyouts and modal panels use acrylic (otherwise they are solid).</summary>
+    [JsonPropertyName("translucentPopups")] public bool TranslucentPopups { get; set; } = true;
+    /// <summary>TintOpacity of the system backdrop, 0..1.</summary>
+    [JsonPropertyName("tintOpacity")] public double TintOpacity { get; set; } = 0.5;
+    /// <summary>LuminosityOpacity of the system backdrop, 0..1.</summary>
+    [JsonPropertyName("luminosityOpacity")] public double LuminosityOpacity { get; set; } = 0.8;
+    /// <summary>The active gradient theme (<see cref="ThemeSpec.Enabled"/> turns it on).</summary>
+    [JsonPropertyName("gradient")] public ThemeSpec Gradient { get; set; } = new ThemeSpec { Name = "Aurora" }.Normalize();
+    /// <summary>Themes the user saved.</summary>
+    [JsonPropertyName("myThemes")] public List<ThemeSpec> MyThemes { get; set; } = [];
+}
+
+/// <summary>The window materials of Windows 11 that Kerno can use.</summary>
+public static class BackdropKinds
+{
+    public const string Mica = "mica", MicaAlt = "micaAlt", Acrylic = "acrylic", Solid = "solid";
+    public static readonly IReadOnlyList<string> All = [Mica, MicaAlt, Acrylic, Solid];
+    public static string Normalize(string? kind) => All.Contains(kind ?? "") ? kind! : Mica;
 }
 
 /// <summary>A local profile only: Kerno has no sign-in. Stored for future sharing features and never sent anywhere.</summary>

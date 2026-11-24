@@ -25,6 +25,19 @@ public sealed partial class SettingsView : UserControl
         set => SetValue(VmProperty, value);
     }
 
+    /// <summary>Sets the panel material (acrylic or solid) chosen in Appearance &amp; Themes.</summary>
+    public void SetPanelBackground(Microsoft.UI.Xaml.Media.Brush brush) => Panel.Background = brush;
+
+    private void Preset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: Kerno.Core.Theming.ThemeSpec spec }) Vm.ApplyPresetCommand.Execute(spec);
+    }
+
+    private void DeleteTheme_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: Kerno.Core.Theming.ThemeSpec spec }) Vm.DeleteMyThemeCommand.Execute(spec);
+    }
+
     private void OnVmChanged()
     {
         if (Vm is null) return;

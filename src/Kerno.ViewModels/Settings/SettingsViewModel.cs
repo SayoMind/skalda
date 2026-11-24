@@ -50,6 +50,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ];
         _selected = Categories[0];
         RebuildLanguages();
+        LoadMyThemes();
     }
 
     public MainViewModel Main => _main;

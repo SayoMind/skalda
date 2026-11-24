@@ -14,6 +14,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 6. Notion compatibility | ✅ Done (2026-11-23) |
 | 7. Test, audit, release build in `./dist` | ✅ Done (2026-11-23) |
 | 8. Settings hub, 12-language i18n, adaptive layout, installer (`v0.1.0-pre-alpha.1`) | ✅ Done (2026-11-24) |
+| 9. Window materials and gradient themes in OKLCH (`v0.2.0-pre-alpha.2`) | ✅ Done (2026-11-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -54,6 +55,33 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 9 — Materials and gradient themes ✅ (2026-11-24, `v0.2.0-pre-alpha.2`)
+
+**Core (`Kerno.Core/Theming`)**: `ColorSpace` (sRGB ⇄ OKLab ⇄ OKLCH, gamut mapping by chroma reduction, OKLab mixing), `Wcag`, `ThemeSpec` +
+`ThemeSerializer` (`kerno-theme` JSON, validated), `Harmony` (analogous, complementary, split-complementary, triadic, custom), `GradientEngine`
+(light: lightness 88–97%, soft chroma; dark: inverted into 10–22%, hue kept; text/accent pushed to ≥4.5:1 on every stop), `ColorWheel`, `Grain`, presets.
+
+**View models**: `AppearanceSettings` (backdrop, tint, luminosity, translucent sidebar/popups, active gradient, saved themes),
+`SettingsViewModel.Theming.cs`, `MainViewModel.AppearanceChanged`. Dragging a point previews live and saves on release.
+
+**WinUI**: `KernoBackdrop` (Mica / Mica Alt / Acrylic controllers, `IsSupported()` checks, solid fallback plus a notice), `MainWindow.Appearance.cs`
+(gradient layer, grain, sidebar brush, acrylic or solid popups), `ColorWheelView` (native disc, 1–3 draggable points, keyboard, HEX boxes, +/−),
+sliders, presets, JSON save/export/import, live light/dark preview with measured contrast.
+
+**Decisions and deviations**
+- `SystemBackdropElement` was not used (availability in the pinned SDK was not verified): translucent panels use `AcrylicBrush`; the sidebar is transparent
+  so the window material shows through.
+- Win2D was not used; the disc and the grain are plain bitmaps written from Core code. The grain is one 1024×1024 tile whose opacity is the slider.
+- Windows' own text colors stay on controls; the lightness bands guarantee 4.5:1 for them (a test checks every preset). Generated text/accent colors
+  appear in the preview only.
+- A first version made light-theme chroma saturate immediately (fixed chroma at 88–97% lightness); chroma is now relative to the gamut so the slider works.
+
+**Tests**: Core 415 (+72), ViewModels 169 (+13), UI 75 (+3 appearance flow; the 72 earlier ones, including the 36-case layout audit over the new page, passed).
+
+**Not done / not verified**: translations of the 55 new `thm.*` strings exist for Russian only (other languages show English; the dictionary tests accept
+this); no check on a machine without Mica/Acrylic support (only the `IsSupported()` logic); grain softness at 4K+ and the look of each zone were not
+reviewed by eye on screen; the wheel's drag was not UI-tested (no UIA peer), only its math and the view-model path.
 
 ## Stage 8 — Settings, localization, adaptive layout, installer ✅ (2026-11-24, `v0.1.0-pre-alpha.1`)
 

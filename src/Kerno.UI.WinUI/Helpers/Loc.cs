@@ -96,6 +96,7 @@ public static class Loc
                     case ToggleSwitch ts: ts.Header = text; break;
                     case ComboBox cb: cb.Header = text; break;
                     case NumberBox nb: nb.Header = text; break;
+                    case Slider sl: sl.Header = text; break;
                     case Expander ex: ex.Header = text; break;
                 }
                 break;
