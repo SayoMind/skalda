@@ -104,7 +104,76 @@ public static class Bind
     public static (Color A, Color B) CoverGradientColors(int n) => Gradients[((n % Gradients.Length) + Gradients.Length) % Gradients.Length];
 
     /// <summary>The page icon overlaps the lower edge of the cover by half its height (Notion layout).</summary>
-    public static Thickness IconMargin(bool hasCover) => hasCover ? new Thickness(-4, -58, 0, 4) : new Thickness(-4, 0, 0, 4);
+    /// <summary>The page surface: the page colour adapted to the theme, or the theme's own page colour.</summary>
+    public static Brush PageBackground(Kerno.Core.Theming.PagePalette? palette) =>
+        palette is null ? (Brush)Application.Current.Resources["KernoPageBackground"] : new SolidColorBrush(ToColor(palette.Background));
+
+    /// <summary>Text on a coloured page (null: the theme's text colour).</summary>
+    public static Brush PageText(Kerno.Core.Theming.PagePalette? palette) =>
+        palette is null ? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] : new SolidColorBrush(ToColor(palette.Text));
+
+    /// <summary>The thin accent strip of a coloured page's tab (transparent without a colour).</summary>
+    public static Brush TabStrip(Kerno.Core.Theming.PagePalette? palette) =>
+        palette is null ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : new SolidColorBrush(ToColor(palette.Strip));
+
+    public static Visibility VisibleIfPalette(Kerno.Core.Theming.PagePalette? palette) => palette is null ? Visibility.Collapsed : Visibility.Visible;
+
+    // ---- sidebar: one plate per expanded branch (TreeGroupPosition: None, Top, Middle, Bottom)
+
+    public static Brush GroupBrush(TreeGroupPosition p) =>
+        p == TreeGroupPosition.None ? (Brush)Application.Current.Resources["TreeViewItemBackground"] : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+
+    public static Brush GroupStroke(TreeGroupPosition p) =>
+        p == TreeGroupPosition.None ? new SolidColorBrush(Colors.Transparent) : (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+
+    /// <summary>The plate's 1 DIP border: sides on every row, the top edge on the first row, the bottom edge on the last.</summary>
+    public static Thickness GroupBorder(TreeGroupPosition p) => p switch
+    {
+        TreeGroupPosition.Top => new Thickness(1, 1, 1, 0),
+        TreeGroupPosition.Middle => new Thickness(1, 0, 1, 0),
+        TreeGroupPosition.Bottom => new Thickness(1, 0, 1, 1),
+        _ => new Thickness(0),
+    };
+
+    public static CornerRadius GroupCorners(TreeGroupPosition p) => p switch
+    {
+        TreeGroupPosition.Top => new CornerRadius(8, 8, 0, 0),
+        TreeGroupPosition.Middle => new CornerRadius(0),
+        TreeGroupPosition.Bottom => new CornerRadius(0, 0, 8, 8),
+        _ => new CornerRadius(4),
+    };
+
+    /// <summary>A little room above and below a plate; rows inside it touch.</summary>
+    public static Thickness GroupMargin(TreeGroupPosition p) => p switch
+    {
+        TreeGroupPosition.Top => new Thickness(0, 2, 0, 0),
+        TreeGroupPosition.Bottom => new Thickness(0, 0, 0, 4),
+        _ => new Thickness(0),
+    };
+
+    /// <summary>The sidebar toggle: a window outline with the side panel on the left, filled while the sidebar is open.</summary>
+    public static Geometry SidebarIcon(bool open) => (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), open
+        ? "M3,2 H13 A2,2 0 0 1 15,4 V12 A2,2 0 0 1 13,14 H3 A2,2 0 0 1 1,12 V4 A2,2 0 0 1 3,2 Z M6.6,3.25 V12.75 H13 A0.75,0.75 0 0 0 13.75,12 V4 A0.75,0.75 0 0 0 13,3.25 Z"
+        : "M3,2 H13 A2,2 0 0 1 15,4 V12 A2,2 0 0 1 13,14 H3 A2,2 0 0 1 1,12 V4 A2,2 0 0 1 3,2 Z M3,3.25 A0.75,0.75 0 0 0 2.25,4 V12 A0.75,0.75 0 0 0 3,12.75 H5.4 V3.25 Z M6.6,3.25 V12.75 H13 A0.75,0.75 0 0 0 13.75,12 V4 A0.75,0.75 0 0 0 13,3.25 Z");
+
+    /// <summary>Six grip dots (2×3) for the drag handles.</summary>
+    public const string GripDotsData =
+        "M4.4,3.5 A1.6,1.6 0 1 0 7.6,3.5 A1.6,1.6 0 1 0 4.4,3.5 Z M8.4,3.5 A1.6,1.6 0 1 0 11.6,3.5 A1.6,1.6 0 1 0 8.4,3.5 Z " +
+        "M4.4,8 A1.6,1.6 0 1 0 7.6,8 A1.6,1.6 0 1 0 4.4,8 Z M8.4,8 A1.6,1.6 0 1 0 11.6,8 A1.6,1.6 0 1 0 8.4,8 Z " +
+        "M4.4,12.5 A1.6,1.6 0 1 0 7.6,12.5 A1.6,1.6 0 1 0 4.4,12.5 Z M8.4,12.5 A1.6,1.6 0 1 0 11.6,12.5 A1.6,1.6 0 1 0 8.4,12.5 Z";
+
+    public static PathIcon GripIcon() => new()
+    {
+        Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), GripDotsData),
+    };
+
+    /// <summary>The content sheet has rounded top corners where it rises over a cover.</summary>
+    public static CornerRadius SheetCorners(bool hasCover) => hasCover ? new CornerRadius(12, 12, 0, 0) : new CornerRadius(0);
+
+    private static Windows.UI.Color ToColor(Kerno.Core.Theming.Rgb c) => Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
+
+    public static Thickness IconMargin(bool hasCover) => hasCover ? new Thickness(-4, -78, 0, 4) : new Thickness(-4, 0, 0, 4);
 
     /// <summary>The cover background for gradients, colors and patterns; an image cover is drawn by an Image (it can be repositioned).</summary>
     public static Brush CoverBackground(string? cover, string? imagePath) =>

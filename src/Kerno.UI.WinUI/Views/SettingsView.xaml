@@ -158,6 +158,11 @@
                                     </Button>
                                 </Grid>
                                 <TextBlock h:Loc.Text="app.themeDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
+                                <!-- surface: the paper texture of the page and the switch that turns every transparency off -->
+                                <ToggleSwitch AutomationProperties.AutomationId="PaperTextureSwitch" h:Loc.Header="thm.paper" IsOn="{x:Bind Vm.PaperTexture, Mode=TwoWay}" />
+                                <TextBlock h:Loc.Text="thm.paperDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
+                                <ToggleSwitch AutomationProperties.AutomationId="DisableTransparencySwitch" h:Loc.Header="thm.noTransparency" IsOn="{x:Bind Vm.DisableAllTransparency, Mode=TwoWay}" />
+                                <TextBlock h:Loc.Text="thm.noTransparencyDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
                                 <ToggleSwitch AutomationProperties.AutomationId="DensityCompactSwitch" h:Loc.Header="app.density" IsOn="{x:Bind Vm.DensityCompact, Mode=TwoWay}">
                                     <ToggleSwitch.OnContent><TextBlock h:Loc.Text="app.densityCompact" /></ToggleSwitch.OnContent>
                                     <ToggleSwitch.OffContent><TextBlock h:Loc.Text="app.densityStandard" /></ToggleSwitch.OffContent>
@@ -229,9 +234,15 @@
                                     </Expander.Header>
                                     <StackPanel Spacing="16">
                                         <TextBlock h:Loc.Text="thm.experimentalDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <InfoBar AutomationProperties.AutomationId="TransparencyOffNotice" IsOpen="True" IsClosable="False" Severity="Informational" IsTabStop="False"
+                                                 Visibility="{x:Bind h:Bind.VisibleIfText(Vm.TransparencyNotice), Mode=OneWay}">
+                                            <InfoBar.Content>
+                                                <TextBlock Text="{x:Bind Vm.TransparencyNotice, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                            </InfoBar.Content>
+                                        </InfoBar>
                                         <TextBlock h:Loc.Text="thm.material" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                         <TextBlock h:Loc.Text="thm.materialDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                        <ComboBox AutomationProperties.AutomationId="BackdropCombo" h:Loc.AutomationName="thm.material" Width="320" SelectedIndex="{x:Bind Vm.BackdropIndex, Mode=TwoWay}">
+                                        <ComboBox AutomationProperties.AutomationId="BackdropCombo" h:Loc.AutomationName="thm.material" Width="320" SelectedIndex="{x:Bind Vm.BackdropIndex, Mode=TwoWay}" IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}">
                                             <ComboBoxItem h:Loc.Content="thm.mica" />
                                             <ComboBoxItem h:Loc.Content="thm.micaAlt" />
                                             <ComboBoxItem h:Loc.Content="thm.acrylic" />
@@ -244,16 +255,16 @@
                                         </InfoBar>
                                         <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                                            <Slider AutomationProperties.AutomationId="TintSlider" h:Loc.Header="thm.tint" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.TintPercent, Mode=TwoWay}" />
+                                            <Slider IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TintSlider" h:Loc.Header="thm.tint" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.TintPercent, Mode=TwoWay}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.TintPercent), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
                                         </Grid>
                                         <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                                            <Slider AutomationProperties.AutomationId="LuminositySlider" h:Loc.Header="thm.luminosity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.LuminosityPercent, Mode=TwoWay}" />
+                                            <Slider IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="LuminositySlider" h:Loc.Header="thm.luminosity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.LuminosityPercent, Mode=TwoWay}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.LuminosityPercent), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
                                         </Grid>
-                                        <ToggleSwitch AutomationProperties.AutomationId="TranslucentSidebarSwitch" h:Loc.Header="thm.sidebarGlass" IsOn="{x:Bind Vm.TranslucentSidebar, Mode=TwoWay}" />
-                                        <ToggleSwitch AutomationProperties.AutomationId="TranslucentPopupsSwitch" h:Loc.Header="thm.popupGlass" IsOn="{x:Bind Vm.TranslucentPopups, Mode=TwoWay}" />
+                                        <ToggleSwitch IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TranslucentSidebarSwitch" h:Loc.Header="thm.sidebarGlass" IsOn="{x:Bind Vm.TranslucentSidebar, Mode=TwoWay}" />
+                                        <ToggleSwitch IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TranslucentPopupsSwitch" h:Loc.Header="thm.popupGlass" IsOn="{x:Bind Vm.TranslucentPopups, Mode=TwoWay}" />
                                         <Grid ColumnSpacing="12">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                                             <Slider AutomationProperties.AutomationId="IntensitySlider" h:Loc.Header="thm.intensity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientIntensity, Mode=TwoWay}" />

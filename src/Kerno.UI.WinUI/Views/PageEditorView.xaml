@@ -16,7 +16,7 @@
 
             <!-- Clicking below the content puts the caret in a (new) last paragraph -->
             <Border x:Name="ClickBelow" AutomationProperties.AutomationId="EditorClickArea" h:Loc.AutomationName="editor.clickToWrite"
-                    MinHeight="160" Background="Transparent" Tapped="ClickBelow_Tapped" Margin="52,0,0,0">
+                    MinHeight="160" Background="Transparent" Tapped="ClickBelow_Tapped" Margin="60,0,0,0">
                 <TextBlock h:Loc.Text="editor.clickHint" VerticalAlignment="Top" Margin="2,6,0,0"
                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind h:Bind.Visible(Editor.IsEmpty), Mode=OneWay}" />
             </Border>

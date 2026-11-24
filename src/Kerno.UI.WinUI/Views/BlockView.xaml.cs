@@ -164,8 +164,8 @@ public sealed partial class BlockView : UserControl
 
     // ------------------------------------------------------------------ helpers for x:Bind
 
-    /// <summary>The gutter column: two 22 DIP buttons and an 8 DIP gap before the content (<see cref="GutterColumnWidth"/>).</summary>
-    public const double GutterColumnWidth = 22 + 22 + 8;
+    /// <summary>The gutter column: the 24 DIP + button, the 28×30 drag handle and an 8 DIP gap before the content.</summary>
+    public const double GutterColumnWidth = 24 + Helpers.GripButton.GrabWidth + 8;
     public GridLength GutterWidth(bool isColumn) => new(isColumn ? 0 : GutterColumnWidth);
     public Thickness ChildIndent(bool isColumn, bool isSynced) => new(isColumn || isSynced ? 0 : 24, 0, 0, 0);
     public string PlaceholderFor(bool focused, string placeholder, bool heading) => focused || heading ? placeholder : "";

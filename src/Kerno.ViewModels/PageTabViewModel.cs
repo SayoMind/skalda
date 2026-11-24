@@ -124,6 +124,25 @@ public sealed partial class PageTabViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayIcon), nameof(HasIcon))] public partial string? Icon { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCover))] public partial string? Cover { get; set; }
     [ObservableProperty] public partial string Font { get; set; } = "sans";
+    /// <summary>The page background: a preset key or #RRGGBB; null = the theme's page colour.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Palette), nameof(HasBackground))] public partial string? Background { get; set; }
+
+    public bool HasBackground => Background is not null;
+
+    /// <summary>The page colour adapted to the current theme (null for the default page colour); the tab uses it too.</summary>
+    public Kerno.Core.Theming.PagePalette? Palette => Kerno.Core.Theming.PageColors.Adapt(Background, _main.IsDarkTheme);
+
+    /// <summary>The theme changed: the adapted colours change.</summary>
+    public void NotifyThemeChanged() => OnPropertyChanged(nameof(Palette));
+
+    /// <summary>Sets the page background (a preset key, #RRGGBB, or null/"default" for the theme colour). One undo step.</summary>
+    [RelayCommand]
+    public void SetBackground(string? value)
+    {
+        var normalized = Kerno.Core.Theming.PageColors.Normalize(value);
+        SetMeta(m => m with { Background = normalized }, "Page background");
+        Background = normalized;
+    }
     [ObservableProperty] public partial bool FullWidth { get; set; }
     [ObservableProperty] public partial bool SmallText { get; set; }
     [ObservableProperty] public partial bool Locked { get; set; }
@@ -163,6 +182,7 @@ public sealed partial class PageTabViewModel : ObservableObject
             Icon = m.Icon;
             Cover = m.Cover;
             CoverOffset = m.CoverOffset;
+            Background = Kerno.Core.Theming.PageColors.Normalize(m.Background);
             Font = m.Font;
             FullWidth = m.FullWidth;
             SmallText = m.SmallText;

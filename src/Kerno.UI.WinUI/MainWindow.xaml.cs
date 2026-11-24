@@ -42,7 +42,7 @@ public sealed partial class MainWindow : Window
 
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Search.PropertyChanged += Search_PropertyChanged;
-        RootGrid.ActualThemeChanged += (_, _) => { UpdateCaptionButtons(); ApplyAppearance(); };
+        RootGrid.ActualThemeChanged += (_, _) => { UpdateCaptionButtons(); ApplyAppearance(); RefreshAllTabColours(); };
         ViewModel.AppearanceChanged += (_, _) => ApplyAppearance();
         L.Service.LanguageChanged += OnLanguageChanged;
         AppTitleBar.FlowDirection = FlowDirection.LeftToRight; // the caption buttons stay on the right in every language
@@ -52,6 +52,7 @@ public sealed partial class MainWindow : Window
         SyncSelectedTab();
         // the profile card opens the account switcher (Windows 11 Start menu style); the avatar shows the photo when there is one
         ProfileButton.Flyout = Views.AccountSwitcher.Create(ViewModel.Identity);
+        UpdateSidebarToggleTip();
         ViewModel.Identity.PropertyChanged += Identity_PropertyChanged;
         UpdateProfileAvatar();
         Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
@@ -85,6 +86,7 @@ public sealed partial class MainWindow : Window
     {
         App.ApplyWinUiLanguage(L.Service.LanguageTag);
         Loc.Refresh();
+        UpdateSidebarToggleTip();
         ApplyFlowDirection();
         foreach (var item in Descendants(PageTabs).OfType<TabViewItem>()) LocalizeTabChrome(item);
     }
@@ -95,8 +97,10 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void TabItem_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is TabViewItem item) DispatcherQueue.TryEnqueue(() => LocalizeTabChrome(item));
+        if (sender is TabViewItem item) DispatcherQueue.TryEnqueue(() => { LocalizeTabChrome(item); HookTabColour(item); });
     }
+
+    private void PageTabs_Loaded(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => { SetUpWorkAreaSheet(); ApplySheetColour(); });
 
     private static void LocalizeTabChrome(DependencyObject item)
     {
@@ -186,6 +190,14 @@ public sealed partial class MainWindow : Window
     }
 
     private void SidebarScrim_Tapped(object sender, TappedRoutedEventArgs e) => ViewModel.IsSidebarOpen = false;
+
+    /// <summary>The sidebar button says what it will do: hide the sidebar, or show it.</summary>
+    private void UpdateSidebarToggleTip()
+    {
+        var text = L.T(ViewModel.IsSidebarOpen ? "shell.hideSidebar" : "shell.showSidebar");
+        ToolTipService.SetToolTip(SidebarToggleButton, text + @" (Ctrl+\)");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SidebarToggleButton, text);
+    }
 
     private float FlowDirectionSign() => RootGrid.FlowDirection == FlowDirection.RightToLeft ? -1f : 1f;
 
@@ -277,6 +289,7 @@ public sealed partial class MainWindow : Window
             case nameof(MainViewModel.Metrics):
             case nameof(MainViewModel.IsSidebarOpen):
                 ApplyLayout();
+                UpdateSidebarToggleTip();
                 // opening the sidebar: it slides in from the edge instead of popping up
                 if (ViewModel.IsSidebarOpen) { Helpers.Motion.Enter(Sidebar, 0); Helpers.Motion.SlideFromX(Sidebar, FlowDirectionSign() * -24); }
                 break;
@@ -293,6 +306,7 @@ public sealed partial class MainWindow : Window
 
     private void PageTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        ApplySheetColour();
         if (_syncingTabs) return;
         if (PageTabs.SelectedItem is PageTabViewModel tab) ViewModel.SelectedTab = tab;
     }

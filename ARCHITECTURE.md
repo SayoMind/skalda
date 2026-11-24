@@ -421,6 +421,22 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
 - **Motion** — `Services/AnimationConfigService` (speed multiplier, Windows animation setting) and `Helpers/Motion` (Enter, Pop,
   SlideFromX, EnableImplicitOffset on `ElementCompositionPreview` visuals). Every helper is a no-op when the multiplier is 0.
 
+## Surfaces (stage 13)
+
+- **Work-area sheet** — `MainWindow.Surface` styles the TabView's `TabContentPresenter` (corners, stroke, `ThemeShadow` with
+  `ShadowReceiver` as receiver, rounded composition clip) and paints it with the selected page's colour.
+- **Page layers** — `PageView`: fixed top bar; `PageBody` (clipped) holds `CoverArea` (bottom layer, parallax via
+  `GetScrollViewerManipulationPropertySet` + `ExpressionAnimation`) and the `Scroller` with `CoverSpacer` (transparent window on
+  the cover, cover actions) and `ContentSheet` (`SheetSurface` rounded background as its own layer so the icon is never
+  clipped). `PaperLayer` sits over the page, not hit-testable.
+- **Page colours** — `Kerno.Core/Theming/PageColors.Adapt(value, dark)` → `PagePalette` (background, text, secondary,
+  inactive-tab tint, strip). Stored in `pages.background` (schema v3). Tabs: per-item resources
+  (`TabViewItemHeaderBackground*`) + a RequestedTheme flip to re-resolve the visual-state brushes.
+- **Transparency off** — `AppearanceSettings.DisableTransparency`: `ApplyBackdrop` forces Solid, popup and sidebar brushes are
+  solid, tabs get opaque tints; `SettingsViewModel.TransparencyAllowed` disables the Experimental controls.
+- **Sidebar plates** — `SidebarViewModel.UpdateGroups` sets `PageNodeViewModel.GroupPosition`; `Bind.Group*` map it to the
+  `TreeViewItem` background, stroke, corners and margins (template `TemplateBinding`s); presenter margin `4,0` so rows touch.
+
 ## Performance and safety rules
 
 - **Big content is virtualized or paged** (measured in Stage 7 on a vault with a 2,000-block page, a

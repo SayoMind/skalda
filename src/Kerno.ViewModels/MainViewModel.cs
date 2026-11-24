@@ -94,6 +94,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial string StorageStatus { get; set; }
 
+    /// <summary>The effective theme is dark (reported by the window, which knows the system theme). Page colours adapt to it.</summary>
+    [ObservableProperty] public partial bool IsDarkTheme { get; set; }
+
+    partial void OnIsDarkThemeChanged(bool value)
+    {
+        foreach (var t in Tabs) t.NotifyThemeChanged();
+    }
+
     private string StorageStatusText() => _caps.IsSupported
         ? L.T("status.storageReady", _caps.SqliteVersion, _caps.HasFts5 ? L.T("common.on") : L.T("common.off"))
         : L.T("status.storageUnavailable", _caps.Error);

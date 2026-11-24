@@ -20,6 +20,12 @@ public sealed partial class PageView : UserControl
         Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
         Loaded += (_, _) => FocusTitleIfNew();
         Loaded += (_, _) => Helpers.Motion.Enter(Scroller);
+        _colorFlyout = PageColorPicker.Create(() => Tab);
+        // the cover drifts up while scrolling: it must stay inside the body and never draw over the top bar
+        PageBody.SizeChanged += (_, e) => PageBody.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+        PageColorButton.Flyout = _colorFlyout;
+        Loaded += (_, _) => { StartCoverParallax(); ApplyPaper(); if (Tab is not null) { Tab.Main.AppearanceChanged -= Main_AppearanceChanged; Tab.Main.AppearanceChanged += Main_AppearanceChanged; } };
+        Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AppearanceChanged -= Main_AppearanceChanged; };
         Loaded += (_, _) => { if (Tab is not null) { Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged; } };
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; _saveFade?.Stop(); };
     }
@@ -282,4 +288,37 @@ public sealed partial class PageView : UserControl
         sb.Children.Add(anim);
         sb.Begin();
     }
+
+    // ------------------------------------------------------------------ paper texture and cover layering
+
+    private void Main_AppearanceChanged(object? sender, EventArgs e) => ApplyPaper();
+
+    /// <summary>The paper layer follows Settings → Appearance → "Paper effect on the page".</summary>
+    private void ApplyPaper() => Paper.IsOn = Tab?.Main.Settings.PaperTexture ?? true;
+
+    /// <summary>
+    /// The cover layer drifts up at 0.35× the scroll speed while the sheet moves at full speed, so the sheet slides over
+    /// the cover and hides it (as in Notion). An expression animation on the composition thread reads the scroll offset:
+    /// no work on the UI thread while scrolling. With animations off the cover simply stays where it is.
+    /// </summary>
+    private void StartCoverParallax()
+    {
+        try
+        {
+            var factor = Services.AnimationConfigService.IsEnabled ? 0.35f : 0f;
+            var scroll = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetScrollViewerManipulationPropertySet(Scroller);
+            var cover = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CoverArea);
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(CoverArea, true);
+            var expression = cover.Compositor.CreateExpressionAnimation("Vector3(0, scroll.Translation.Y * factor, 0)");
+            expression.SetReferenceParameter("scroll", scroll);
+            expression.SetScalarParameter("factor", factor);
+            cover.StartAnimation("Translation", expression);
+        }
+        catch (Exception ex) { Kerno.Core.Diagnostics.Log.Info($"Cover parallax not available: {ex.Message}"); }
+    }
+
+    private readonly Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase _colorFlyout;
+
+    /// <summary>"Page background…" in the page menu opens the same picker under the palette button.</summary>
+    private void PageColorMenu_Click(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => _colorFlyout.ShowAt(PageColorButton));
 }

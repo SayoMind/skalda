@@ -70,7 +70,9 @@ public sealed record PageMeta(
     bool SmallText = false,
     bool FullWidth = false,
     bool Locked = false,
-    string? FavoriteKey = null)
+    string? FavoriteKey = null,
+    /// <summary>Page background: a preset key of <see cref="Theming.PageColors"/> or <c>#RRGGBB</c>; null = the theme default.</summary>
+    string? Background = null)
 {
     public static readonly PageMeta Default = new();
 }

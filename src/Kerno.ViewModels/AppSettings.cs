@@ -68,6 +68,13 @@ public sealed class AppearanceSettings
     [JsonPropertyName("gradient")] public ThemeSpec Gradient { get; set; } = new ThemeSpec { Name = "Aurora" }.Normalize();
     /// <summary>Themes the user saved.</summary>
     [JsonPropertyName("myThemes")] public List<ThemeSpec> MyThemes { get; set; } = [];
+    /// <summary>A subtle paper texture on the page (procedural, drawn above the page colour; never on the window chrome).</summary>
+    [JsonPropertyName("paperTexture")] public bool PaperTexture { get; set; } = true;
+    /// <summary>
+    /// No transparency anywhere: no window material, opaque sidebar, tab strip, menus, flyouts and dialogs. The light/dark
+    /// theme and the gradient palette still apply, as solid colours.
+    /// </summary>
+    [JsonPropertyName("disableTransparency")] public bool DisableTransparency { get; set; }
     /// <summary>Animations on (they also follow the Windows "Animation effects" setting).</summary>
     [JsonPropertyName("animations")] public bool Animations { get; set; } = true;
     /// <summary>Duration multiplier of every animation: 0 (off), 0.5 (snappy), 1 (standard), 1.5 (smooth), 2 (slow).</summary>

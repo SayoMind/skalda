@@ -23,6 +23,30 @@ public sealed partial class SettingsViewModel
         set => Set(BackdropIndex, Math.Clamp(value, 0, BackdropKinds.All.Count - 1), v => Ap.Backdrop = BackdropKinds.All[v], ApplyMaterial);
     }
 
+    /// <summary>Paper texture on the page (main appearance block).</summary>
+    public bool PaperTexture { get => Ap.PaperTexture; set => Set(PaperTexture, value, v => Ap.PaperTexture = v, () => _main.NotifyAppearanceChanged()); }
+
+    /// <summary>
+    /// "Turn off transparency completely": no system backdrop, every surface opaque. The material and transparency controls of
+    /// the Experimental section are disabled while it is on.
+    /// </summary>
+    public bool DisableAllTransparency
+    {
+        get => Ap.DisableTransparency;
+        set => Set(DisableAllTransparency, value, v => Ap.DisableTransparency = v, () =>
+        {
+            OnPropertyChanged(nameof(TransparencyAllowed));
+            OnPropertyChanged(nameof(TransparencyNotice));
+            ApplyMaterial();
+        });
+    }
+
+    /// <summary>The material, tint and translucency controls can be used (transparency is not turned off).</summary>
+    public bool TransparencyAllowed => !Ap.DisableTransparency;
+
+    /// <summary>Shown in the Experimental section while transparency is off.</summary>
+    public string TransparencyNotice => Ap.DisableTransparency ? _loc["thm.transparencyOffNotice"] : "";
+
     public bool TranslucentSidebar { get => Ap.TranslucentSidebar; set => Set(TranslucentSidebar, value, v => Ap.TranslucentSidebar = v, ApplyMaterial); }
     public bool TranslucentPopups { get => Ap.TranslucentPopups; set => Set(TranslucentPopups, value, v => Ap.TranslucentPopups = v, ApplyMaterial); }
 
@@ -43,7 +67,7 @@ public sealed partial class SettingsViewModel
     public void ReportBackdropFallback(string? notice) => BackdropNotice = notice;
 
     /// <summary>The sliders only matter for Mica, Mica Alt and Acrylic.</summary>
-    public bool BackdropHasTint => BackdropIndex != 3;
+    public bool BackdropHasTint => BackdropIndex != 3 && TransparencyAllowed;
 
     private void ApplyMaterial()
     {
@@ -129,6 +153,7 @@ public sealed partial class SettingsViewModel
 
     public void ReportEffectiveTheme(bool dark)
     {
+        _main.IsDarkTheme = dark;
         if (IsDarkNow == dark) return;
         IsDarkNow = dark;
         OnPropertyChanged(nameof(ContrastSummary));
@@ -281,6 +306,8 @@ public sealed partial class SettingsViewModel
         Ap.Density = d.Density;
         Ap.LimitTextWidth = d.LimitTextWidth;
         Ap.Animations = d.Animations;
+        Ap.PaperTexture = d.PaperTexture;
+        Ap.DisableTransparency = d.DisableTransparency;
         Ap.AnimationSpeed = d.AnimationSpeed;
         _main.Theme = AppSettings.ThemeSystem; // saves
         ApplyAppearance();

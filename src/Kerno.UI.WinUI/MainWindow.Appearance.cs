@@ -37,6 +37,7 @@ public sealed partial class MainWindow
             ApplyGradient(ap, dark);
             ApplyPopupMaterial(ap, dark);
             Sidebar.Background = ViewModel.Metrics.SidebarOverlay ? new SolidColorBrush(SolidBase(dark)) : SidebarBrush();
+            RefreshAllTabColours();
         }
         finally { _applyingAppearance = false; }
     }
@@ -45,7 +46,8 @@ public sealed partial class MainWindow
 
     private void ApplyBackdrop(AppearanceSettings ap, bool dark)
     {
-        var requested = BackdropKinds.Normalize(ap.Backdrop);
+        // "Turn off transparency completely": no system backdrop at all, the window is a solid colour
+        var requested = ap.DisableTransparency ? BackdropKinds.Solid : BackdropKinds.Normalize(ap.Backdrop);
         var supported = KernoBackdrop.IsSupported(requested);
         var effective = supported ? requested : BackdropKinds.Solid;
         ViewModel.Settings.ReportBackdropFallback(supported ? null : L.T("thm.unsupported", L.T(requested switch
@@ -132,9 +134,11 @@ public sealed partial class MainWindow
     private Brush? SidebarBrush()
     {
         var ap = ViewModel.Appearance;
-        if (ap.TranslucentSidebar) return null;
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
         var c = SolidBase(dark);
+        // without transparency the sidebar is solid; with a gradient it shows the (opaque) gradient layer behind it
+        if (ap.DisableTransparency) return ap.Gradient.Enabled ? null : new SolidColorBrush(c);
+        if (ap.TranslucentSidebar) return null;
         return new SolidColorBrush(ap.Gradient.Enabled ? Color.FromArgb(153, c.R, c.G, c.B) : c);
     }
 
@@ -152,7 +156,8 @@ public sealed partial class MainWindow
 
     private void ApplyPopupMaterial(AppearanceSettings ap, bool dark)
     {
-        var popup = PopupBrush(ap.TranslucentPopups, dark);
+        var translucent = ap.TranslucentPopups && !ap.DisableTransparency;
+        var popup = PopupBrush(translucent, dark);
         SearchPanelBorder.Background = popup;
         TrashPanelBorder.Background = popup;
         // the settings menu is chrome: gradient when there is one, otherwise the popup material; its content stays opaque
@@ -165,8 +170,9 @@ public sealed partial class MainWindow
             {
                 if (Application.Current.Resources.ThemeDictionaries.TryGetValue(key, out var d) && d is ResourceDictionary dict)
                 {
-                    dict["FlyoutPresenterBackground"] = PopupBrush(ap.TranslucentPopups, isDark);
-                    dict["MenuFlyoutPresenterBackground"] = PopupBrush(ap.TranslucentPopups, isDark);
+                    dict["FlyoutPresenterBackground"] = PopupBrush(translucent, isDark);
+                    dict["MenuFlyoutPresenterBackground"] = PopupBrush(translucent, isDark);
+                    dict["KernoPopupBackground"] = PopupBrush(translucent, isDark);
                 }
             }
         }

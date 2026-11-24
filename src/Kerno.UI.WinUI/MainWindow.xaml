@@ -48,10 +48,11 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="140" />
             </Grid.ColumnDefinitions>
-            <Button x:Name="SidebarToggleButton" AutomationProperties.AutomationId="SidebarToggleButton" h:Loc.AutomationName="shell.toggleSidebar"
-                    h:Loc.Tooltip="shell.toggleSidebar" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
-                    h:Toolbar.Kind="Subtle" Width="32" Padding="0" Margin="6,0,0,0">
-                <FontIcon Glyph="&#xE700;" FontSize="14" />
+            <Button x:Name="SidebarToggleButton" AutomationProperties.AutomationId="SidebarToggleButton" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
+                    h:Toolbar.Kind="Subtle" Width="32" Padding="0" Margin="6,0,0,0" VerticalAlignment="Center">
+                <!-- a window outline with the side panel on the left: filled while the sidebar is open, outlined when it is closed -->
+                <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Data="{x:Bind h:Bind.SidebarIcon(ViewModel.IsSidebarOpen), Mode=OneWay}" />
             </Button>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0,0,0">
                 <PathIcon Data="M3,2 L5.5,2 L5.5,7 L10.5,2 L13.5,2 L8,8 L13.5,14 L10.5,14 L5.5,9 L5.5,14 L3,14 Z" Width="16" Height="16" />
@@ -169,7 +170,17 @@
                                 <DataTemplate x:DataType="vm:PageNodeViewModel">
                                     <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
                                                   AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}"
+                                                  Background="{x:Bind h:Bind.GroupBrush(GroupPosition), Mode=OneWay}"
+                                                  BorderBrush="{x:Bind h:Bind.GroupStroke(GroupPosition), Mode=OneWay}"
+                                                  BorderThickness="{x:Bind h:Bind.GroupBorder(GroupPosition), Mode=OneWay}"
+                                                  CornerRadius="{x:Bind h:Bind.GroupCorners(GroupPosition), Mode=OneWay}"
+                                                  Margin="{x:Bind h:Bind.GroupMargin(GroupPosition), Mode=OneWay}"
                                                   AllowDrop="True" DragOver="Node_DragOver" Drop="Node_Drop" DragLeave="Node_DragLeave" Loaded="TreeItem_Loaded">
+                                        <TreeViewItem.Resources>
+                                            <!-- rows touch (no 2 DIP gaps) so a branch's plate is one surface; the padding keeps the row height -->
+                                            <Thickness x:Key="TreeViewItemPresenterMargin">4,0</Thickness>
+                                            <Thickness x:Key="TreeViewItemPresenterPadding">0,5,0,7</Thickness>
+                                        </TreeViewItem.Resources>
                                         <TreeViewItem.ContextFlyout>
                                             <MenuFlyout>
                                                 <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind AddSubpageCommand}" />
@@ -270,14 +281,17 @@
             <!-- Content -->
             <!-- Behind the content: makes the workspace opaque when the gradient is limited to the window frame -->
             <Grid x:Name="WorkArea" Grid.Column="2" Background="Transparent">
+                <!-- receives the sheet's ThemeShadow (the chrome under the raised work area) -->
+                <Grid x:Name="ShadowReceiver" Background="Transparent" IsHitTestVisible="False" />
                 <!-- Frame zone: the tab strip gets the solid base color; workspace zone: the gradient shows behind it -->
                 <Border x:Name="ContentVeil" Height="40" VerticalAlignment="Top" CornerRadius="8,0,0,0" Visibility="Collapsed" />
                 <!-- Empty state: an opaque page surface under the tab strip -->
-                <Border x:Name="EmptyPageSurface" Margin="0,40,0,0" Background="{ThemeResource KernoPageBackground}"
+                <Border x:Name="EmptyPageSurface" Margin="0,40,6,6" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource KernoPageBackground}"
                         Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}" />
                 <TabView x:Name="PageTabs" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
                          SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
-                         IsAddTabButtonVisible="False" CanReorderTabs="True" TabWidthMode="SizeToContent" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
+                         IsAddTabButtonVisible="False" CanReorderTabs="True" TabWidthMode="SizeToContent" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                         Margin="0,0,6,6" Loaded="PageTabs_Loaded">
                     <TabView.Resources>
                         <!-- Active tab: opaque, the same color as the page it opens (the content presenter uses the same brush).
                              Inactive tabs: translucent like the window chrome, a soft highlight on hover. -->
@@ -322,10 +336,14 @@
                                     <Grid ColumnSpacing="8" VerticalAlignment="Center">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                        <!-- the page colour as a thin strip (only for coloured pages) -->
+                                        <Border Width="3" Height="16" CornerRadius="2" VerticalAlignment="Center" AutomationProperties.AutomationId="TabColorStrip"
+                                                Background="{x:Bind h:Bind.TabStrip(Palette), Mode=OneWay}" Visibility="{x:Bind h:Bind.VisibleIfPalette(Palette), Mode=OneWay}" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                     </Grid>
                                 </TabViewItem.Header>
                                 <views:PageView Tab="{x:Bind}" />

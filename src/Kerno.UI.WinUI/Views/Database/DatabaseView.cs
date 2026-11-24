@@ -507,7 +507,7 @@ public sealed partial class DatabaseView : UserControl
         return cell;
     }
 
-    private const double HandleColumn = 28, SelectColumn = 40;
+    private const double HandleColumn = 36, SelectColumn = 40;
     private readonly HashSet<string> _selectedRows = [];
 
     private FrameworkElement FreezeLead(FrameworkElement cell)
@@ -523,18 +523,17 @@ public sealed partial class DatabaseView : UserControl
     /// <summary>The drag handle: drag it onto another row to move the row there (only when the view is not sorted); a click opens the row menu.</summary>
     private FrameworkElement RowHandle(RowViewModel row)
     {
-        var handle = new Button
+        // 28×30 grab area with six dots and the move cursor
+        var handle = new Helpers.GripButton
         {
-            Content = DbUi.Glyph("\uE784", 12), Width = 24, MinWidth = 0, Height = 32, MinHeight = 0, Padding = new Thickness(0),
-            Background = DbUi.Transparent, BorderThickness = new Thickness(0), CornerRadius = Helpers.Toolbar.Radius,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.55, Tag = "hover-affordance",
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Tag = "hover-affordance",
         };
         AutomationProperties.SetAutomationId(handle, "RowHandle");
         AutomationProperties.SetName(handle, L.T("db.dragRow"));
         ToolTipService.SetToolTip(handle, L.T("db.dragRow"));
         handle.Flyout = RowMenu(row);
         handle.PointerEntered += (_, _) => handle.Opacity = 1;
-        handle.PointerExited += (_, _) => handle.Opacity = 0.55;
+        handle.PointerExited += (_, _) => handle.Opacity = 0.7;
         if (!ReadOnly && Vm.Sorts.Count == 0)
         {
             handle.CanDrag = true;

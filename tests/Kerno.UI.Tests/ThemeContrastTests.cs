@@ -75,8 +75,11 @@ public class ThemeContrastTests
         var tabs = Relative(s, s.ById("PageTabs"));
         var window = s.MainWindow.BoundingRectangle;
         Assert.True(window.Bottom - (tabs.Bottom + window.Top) < 20, $"the page reaches the bottom of the window (tabs end {tabs.Bottom}, window {window.Height})");
-        var sample = bmp.GetPixel(tabs.Right - 30, tabs.Bottom - 12);
+        // inside the raised sheet (it has 6 DIPs of room on the right and bottom), away from its rounded corner
+        var sample = bmp.GetPixel(Math.Min(tabs.Right, bmp.Width) - 40, Math.Min(tabs.Bottom, bmp.Height) - 40);
         var expected = theme == "light" ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 0x1E, 0x1E, 0x1E);
-        Assert.True(sample.ToArgb() == expected.ToArgb(), $"page surface {sample} should be {expected} in {theme} (gradient {gradient})");
+        // the paper texture may shift a channel by up to ~3 %; a gradient or the wallpaper would shift it far more
+        var off = Math.Max(Math.Abs(sample.R - expected.R), Math.Max(Math.Abs(sample.G - expected.G), Math.Abs(sample.B - expected.B)));
+        Assert.True(off <= 10, $"page surface {sample} should be {expected} (±10 for the paper texture) in {theme} (gradient {gradient})");
     }
 }

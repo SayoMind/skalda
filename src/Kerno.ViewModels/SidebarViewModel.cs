@@ -27,11 +27,20 @@ public sealed partial class PageNodeViewModel : ObservableObject
     [ObservableProperty] public partial bool IsFavorite { get; set; }
     [ObservableProperty] public partial bool IsExpanded { get; set; }
     [ObservableProperty] public partial bool IsActive { get; set; }
+    /// <summary>
+    /// Where this row sits on the shared backdrop of an expanded top-level branch: the parent and all its visible descendants
+    /// share one rounded plate (top row, middle rows, last row). <see cref="TreeGroupPosition.None"/> outside a group.
+    /// </summary>
+    [ObservableProperty] public partial TreeGroupPosition GroupPosition { get; set; }
 
     public string DisplayTitle => Title.Length == 0 ? L.T("common.untitled") : Title;
     public string DisplayIcon => Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : IsDatabase ? "🗃️" : "📄";
 
-    partial void OnIsExpandedChanged(bool value) => _sidebar.SetExpanded(Id, value);
+    partial void OnIsExpandedChanged(bool value)
+    {
+        _sidebar.SetExpanded(Id, value);
+        _sidebar.UpdateGroups();
+    }
 
     [RelayCommand] private void Open() => _sidebar.Main.OpenPage(Id);
     [RelayCommand] private void AddSubpage() => _sidebar.Main.CreatePage(Id);
@@ -103,6 +112,50 @@ public sealed partial class SidebarViewModel : ObservableObject
         {
             _refreshing = false;
         }
+        UpdateGroups();
+    }
+
+    /// <summary>
+    /// Recomputes the shared backdrops of the tree: an expanded top-level page (or board) with children is the top of a group,
+    /// its visible descendants (through expanded sub-pages, at any depth) are the middle, the last visible one the bottom.
+    /// One plate per root branch: deeper levels never get boxes of their own.
+    /// </summary>
+    internal void UpdateGroups()
+    {
+        if (_refreshing) return;
+        foreach (var root in Pages)
+        {
+            var visible = new List<PageNodeViewModel>();
+            if (root.IsExpanded && root.Children.Count > 0) CollectVisible(root.Children, visible);
+            if (visible.Count == 0) { SetGroup(root, TreeGroupPosition.None); continue; }
+            root.GroupPosition = TreeGroupPosition.Top;
+            for (var i = 0; i < visible.Count; i++)
+                visible[i].GroupPosition = i == visible.Count - 1 ? TreeGroupPosition.Bottom : TreeGroupPosition.Middle;
+            ClearHidden(root.Children);
+        }
+    }
+
+    private static void CollectVisible(IEnumerable<PageNodeViewModel> nodes, List<PageNodeViewModel> into)
+    {
+        foreach (var n in nodes)
+        {
+            into.Add(n);
+            if (n.IsExpanded) CollectVisible(n.Children, into);
+        }
+    }
+
+    /// <summary>Children of collapsed sub-pages are not on screen: they leave the group.</summary>
+    private static void ClearHidden(IEnumerable<PageNodeViewModel> nodes)
+    {
+        foreach (var n in nodes)
+            if (!n.IsExpanded) foreach (var c in n.Children) SetGroup(c, TreeGroupPosition.None);
+            else ClearHidden(n.Children);
+    }
+
+    private static void SetGroup(PageNodeViewModel node, TreeGroupPosition position)
+    {
+        node.GroupPosition = position;
+        foreach (var c in node.Children) SetGroup(c, TreeGroupPosition.None);
     }
 
     internal void UpdateActive()
@@ -188,3 +241,6 @@ public sealed partial class SidebarViewModel : ObservableObject
         }
     }
 }
+
+/// <summary>A row's place on the shared backdrop of an expanded sidebar branch.</summary>
+public enum TreeGroupPosition { None, Top, Middle, Bottom }

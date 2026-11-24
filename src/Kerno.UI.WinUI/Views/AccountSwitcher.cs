@@ -24,7 +24,6 @@ internal static class AccountSwitcher
         var style = new Style(typeof(FlyoutPresenter));
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
         style.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(8)));
-        style.Setters.Add(new Setter(Control.BackgroundProperty, Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"]));
         style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 400.0));
         flyout.FlyoutPresenterStyle = style;
         flyout.Opening += (_, _) => flyout.Content = Build(identity, flyout);

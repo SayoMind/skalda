@@ -32,7 +32,8 @@ public class ShellFlowTests
         using var s = new AppSession();
         CreatePage(s, "Roadmap");
         Assert.NotNull(s.ByName("Roadmap", s.ById("PageTabs")));
-        Assert.NotNull(s.ByName("Roadmap", s.ById("PageScroller"))); // breadcrumb
+        // the breadcrumb in the fixed top bar (a button named after the page)
+        Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button).And(cf.ByName("Roadmap"))) is not null), "breadcrumb");
     }
 
     [Fact]

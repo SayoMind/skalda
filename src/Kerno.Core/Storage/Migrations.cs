@@ -173,6 +173,11 @@ public static class Migrations
         CREATE INDEX ix_revisions_page  ON revisions(page_id, timestamp);
         CREATE INDEX ix_revisions_block ON revisions(block_id, timestamp);
         """,
+
+        // ---- v3: a background colour per page (a preset key or #RRGGBB; NULL = the theme's page colour) ----
+        """
+        ALTER TABLE pages ADD COLUMN background TEXT;
+        """,
     ];
 
     /// <summary>Applies pending migrations, each in its own transaction. Returns the resulting version.</summary>

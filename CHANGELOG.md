@@ -5,6 +5,27 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.4.1-pre-alpha.6] - 2026-11-24
+
+A tactile, calmer look: the page floats above the window like a sheet, the cover slides under the text as you scroll, a faint
+paper texture, colours for pages and their tabs, and a switch that turns every transparency off.
+
+### Added
+- **Page colours**: eleven calm presets (warm paper, sand, peach, dusty rose, lavender, sky, ocean, mint, sage, lemon,
+  graphite) or any colour, from a palette button in the page bar or the page menu. Colours adapt to the light and dark theme
+  and keep text readable; the page's tabs show the colour (a soft tint when inactive, the page colour when active).
+- **Paper effect** on the page (Settings → Appearance), a faint procedural texture of thick paper.
+- **Turn off transparency completely** (Settings → Appearance): no window material or blur anywhere, solid sidebar, tabs,
+  menus and dialogs; the theme and colour palette stay.
+
+### Changed
+- The work area is a raised sheet with Windows 11 corners, a soft shadow and a thin border.
+- The cover stays behind and the page slides over it as you scroll; the page icon scrolls away with the page; the page bar
+  stays at the top.
+- An expanded board or page and its sub-pages share one rounded plate in the sidebar.
+- The sidebar button is an outline side-panel icon that shows whether the sidebar is open.
+- Drag handles are bigger (28×30) with six dots and the move cursor, without ever touching check boxes.
+
 ## [0.4.0-pre-alpha.5] - 2026-11-24
 
 People, polish and speed: every person on the PC gets a vault of their own and switches from the sidebar, a full profile with

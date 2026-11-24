@@ -18,6 +18,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 10. Identity (local + Samba/Windows AD), comments, revision history (`v0.3.0-pre-alpha.3`) | ✅ Done (2026-11-24) |
 | 11. Audit: logging, crash fixes, themes, layout, databases/templates/examples (`v0.3.1-pre-alpha.4`) | ✅ Done (2026-11-24) |
 | 12. UI geometry, per-user vaults, Windows 11 account switcher, profile editor, autosave, animations, 12 languages | ✅ Done (2026-11-24) |
+| 13. Visual polish: floating work area, cover layering, paper texture, page colours and tabs, sidebar plates, no-transparency mode | ✅ Done (2026-11-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -58,6 +59,52 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 13 — Visual polish: floating work area, cover layering, paper, page colours, no-transparency mode ✅ (2026-11-24)
+
+1. **Floating work area** (`MainWindow.Surface`): the tab view's content presenter is a raised sheet — 8 DIP corners like the
+   Windows 11 window, a 1 DIP card stroke, a `ThemeShadow` (translation Z 24) cast on a receiver behind it, a rounded
+   composition clip for the page, and 6 DIPs of room on the right and bottom so corners and shadow are visible. The selected
+   tab uses the page colour and joins the sheet; the empty state uses the same card.
+2. **Cover under the sheet** (`PageView`): the top bar is fixed; the cover is the bottom layer of the page body and drifts up
+   at 0.35× the scroll speed (an `ExpressionAnimation` on the composition thread reading the scroll viewer's manipulation
+   property set; 0× when animations are off); the content sheet (title, text, tables, databases) scrolls at full speed with
+   12 DIP rounded top corners, a soft upward shadow onto the cover and a 24 DIP overlap, so it slides over the cover and hides
+   it. The page emoji straddles the edge and scrolls away with the page. The body is clipped, so the drifting cover never
+   draws over the top bar (found on a screenshot).
+3. **Paper texture** (`Kerno.Core/Theming/PaperTexture`, `Views/PaperLayer`): a seamless 256×256 tile generated at start
+   (fine periodic pulp, blurred micro-grain, a few hundred wrap-around fibres; no image files), painted as dark ink at 3 %
+   (light theme) or light ink at 2 % (dark theme) by a grid of images sharing one bitmap; never hit-testable. Settings →
+   Appearance → "Paper effect on the page" (on by default, per person, instant). A first version had visible blotches on
+   white pages; the pulp was made finer and weaker and the grain blurred.
+4. **Page colours** (`PageColors`, schema **v3** `pages.background`, `PageMeta.Background`): eleven presets (warm paper, sand,
+   peach, dusty rose, lavender, sky, ocean, mint, sage, lemon, graphite) or any `#RRGGBB`, adapted in OKLCH — a pastel of
+   the hue in the light theme, a deep muted tone in the dark theme — with text at ≥ 7:1 and secondary text at ≥ 4.5:1.
+   `PageTabViewModel.Background/Palette/SetBackground` (one undo step, saved with the page); `MainViewModel.IsDarkTheme` makes
+   palettes follow the theme. UI: a palette button in the page top bar and "Page background…" in the page menu open
+   `Views/PageColorPicker` (swatches as they will look, a compact `ColorPicker` with HEX, reset). Tabs: inactive tabs get a
+   soft tint of their page (stronger on hover), the selected one the page colour, plus a 3 DIP accent strip; the brushes go
+   into each tab's resources and a theme flip makes the template's visual states re-read them.
+5. **One plate per expanded branch** (`SidebarViewModel.UpdateGroups`, `TreeGroupPosition`): an expanded top-level page or
+   board and every visible descendant share one rounded (8 DIP) card-coloured plate with a 1 DIP stroke — top row, middle
+   rows, last row; deeper levels join the same plate (no boxes in boxes); rows touch (presenter margin 4,0). Collapsing
+   removes it.
+6. **Sidebar button**: an outline window-with-side-panel `PathIcon` (filled panel while the sidebar is open, outlined when it
+   is closed), with "Hide the sidebar" / "Show the sidebar" tips.
+7. **Bigger drag handles** (`Helpers/GripButton`): 28×30 DIP grab area, six 16 DIP grip dots, the move cursor, a 6 DIP rounded
+   hover fill; the block gutter column grew to 60 DIPs (24 + 28 + 8) and the table handle column to 36 DIPs, so nothing
+   overlaps the check box (checked by UI tests).
+8. **"Turn off transparency completely"** (`AppearanceSettings.DisableTransparency`, main appearance block): no system backdrop
+   (`SystemBackdrop = null`), solid window, sidebar, settings menu, search and trash panels, menus and flyouts (the popup
+   brushes, the account switcher now follows them), opaque tab tints; theme and gradient keep working as solid colours.
+   In Experimental the material, tint, luminosity and translucency controls are disabled with an explanation.
+
+**Tests**: Core — `PageColorTests` (36: contrast and lightness bands for every preset and odd colours, hue kept, storage,
+undo, schema v3), `PaperTextureTests` (seamless, soft, deterministic); ViewModels — `VisualPolishTests` (tab palette in both
+themes, undo, restart; transparency switch disables the material controls; paper switch; branch plate positions);
+UI — `VisualPolishUiTests` (cover visible then covered after scrolling, read from pixels, and the emoji scrolls away; the
+colour picker sets and resets; the handle is ≥ 28×30 DIPs with a gap before the check box; the transparency switch is
+saved and disables the Experimental controls; an expanded board's rows touch). All new strings in 12 languages.
 
 ## Stage 12 — UI polish without overlaps, per-user vaults, profile, autosave, animations, translations ✅ (2026-11-24)
 
