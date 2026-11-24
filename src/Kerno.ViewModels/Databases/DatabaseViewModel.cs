@@ -17,10 +17,10 @@ public sealed record ViewTab(string Id, string Name, string Type)
     public string Glyph => Type switch
     {
         ViewTypes.Board => "",
-        ViewTypes.Gallery => "",
+        ViewTypes.Gallery => "",
         ViewTypes.List => "",
         ViewTypes.Calendar => "",
-        ViewTypes.Timeline => "",
+        ViewTypes.Timeline => "",
         _ => "",
     };
 }

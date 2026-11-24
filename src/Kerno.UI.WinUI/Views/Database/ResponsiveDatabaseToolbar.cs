@@ -117,7 +117,7 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         {
             var label = DbUi.Text(t.Label, 14, trim: false);
             var icon = new Grid { Width = 16, Height = 16 };
-            icon.Children.Add(new FontIcon { Glyph = t.Glyph, FontSize = IconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            icon.Children.Add(Kerno.UI.WinUI.Helpers.Icons.FromGlyph(t.Glyph, IconSize));
             if (t.Active) icon.Children.Add(Badge());
             var b = Toolbar.Subtle(new Button { Content = DbUi.Row(6, icon, label) });
             if (t.Active) b.Foreground = DbUi.Res("AccentTextFillColorPrimaryBrush");
@@ -131,7 +131,7 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         }
 
         var actionsIcon = new Grid { Width = 16, Height = 16 };
-        actionsIcon.Children.Add(new FontIcon { Glyph = "", FontSize = IconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        actionsIcon.Children.Add(Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", IconSize));
         if (tools.Any(t => t.Active)) actionsIcon.Children.Add(Badge());
         _actions = Toolbar.Subtle(new Button { Content = actionsIcon, Width = Toolbar.Height, Padding = new Thickness(0) });
         AutomationProperties.SetAutomationId(_actions, "DatabaseActionsButton");
@@ -198,7 +198,7 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
     private static Grid SearchIcon(bool active)
     {
         var g = new Grid { Width = 16, Height = 16 };
-        g.Children.Add(new FontIcon { Glyph = "", FontSize = IconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        g.Children.Add(Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", IconSize));
         if (active) g.Children.Add(Badge());
         return g;
     }

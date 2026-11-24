@@ -32,8 +32,9 @@ public class ShellFlowTests
         using var s = new AppSession();
         CreatePage(s, "Roadmap");
         Assert.NotNull(s.ByName("Roadmap", s.ById("PageTabs")));
-        // the breadcrumb in the fixed top bar (a button named after the page)
-        Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button).And(cf.ByName("Roadmap"))) is not null), "breadcrumb");
+        // a root page has no breadcrumbs: its name is on the tab and in the title, not a third time above the title
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageTitleBox").AsTextBox().Text == "Roadmap"), "the title");
+        Assert.Null(s.ById("PageTabs").FindFirstDescendant(cf => cf.ByAutomationId("Breadcrumbs"))?.FindFirstDescendant(cf => cf.ByName("Roadmap")));
     }
 
     [Fact]
@@ -81,7 +82,7 @@ public class ShellFlowTests
     public void Search_Escape_Closes()
     {
         using var s = new AppSession();
-        s.ById("TitleSearchButton").AsButton().Invoke();
+        s.ById("SidebarSearchButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("SearchBox")?.Properties.HasKeyboardFocus.ValueOrDefault == true));
         Kbd.Type("zzzz-no-such-text");
         Assert.NotNull(s.ById("SearchNoResults"));

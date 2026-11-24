@@ -139,7 +139,7 @@ public static class DisplayFormat
         PropertyTypes.Phone => "",
         PropertyTypes.Files => "",
         PropertyTypes.Relation => "",
-        PropertyTypes.Rollup => "",
+        PropertyTypes.Rollup => "",
         PropertyTypes.Formula => "",
         _ => "",
     };

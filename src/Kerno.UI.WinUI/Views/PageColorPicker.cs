@@ -67,7 +67,7 @@ internal static class PageColorPicker
         custom.IsExpanded = tab.Background is { } b && b.StartsWith('#');
         root.Children.Add(custom);
 
-        var reset = Toolbar.Subtle(new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new FontIcon { Glyph = "", FontSize = 14 }, new TextBlock { Text = L.T("pagecolor.reset") } } } });
+        var reset = Toolbar.Subtle(new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", 14), new TextBlock { Text = L.T("pagecolor.reset") } } } });
         AutomationProperties.SetAutomationId(reset, "PageColorReset");
         reset.IsEnabled = tab.Background is not null;
         reset.Click += (_, _) => { tab.SetBackgroundCommand.Execute(PageColors.Default); flyout.Hide(); };
@@ -81,7 +81,7 @@ internal static class PageColorPicker
         var name = L.T("pagecolor." + key);
         var circle = new Grid { Width = 32, Height = 32 };
         circle.Children.Add(new Border { CornerRadius = new CornerRadius(16), Background = fill, BorderBrush = Res(selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(selected ? 2 : 1) });
-        if (selected) circle.Children.Add(new FontIcon { Glyph = "", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        if (selected) circle.Children.Add(Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", 12));
         var b = new Button
         {
             Content = circle, Width = 40, Height = 40, Padding = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),

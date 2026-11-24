@@ -38,7 +38,9 @@ internal sealed class Indexer(Vault vault, BlockStore store)
 
             if (b.PageId is not null)
             {
-                foreach (var target in b.Content.MentionedPages)
+                var targets = b.Content.MentionedPages;
+                if (b.Type == BlockTypes.LinkToPage && PageLinks.TargetOf(b) is { } linked) targets = targets.Append(linked).Distinct();
+                foreach (var target in targets)
                     c.Exec("INSERT OR IGNORE INTO links(source_block, source_page, target_page) VALUES (@s,@sp,@t)",
                         ("@s", b.Id), ("@sp", b.PageId), ("@t", target));
             }

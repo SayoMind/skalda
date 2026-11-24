@@ -23,7 +23,7 @@ public static class Bind
 
     /// <summary>The sidebar column is empty when it is collapsed or floats over the content (compact layout).</summary>
     public static GridLength SidebarColumn(double width, bool open, Kerno.ViewModels.Layout.LayoutMetrics m) =>
-        new(open && !m.SidebarOverlay ? Math.Min(width, m.MaxSidebarWidth) : 0);
+        new(open && !m.SidebarOverlay ? Math.Min(width, m.MaxSidebarWidth) : MainWindow.RailWidth); // closed: the rail
     public static bool IsSidebarOverlay(Kerno.ViewModels.Layout.LayoutMetrics m) => m.SidebarOverlay;
     public static Thickness PagePadding(Kerno.ViewModels.Layout.LayoutMetrics m) => new(m.PagePadding, 16, m.PagePadding, 64);
 
@@ -79,6 +79,12 @@ public static class Bind
 
     public static bool IsTheme(string current, string theme) => current == theme;
     public static bool IsFont(string current, string font) => current == font;
+    /// <summary>True when <paramref name="current"/> is <paramref name="value"/> (radio menu items).</summary>
+    public static bool Is(string? current, string value) => current == value;
+    /// <summary>Extra room above a heading (its top margin; see <c>HeadingSpacing</c>).</summary>
+    public static Thickness TopGap(double gap) => new(0, gap, 0, 0);
+    /// <summary>The chevron of a fold-out list: down when open, right when folded.</summary>
+    public static string ChevronName(bool expanded) => expanded ? "chevron-down" : "chevron-right";
 
     private static readonly (Color A, Color B)[] Gradients =
     [
@@ -155,6 +161,12 @@ public static class Bind
     public static Geometry SidebarIcon(bool open) => (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), open
         ? "M3,2 H13 A2,2 0 0 1 15,4 V12 A2,2 0 0 1 13,14 H3 A2,2 0 0 1 1,12 V4 A2,2 0 0 1 3,2 Z M6.6,3.25 V12.75 H13 A0.75,0.75 0 0 0 13.75,12 V4 A0.75,0.75 0 0 0 13,3.25 Z"
         : "M3,2 H13 A2,2 0 0 1 15,4 V12 A2,2 0 0 1 13,14 H3 A2,2 0 0 1 1,12 V4 A2,2 0 0 1 3,2 Z M3,3.25 A0.75,0.75 0 0 0 2.25,4 V12 A0.75,0.75 0 0 0 3,12.75 H5.4 V3.25 Z M6.6,3.25 V12.75 H13 A0.75,0.75 0 0 0 13.75,12 V4 A0.75,0.75 0 0 0 13,3.25 Z");
+
+    /// <summary>A named outline icon for <c>PathIcon.Data</c>.</summary>
+    public static Geometry Icon(string name) => Icons.Geometry(name);
+
+    /// <summary>The outline icon for a Segoe Fluent glyph that a view model still exposes.</summary>
+    public static Geometry IconFromGlyph(string glyph) => Icons.Geometry(Icons.NameOf(glyph) ?? "dot");
 
     /// <summary>Six grip dots (2×3) for the drag handles.</summary>
     public const string GripDotsData =

@@ -252,7 +252,7 @@ public sealed class ColorWheelView : UserControl
 
     private static Button IconButton(string glyph, string key, string id, System.Windows.Input.ICommand command, object? parameter)
     {
-        var b = new Button { Content = new FontIcon { Glyph = glyph, FontSize = 14 }, Command = command, CommandParameter = parameter };
+        var b = new Button { Content = Kerno.UI.WinUI.Helpers.Icons.FromGlyph(glyph, 14), Command = command, CommandParameter = parameter };
         AutomationProperties.SetAutomationId(b, id);
         AutomationProperties.SetName(b, L.T(key));
         ToolTipService.SetToolTip(b, L.T(key));

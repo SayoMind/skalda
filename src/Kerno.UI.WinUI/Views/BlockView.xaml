@@ -10,6 +10,7 @@
 
     <Grid x:Name="Root" AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop" DragLeave="Root_DragLeave"
           PointerEntered="Root_PointerEntered" PointerExited="Root_PointerExited"
+          Margin="{x:Bind h:Bind.TopGap(Block.HeadingGap), Mode=OneWay}"
           Background="{x:Bind h:Bind.BlockBackground(Block.Color, Block.IsSelected), Mode=OneWay}" CornerRadius="4">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="{x:Bind GutterWidth(Block.IsColumn), Mode=OneWay}" />
@@ -20,16 +21,21 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- The row under the pointer gets a soft rounded tint (as in Notion): only this block's own row (row 0), never its
+             children, so nested blocks light up one at a time. Never takes clicks; fades with the app's animation speed. -->
+        <Border x:Name="HoverPlate" Grid.Column="1" Grid.Row="0" CornerRadius="6" Margin="-4,0,0,0" Background="{ThemeResource KernoBlockHoverBrush}"
+                Opacity="0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+
         <Border x:Name="DropLine" Grid.ColumnSpan="2" Height="2" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
 
         <!-- Gutter (column 0, fixed width): + and drag handle, shown on hover. The buttons have explicit sizes with the
              app-wide 32 DIP minimum switched off, so they always fit inside the column and never reach the content
              (to-do box, bullet, toggle) in column 1. The 8 DIP right margin keeps a clear gap to the content. -->
-        <StackPanel x:Name="Gutter" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,2,8,0" Opacity="0" Spacing="0"
+        <StackPanel x:Name="Gutter" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,2,8,0" Opacity="0" IsHitTestVisible="False" Spacing="0"
                     Visibility="{x:Bind h:Bind.Collapsed(Block.IsColumn), Mode=OneWay}">
             <Button x:Name="PlusButton" AutomationProperties.AutomationId="BlockAddButton" Click="Plus_Click" h:Loc.AutomationName="block.addBelow" h:Loc.Tooltip="block.addBelowTip"
                     Background="Transparent" BorderThickness="0" Padding="0" Width="24" Height="30" MinWidth="0" MinHeight="0" CornerRadius="6">
-                <FontIcon Glyph="&#xE710;" FontSize="12" />
+                <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
             </Button>
             <!-- the drag handle: 28×30 grab area, six dots, move cursor -->
             <h:GripButton x:Name="Handle" AutomationProperties.AutomationId="BlockHandle" h:Loc.AutomationName="block.options" h:Loc.Tooltip="block.optionsTip"
@@ -52,7 +58,7 @@
             <Button x:Name="CommentBadge" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Top" Margin="4,2,0,0" Padding="6,2" MinWidth="32" MinHeight="32"
                     Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="CommentBadge" Click="CommentBadge_Click">
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                    <FontIcon Glyph="&#xE90A;" FontSize="14" />
+                    <PathIcon h:Icons.Name="comment" Width="16" Height="16" />
                     <TextBlock x:Name="CommentBadgeText" FontSize="12" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
@@ -98,12 +104,42 @@
             <!-- Code -->
             <Border x:Name="CodePanel" Grid.Column="1" x:Load="{x:Bind Block.IsCode, Mode=OneWay}" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" CornerRadius="4" Padding="12,8">
                 <StackPanel Spacing="4">
-                    <ComboBox x:Name="LanguageBox" ItemsSource="{x:Bind Languages}" SelectedItem="{x:Bind Block.Language, Mode=OneWay}" SelectionChanged="Language_SelectionChanged"
-                              FontSize="12" MinWidth="120" h:Loc.AutomationName="block.codeLanguage" />
+                    <!-- Header: language, then Copy and Run on the right; one height (32 DIP, the app-wide minimum click target) for all three -->
+                    <Grid x:Name="CodeHeader" ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="LanguageBox" ItemsSource="{x:Bind Languages}" SelectedItem="{x:Bind Block.Language, Mode=OneWay}" SelectionChanged="Language_SelectionChanged"
+                                  FontSize="12" MinWidth="120" Height="32" MinHeight="32" VerticalAlignment="Center" h:Loc.AutomationName="block.codeLanguage" />
+                        <!-- icons only (the app's outline set, 16 DIP, 1.5 DIP line); the name and the tooltip say what they do -->
+                        <Button x:Name="CopyCodeButton" Grid.Column="2" AutomationProperties.AutomationId="CopyCodeButton" h:Loc.AutomationName="code.copy" h:Loc.Tooltip="code.copyTip"
+                                Click="CopyCode_Click" h:Toolbar.Kind="Subtle" Width="32" Height="32" MinHeight="32" Padding="0" VerticalAlignment="Center">
+                            <PathIcon x:Name="CopyCodeIcon" h:Icons.Name="copy" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                        <SplitButton x:Name="RunCodeButton" Grid.Column="3" AutomationProperties.AutomationId="RunCodeButton" h:Loc.AutomationName="code.run" h:Loc.Tooltip="code.runTip"
+                                     Click="RunCode_Click" Height="32" MinHeight="32" Padding="8,0" VerticalAlignment="Center" Visibility="Collapsed">
+                            <PathIcon x:Name="RunCodeIcon" h:Icons.Name="play" Width="16" Height="16" VerticalAlignment="Center" />
+                            <SplitButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem x:Name="RunHereItem" AutomationProperties.AutomationId="RunHereItem" h:Loc.Text="code.runHere" Click="RunHere_Click">
+                                        <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="play" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="RunTerminalItem" AutomationProperties.AutomationId="RunTerminalItem" h:Loc.Text="code.runTerminal" Click="RunTerminal_Click">
+                                        <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="terminal" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </SplitButton.Flyout>
+                        </SplitButton>
+                    </Grid>
                     <TextBox x:Name="CodeBox" AutomationProperties.AutomationId="CodeText" h:Loc.AutomationName="block.code" FontFamily="{StaticResource KernoMonoFont}" FontSize="14"
                              AcceptsReturn="True" TextWrapping="NoWrap" IsSpellCheckEnabled="False" BorderThickness="0" Background="Transparent"
                              IsReadOnly="{x:Bind Block.Editor.IsReadOnly, Mode=OneWay}"
                              TextChanged="CodeBox_TextChanged" PreviewKeyDown="CodeBox_PreviewKeyDown" GotFocus="Editor_GotFocus" LostFocus="TextBox_LostFocus" Loaded="CodeBox_Loaded" />
+                    <!-- Output of "Run here": stdout, stderr in the error colour, exit code and time; Stop and Clear (built in code) -->
+                    <Border x:Name="CodeOutputHost" AutomationProperties.AutomationId="CodeOutput" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
 

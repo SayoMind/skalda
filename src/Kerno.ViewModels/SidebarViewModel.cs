@@ -47,6 +47,7 @@ public sealed partial class PageNodeViewModel : ObservableObject
     [RelayCommand] private void ToggleFavorite() => _sidebar.Main.ToggleFavorite(Id);
     [RelayCommand] private Task Rename() => _sidebar.Main.RenamePageAsync(Id);
     [RelayCommand] private void Delete() => _sidebar.Main.DeletePage(Id);
+    [RelayCommand] private void CopyLink() => _sidebar.Main.CopyPageLink(Id);
 }
 
 /// <summary>Favorites and the page tree. Rebuilt from the store after every change, reconciling in place.</summary>

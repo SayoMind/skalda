@@ -45,13 +45,13 @@ public class AccountSwitcherUiTests
         using var s = new AppSession();
         // the first person adopts the vault that was already there: the window stays
         CreateProfile(s, "Ada");
-        Assert.True(AppSession.WaitUntil(() => s.ById("SidebarProfileName").Name == "Ada"), "Ada is signed in");
+        Assert.True(AppSession.WaitUntil(() => s.ById("ProfileButton").Name.Contains("Ada")), "Ada is signed in");
         NewPage(s, "Ada private plan");
 
         // a second person gets a vault of their own: the window reopens on it
         CreateProfile(s, "Bob");
         s.ReattachMainWindow();
-        Assert.True(AppSession.WaitUntil(() => s.Find("SidebarProfileName")?.Name == "Bob", 20), "Bob is signed in");
+        Assert.True(AppSession.WaitUntil(() => s.Find("ProfileButton")?.Name.Contains("Bob") == true, 20), "Bob is signed in");
         Assert.True(AppSession.WaitUntil(() => s.Tree() is not null));
         Assert.False(s.TreeHas("Ada private plan"), "Bob does not see Ada's page");
         var bobId = Profiles(s).GetProperty("CurrentId").GetString()!;
@@ -62,7 +62,7 @@ public class AccountSwitcherUiTests
         Assert.True(AppSession.WaitUntil(() => s.Find("SwitcherProfile") is not null), "the other profiles are listed");
         s.ById("SwitcherProfile").AsButton().Invoke();
         s.ReattachMainWindow();
-        Assert.True(AppSession.WaitUntil(() => s.Find("SidebarProfileName")?.Name == "Ada", 20), "Ada is back");
+        Assert.True(AppSession.WaitUntil(() => s.Find("ProfileButton")?.Name.Contains("Ada") == true, 20), "Ada is back");
         Assert.True(AppSession.WaitUntil(() => s.TreeHas("Ada private plan")), "Ada's page is still there");
     }
 
@@ -71,7 +71,7 @@ public class AccountSwitcherUiTests
     {
         using var s = new AppSession();
         CreateProfile(s, "Ada");
-        Assert.True(AppSession.WaitUntil(() => s.ById("SidebarProfileName").Name == "Ada"));
+        Assert.True(AppSession.WaitUntil(() => s.ById("ProfileButton").Name.Contains("Ada")));
         OpenSwitcher(s);
         s.ById("SwitcherEditProfile").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("ProfileTitle") is not null), "the profile editor opens");

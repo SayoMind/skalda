@@ -1,9 +1,93 @@
 # Changelog
 
 All notable changes to Kerno. The format follows [Keep a Changelog](https://keepachangelog.com/);
-versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-pre-alpha.N`).
+versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-pre-alpha.N`, then `-alpha.N`).
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
+
+## [0.4.0-alpha.1] - 2026-11-25
+
+The first alpha: links between pages, a calmer and more precise shell, and springy motion everywhere. It also contains all of
+0.4.2-pre-alpha.7 below (one title strip, the seamless tab, the rail sidebar, runnable code blocks, one icon set), which was never
+published on its own.
+
+### Added
+- **Links between pages.** Type `[[` or `@` in any text block for a quick list of the workspace's pages (filtered as you type);
+  choosing one inserts a page chip (the page's icon and title). **Link to page** (`/link`, the slash menu and the + menu) inserts a
+  block that points to an existing page. **Copy link to page** (page tree context menu and the page's ⋯ menu) copies
+  `kerno://page/<id>`; pasting such a link into a page turns it into a live mention. A plain click on a link opens the page in the
+  current tab, Ctrl+click or a middle click opens it in a new tab. Renaming a page or changing its icon updates every link to it.
+- **Backlinks** under the title: the pages that link to this one (through mentions and link-to-page blocks), folded by default.
+- **Space before headings** (page ⋯ menu): Compact, Standard (default) or Spacious, saved with the page. H1 / H2 / H3 and toggle
+  headings get 24 / 18 / 12 DIP more room above them (12 / 8 / 6 compact, 32 / 24 / 16 spacious) when another block precedes them;
+  the first block of a page or list gets none.
+- Notion API export and import of `link_to_page` blocks; Markdown and HTML export write them as links.
+- New strings in all 12 languages.
+
+### Changed
+- **Active tab = the page, exactly.** The active tab, the sheet and the page share one brush (`ActivePageSurfaceBrush`); WinUI's
+  inactive tint is no longer drawn over the active tab in its selected states, and with the paper effect on the tab carries the
+  page's texture. The first tab is flush with the sheet's left edge; while it is active the sheet's top-left corner is square, so
+  the tab and the sheet form one straight edge (any other active tab: the 8 DIP corner returns).
+- **Right-hand grid.** Undo and Redo each take one caption-button-wide column right before Minimize / Maximize / Close, and the page
+  actions below sit on the same columns (Palette under Undo, Comments under Redo, History under Minimize, ⋯ under Maximize).
+- **No repeated title.** A root page has no breadcrumbs; a nested page shows only the path to its ancestors (`Parent /`), clickable.
+- **Sidebar footer:** the separate "Not signed in / Click to sign in" line is gone. The avatar is one of four equal 36×36 buttons —
+  Profile, Templates, Trash, Settings — in one row on the left line of the sidebar button and the search field (a column on the
+  same line in the rail). The sign-in status moved into the account switcher.
+- **"Add icon" / "Add cover"** stay hidden until the pointer is over the page header (or the keyboard reaches them), then fade in.
+- **"Pages" is now "Workspace"** in the sidebar (and in the welcome page text for new vaults).
+- **Code blocks:** Copy and Run are icon buttons (outline icons, translated tooltips and names); Copy shows a check mark.
+- **Motion:** moves and pop-ins are damped springs (damping 0.8, about 0.25 s to settle, scaled by the animation speed, instant at
+  0×) on XAML transforms, so clicks always land where things are drawn. New animations: tabs grow in and shrink out, the settings,
+  search and trash overlays fade and pop, the sheet glides when the sidebar opens or closes, the four footer buttons glide between
+  row and column, tree branches slide open, toggles fade closed, the code output panel and the block handles fade, the backlinks
+  list rises in, the database view pill and settings categories move on springs.
+- The page chooser dialog has a filter box for long lists.
+- Vault schema v4 (a `heading_spacing` column; older Kerno versions cannot open a v4 vault).
+
+## [0.4.2-pre-alpha.7] - 2026-11-24 (not published separately; included in 0.4.0-alpha.1)
+
+One title strip like Edge or the Windows 11 File Explorer, a seamless active tab on a deeper floating sheet, a cleaner sidebar
+that folds into a rail, Copy and Run on code blocks, and one icon style everywhere.
+
+### Added
+- **Run code blocks** (only on an explicit click): a split *Run* button with *Run here* (output panel under the block: stdout,
+  stderr in red, exit code, time in ms, Stop, Clear, collapse) and *Run in terminal* (Windows Terminal when installed, else a
+  console window that stays open). PowerShell (prefers `pwsh`, scripts as UTF-8 with BOM, `-NoProfile -ExecutionPolicy Bypass`),
+  CMD (`chcp 65001`), Bash (Git Bash or WSL, LF line ends), Python, Node.js and C# (`dotnet run` in a throw-away project);
+  HTML and SVG open a preview in the browser; JSON, YAML, XML, Markdown, CSS and text have no Run button. The first run on a page
+  asks for confirmation ("Remember for this page" until Kerno closes); a missing interpreter is named, never a crash.
+- **Copy** on code blocks: the icon turns into a check mark for 1.5 s.
+- **Row highlight under the pointer** in the editor (as in Notion): a soft rounded tint on the hovered block only, fading in and
+  out with the animation speed.
+- **Settings → Storage & Backups**: the storage diagnostics (SQLite version, FTS5) and an *Open database folder* button.
+- `Themes/KernoSpacing.xaml`: the 4 DIP grid tokens of the shell (8 DIP gap around the sheet, 36 DIP shell buttons, 48 DIP strip).
+- New strings in all 12 languages.
+
+### Changed
+- **One title strip (48 DIP)**: the sidebar button over the sidebar, then the tabs, +, a free drag area, Undo / Redo and the
+  caption buttons on one line. The logo, the "Kerno" name and the vault name are gone. The whole strip drags the window,
+  double-click maximizes and Snap Layouts work; the controls on it are pass-through regions computed in physical pixels.
+- **Seamless active tab**: no line under the strip, no separators between tabs, no seam between the active tab and its page.
+  Inactive tabs differ by colour only; the theme engine keeps them at least 5 % OKLCH lightness away from the page, even for a
+  pure black page in the dark theme or a pure white one in the light theme.
+- **Deeper elevation**: the sheet and its active tab cast a layered shadow (a key shadow 6 DIP down plus a wide ambient halo;
+  deep in the dark theme, airy in the light one) and have a 1 DIP rim.
+- **Sidebar**: no divider; resize it by dragging the 8 DIP gap along the sheet's left edge. Search (Ctrl+P) moved to the top of
+  the sidebar. Closing the sidebar leaves a 52 DIP rail (search, avatar, Templates, Trash, Settings); the three footer icons glide
+  from a row into a column and back.
+- **One icon set**: every icon is an outline vector icon on a 16 DIP grid with a 1.5 DIP line (77 icons, generated by
+  `tools/make-icons.py`), including menus, settings, dialogs and the database toolbar.
+
+### Fixed
+- **The pointer acting above where it is drawn.** Entrance animations moved the page, child blocks, settings pages and the sidebar
+  with composition-only translations (and tree rows with implicit composition offsets, the sheet with a Z translation): XAML
+  hit-tests at the layout position, so pixels and click areas could drift apart. Every interactive move is now a XAML
+  translation transition (the hit area moves with the pixels), and the sheet no longer uses a Z translation.
+- A crash at start-up in 0.4.2 development builds: one icon geometry was shared by several icons.
+- The block gutter (+ and drag handle) did not appear while the pointer was over the text of a block, only over its edges.
+- Switching people could fail: layout work queued by the old window ran after it had closed.
 
 ## [0.4.1-pre-alpha.6] - 2026-11-24
 

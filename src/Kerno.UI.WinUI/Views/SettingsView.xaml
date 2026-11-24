@@ -39,7 +39,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" VerticalAlignment="Center" />
+                                    <PathIcon Data="{x:Bind h:Bind.IconFromGlyph(Glyph)}" Width="16" Height="16" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,4" />
                                 </Grid>
                             </DataTemplate>
@@ -69,7 +69,7 @@
                                    Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         <Button Grid.Column="2" AutomationProperties.AutomationId="SettingsClose" h:Loc.AutomationName="settings.close" h:Loc.Tooltip="settings.close"
                                 Command="{x:Bind Vm.CloseCommand}" Background="Transparent" BorderThickness="0">
-                            <FontIcon Glyph="&#xE711;" FontSize="12" />
+                            <PathIcon h:Icons.Name="close" Width="16" Height="16" />
                         </Button>
                     </Grid>
 
@@ -101,7 +101,7 @@
                                                 <TextBlock Text="{x:Bind NativeName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Grid.Column="1" Text="{x:Bind EnglishName}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                                <FontIcon Grid.Column="2" Glyph="{x:Bind Check}" FontSize="14" />
+                                                <PathIcon Data="{x:Bind h:Bind.IconFromGlyph(Check)}" Width="16" Height="16" />
                                             </Grid>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
@@ -134,7 +134,7 @@
                                 <TextBlock h:Loc.Text="demo.section" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <TextBlock h:Loc.Text="demo.addDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <Button AutomationProperties.AutomationId="AddExamplesButton" Command="{x:Bind Vm.AddExamplePagesCommand}" HorizontalAlignment="Left">
-                                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7BE;" FontSize="14" /><TextBlock h:Loc.Text="demo.add" /></StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon h:Icons.Name="sparkle" Width="16" Height="16" /><TextBlock h:Loc.Text="demo.add" /></StackPanel>
                                 </Button>
                                 <TextBlock AutomationProperties.AutomationId="DemoNotice" Text="{x:Bind Vm.DemoNotice, Mode=OneWay}" TextWrapping="Wrap"
                                            Visibility="{x:Bind h:Bind.VisibleIfText(Vm.DemoNotice), Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -152,7 +152,7 @@
                                     <!-- one click back to the factory look -->
                                     <Button Grid.Column="1" AutomationProperties.AutomationId="ResetAppearanceButton" Command="{x:Bind Vm.ResetAppearanceCommand}" VerticalAlignment="Bottom">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                            <PathIcon h:Icons.Name="refresh" Width="16" Height="16" />
                                             <TextBlock h:Loc.Text="thm.reset" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Button>
@@ -225,7 +225,7 @@
                                 <Expander AutomationProperties.AutomationId="ExperimentalExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
                                     <Expander.Header>
                                         <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <FontIcon Glyph="&#xE9D9;" FontSize="14" />
+                                            <PathIcon h:Icons.Name="shield" Width="16" Height="16" />
                                             <TextBlock h:Loc.Text="thm.experimental" VerticalAlignment="Center" />
                                             <Border CornerRadius="4" Padding="6,1" Background="{ThemeResource SystemFillColorCautionBackgroundBrush}" VerticalAlignment="Center">
                                                 <TextBlock h:Loc.Text="thm.experimentalBadge" FontSize="11" />
@@ -355,7 +355,7 @@
                                                         </Grid>
                                                     </Button>
                                                     <Button Grid.Column="1" Click="DeleteTheme_Click" Tag="{x:Bind}" h:Loc.AutomationName="thm.delete" h:Loc.Tooltip="thm.delete">
-                                                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                                        <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
                                                     </Button>
                                                 </Grid>
                                             </DataTemplate>
@@ -375,8 +375,24 @@
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button AutomationProperties.AutomationId="OpenVaultFolderButton" Command="{x:Bind Vm.OpenVaultFolderCommand}" h:Loc.AutomationName="sto.openFolder">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" />
+                                            <TextBlock h:Loc.Text="sto.openFolder" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button AutomationProperties.AutomationId="SettingsOpenVault" h:Loc.Content="sto.openVault" Command="{x:Bind Vm.Main.OpenVaultCommand}" />
                                 </StackPanel>
+                                <TextBlock AutomationProperties.AutomationId="StorageNoticeText" Text="{x:Bind Vm.StorageNotice, Mode=OneWay}" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind h:Bind.VisibleIfText(Vm.StorageNotice), Mode=OneWay}" />
+                                <!-- Diagnostics (was at the bottom of the sidebar): storage state, SQLite version, FTS5 -->
+                                <Border Padding="12" CornerRadius="6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock h:Loc.Text="sto.status" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock x:Name="StorageStatusText" AutomationProperties.AutomationId="StorageStatusText" Text="{x:Bind Vm.StorageStatus, Mode=OneWay}"
+                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
                                 <StackPanel Spacing="2" Visibility="{x:Bind h:Bind.Visible(Vm.HasRecentVaults), Mode=OneWay}">
                                     <TextBlock h:Loc.Text="shell.recentVaults" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <ItemsControl AutomationProperties.AutomationId="RecentVaults" ItemsSource="{x:Bind Vm.RecentVaults, Mode=OneWay}">
@@ -409,7 +425,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <Button AutomationProperties.AutomationId="BackupNowButton" h:Loc.Content="sto.backupNow" Command="{x:Bind Vm.BackupNowCommand}" Style="{StaticResource AccentButtonStyle}" />
                                     <Button AutomationProperties.AutomationId="BackupFolderButton" Command="{x:Bind Vm.PickBackupFolderCommand}" h:Loc.AutomationName="sto.folder" h:Loc.Tooltip="sto.folder">
-                                        <FontIcon Glyph="&#xE8B7;" FontSize="14" />
+                                        <PathIcon h:Icons.Name="folder" Width="16" Height="16" />
                                     </Button>
                                     <TextBlock Text="{x:Bind Vm.LastBackupText, Mode=OneWay}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                 </StackPanel>

@@ -130,6 +130,14 @@ public sealed class MarkdownExporter(Workspace ws)
                 if (_plan.Entries.TryGetValue(b.Id, out var target))
                     Line($"[{Escape(ws.Blocks.GetTitle(b.Id))}]({ExportPlan.Relative(page.RelPath, target.RelPath)})");
                 return; // its content is in its own file
+            case BlockTypes.LinkToPage:
+            {
+                var linked = PageLinks.TargetOf(b);
+                if (linked is not null && _plan.Entries.TryGetValue(linked, out var linkedTarget))
+                    Line($"[{Escape(ws.Blocks.GetTitle(linked))}]({ExportPlan.Relative(page.RelPath, linkedTarget.RelPath)})");
+                else if (linked is not null) Line(Escape(ws.Blocks.GetTitle(linked)));
+                break;
+            }
             case BlockTypes.LinkedView:
             {
                 var dbId = props["database"]?.GetValue<string>();

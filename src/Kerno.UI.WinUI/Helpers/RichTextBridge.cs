@@ -18,6 +18,9 @@ public static class RichTextBridge
     public const string CodeFont = "Cascadia Mono";
     private const string MentionPrefix = "kerno:mention/", DatePrefix = "kerno:date/", EquationPrefix = "kerno:eq/";
 
+    /// <summary>The hidden link target of a page mention in the editor ("kerno:mention/&lt;pageId&gt;").</summary>
+    public const string MentionLinkPrefix = MentionPrefix;
+
     private static readonly Dictionary<string, Color> TextColors = new()
     {
         ["gray"] = Color.FromArgb(255, 120, 119, 116), ["brown"] = Color.FromArgb(255, 159, 107, 83), ["orange"] = Color.FromArgb(255, 217, 115, 13),

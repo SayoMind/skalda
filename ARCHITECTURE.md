@@ -437,6 +437,27 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
 - **Sidebar plates** — `SidebarViewModel.UpdateGroups` sets `PageNodeViewModel.GroupPosition`; `Bind.Group*` map it to the
   `TreeViewItem` background, stroke, corners and margins (template `TemplateBinding`s); presenter margin `4,0` so rows touch.
 
+## Alpha shell, page links and motion (stage 15)
+
+- **One page surface brush** — `Helpers/PageSurface.Active` (also the app resource `ActivePageSurfaceBrush`) is the only brush of
+  the selected tab's fill, the sheet, `PageView.PageRoot` / `SheetSurface` and the empty state; `ApplySheetColour` sets its colour
+  from the selected page's palette and the window's actual theme. Tabs keep `TabViewItemHeaderBackground` transparent (the
+  template draws it over the selected fill) and carry the inactive tint as their own `Background`. `TabPaper` continues the
+  page's paper over the active tab. `UpdateTabGeometry`: the first tab flush with the sheet (measured shift of the tab list),
+  its selected margin `0,0,-1,1`, its fill's outer curve clipped, sheet corners `0,8,8,8` while it is active.
+- **Right-hand grid** — `Helpers/ShellGrid.Slot` = one caption button (`AppWindow.TitleBar.RightInset / 3`). Undo / Redo columns
+  and the page actions' slots and right padding follow it.
+- **Page links** — `Core/Model/PageLinks` (`kerno://page/<id>`, `TargetOf(link_to_page)`), the `links` table indexes mention spans
+  and `link_to_page` blocks. The editor shows mention text as icon + current title (`PageEditorViewModel.LiveMentions`, recomputed on
+  each refresh, so renames update every link), opens links with `OpenPageLink(id, newTab)` (`MainViewModel.NavigateCurrentTab` or
+  `OpenPage`). `PageTabViewModel.Backlinks` lists linking pages. Picker triggers: `/`, `@`, `[[` (`InlinePickerViewModel.Trigger`).
+- **Heading spacing** — `PageMeta.HeadingSpacing` (`pages.heading_spacing`, schema v4) → `HeadingSpacing.Gap(level)` →
+  `BlockViewModel.HeadingGap` → the block's top margin.
+- **Motion** — `Helpers/Motion`: springs (damping 0.8, ω = 2π / 0.25 s, scaled by `AnimationConfigService`). Anything that takes
+  clicks moves through XAML `TranslateTransform` / `ScaleTransform` key frames sampled from the spring (`SpringFrom`, `Grow`,
+  `ShrinkOut`, `Enter`); decorative elements use composition `SpringVector3NaturalMotionAnimation` (`Pop`, `SlideFromX`); fades
+  stay on the composition thread (`FadeIn`, `FadeTo`, `FadeOutThen`); overlays use `Motion.Overlay` (visibility managed in code).
+
 ## Performance and safety rules
 
 - **Big content is virtualized or paged** (measured in Stage 7 on a vault with a 2,000-block page, a

@@ -14,6 +14,8 @@ public static class BlockTypes
     public const string Image = "image", File = "file", Bookmark = "bookmark", Equation = "equation";
     public const string SyncedSource = "synced_source", SyncedRef = "synced_ref";
     public const string Page = "page", Database = "database", LinkedView = "linked_view";
+    /// <summary>A link to an existing page elsewhere in the workspace (props: <c>{"page": id}</c>); the target is not moved.</summary>
+    public const string LinkToPage = "link_to_page";
     public const string ColumnList = "column_list", Column = "column";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
@@ -21,7 +23,7 @@ public static class BlockTypes
         Paragraph, Heading1, Heading2, Heading3, Bulleted, Numbered, Todo, Toggle,
         ToggleHeading1, ToggleHeading2, ToggleHeading3, Quote, Callout, Divider, Toc, Code,
         Table, TableRow, Image, File, Bookmark, Equation, SyncedSource, SyncedRef,
-        Page, Database, LinkedView, ColumnList, Column,
+        Page, Database, LinkedView, ColumnList, Column, LinkToPage,
     };
 
     public static bool IsValid(string type) => All.Contains(type);
@@ -72,7 +74,9 @@ public sealed record PageMeta(
     bool Locked = false,
     string? FavoriteKey = null,
     /// <summary>Page background: a preset key of <see cref="Theming.PageColors"/> or <c>#RRGGBB</c>; null = the theme default.</summary>
-    string? Background = null)
+    string? Background = null,
+    /// <summary>Room above headings: <c>compact</c>, <c>standard</c> (default) or <c>spacious</c>; see <see cref="HeadingSpacing"/>.</summary>
+    string HeadingSpacing = Model.HeadingSpacing.Standard)
 {
     public static readonly PageMeta Default = new();
 }

@@ -17,7 +17,14 @@ public class LaunchTests
 
         Assert.Equal("Kerno", s.MainWindow.Title);
 
+        // the diagnostics left the sidebar: Settings → Storage & Backups shows them, next to "Open database folder"
+        Assert.Null(s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("Sidebar"))?.FindFirstDescendant(cf => cf.ByAutomationId("StorageStatusText")));
+        s.ById("SettingsButton").AsButton().Invoke();
+        var item = Flaui.Retry(() => s.ById("SettingsNav").FindFirstDescendant(cf => cf.ByName("Storage & Backups")));
+        Assert.NotNull(item);
+        item!.Click();
         var status = s.ById("StorageStatusText");
+        Assert.NotNull(s.ById("OpenVaultFolderButton"));
         Assert.StartsWith("Local storage ready", status.Name);
         Assert.Contains("FTS5 on", status.Name);
     }

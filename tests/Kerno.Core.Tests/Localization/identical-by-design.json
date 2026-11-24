@@ -15,6 +15,7 @@
    "blockkind.database_board",
    "blockkind.paragraph",
    "calc.median",
+   "code.elapsed",
    "color.orange",
    "db.filter",
    "db.layout",
@@ -46,6 +47,7 @@
   ],
   "es-ES": [
    "block.color",
+   "code.elapsed",
    "db.valueBool",
    "db.valueDate",
    "id.avatar",
@@ -72,6 +74,7 @@
    "blockkind.code",
    "blockkind.image",
    "blockkind.page",
+   "code.elapsed",
    "color.orange",
    "common.date",
    "common.page",
@@ -95,6 +98,8 @@
    "numfmt.yen",
    "numfmt.yuan",
    "p2p.port",
+   "page.headingSpacingCompact",
+   "page.headingSpacingStandard",
    "pagecolor.graphite",
    "prof.email",
    "prof.field.mail",
@@ -102,7 +107,6 @@
    "prof.zoom",
    "ptype.date",
    "ptype.relation",
-   "shell.pages",
    "thm.grain",
    "tpl.meeting.notes",
    "tpl.wiki.sections"
@@ -114,6 +118,8 @@
    "blockgroup.database",
    "blockgroup.media",
    "blockkind.file",
+   "code.elapsed",
+   "code.output",
    "db.formula",
    "db.layout",
    "db.rollup",
@@ -152,6 +158,7 @@
   ],
   "pt-BR": [
    "about.runtime",
+   "code.elapsed",
    "db.layout",
    "db.rollup",
    "db.valueBool",
@@ -183,6 +190,7 @@
    "id.serverHint"
   ],
   "tr-TR": [
+   "code.elapsed",
    "db.valueBool",
    "db.valueDate",
    "id.avatar",

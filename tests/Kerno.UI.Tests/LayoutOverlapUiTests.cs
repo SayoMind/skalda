@@ -175,7 +175,7 @@ public class LayoutOverlapUiTests
             Assert.True(AppSession.WaitUntil(() => s.Find("DatabaseSearch") is not null), "the field opens");
             Thread.Sleep(400);
             AssertNoOverlap(Rects(s, HeaderIds), "header with the search open");
-            s.ById("VaultNameText").Click(); // focus leaves the empty field
+            s.ById("PageTitleBox").Click(); // focus leaves the empty field
             Assert.True(AppSession.WaitUntil(() => s.Find("DatabaseSearchButton") is not null), "an empty field folds back into the magnifier");
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
@@ -231,7 +231,7 @@ public class LayoutOverlapUiTests
     }
 
     [Fact]
-    public void SidebarFooter_ProfileCard_HasTwoSeparateLines_AndNoOverlaps()
+    public void SidebarFooter_IsOneRowOfFourEqualButtons_OnTheSidebarButtonsLeftLine()
     {
         var root = NewRoot();
         try
@@ -241,14 +241,20 @@ public class LayoutOverlapUiTests
             var footer = Rects(s, ["ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"]);
             Assert.Equal(4, footer.Count);
             AssertNoOverlap(footer, "sidebar footer");
-
-            var card = s.ById("ProfileButton").BoundingRectangle;
-            var name = s.ById("SidebarProfileName").BoundingRectangle;
-            var id = s.ById("SidebarIdentityStatus").BoundingRectangle;
-            Assert.True(name.Bottom <= id.Top + 1, "the name is above the account line");
-            Assert.True(card.Contains(name) && card.Contains(id), "both lines are inside the card");
-            Assert.True(Math.Abs(card.Height / Scale(s) - 52) <= 1.5, "the card has its fixed height");
-            Assert.Equal("Not signed in", s.ById("SidebarProfileName").Name.Length > 0 ? s.ById("SidebarProfileName").Name : "");
+            // the avatar, Templates, Trash and Settings: one row of equal 36×36 buttons with one step between them
+            var icons = footer.Select(x => x.R).ToList();
+            var k = Scale(s);
+            Assert.True(icons.All(r => Math.Abs(r.Top - icons[0].Top) <= 1 && Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5), "one row of 36×36 DIP buttons");
+            var steps = icons.Zip(icons.Skip(1), (a, b) => b.Left - a.Left).ToList();
+            Assert.True(steps.Max() - steps.Min() <= 1, $"one step between the buttons ({string.Join(", ", steps)})");
+            // the row starts on the left line of the sidebar button (and of the search field), not in the middle of the sidebar
+            var toggle = s.ById("SidebarToggleButton").BoundingRectangle;
+            Assert.True(Math.Abs(icons[0].Left - toggle.Left) <= 1.5 * k, $"the avatar starts under the sidebar button ({icons[0].Left} vs {toggle.Left})");
+            Assert.True(Math.Abs(s.ById("SidebarSearchButton").BoundingRectangle.Left - toggle.Left) <= 1.5 * k, "the search field starts on the same line");
+            // no separate "Not signed in / click to sign in" line: the status is the avatar's name and lives in the account switcher
+            Assert.Null(s.Find("SidebarProfileName"));
+            Assert.Null(s.Find("SidebarIdentityStatus"));
+            Assert.Contains("Not signed in", s.ById("ProfileButton").Name);
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }

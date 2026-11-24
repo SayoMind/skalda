@@ -73,7 +73,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _selected, value))
-                foreach (var n in new[] { nameof(IsGeneral), nameof(IsAppearance), nameof(IsAccounts), nameof(IsStorage), nameof(IsCollaboration), nameof(IsCalendar), nameof(IsAi), nameof(IsAbout), nameof(SelectedTitle) })
+                foreach (var n in new[] { nameof(IsGeneral), nameof(IsAppearance), nameof(IsAccounts), nameof(IsStorage), nameof(StorageStatus), nameof(IsCollaboration), nameof(IsCalendar), nameof(IsAi), nameof(IsAbout), nameof(SelectedTitle) })
                     OnPropertyChanged(n);
         }
     }
@@ -220,6 +220,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     // ------------------------------------------------------------------ storage and backups
 
     public string VaultPath => _main.VaultPath;
+
+    /// <summary>The storage diagnostics (moved here from the sidebar): "Local storage ready · SQLite x · FTS5 on".</summary>
+    public string StorageStatus => _main.StorageStatus;
+
+    /// <summary>Result of "Open database folder" when it could not open (the folder is gone, or Explorer failed).</summary>
+    [ObservableProperty] public partial string? StorageNotice { get; set; }
+
+    /// <summary>Opens the active profile's vault folder in File Explorer, after checking that it still exists (it is never created here).</summary>
+    [RelayCommand]
+    private void OpenVaultFolder()
+    {
+        var path = VaultPath;
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) { StorageNotice = _loc.Get("sto.folderMissing", path); return; }
+        try { _main.Dialogs.OpenFolder(path); StorageNotice = null; }
+        catch (InvalidOperationException ex) { StorageNotice = ex.Message; }
+    }
+
     public IReadOnlyList<string> RecentVaults => _main.RecentVaults;
     public bool HasRecentVaults => _main.RecentVaults.Count > 1;
 

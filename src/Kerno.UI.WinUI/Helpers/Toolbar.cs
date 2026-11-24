@@ -23,6 +23,7 @@ public static class Toolbar
                 case "Subtle": Subtle(c); break;
                 case "Accent": Accent(c); break;
                 case "Field": Field(c); break;
+                case "Shell": Shell(c); break;
             }
         }));
 
@@ -56,6 +57,18 @@ public static class Toolbar
         c.Resources["ButtonForegroundPointerOver"] = Res("TextFillColorPrimaryBrush");
         c.Resources["ButtonForegroundPressed"] = Res("TextFillColorSecondaryBrush");
         HoverTransition(c);
+        return c;
+    }
+
+    /// <summary>The square icon buttons of the shell (sidebar button, Undo / Redo, the rail): subtle, 36×36 DIP.</summary>
+    public const double ShellSize = 36;
+
+    public static T Shell<T>(T c) where T : Control
+    {
+        Subtle(c);
+        c.Height = c.MinHeight = c.MaxHeight = ShellSize;
+        c.Width = c.MinWidth = ShellSize;
+        c.Padding = new Thickness(0);
         return c;
     }
 

@@ -1,0 +1,116 @@
+using System.Drawing;
+using FlaUI.Core.AutomationElements;
+
+namespace Kerno.UI.Tests;
+
+/// <summary>
+/// The shell's geometry, measured in the running app through UI Automation (DIPs = pixels / DPI scale):
+/// one title strip (sidebar button, tabs, +, Undo / Redo and the caption buttons share a line and a centre band), no logo or
+/// vault name in it, search in the sidebar, the same 8 DIP gap around the raised sheet, no visible divider, and the three
+/// footer icons as a row when the sidebar is open and a column on the rail when it is closed.
+/// </summary>
+[Collection("UI")]
+public class WorkspaceGeometrySymmetryUiTests
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+    private static double Scale(AppSession s) => GetDpiForWindow(s.Hwnd) / 96.0;
+    private static Rectangle R(AppSession s, string id) => s.ById(id).BoundingRectangle;
+    private static double CentreY(Rectangle r) => r.Top + r.Height / 2.0;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    private struct RECT { public int L, T, R, B; }
+    private struct POINT { public int X, Y; }
+
+    private static Rectangle ClientRect(IntPtr hwnd)
+    {
+        GetClientRect(hwnd, out var r);
+        var p = new POINT();
+        ClientToScreen(hwnd, ref p);
+        return new Rectangle(p.X, p.Y, r.R - r.L, r.B - r.T);
+    }
+
+    [Fact]
+    public void TitleStrip_IsOneLine_WithTabsUndoRedoAndCaptionButtons_AndNoLogo()
+    {
+        using var s = new AppSession();
+        Thread.Sleep(800);
+        var k = Scale(s);
+        var window = s.MainWindow.BoundingRectangle;
+        var stripTop = R(s, "SidebarToggleButton").Top - (int)Math.Round(6 * k); // the 36 DIP button is centred in the 48 DIP strip
+        var ids = new[] { "SidebarToggleButton", "AddTabButton", "UndoButton", "RedoButton" };
+        foreach (var id in ids)
+        {
+            var r = R(s, id);
+            Assert.True(r.Bottom <= stripTop + 48 * k + 1.5 && r.Top >= stripTop - 1.5, $"{id} is inside the 48 DIP title strip ({r})");
+        }
+        var tab = s.ById("PageTabs").FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TabItem))!.BoundingRectangle;
+        Assert.True(tab.Bottom <= stripTop + 48 * k + 1.5, $"the tabs are on the same line ({tab})");
+        // Undo / Redo and the sidebar button share the caption buttons' vertical centre (the strip's centre)
+        var centre = stripTop + 24 * k;
+        foreach (var id in new[] { "SidebarToggleButton", "UndoButton", "RedoButton" })
+            Assert.True(Math.Abs(CentreY(R(s, id)) - centre) <= 1.5 * k, $"{id} is centred in the strip");
+        Assert.Equal(R(s, "UndoButton").Height, R(s, "RedoButton").Height);
+        // Undo / Redo sit left of the caption buttons, never under them
+        Assert.True(R(s, "RedoButton").Right <= window.Right - 130 * k, "Redo leaves room for the caption buttons");
+        // no logo / app name / vault name in the corner; search lives in the sidebar
+        Assert.Null(s.Find("VaultNameText"));
+        Assert.Null(s.Find("TitleSearchButton"));
+        var search = R(s, "SidebarSearchButton");
+        Assert.True(search.Top >= R(s, "SidebarToggleButton").Bottom && search.Bottom <= R(s, "NewPageButton").Top, "search sits under the sidebar button, above Pages");
+    }
+
+    [Fact]
+    public void RaisedSheet_HasTheSameGapOnTheRightBottomAndLeft_AndNoVisibleDivider()
+    {
+        using var s = new AppSession();
+        Thread.Sleep(800);
+        var k = Scale(s);
+        var client = ClientRect(s.Hwnd); // the window's client area (the app's root grid fills it)
+        var tabs = R(s, "PageTabs");
+        // the sidebar's right edge: its search field keeps 4 DIP from it (the sidebar itself is a panel without an automation peer)
+        var sidebarRight = R(s, "SidebarSearchButton").Right + (int)Math.Round(4 * k);
+        var right = (client.Right - tabs.Right) / k;
+        var bottom = (client.Bottom - tabs.Bottom) / k;
+        // the sheet's left edge: the page inside it starts after the 1 DIP rim (the tab strip may reach a few DIP further left,
+        // over the empty space WinUI leaves before the first tab, so the first tab is flush with the sheet)
+        var sheetLeft = R(s, "PageScroller").Left - (int)Math.Round(k);
+        var left = (sheetLeft - sidebarRight) / k;
+        Assert.True(Math.Abs(right - 8) <= 1.5, $"right gap {right:0.#} DIP");
+        Assert.True(Math.Abs(bottom - 8) <= 1.5, $"bottom gap {bottom:0.#} DIP");
+        Assert.True(Math.Abs(left - 8) <= 1.5, $"gap between sidebar and sheet {left:0.#} DIP");
+        // the resize band is the gap itself (8 DIP), with nothing visible inside it
+        var band = R(s, "SidebarSplitter");
+        Assert.True(Math.Abs(band.Width / k - 8) <= 1.5 && band.Left >= sidebarRight - 1 && band.Right <= sheetLeft + 1, $"resize band fills the gap ({band})");
+        Assert.Empty(s.ById("SidebarSplitter").FindAllChildren());
+    }
+
+    [Fact]
+    public void FooterIcons_AreARowWhenOpen_AndAColumnOnTheRailWhenClosed()
+    {
+        using var s = new AppSession();
+        Thread.Sleep(800);
+        var k = Scale(s);
+        Rectangle[] Icons() => new[] { "TemplatesButton", "TrashButton", "SettingsButton" }.Select(id => R(s, id)).ToArray();
+        var open = Icons();
+        Assert.True(open.All(r => Math.Abs(r.Top - open[0].Top) <= 1), "open: one row");
+        Assert.True(open[0].Right < open[1].Left && open[1].Right < open[2].Left, "open: left to right");
+        Assert.All(open, r => Assert.True(Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5, "36×36 buttons"));
+        Assert.Equal("Templates", s.ById("TemplatesButton").Name); // icon only, but still named for screen readers
+
+        s.ById("SidebarToggleButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => { var c = Icons(); return Math.Abs(c[0].Left - c[2].Left) <= 1 && c[0].Bottom <= c[1].Top; }, 5), "closed: one column");
+        Thread.Sleep(600); // let the glide finish
+        var closed = Icons();
+        var toggle = R(s, "SidebarToggleButton");
+        // the rail is 52 DIP: the sheet starts 52 + 8 DIP from the window's left edge
+        var railAndGap = (R(s, "PageScroller").Left - Math.Round(k) - ClientRect(s.Hwnd).Left) / k;
+        Assert.True(Math.Abs(railAndGap - 60) <= 1.5, $"rail 52 DIP + gap 8 DIP ({railAndGap:0.#})");
+        foreach (var r in closed)
+            Assert.True(Math.Abs((r.Left + r.Width / 2.0) - (toggle.Left + toggle.Width / 2.0)) <= 1.5 * k, "each icon is centred under the sidebar button");
+        Assert.True(Math.Abs((R(s, "SidebarSearchButton").Left + R(s, "SidebarSearchButton").Width / 2.0) - (toggle.Left + toggle.Width / 2.0)) <= 1.5 * k, "the magnifier too");
+
+        s.ById("SidebarToggleButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => { var c = Icons(); return Math.Abs(c[0].Top - c[2].Top) <= 1; }, 5), "open again: back to a row");
+    }
+}

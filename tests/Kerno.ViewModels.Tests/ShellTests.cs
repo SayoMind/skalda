@@ -58,7 +58,8 @@ public class ShellTests
         h.Main.SelectedTab!.Title = "Child";
         h.Main.SelectedTab.CommitTitle();
         Assert.Same(node, h.Main.Sidebar.Find(child)); // reconciled in place, not rebuilt
-        Assert.Equal(["Getting started", "Child"], h.Main.SelectedTab.Breadcrumbs.Select(b => b.Title));
+        // the breadcrumbs show the ancestors only (the page's own name is on its tab and in its title)
+        Assert.Equal(["Getting started"], h.Main.SelectedTab.Breadcrumbs.Select(b => b.Title));
     }
 
     [Fact]

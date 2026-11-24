@@ -28,6 +28,86 @@ public sealed partial class PageView : UserControl
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AppearanceChanged -= Main_AppearanceChanged; };
         Loaded += (_, _) => { if (Tab is not null) { Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged; } };
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; _saveFade?.Stop(); };
+        Loaded += (_, _) => { Helpers.ShellGrid.Changed -= ShellGrid_Changed; Helpers.ShellGrid.Changed += ShellGrid_Changed; AlignToShellGrid(); };
+        Unloaded += (_, _) => Helpers.ShellGrid.Changed -= ShellGrid_Changed;
+        HookHeaderReveal();
+    }
+
+    // ------------------------------------------------------------------ the right-hand grid
+
+    private void ShellGrid_Changed(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(AlignToShellGrid);
+    private void PageTopBar_SizeChanged(object sender, SizeChangedEventArgs e) => AlignToShellGrid();
+
+    /// <summary>
+    /// Puts the page actions on the window's right-hand grid: each sits centred in a slot one caption button wide, and the right
+    /// padding makes the last slot (⋯) end where the Maximize button ends. With a side panel open the bar is narrower than the
+    /// window, so the padding falls back to the usual 8 DIP.
+    /// </summary>
+    private void AlignToShellGrid()
+    {
+        if (XamlRoot is null || PageTopBar.ActualWidth <= 0) return;
+        var slot = Helpers.ShellGrid.Slot;
+        for (var c = 2; c <= 5; c++)
+            if (Math.Abs(PageTopBar.ColumnDefinitions[c].Width.Value - slot) > 0.25) PageTopBar.ColumnDefinitions[c].Width = new GridLength(slot);
+        try
+        {
+            var t = PageTopBar.TransformToVisual(null);
+            var left = t.TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            var right = t.TransformPoint(new Windows.Foundation.Point(PageTopBar.ActualWidth, 0)).X;
+            var zoom = Math.Max(0.01, (right - left) / PageTopBar.ActualWidth);
+            var gap = (XamlRoot.Size.Width - right) / zoom;
+            var pad = Helpers.ShellGrid.RightPadding(gap, 1);
+            if (pad < 4 || pad > slot * 2) pad = 8; // a side panel or an unusual layout: no shared grid to follow
+            var p = PageTopBar.Padding;
+            if (Math.Abs(p.Right - pad) > 0.25) PageTopBar.Padding = new Thickness(p.Left, p.Top, pad, p.Bottom);
+        }
+        catch (ArgumentException) { }
+    }
+
+    // ------------------------------------------------------------------ header: "Add icon" / "Add cover" on hover
+
+    private bool _headerHot, _headerFocus;
+
+    private void HookHeaderReveal()
+    {
+        PageHeader.AddHandler(PointerEnteredEvent, new PointerEventHandler((_, _) => { _headerHot = true; UpdateHeaderActions(); }), true);
+        PageHeader.AddHandler(PointerExitedEvent, new PointerEventHandler((_, _) => { _headerHot = false; UpdateHeaderActions(); }), true);
+        PageHeader.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => { _headerHot = false; UpdateHeaderActions(); }), true);
+        HeaderActions.GotFocus += (_, _) => { _headerFocus = true; UpdateHeaderActions(); };
+        HeaderActions.LostFocus += (_, _) => { _headerFocus = false; UpdateHeaderActions(); };
+    }
+
+    private bool _headerShown;
+
+    /// <summary>
+    /// The add buttons are hidden (transparent, not clickable) until the pointer is over the header or the keyboard reaches them,
+    /// then fade in with a 4 DIP rise; they fade out again when the pointer leaves.
+    /// </summary>
+    private void UpdateHeaderActions()
+    {
+        var show = _headerHot || _headerFocus;
+        if (show == _headerShown) return;
+        _headerShown = show;
+        Helpers.Motion.FadeTo(HeaderActions, show, show ? 140 : 180, show ? 4 : 0);
+    }
+
+    /// <summary>For the UI tests: whether the add-icon / add-cover buttons are revealed.</summary>
+    internal bool HeaderActionsShown => _headerShown;
+
+    // ------------------------------------------------------------------ backlinks
+
+    private void Backlink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string id } || Tab is null) return;
+        var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (ctrl) Tab.Main.OpenPage(id); else Tab.Main.NavigateCurrentTab(id);
+    }
+
+    private void UpdateBacklinksChevron()
+    {
+        if (Tab is null) return;
+        BacklinksChevron.Data = Helpers.Icons.Geometry(Tab.BacklinksExpanded ? "chevron-down" : "chevron-right");
+        if (Tab.BacklinksExpanded) Helpers.Motion.Enter(BacklinksList, 4);
     }
 
     public PageTabViewModel? Tab
@@ -71,6 +151,7 @@ public sealed partial class PageView : UserControl
             case nameof(PageTabViewModel.SidePanel): BuildSidePanel(); break;
             case nameof(PageTabViewModel.CoverImagePath): UpdateCoverImage(); break;
             case nameof(PageTabViewModel.CoverOffset): LayoutCoverImage(); break;
+            case nameof(PageTabViewModel.BacklinksExpanded): UpdateBacklinksChevron(); break;
         }
     }
 
@@ -249,15 +330,15 @@ public sealed partial class PageView : UserControl
         {
             case Kerno.Core.Saving.SaveState.Pending or Kerno.Core.Saving.SaveState.Saving:
                 SaveIndicatorText.Text = L.T("save.saving");
-                SaveIndicatorIcon.Glyph = "";
+                SaveIndicatorIcon.Data = Helpers.Icons.Geometry("refresh");
                 break;
             case Kerno.Core.Saving.SaveState.Saved:
                 SaveIndicatorText.Text = L.T("save.saved");
-                SaveIndicatorIcon.Glyph = "";
+                SaveIndicatorIcon.Data = Helpers.Icons.Geometry("check");
                 break;
             case Kerno.Core.Saving.SaveState.Failed:
                 SaveIndicatorText.Text = L.T("save.failed");
-                SaveIndicatorIcon.Glyph = "";
+                SaveIndicatorIcon.Data = Helpers.Icons.Geometry("alert");
                 break;
             default: return;
         }

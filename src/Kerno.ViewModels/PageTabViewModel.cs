@@ -11,6 +11,9 @@ public enum SidePanelKind { None, Comments, History }
 
 public sealed record BreadcrumbItem(string PageId, string Title, string Icon, bool ShowSeparator);
 
+/// <summary>A page that links to the open page (shown in its Backlinks list).</summary>
+public sealed record BacklinkItem(string PageId, string Title, string Icon);
+
 /// <summary>An open page: header (icon, cover, title, layout options), breadcrumbs and a content preview.</summary>
 public sealed partial class PageTabViewModel : ObservableObject
 {
@@ -189,15 +192,21 @@ public sealed partial class PageTabViewModel : ObservableObject
             Locked = m.Locked;
             IsFavorite = m.FavoriteKey is not null;
 
+            // Breadcrumbs: the ancestors only ("Parent /"). The page's own name is already on its tab and in its title, so a root
+            // page has no breadcrumbs at all.
             Breadcrumbs.Clear();
             var path = ws.Blocks.GetPagePath(PageId);
-            foreach (var b in path)
+            foreach (var b in path.Where(b => b.Id != PageId))
             {
                 var bm = ws.Blocks.GetPageMeta(b.Id) ?? PageMeta.Default;
                 Breadcrumbs.Add(new BreadcrumbItem(b.Id, bm.Title.Length == 0 ? L.T("common.untitled") : bm.Title,
                     bm.Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : b.Type == BlockTypes.Database ? "🗃️" : "📄",
-                    b.Id != path[^1].Id));
+                    true));
             }
+            OnPropertyChanged(nameof(HasBreadcrumbs));
+            HeadingSpacing = m.HeadingSpacing;
+            Editor.HeadingSpacingMode = m.HeadingSpacing;
+            RefreshBacklinks();
 
             var coverAsset = ws.Assets.Resolve(m.Cover);
             CoverImagePath = coverAsset is null ? null : ws.Assets.GetPath(coverAsset);
@@ -360,6 +369,50 @@ public sealed partial class PageTabViewModel : ObservableObject
         var parent = _main.Workspace.Blocks.Get(PageId)?.ParentId;
         var created = _main.CreateFromTemplate(id, parent);
         if (created is not null && Title.Length == 0 && Editor.IsEmpty) _main.DeletePage(PageId);
+    }
+
+    // ---- links between pages
+
+    /// <summary>True for a nested page (it has ancestors to show).</summary>
+    public bool HasBreadcrumbs => Breadcrumbs.Count > 0;
+
+    /// <summary>Pages that link here (through a mention or a link-to-page block), sorted by title.</summary>
+    public ObservableCollection<BacklinkItem> Backlinks { get; } = [];
+    public bool HasBacklinks => Backlinks.Count > 0;
+    public string BacklinksLabel => L.T("link.backlinks", Backlinks.Count);
+    [ObservableProperty] public partial bool BacklinksExpanded { get; set; }
+
+    private void RefreshBacklinks()
+    {
+        var ws = _main.Workspace;
+        var list = ws.Search.GetBacklinks(PageId).Select(l =>
+        {
+            var meta = ws.Blocks.GetPageMeta(l.SourcePageId) ?? PageMeta.Default;
+            var icon = meta.Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : "📄";
+            return new BacklinkItem(l.SourcePageId, l.SourcePageTitle.Length == 0 ? L.T("common.untitled") : l.SourcePageTitle, icon);
+        }).ToList();
+        if (list.SequenceEqual(Backlinks)) return;
+        Backlinks.Clear();
+        foreach (var b in list) Backlinks.Add(b);
+        OnPropertyChanged(nameof(HasBacklinks));
+        OnPropertyChanged(nameof(BacklinksLabel));
+    }
+
+    [RelayCommand] private void ToggleBacklinks() => BacklinksExpanded = !BacklinksExpanded;
+
+    /// <summary>Opens a page that links here (in this tab; Ctrl+click in the view opens a new tab).</summary>
+    [RelayCommand] private void OpenBacklink(string pageId) => _main.OpenPage(pageId);
+
+    [RelayCommand] private void CopyLink() => _main.CopyPageLink(PageId);
+
+    /// <summary>"Space before headings": compact, standard or spacious (<see cref="Kerno.Core.Model.HeadingSpacing"/>).</summary>
+    [ObservableProperty] public partial string HeadingSpacing { get; set; } = Kerno.Core.Model.HeadingSpacing.Standard;
+
+    [RelayCommand]
+    private void SetHeadingSpacing(string value)
+    {
+        var normalized = Kerno.Core.Model.HeadingSpacing.Normalize(value);
+        SetMeta(m => m with { HeadingSpacing = normalized }, "Heading spacing");
     }
 
     [RelayCommand] private void ToggleFullWidth() => SetMeta(m => m with { FullWidth = !m.FullWidth }, "Full width");

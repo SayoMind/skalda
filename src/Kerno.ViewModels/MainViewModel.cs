@@ -340,6 +340,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SaveSettings();
     }
 
+    /// <summary>
+    /// Opens a page in the current tab (a plain click on a page link): the tab now shows the target. When the target already has
+    /// a tab, that tab is selected instead (one tab per page).
+    /// </summary>
+    public void NavigateCurrentTab(string pageId)
+    {
+        AutoSave.FlushNow("page switch");
+        if (Workspace.Blocks.Get(pageId) is not { IsPageLike: true }) return;
+        var current = SelectedTab;
+        if (current is null || current.PageId == pageId || Tabs.Any(t => t.PageId == pageId)) { OpenPage(pageId); return; }
+        var idx = Tabs.IndexOf(current);
+        current.Editor.FlushPending();
+        var tab = new PageTabViewModel(this, pageId);
+        Tabs.Insert(idx + 1, tab);
+        SelectedTab = tab;
+        Tabs.Remove(current);
+        current.Detach();
+        Sidebar.Reveal(pageId);
+        SaveSettings();
+    }
+
+    /// <summary>Puts the page's link (kerno://page/&lt;id&gt;) on the clipboard; pasted into a page it becomes a live mention.</summary>
+    public void CopyPageLink(string pageId)
+    {
+        Dialogs.CopyText(Kerno.Core.Model.PageLinks.ToUri(pageId));
+        ShowInfo(L.T("link.copied"));
+    }
+
     public void SelectTabByOffset(int delta)
     {
         if (Tabs.Count == 0) return;

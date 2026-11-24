@@ -39,8 +39,19 @@ internal static class AccountSwitcher
         AutomationProperties.SetAutomationId(root, "AccountSwitcher");
         var current = id.Service.Current;
 
+        // ---- the sign-in status (it used to be a line of its own in the sidebar; the sidebar now shows only the avatar)
+        var status = new TextBlock
+        {
+            Text = current is null ? L.T("sw.statusNone") : id.StatusText,
+            FontSize = 12, Foreground = Res("TextFillColorSecondaryBrush"), TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(16, 14, 16, 0),
+        };
+        AutomationProperties.SetAutomationId(status, "SwitcherStatus");
+        AutomationProperties.SetName(status, status.Text);
+        root.Children.Add(status);
+
         // ---- the person signed in
-        var card = new Grid { ColumnSpacing = 14, Padding = new Thickness(16, 16, 16, 12) };
+        var card = new Grid { ColumnSpacing = 14, Padding = new Thickness(16, 10, 16, 12) };
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var avatar = AvatarView.Create(id.Avatar, id.AvatarImage, 48);
@@ -103,7 +114,8 @@ internal static class AccountSwitcher
                 row.Children.Add(text);
                 if (p.HasPin)
                 {
-                    var lockIcon = new FontIcon { Glyph = "", FontSize = 12, Foreground = Res("TextFillColorTertiaryBrush"), VerticalAlignment = VerticalAlignment.Center };
+                    var lockIcon = Kerno.UI.WinUI.Helpers.Icons.Create("lock", 12);
+                    lockIcon.Foreground = Res("TextFillColorTertiaryBrush");
                     ToolTipService.SetToolTip(lockIcon, L.T("sw.pinProtected"));
                     Grid.SetColumn(lockIcon, 2);
                     row.Children.Add(lockIcon);
@@ -132,7 +144,7 @@ internal static class AccountSwitcher
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var create = Action("", L.T("sw.createProfile"), "SwitcherCreateProfile", () => { flyout.Hide(); id.CreateLocalCommand.Execute(null); });
         var domain = Action("", L.T("sw.signInDomain"), "SwitcherSignInDomain", () => { flyout.Hide(); id.SignInToDomainCommand.Execute(null); });
-        var manage = Toolbar.Subtle(new Button { Content = new FontIcon { Glyph = "", FontSize = 14 }, Width = 32, Padding = new Thickness(0) });
+        var manage = Toolbar.Subtle(new Button { Content = Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", 14), Width = 32, Padding = new Thickness(0) });
         AutomationProperties.SetAutomationId(manage, "SwitcherManageAccounts");
         AutomationProperties.SetName(manage, L.T("sw.manage"));
         ToolTipService.SetToolTip(manage, L.T("sw.manage"));
@@ -154,7 +166,7 @@ internal static class AccountSwitcher
     {
         var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         TextTrimmingToolTip.Enable(label);
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new FontIcon { Glyph = glyph, FontSize = 14 }, label } };
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Kerno.UI.WinUI.Helpers.Icons.FromGlyph(glyph, 14), label } };
         var b = accent ? Toolbar.Accent(new Button { Content = content }) : Toolbar.Subtle(new Button { Content = content });
         AutomationProperties.SetAutomationId(b, automationId);
         AutomationProperties.SetName(b, text);

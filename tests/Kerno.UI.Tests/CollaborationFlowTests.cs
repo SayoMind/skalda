@@ -11,10 +11,12 @@ public class CollaborationFlowTests
     public void CreatingALocalProfile_ShowsItInTheSidebar_AndIsSavedWithAKey()
     {
         using var s = new AppSession();
-        Assert.Contains("Not signed in", s.ById("SidebarIdentityStatus").Name);
+        Assert.Contains("Not signed in", s.ById("ProfileButton").Name);
 
-        s.ById("ProfileButton").AsButton().Invoke(); // the profile card opens the account switcher
+        s.ById("ProfileButton").AsButton().Invoke(); // the avatar opens the account switcher
         Assert.True(AppSession.WaitUntil(() => s.Find("SwitcherManageAccounts") is not null), "the account switcher opens");
+        // the sign-in status moved from the sidebar into the switcher
+        Assert.Contains("choose a profile or sign in to the domain", s.ById("SwitcherStatus").Name);
         s.ById("SwitcherManageAccounts").AsButton().Invoke(); // "Manage accounts": Settings on the Accounts page
         Assert.True(AppSession.WaitUntil(() => s.Find("CreateProfileButton") is not null), "the Accounts page opens");
         s.ById("CreateProfileButton").AsButton().Invoke();
@@ -24,7 +26,7 @@ public class CollaborationFlowTests
         s.ById("PrimaryButton").AsButton().Invoke();
 
         Assert.True(AppSession.WaitUntil(() => s.ById("IdentityStatusText").Name.Contains("Local profile: Ada Lovelace")), "the page shows the new user");
-        Assert.Contains("Local profile: Ada Lovelace", s.ById("SidebarIdentityStatus").Name);
+        Assert.True(AppSession.WaitUntil(() => s.ById("ProfileButton").Name.Contains("Local profile: Ada Lovelace")), "the avatar names the new user");
 
         var file = Path.Combine(s.SettingsDir, "profiles.json");
         Assert.True(AppSession.WaitUntil(() => File.Exists(file)));

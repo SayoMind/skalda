@@ -40,6 +40,17 @@ public sealed partial class BlockView : UserControl
     public BlockView()
     {
         InitializeComponent();
+        // the text editor inside marks pointer moves as handled: the row tint still has to follow the pointer
+        Root.AddHandler(PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => UpdateHover(e)), handledEventsToo: true);
+        Root.AddHandler(PointerEnteredEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { SetGutter(true); UpdateHover(e); }), handledEventsToo: true);
+        // page links: a middle click on a link-to-page block opens it in a new tab
+        Root.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(Root_PointerPressedLinks), handledEventsToo: true);
+        // a click on a page mention in the text opens that page (Ctrl+click or a middle click: in a new tab)
+        TextEditor.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(TextEditor_PointerPressed), handledEventsToo: true);
+        TextEditor.AddHandler(PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(TextEditor_PointerReleased), handledEventsToo: true);
+        // A RichEditBox / TextBox consumes the pointer inside its text area: the row never hears it there (the gutter and the
+        // tint stayed off while the pointer was over the words). The text controls report it themselves.
+        HookTextPointer(TextEditor);
         Loaded += (_, _) =>
         {
             _host = FindHost();
@@ -620,7 +631,14 @@ public sealed partial class BlockView : UserControl
 
     // ------------------------------------------------------------------ code / equation
 
-    private void CodeBox_Loaded(object sender, RoutedEventArgs e) => ReloadCode();
+    private bool _codePointerHooked;
+
+    private void CodeBox_Loaded(object sender, RoutedEventArgs e)
+    {
+        ReloadCode();
+        UpdateRunAvailability();
+        if (!_codePointerHooked) { _codePointerHooked = true; HookTextPointer(CodeBox); }
+    }
 
     private void ReloadCode()
     {
@@ -668,6 +686,7 @@ public sealed partial class BlockView : UserControl
     private void Language_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Block is not null && LanguageBox.SelectedItem is string lang && lang != Block.Language) Editor?.SetLanguage(Block, lang);
+        UpdateRunAvailability(LanguageBox.SelectedItem as string);
     }
 
     private void EquationBox_LostFocus(object sender, RoutedEventArgs e)
@@ -678,11 +697,18 @@ public sealed partial class BlockView : UserControl
     // ------------------------------------------------------------------ markers and widgets
 
     private void Todo_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.ToggleChecked(Block); }
+    /// <summary>A toggle opens with its children fading in and rising; it closes after they fade out (instant with animations off).</summary>
     private void Toggle_Click(object sender, RoutedEventArgs e)
     {
         if (Block is null) return;
-        Editor?.ToggleOpen(Block);
-        if (Block.ShowChildren) DispatcherQueue.TryEnqueue(() => Helpers.Motion.Enter(ChildrenList, 6));
+        var block = Block;
+        if (block.ShowChildren && block.HasChildren && Services.AnimationConfigService.IsEnabled)
+        {
+            Helpers.Motion.FadeOutThen(ChildrenList, 90, () => Editor?.ToggleOpen(block));
+            return;
+        }
+        Editor?.ToggleOpen(block);
+        if (block.ShowChildren) DispatcherQueue.TryEnqueue(() => Helpers.Motion.Enter(ChildrenList, 6));
     }
 
     private void CalloutFlyout_Opening(object sender, object e)
@@ -693,7 +719,61 @@ public sealed partial class BlockView : UserControl
         CalloutPickerHost.Child = picker;
     }
 
-    private void Link_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.OpenLinked(Block); }
+    private void Link_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.OpenLinked(Block, newTab: Down(VirtualKey.Control)); }
+
+    private void Root_PointerPressedLinks(object sender, PointerRoutedEventArgs e)
+    {
+        if (Block is not { IsLink: true } b || LinkButton is null || !e.GetCurrentPoint(LinkButton).Properties.IsMiddleButtonPressed) return;
+        var p = e.GetCurrentPoint(LinkButton).Position;
+        if (p.X < 0 || p.Y < 0 || p.X > LinkButton.ActualWidth || p.Y > LinkButton.ActualHeight) return;
+        e.Handled = true;
+        Editor?.OpenLinked(b, newTab: true);
+    }
+
+    // ------------------------------------------------------------------ page mentions in the text
+
+    private Point? _pressAt;
+
+    /// <summary>The page-link target under a point of the text editor (a mention or a kerno://page link), else null.</summary>
+    private string? PageLinkAt(Point p)
+    {
+        if (TextEditor is null) return null;
+        try
+        {
+            var pad = TextEditor.Padding;
+            var border = TextEditor.BorderThickness;
+            var range = TextEditor.Document.GetRangeFromPoint(new Point(p.X - pad.Left - border.Left, p.Y - pad.Top - border.Top), Microsoft.UI.Text.PointOptions.ClientCoordinates);
+            if (range is null) return null;
+            range.Expand(Microsoft.UI.Text.TextRangeUnit.Character);
+            var link = range.Link;
+            if (string.IsNullOrEmpty(link)) return null;
+            link = link.Trim('"');
+            if (link.StartsWith(RichTextBridge.MentionLinkPrefix, StringComparison.Ordinal)) return link[RichTextBridge.MentionLinkPrefix.Length..];
+            return PageLinks.TryParse(link, out var id) ? id : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    private void TextEditor_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var pt = e.GetCurrentPoint(TextEditor);
+        _pressAt = pt.Properties.IsLeftButtonPressed ? pt.Position : null;
+        if (!pt.Properties.IsMiddleButtonPressed || PageLinkAt(pt.Position) is not { } target) return;
+        e.Handled = true;
+        Editor?.OpenPageLink(target, newTab: true);
+    }
+
+    /// <summary>A plain click (no drag, no selection) on a mention opens the page in this tab; with Ctrl in a new tab.</summary>
+    private void TextEditor_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (_pressAt is not { } down || Block is not { IsText: true }) return;
+        _pressAt = null;
+        var up = e.GetCurrentPoint(TextEditor).Position;
+        if (Math.Abs(up.X - down.X) > 4 || Math.Abs(up.Y - down.Y) > 4) return; // a drag selects text
+        if (TextEditor.Document.Selection.Length != 0 || PageLinkAt(up) is not { } target) return;
+        var newTab = Down(VirtualKey.Control);
+        DispatcherQueue.TryEnqueue(() => Editor?.OpenPageLink(target, newTab));
+    }
     private async void Upload_Click(object sender, RoutedEventArgs e) { if (Block is not null && Editor is not null) await Editor.UploadAsset(Block); }
 
     private async void File_Click(object sender, RoutedEventArgs e)
@@ -805,8 +885,70 @@ public sealed partial class BlockView : UserControl
 
     // ------------------------------------------------------------------ gutter, menu, drag & drop
 
-    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e) => Gutter.Opacity = 1;
-    private void Root_PointerExited(object sender, PointerRoutedEventArgs e) => Gutter.Opacity = 0;
+    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e) { SetGutter(true); UpdateHover(e); }
+    private void Root_PointerExited(object sender, PointerRoutedEventArgs e) { SetGutter(false); SetHover(false); }
+
+    private bool _gutterShown;
+
+    /// <summary>The + and drag handles fade in while the pointer is on the block and fade out after it leaves.</summary>
+    private void SetGutter(bool show)
+    {
+        if (_gutterShown == show) return;
+        _gutterShown = show;
+        Helpers.Motion.FadeTo(Gutter, show, show ? 90 : 160);
+    }
+
+    /// <summary>For the UI tests: whether the + / drag handles are shown.</summary>
+    internal bool IsGutterShown => _gutterShown;
+
+    private bool _hovered;
+
+    private void HookTextPointer(UIElement? text)
+    {
+        if (text is null) return;
+        var onMove = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { SetGutter(true); UpdateHover(e); });
+        text.AddHandler(PointerEnteredEvent, onMove, handledEventsToo: true);
+        text.AddHandler(PointerMovedEvent, onMove, handledEventsToo: true);
+        text.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            // left the text: still on the row (gutter, marker) or gone from the block altogether
+            var p = e.GetCurrentPoint(Root).Position;
+            var inside = p.X >= 0 && p.Y >= 0 && p.X < Root.ActualWidth && p.Y < Root.ActualHeight;
+            if (!inside) SetGutter(false);
+            UpdateHover(e);
+        }), handledEventsToo: true);
+    }
+
+    /// <summary>Lit only while the pointer is over this block's own row (not over its nested children, which light up themselves).</summary>
+    private void UpdateHover(PointerRoutedEventArgs e)
+    {
+        var y = e.GetCurrentPoint(Root).Position.Y;
+        var rowBottom = Root.RowDefinitions.Count > 0 ? Root.RowDefinitions[0].ActualHeight : Root.ActualHeight;
+        SetHover(Block is { IsColumnList: false } && y >= 0 && y < rowBottom);
+    }
+
+    /// <summary>Fades the hover tint in or out (about 110 ms at normal speed, instant with animations off). Opacity never changes hit-testing.</summary>
+    private void SetHover(bool on)
+    {
+        if (_hovered == on) return;
+        _hovered = on;
+        var to = on ? 1f : 0f;
+        var duration = Services.AnimationConfigService.Duration(110);
+        if (duration == TimeSpan.Zero) { HoverPlate.Opacity = to; return; }
+        try
+        {
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(HoverPlate);
+            if (HoverPlate.Opacity < 1) { visual.Opacity = 0; HoverPlate.Opacity = 1; } // from now on the composition opacity does the fading
+            var anim = visual.Compositor.CreateScalarKeyFrameAnimation();
+            anim.InsertKeyFrame(1f, to);
+            anim.Duration = duration;
+            visual.StartAnimation("Opacity", anim);
+        }
+        catch (Exception) { HoverPlate.Opacity = to; }
+    }
+
+    /// <summary>For the UI tests: whether this block's row is lit.</summary>
+    internal bool IsHoverLit => _hovered;
 
     private void Plus_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.InsertBelowWithMenu(Block); }
 
@@ -824,7 +966,7 @@ public sealed partial class BlockView : UserControl
         var b = Block;
         MenuFlyoutItem Item(string text, string glyph, Action action)
         {
-            var i = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            var i = new MenuFlyoutItem { Text = text, Icon = Kerno.UI.WinUI.Helpers.Icons.FromGlyph(glyph) };
             i.Click += (_, _) => action();
             return i;
         }
@@ -834,7 +976,7 @@ public sealed partial class BlockView : UserControl
         if (b.IsText) BlockMenu.Items.Add(Item(L.T("cmt.addToSelection"), "", CommentOnSelection));
         if (b.IsText)
         {
-            var turn = new MenuFlyoutSubItem { Text = L.T("block.turnInto"), Icon = new FontIcon { Glyph = "" } };
+            var turn = new MenuFlyoutSubItem { Text = L.T("block.turnInto"), Icon = Kerno.UI.WinUI.Helpers.Icons.FromGlyph("") };
             foreach (var k in BlockCatalog.TurnInto)
             {
                 var item = new MenuFlyoutItem { Text = k.Label };
@@ -843,7 +985,7 @@ public sealed partial class BlockView : UserControl
             }
             BlockMenu.Items.Add(turn);
         }
-        var color = new MenuFlyoutSubItem { Text = L.T("block.color"), Icon = new FontIcon { Glyph = "" } };
+        var color = new MenuFlyoutSubItem { Text = L.T("block.color"), Icon = Kerno.UI.WinUI.Helpers.Icons.FromGlyph("") };
         foreach (var c in BlockCatalog.Colors)
         {
             foreach (var variant in c == "default" ? [c] : new[] { c, c + "_background" })

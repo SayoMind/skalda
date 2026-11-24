@@ -196,7 +196,7 @@ internal sealed partial class ProfileEditorView : UserControl
     private static StackPanel Row(string glyph, string text) => new()
     {
         Orientation = Orientation.Horizontal, Spacing = 6,
-        Children = { new FontIcon { Glyph = glyph, FontSize = 14 }, new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center } },
+        Children = { Kerno.UI.WinUI.Helpers.Icons.FromGlyph(glyph, 14), new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center } },
     };
 
     private TextBox Field(string property, string labelKey, string automationId, string placeholder = "")

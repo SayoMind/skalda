@@ -188,14 +188,45 @@ internal sealed class DialogService : IDialogService
 
     public async Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items)
     {
-        var list = new ListView { ItemsSource = items.Select(i => i.Label).ToList(), SelectionMode = ListViewSelectionMode.Single, MaxHeight = 360, SelectedIndex = items.Count > 0 ? 0 : -1 };
+        // long lists (pages to link to) get a filter box above them
+        var shown = items.ToList();
+        var list = new ListView { ItemsSource = shown.Select(i => i.Label).ToList(), SelectionMode = ListViewSelectionMode.Single, MaxHeight = 360, SelectedIndex = items.Count > 0 ? 0 : -1 };
         AutomationProperties.SetAutomationId(list, "ChooseList");
-        var dialog = Dialog(title, list, L.T("common.ok"));
+        FrameworkElement content = list;
+        TextBox? filter = null;
+        if (items.Count > 8)
+        {
+            filter = new TextBox { PlaceholderText = L.T("common.search"), Margin = new Thickness(0, 0, 0, 8) };
+            AutomationProperties.SetAutomationId(filter, "ChooseFilter");
+            AutomationProperties.SetName(filter, L.T("common.search"));
+            filter.TextChanged += (_, _) =>
+            {
+                var q = filter.Text.Trim();
+                shown = items.Where(i => q.Length == 0 || i.Label.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+                list.ItemsSource = shown.Select(i => i.Label).ToList();
+                list.SelectedIndex = shown.Count > 0 ? 0 : -1;
+            };
+            var panel = new StackPanel();
+            panel.Children.Add(filter);
+            panel.Children.Add(list);
+            content = panel;
+        }
+        var dialog = Dialog(title, content, L.T("common.ok"));
         var doubleTapped = false;
         list.DoubleTapped += (_, _) => { doubleTapped = true; dialog.Hide(); };
+        if (filter is not null)
+        {
+            dialog.Opened += (_, _) => filter.Focus(FocusState.Programmatic);
+            filter.KeyDown += (_, e) =>
+            {
+                if (e.Key == Windows.System.VirtualKey.Down && shown.Count > 0) { list.SelectedIndex = Math.Min(list.SelectedIndex + 1, shown.Count - 1); e.Handled = true; }
+                else if (e.Key == Windows.System.VirtualKey.Up && shown.Count > 0) { list.SelectedIndex = Math.Max(list.SelectedIndex - 1, 0); e.Handled = true; }
+                else if (e.Key == Windows.System.VirtualKey.Enter && list.SelectedIndex >= 0) { doubleTapped = true; e.Handled = true; dialog.Hide(); }
+            };
+        }
         var result = await Show(dialog);
         var accepted = result == ContentDialogResult.Primary || doubleTapped;
-        return accepted && list.SelectedIndex >= 0 ? items[list.SelectedIndex].Id : null;
+        return accepted && list.SelectedIndex >= 0 && list.SelectedIndex < shown.Count ? shown[list.SelectedIndex].Id : null;
     }
 
     public async Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions)

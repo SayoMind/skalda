@@ -22,13 +22,17 @@ public sealed partial class InlinePickerViewModel : ObservableObject
     [ObservableProperty] public partial int SelectedIndex { get; set; } = -1;
     [ObservableProperty] public partial string Query { get; set; } = "";
     internal BlockViewModel? Block { get; private set; }
-    /// <summary>Index of the trigger character ('/' or '@') in the block text.</summary>
+    /// <summary>Index of the trigger ('/', '@' or "[[") in the block text.</summary>
     internal int Start { get; private set; }
+    /// <summary>What opened the picker: "/", "@" or "[[" (the wiki-link form lists pages only).</summary>
+    public string Trigger { get; private set; } = "";
+    internal int TriggerLength => Trigger.Length;
 
-    internal void Open(BlockViewModel block, int start)
+    internal void Open(BlockViewModel block, int start, string trigger)
     {
         Block = block;
         Start = start;
+        Trigger = trigger;
         Query = "";
         IsOpen = true;
     }
@@ -89,6 +93,12 @@ public sealed partial class PageEditorViewModel : ObservableObject
     public InlinePickerViewModel Mention { get; } = new();
 
     [ObservableProperty] public partial bool IsReadOnly { get; set; }
+
+    /// <summary>The page's "Space before headings" setting (<see cref="Kerno.Core.Model.HeadingSpacing"/>); applied on the next refresh.</summary>
+    public string HeadingSpacingMode { get; set; } = Kerno.Core.Model.HeadingSpacing.Standard;
+
+    /// <summary>The text of a page mention: the page's icon and its current title.</summary>
+    public static string MentionText(string icon, string title) => icon.Length > 0 ? icon + " " + title : title;
     [ObservableProperty] public partial bool IsEmpty { get; set; } = true;
 
     public event EventHandler<BlockFocusRequest>? FocusRequested;
@@ -142,6 +152,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
             list.Add(b);
         }
 
+        _titles = null;
         Reconcile(Blocks, Kids(PageId), null, 0);
         var toc = new List<TocEntry>();
         CollectHeadings(Blocks, toc);
@@ -174,7 +185,10 @@ public sealed partial class PageEditorViewModel : ObservableObject
             vm.Type = b.Type;
             var props = b.Props;
             vm.ApplyProps(props);
-            if (!_pending.ContainsKey(b.Id)) vm.SetContentFromModel(b.Content);
+            if (!_pending.ContainsKey(b.Id)) vm.SetContentFromModel(LiveMentions(b.Content));
+            vm.HeadingGap = i > 0 && vm.IsHeading
+                ? Kerno.Core.Model.HeadingSpacing.Gap(HeadingSpacingMode, vm.IsHeading1 ? 1 : vm.IsHeading2 ? 2 : 3)
+                : 0;
             vm.IsOpen = _openToggles.Contains(b.Id);
             vm.IsSelected = _selected.Contains(b.Id);
 
@@ -193,6 +207,14 @@ public sealed partial class PageEditorViewModel : ObservableObject
                     var m = Ws.Blocks.GetPageMeta(b.Id) ?? PageMeta.Default;
                     vm.LinkedTitle = m.Title.Length == 0 ? L.T("common.untitled") : m.Title;
                     vm.LinkedIcon = m.Icon is { Length: > 0 } ic && !ic.StartsWith("asset:", StringComparison.Ordinal) ? ic : b.Type == BlockTypes.Database ? "🗃️" : "📄";
+                    break;
+                }
+                case BlockTypes.LinkToPage:
+                {
+                    var linkTarget = PageLinks.TargetOf(b);
+                    vm.LinkTarget = linkTarget;
+                    if (linkTarget is not null && PageInfo(linkTarget) is { } info) (vm.LinkedTitle, vm.LinkedIcon) = (info.Title, info.Icon);
+                    else (vm.LinkedTitle, vm.LinkedIcon) = (L.T("link.missing"), "⚠️");
                     break;
                 }
                 case BlockTypes.LinkedView:
@@ -253,6 +275,43 @@ public sealed partial class PageEditorViewModel : ObservableObject
             n = vm.IsNumbered ? n + 1 : 0;
             if (vm.IsNumbered) vm.Number = n + ".";
         }
+    }
+
+    private Dictionary<string, (string Title, string Icon)>? _titles;
+
+    /// <summary>Title and icon of a live (not trashed) page, for mentions and link-to-page blocks; null when it is gone.</summary>
+    private (string Title, string Icon)? PageInfo(string pageId)
+    {
+        _titles ??= Ws.Blocks.GetPageTree().ToDictionary(p => p.Id, p => (p.Title.Length == 0 ? L.T("common.untitled") : p.Title, IconOf(p.Icon, p.IsDatabase)), StringComparer.Ordinal);
+        if (_titles.TryGetValue(pageId, out var known)) return known;
+        // database rows are pages too, but they are not in the sidebar tree
+        if (Ws.Blocks.Get(pageId) is not { IsPageLike: true, IsDeleted: false } block) return null;
+        var m = Ws.Blocks.GetPageMeta(pageId) ?? PageMeta.Default;
+        (string, string) info = (m.Title.Length == 0 ? L.T("common.untitled") : m.Title, IconOf(m.Icon, block.Type == BlockTypes.Database));
+        _titles[pageId] = info;
+        return info;
+    }
+
+    private static string IconOf(string? icon, bool database) =>
+        icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : database ? "🗃️" : "📄";
+
+    /// <summary>
+    /// Page mentions always show the target's current icon and title: a rename or a new icon updates every mention on the next
+    /// refresh (every commit refreshes the open pages). Mentions of a page that is gone keep their last text.
+    /// </summary>
+    private RichText LiveMentions(RichText content)
+    {
+        if (!content.Spans.Any(s => s.Mention is not null)) return content;
+        var changed = false;
+        var spans = content.Spans.Select(s =>
+        {
+            if (s.Mention is null || PageInfo(s.Mention) is not { } info) return s;
+            var text = MentionText(info.Icon, info.Title);
+            if (text == s.Text) return s;
+            changed = true;
+            return s with { Text = text };
+        }).ToList();
+        return changed ? RichText.From(spans) : content;
     }
 
     private static void CollectHeadings(IEnumerable<BlockViewModel> blocks, List<TocEntry> into)
@@ -390,29 +449,40 @@ public sealed partial class PageEditorViewModel : ObservableObject
 
     private void UpdatePickers(BlockViewModel b, string text, int caret)
     {
-        foreach (var (picker, trigger) in new[] { (Slash, '/'), (Mention, '@') })
+        foreach (var picker in new[] { Slash, Mention })
         {
             if (picker.IsOpen && picker.Block == b)
             {
-                if (caret <= picker.Start || picker.Start >= text.Length || text[picker.Start] != trigger || caret - picker.Start > 40)
+                var queryStart = picker.Start + picker.TriggerLength;
+                if (caret < queryStart || queryStart > text.Length || caret - picker.Start > 40
+                    || string.CompareOrdinal(text, picker.Start, picker.Trigger, 0, picker.TriggerLength) != 0)
                 {
                     picker.Close();
                     continue;
                 }
-                var query = text[(picker.Start + 1)..caret];
-                if (query.Contains('\n') || query.StartsWith(' ') || query.Contains("  ")) { picker.Close(); continue; }
+                var query = text[queryStart..caret];
+                if (query.Contains('\n') || query.StartsWith(' ') || query.Contains("  ") || query.Contains(']')) { picker.Close(); continue; }
                 picker.Query = query;
                 FillPicker(picker);
                 if (picker.Items.Count == 0 && query.EndsWith(' ')) picker.Close();
             }
-            else if (caret >= 1 && caret <= text.Length && text[caret - 1] == trigger && (caret == 1 || char.IsWhiteSpace(text[caret - 2])))
+            else
             {
+                string? trigger = picker == Slash
+                    ? EndsWith(text, caret, "/") ? "/" : null
+                    : EndsWith(text, caret, "[[") ? "[[" : EndsWith(text, caret, "@") ? "@" : null;
+                if (trigger is null) continue;
+                var start = caret - trigger.Length;
+                if (start > 0 && !char.IsWhiteSpace(text[start - 1])) continue;
                 (picker == Slash ? Mention : Slash).Close();
-                picker.Open(b, caret - 1);
+                picker.Open(b, start, trigger);
                 FillPicker(picker);
             }
         }
     }
+
+    private static bool EndsWith(string text, int caret, string trigger) =>
+        caret >= trigger.Length && caret <= text.Length && string.CompareOrdinal(text, caret - trigger.Length, trigger, 0, trigger.Length) == 0;
 
     private void FillPicker(InlinePickerViewModel picker)
     {
@@ -423,8 +493,9 @@ public sealed partial class PageEditorViewModel : ObservableObject
         }
         var q = picker.Query.Trim();
         var items = new List<PickerItem>();
-        foreach (var (key, label) in new[] { ("date:today", L.T("common.today")), ("date:tomorrow", L.T("common.tomorrow")), ("date:yesterday", L.T("common.yesterday")) })
-            if (q.Length > 0 && label.StartsWith(q, StringComparison.OrdinalIgnoreCase)) items.Add(new PickerItem(key, label, L.T("common.date"), "📅"));
+        if (picker.Trigger != "[[") // the wiki-link form lists pages only
+            foreach (var (key, label) in new[] { ("date:today", L.T("common.today")), ("date:tomorrow", L.T("common.tomorrow")), ("date:yesterday", L.T("common.yesterday")) })
+                if (q.Length > 0 && label.StartsWith(q, StringComparison.OrdinalIgnoreCase)) items.Add(new PickerItem(key, label, L.T("common.date"), "📅"));
         items.AddRange(Ws.Blocks.GetPageTree()
             .Where(p => p.Id != PageId && (q.Length == 0 || p.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)))
             .Take(12)
@@ -450,7 +521,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     {
         var b = Slash.Block;
         var start = Slash.Start;
-        var end = start + 1 + Slash.Query.Length;
+        var end = start + Slash.TriggerLength + Slash.Query.Length;
         Slash.Close();
         if (b is null || item is null) return;
         var content = b.Content.Delete(start, end);
@@ -463,7 +534,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     {
         var b = Mention.Block;
         var start = Mention.Start;
-        var end = start + 1 + Mention.Query.Length;
+        var end = start + Mention.TriggerLength + Mention.Query.Length;
         Mention.Close();
         if (b is null || item is null) return;
         TextSpan span;
@@ -475,7 +546,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
         }
         else
         {
-            span = new TextSpan(item.Label, Mention: item.Key);
+            span = new TextSpan(MentionText(item.Icon, item.Label), Mention: item.Key);
         }
         var content = b.Content.Delete(start, end).Insert(start, RichText.From(span, new TextSpan(" ")));
         b.SetContentFromModel(content);
@@ -546,6 +617,12 @@ public sealed partial class PageEditorViewModel : ObservableObject
             {
                 if (ops.Count > 0) Commit(ops, "Typing");
                 _ = InsertLinkedViewAsync(parent, key, replace ? b.Id : null);
+                return;
+            }
+            case BlockTypes.LinkToPage:
+            {
+                if (ops.Count > 0) Commit(ops, "Typing");
+                _ = InsertLinkToPageAsync(parent, key, replace ? b.Id : null);
                 return;
             }
             case BlockCatalog.Columns2:
@@ -621,6 +698,51 @@ public sealed partial class PageEditorViewModel : ObservableObject
         catch (InvalidOperationException ex) { _main.ShowError(ex.Message); }
     }
 
+    /// <summary>Asks which page to link to and inserts a link-to-page block (the page itself stays where it is).</summary>
+    private async Task InsertLinkToPageAsync(string parentId, string sortKey, string? replaceId)
+    {
+        var pages = Ws.Blocks.GetPageTree().Where(p => p.Id != PageId)
+            .Select(p => (p.Id, MentionText(IconOf(p.Icon, p.IsDatabase), p.Title.Length == 0 ? L.T("common.untitled") : p.Title))).ToList();
+        if (pages.Count == 0) { _main.ShowError(L.T("link.noPages")); return; }
+        var target = await _main.Dialogs.ChooseAsync(L.T("link.choose"), pages);
+        if (target is null) return;
+        InsertLinkToPage(parentId, sortKey, target, replaceId);
+    }
+
+    /// <summary>Inserts a link-to-page block pointing at <paramref name="targetPageId"/> (one undo step).</summary>
+    public string? InsertLinkToPage(string parentId, string sortKey, string targetPageId, string? replaceId = null)
+    {
+        var id = Ids.New();
+        var ops = new List<Operation> { Ops.CreateBlock(BlockTypes.LinkToPage, parentId, sortKey, props: new JsonObject { ["page"] = targetPageId }, id: id) };
+        if (replaceId is not null && Ws.Blocks.Get(replaceId) is not null) ops.Add(new RemoveBlock(replaceId));
+        return Commit(ops, "Link to page") ? id : null;
+    }
+
+    /// <summary>Inserts a live mention of <paramref name="pageId"/> at <paramref name="caret"/> (pasting a kerno://page link).</summary>
+    public bool InsertMention(BlockViewModel b, int caret, string pageId)
+    {
+        if (IsReadOnly || !b.IsText || PageInfo(pageId) is not { } info) return false;
+        var span = new TextSpan(MentionText(info.Icon, info.Title), Mention: pageId);
+        caret = Math.Clamp(caret, 0, b.Content.Length());
+        var content = b.Content.Insert(caret, RichText.From(span, new TextSpan(" ")));
+        b.SetContentFromModel(content);
+        _pending[b.Id] = content;
+        FlushPending();
+        Focus(b.Id, caret + span.Text.Length + 1);
+        return true;
+    }
+
+    /// <summary>
+    /// A click on a page link (a mention or a link-to-page block): a plain click opens the page in this tab, Ctrl+click or a
+    /// middle click opens it in a new tab.
+    /// </summary>
+    public void OpenPageLink(string pageId, bool newTab)
+    {
+        FlushPending();
+        if (newTab) _main.OpenPage(pageId);
+        else _main.NavigateCurrentTab(pageId);
+    }
+
     /// <summary>The "+" handle: inserts an empty paragraph after the block and opens the slash menu on it.</summary>
     public void InsertBelowWithMenu(BlockViewModel b)
     {
@@ -631,7 +753,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
         if (!Commit([Ops.CreateBlock(BlockTypes.Paragraph, stored.ParentId, Ws.Blocks.KeyAfter(b.Id), RichText.Plain("/"), id: id)], "Insert block")) return;
         if (Find(id) is { } vm)
         {
-            Slash.Open(vm, 0);
+            Slash.Open(vm, 0, "/");
             FillPicker(Slash);
         }
         Focus(id, 1);
@@ -860,9 +982,14 @@ public sealed partial class PageEditorViewModel : ObservableObject
         return ops is not null && Commit(ops, "Move blocks");
     }
 
-    public void OpenLinked(BlockViewModel b)
+    public void OpenLinked(BlockViewModel b, bool newTab = false)
     {
         FlushPending();
+        if (b.IsLinkToPage)
+        {
+            if (b.LinkTarget is { } target && PageInfo(target) is not null) OpenPageLink(target, newTab);
+            return;
+        }
         if (b.IsPageLink || b.Type == BlockTypes.Database) _main.OpenPage(b.Id);
         else if (b.Type == BlockTypes.LinkedView && Ws.Blocks.Get(b.Id)?.Props["database"]?.GetValue<string>() is { } db) _main.OpenPage(db);
     }
@@ -974,6 +1101,8 @@ public sealed partial class PageEditorViewModel : ObservableObject
     public void Paste(BlockViewModel b, int caret, string text)
     {
         if (IsReadOnly || string.IsNullOrEmpty(text)) return;
+        // a copied page link (kerno://page/<id>) becomes a live mention of that page
+        if (PageLinks.TryParse(text, out var linkedPage) && InsertMention(b, caret, linkedPage)) return;
         text = text.Replace("\r\n", "\n");
         if (!text.Contains('\n'))
         {

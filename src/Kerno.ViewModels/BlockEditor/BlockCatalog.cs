@@ -49,6 +49,7 @@ public static class BlockCatalog
         new(BlockTypes.Callout, "💡", "Basic", "note", "info", "warning"),
         new(BlockTypes.Divider, "—", "Basic", "hr", "line", "separator"),
         new(BlockTypes.Page, "📄", "Basic", "subpage", "страница"),
+        new(BlockTypes.LinkToPage, "↗", "Basic", "link", "mention", "page", "ссылка", "страница"),
         new(BlockTypes.Code, "</>", "Advanced", "snippet", "pre", "код"),
         new(BlockTypes.Equation, "∑", "Advanced", "math", "latex", "tex", "формула"),
         new(BlockTypes.Toc, "☰", "Advanced", "toc", "outline", "оглавление"),
@@ -95,7 +96,7 @@ public static class BlockCatalog
 
     public static readonly IReadOnlyList<string> CodeLanguages =
     [
-        "plain", "bash", "c", "c#", "c++", "css", "diff", "go", "html", "java", "javascript", "json", "kotlin", "markdown",
-        "php", "powershell", "python", "ruby", "rust", "sql", "swift", "typescript", "xml", "yaml",
+        "plain", "bash", "c", "c#", "c++", "cmd", "css", "diff", "go", "html", "java", "javascript", "json", "kotlin", "markdown",
+        "php", "powershell", "python", "ruby", "rust", "sql", "svg", "swift", "typescript", "xml", "yaml",
     ];
 }

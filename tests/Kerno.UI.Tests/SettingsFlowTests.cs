@@ -62,14 +62,14 @@ public class SettingsFlowTests
         using var s = new AppSession();
         var tabsBefore = s.MainWindow.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TabItem)).Length;
         Assert.True(tabsBefore >= 1);
-        Assert.NotNull(s.TryByName("Pages"));
+        Assert.NotNull(s.TryByName("Workspace"));
 
         s.ById("SettingsButton").AsButton().Invoke();
         s.ById("LanguageSearch").AsTextBox().Enter("Рус");
         var russian = Flaui.Retry(() => s.ById("LanguageList").FindFirstDescendant(cf => cf.ByName("Русский")))!;
         russian.Click();
 
-        Assert.True(AppSession.WaitUntil(() => s.TryByName("Страницы", timeout: TimeSpan.FromMilliseconds(300)) is not null), "the sidebar is in Russian at once");
+        Assert.True(AppSession.WaitUntil(() => s.TryByName("Рабочее пространство", timeout: TimeSpan.FromMilliseconds(300)) is not null), "the sidebar is in Russian at once");
         Assert.NotNull(s.TryByName("Настройки"));
         var tabsAfter = s.MainWindow.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TabItem)).Length;
         Assert.Equal(tabsBefore, tabsAfter);

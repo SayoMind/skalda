@@ -26,13 +26,13 @@ public sealed partial class MainWindow : Window
     internal MainWindow(MainViewModel viewModel, DialogService dialogs, LaunchOptions? options = null)
     {
         ViewModel = viewModel;
+        Helpers.PageSurface.Register();
         InitializeComponent();
         dialogs.Attach(this);
         _options = options ?? new LaunchOptions(null, null);
         if (AdaptiveLayoutManager.TryParseViewport(_options.Viewport, out var vw, out var vh, out var vs)) _simulated = (vw, vh, vs);
 
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(TitleDragArea);
+        SetUpTitleBar();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Kerno.ico"));
         SetInitialSize();
 
@@ -42,10 +42,15 @@ public sealed partial class MainWindow : Window
 
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Search.PropertyChanged += Search_PropertyChanged;
-        RootGrid.ActualThemeChanged += (_, _) => { UpdateCaptionButtons(); ApplyAppearance(); RefreshAllTabColours(); };
+        // overlays open with a fade + spring pop and fade out before they collapse
+        ViewModel.Settings.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModel.Settings.IsOpen)) Helpers.Motion.Overlay(SettingsOverlay, null, ViewModel.Settings.IsOpen); };
+        ViewModel.Trash.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModel.Trash.IsOpen)) Helpers.Motion.Overlay(TrashOverlay, TrashPanelBorder, ViewModel.Trash.IsOpen); };
+        SettingsOverlay.Visibility = ViewModel.Settings.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        TrashOverlay.Visibility = ViewModel.Trash.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        SearchOverlay.Visibility = ViewModel.Search.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        RootGrid.ActualThemeChanged += (_, _) => { UpdateCaptionButtons(); ApplyAppearance(); RefreshAllTabColours(); QueueSheetShadow(); };
         ViewModel.AppearanceChanged += (_, _) => ApplyAppearance();
         L.Service.LanguageChanged += OnLanguageChanged;
-        AppTitleBar.FlowDirection = FlowDirection.LeftToRight; // the caption buttons stay on the right in every language
         ApplyFlowDirection();
         ApplyTheme();
         ApplyAppearance();
@@ -65,8 +70,18 @@ public sealed partial class MainWindow : Window
         };
         RootGrid.Loaded += (_, _) =>
         {
+            // the sidebar button is the first control in the window and took the start-up focus (with a focus ring around it):
+            // start in the open page instead, as before the title strip was merged
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (FocusManager.GetFocusedElement(RootGrid.XamlRoot) is not (null or Button)) return;
+                var title = Descendants(PageTabs).OfType<TextBox>().FirstOrDefault(t => t.Name == "TitleBox" && t.ActualWidth > 0);
+                title?.Focus(FocusState.Programmatic);
+            });
             ApplyViewport();
             ApplyAppearance();
+            ApplyTreeMotion();
+            Services.AnimationConfigService.Changed += (_, _) => DispatcherQueue.TryEnqueue(ApplyTreeMotion);
             // A scheduled backup runs a few seconds after start so it never delays the first paint.
             var timer = DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromSeconds(5);
@@ -161,18 +176,20 @@ public sealed partial class MainWindow : Window
         ApplyLayout();
     }
 
-    /// <summary>Compact layout: the sidebar floats over the page instead of taking a column.</summary>
+    /// <summary>
+    /// Docked layout: the sidebar takes its column (the full panel when open, the 52 DIP rail when closed). Compact layout: the
+    /// rail stays docked and the open sidebar floats over the page above a scrim.
+    /// </summary>
     private void ApplyLayout()
     {
         var m = ViewModel.Metrics;
-        var overlay = m.SidebarOverlay;
-        if (overlay)
+        var floating = m.SidebarOverlay && ViewModel.IsSidebarOpen;
+        if (floating)
         {
-            Grid.SetColumn(Sidebar, 0);
             Grid.SetColumnSpan(Sidebar, 3);
             Sidebar.HorizontalAlignment = HorizontalAlignment.Left;
             Sidebar.Width = Math.Min(ViewModel.SidebarWidth, Math.Max(220, m.WidthDip * 0.85));
-            Sidebar.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
+            Sidebar.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(SolidBase(RootGrid.ActualTheme == ElementTheme.Dark));
             Canvas.SetZIndex(SidebarScrim, 9);
             Canvas.SetZIndex(Sidebar, 10);
         }
@@ -185,8 +202,41 @@ public sealed partial class MainWindow : Window
             Canvas.SetZIndex(SidebarScrim, 0);
             Canvas.SetZIndex(Sidebar, 0);
         }
-        SidebarScrim.Visibility = overlay && ViewModel.IsSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
-        Splitter.Visibility = !overlay && ViewModel.IsSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
+        SidebarScrim.Visibility = floating ? Visibility.Visible : Visibility.Collapsed;
+        Splitter.Visibility = !m.SidebarOverlay && ViewModel.IsSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
+        ApplySidebarShape();
+        QueueTitleBarRegions();
+    }
+
+    private double? WorkAreaX()
+    {
+        try { return WorkArea.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X - ((WorkArea.RenderTransform as Microsoft.UI.Xaml.Media.TranslateTransform)?.X ?? 0); }
+        catch (ArgumentException) { return null; }
+    }
+
+    /// <summary>
+    /// Opening or closing the sidebar moves the sheet: it glides from where it was to its new place on a spring (a XAML transform,
+    /// so the page under the pointer stays clickable), and the sidebar content fades in.
+    /// </summary>
+    private void GlideWorkArea(double before)
+    {
+        if (!Services.AnimationConfigService.IsEnabled) return;
+        RootGrid.UpdateLayout();
+        if (WorkAreaX() is not { } after) return;
+        Helpers.Motion.SpringFrom(WorkArea, new System.Numerics.Vector2((float)(before - after), 0));
+        if (ViewModel.IsSidebarOpen && !ViewModel.Metrics.SidebarOverlay) Helpers.Motion.FadeIn(SidebarTreeArea, 160);
+    }
+
+    /// <summary>
+    /// Opening a branch of the page tree slides its rows (and the branch's shared plate) in, closing it lets the rows below move up
+    /// smoothly: XAML theme transitions on the tree's rows, which hit-test where they are drawn. None with animations off.
+    /// </summary>
+    private void ApplyTreeMotion()
+    {
+        if (Descendants(PagesTree).OfType<ListView>().FirstOrDefault() is not { } list) return;
+        list.ItemContainerTransitions = Services.AnimationConfigService.IsEnabled
+            ? [new Microsoft.UI.Xaml.Media.Animation.AddDeleteThemeTransition(), new Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition()]
+            : null;
     }
 
     private void SidebarScrim_Tapped(object sender, TappedRoutedEventArgs e) => ViewModel.IsSidebarOpen = false;
@@ -200,8 +250,6 @@ public sealed partial class MainWindow : Window
     }
 
     private float FlowDirectionSign() => RootGrid.FlowDirection == FlowDirection.RightToLeft ? -1f : 1f;
-
-    private void TreeItem_Loaded(object sender, RoutedEventArgs e) => Helpers.Motion.EnableImplicitOffset((UIElement)sender);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
@@ -288,10 +336,12 @@ public sealed partial class MainWindow : Window
             case nameof(MainViewModel.Theme): ApplyTheme(); break;
             case nameof(MainViewModel.Metrics):
             case nameof(MainViewModel.IsSidebarOpen):
+                var sheetBefore = e.PropertyName == nameof(MainViewModel.IsSidebarOpen) ? WorkAreaX() : (double?)null;
                 ApplyLayout();
+                if (sheetBefore is { } before) GlideWorkArea(before);
                 UpdateSidebarToggleTip();
-                // opening the sidebar: it slides in from the edge instead of popping up
-                if (ViewModel.IsSidebarOpen) { Helpers.Motion.Enter(Sidebar, 0); Helpers.Motion.SlideFromX(Sidebar, FlowDirectionSign() * -24); }
+                // the floating sidebar slides in from the edge (a XAML translation: its hit area moves with it)
+                if (ViewModel.IsSidebarOpen && ViewModel.Metrics.SidebarOverlay) Helpers.Motion.SlideInX(Sidebar, FlowDirectionSign() * -24);
                 break;
             case nameof(MainViewModel.SidebarWidth): ApplyLayout(); break;
         }
@@ -311,13 +361,33 @@ public sealed partial class MainWindow : Window
         if (PageTabs.SelectedItem is PageTabViewModel tab) ViewModel.SelectedTab = tab;
     }
 
-    private void PageTabs_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args) =>
-        ViewModel.CloseTab(args.Item as PageTabViewModel);
+    private void PageTabs_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args) => CloseTabAnimated(args.Item as PageTabViewModel);
+
+    /// <summary>A closing tab shrinks and fades out first; the strip then closes the gap.</summary>
+    private void CloseTabAnimated(PageTabViewModel? tab)
+    {
+        tab ??= ViewModel.SelectedTab;
+        if (tab is null) return;
+        if (PageTabs.ContainerFromItem(tab) is not TabViewItem item || !_closing.Add(tab)) { if (!_closing.Contains(tab)) ViewModel.CloseTab(tab); return; }
+        Helpers.Motion.ShrinkOut(item, () =>
+        {
+            _closing.Remove(tab);
+            item.Opacity = 1;
+            item.IsHitTestVisible = true;
+            item.RenderTransform = null;
+            ViewModel.CloseTab(tab);
+        });
+    }
+
+    private readonly HashSet<PageTabViewModel> _closing = [];
 
     private void Search_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SearchViewModel.IsOpen) && ViewModel.Search.IsOpen)
-            DispatcherQueue.TryEnqueue(() => SearchBox.Focus(FocusState.Programmatic));
+        if (e.PropertyName == nameof(SearchViewModel.IsOpen))
+        {
+            Helpers.Motion.Overlay(SearchOverlay, SearchPanelBorder, ViewModel.Search.IsOpen);
+            if (ViewModel.Search.IsOpen) DispatcherQueue.TryEnqueue(() => SearchBox.Focus(FocusState.Programmatic));
+        }
         if (e.PropertyName == nameof(SearchViewModel.SelectedIndex) && ViewModel.Search.SelectedIndex >= 0)
             DispatcherQueue.TryEnqueue(() =>
             {
@@ -412,21 +482,7 @@ public sealed partial class MainWindow : Window
         ViewModel.SaveSettings();
     }
 
-    private void Splitter_PointerCaptureLost(object sender, PointerRoutedEventArgs e) { _resizing = false; Splitter_PointerExited(sender, e); }
-
-    /// <summary>The handle shows itself under the pointer: an accent line, two DIPs wide.</summary>
-    private void Splitter_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        SplitterLine.Width = 2;
-        SplitterLine.Fill = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-    }
-
-    private void Splitter_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (_resizing) return;
-        SplitterLine.Width = 1;
-        SplitterLine.Fill = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
-    }
+    private void Splitter_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => _resizing = false;
 
     /// <summary>Double-click the handle: back to the default sidebar width.</summary>
     private void Splitter_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
@@ -481,7 +537,7 @@ public sealed partial class MainWindow : Window
 
     private void Accel_Search(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) { ViewModel.Search.Open(); e.Handled = true; }
     private void Accel_NewPage(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) { ViewModel.NewPageCommand.Execute(null); e.Handled = true; }
-    private void Accel_CloseTab(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) { ViewModel.CloseTab(null); e.Handled = true; }
+    private void Accel_CloseTab(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) { CloseTabAnimated(null); e.Handled = true; }
     private void Accel_NextTab(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) { ViewModel.SelectTabByOffset(1); e.Handled = true; }
     private void Accel_PrevTab(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) { ViewModel.SelectTabByOffset(-1); e.Handled = true; }
     private void Accel_ToggleSidebar(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) { ViewModel.ToggleSidebarCommand.Execute(null); e.Handled = true; }

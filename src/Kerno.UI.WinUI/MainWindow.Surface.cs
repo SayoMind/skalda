@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Path = Microsoft.UI.Xaml.Shapes.Path;
+using Kerno.UI.WinUI.Helpers;
 using Windows.UI;
 
 namespace Kerno.UI.WinUI;
@@ -19,11 +20,13 @@ public sealed partial class MainWindow
 {
     public const double WorkAreaRadius = 8;
     private ContentPresenter? _sheet;
-    private readonly ThemeShadow _workAreaShadow = new();
 
     /// <summary>
-    /// The content area of the tab view becomes the raised sheet: 8 DIP corners like the window, a 1 DIP card stroke,
-    /// a ThemeShadow cast on the chrome behind it (translation Z 24) and a rounded composition clip for the page inside.
+    /// The content area of the tab view becomes the raised sheet: 8 DIP corners like the window, a 1 DIP rim (a hair of light in
+    /// the dark theme, a soft contour in the light one) on its sides and bottom (the top edge stays open, so the active tab
+    /// flows into it without a seam) and a rounded composition clip for the page inside. Its elevation is a layered composition
+    /// shadow behind it (<see cref="UpdateSheetShadow"/>). There is no Z translation any more: nothing about the sheet can move
+    /// pixels away from the place XAML hit-tests.
     /// </summary>
     private void SetUpWorkAreaSheet()
     {
@@ -31,15 +34,112 @@ public sealed partial class MainWindow
         _sheet = Descendants(PageTabs).OfType<ContentPresenter>().FirstOrDefault(c => c.Name == "TabContentPresenter");
         if (_sheet is null) return;
         _sheet.CornerRadius = new CornerRadius(WorkAreaRadius);
-        _sheet.BorderThickness = new Thickness(1);
-        _sheet.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
-        _sheet.Background = (Brush)Application.Current.Resources["KernoPageBackground"];
-        _workAreaShadow.Receivers.Clear();
-        _workAreaShadow.Receivers.Add(ShadowReceiver);
-        _sheet.Shadow = _workAreaShadow;
-        _sheet.Translation = new Vector3(0, 0, 24);
-        _sheet.SizeChanged += (_, e) => ClipSheet(e.NewSize);
+        _sheet.BorderThickness = new Thickness(1, 0, 1, 1);
+        _sheet.BorderBrush = (Brush)Application.Current.Resources["KernoSheetRimBrush"];
+        _sheet.Background = PageSurface.Active;
+        _sheet.SizeChanged += (_, e) => { ClipSheet(e.NewSize); QueueSheetShadow(); };
+        PageTabs.LayoutUpdated += (_, _) => { QueueSheetShadow(); QueueTabGeometry(); };
+        ViewModel.Tabs.CollectionChanged += (_, _) => QueueTabGeometry();
         ClipSheet(new Windows.Foundation.Size(_sheet.ActualWidth, _sheet.ActualHeight));
+        QueueSheetShadow();
+    }
+
+    // ------------------------------------------------------------------ elevation
+
+    private Microsoft.UI.Composition.ContainerVisual? _shadowRoot;
+    private readonly List<ShadowCaster> _shadowCasters = [];
+    private bool _shadowQueued;
+    private Windows.Foundation.Rect _lastSheetRect, _lastTabRect;
+    private Color _lastShadowFill;
+    private bool _lastShadowDark;
+
+    /// <summary>One shadow layer: a sprite under the sheet and one under the active tab, both casting the same drop shadow.</summary>
+    private sealed record ShadowCaster(Microsoft.UI.Composition.SpriteVisual Sheet, Microsoft.UI.Composition.SpriteVisual Tab,
+        Microsoft.UI.Composition.DropShadow SheetShadow, Microsoft.UI.Composition.DropShadow TabShadow, Microsoft.UI.Composition.CompositionColorBrush Fill);
+
+    /// <summary>The casters sit this far inside the rounded sheet, so their square corners never show past its 8 DIP corners.</summary>
+    private const float ShadowInset = 3f;
+
+    private void QueueSheetShadow()
+    {
+        if (_shadowQueued || _windowClosed) return;
+        _shadowQueued = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _shadowQueued = false; if (!_windowClosed) UpdateSheetShadow(); });
+    }
+
+    /// <summary>The (opacity, blur radius, offset Y) of the ambient halo and of the key shadow.</summary>
+    internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
+        ? [(0.30f, 36f, 0f), (0.58f, 32f, 6f)]
+        : [(0.08f, 36f, 0f), (0.17f, 28f, 6f)];
+
+    /// <summary>
+    /// The active tab and the sheet are one raised layer, above the sidebar, the chrome and the inactive tabs: two drop shadows of
+    /// the same silhouette (the sheet plus the active tab) sit behind it, a directional key shadow (6 DIP down) and a wide soft
+    /// ambient halo. Dark theme: deep; light theme: airy (see <see cref="ShadowSpecs"/>). The casters are filled with the page
+    /// colour and inset a little, so they are always covered by the sheet and only their shadow shows.
+    /// </summary>
+    private void UpdateSheetShadow()
+    {
+        if (_sheet is null || _sheet.XamlRoot is null || _sheet.ActualWidth < 1) return;
+        try
+        {
+            var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+            var sheet = _sheet.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, _sheet.ActualWidth, _sheet.ActualHeight));
+            var tab = Windows.Foundation.Rect.Empty;
+            if (PageTabs.SelectedItem is { } selected && PageTabs.ContainerFromItem(selected) is TabViewItem item && item.ActualWidth > 0)
+                tab = item.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight + WorkAreaRadius));
+            var page = PageSurface.Active.Color;
+            PlaceTabPaper(tab.IsEmpty ? tab : new Windows.Foundation.Rect(tab.X, tab.Y, tab.Width, Math.Max(0, tab.Height - WorkAreaRadius)), sheet);
+            if (_shadowRoot is not null && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && page == _lastShadowFill) return;
+            _lastSheetRect = sheet; _lastTabRect = tab; _lastShadowDark = dark; _lastShadowFill = page;
+
+            if (_shadowRoot is null)
+            {
+                var c = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(ShadowReceiver).Compositor;
+                _shadowRoot = c.CreateContainerVisual();
+                _shadowRoot.RelativeSizeAdjustment = Vector2.One;
+                for (var i = 0; i < 2; i++)
+                {
+                    var fill = c.CreateColorBrush();
+                    Microsoft.UI.Composition.SpriteVisual Caster(out Microsoft.UI.Composition.DropShadow shadow)
+                    {
+                        var v = c.CreateSpriteVisual();
+                        v.Brush = fill;
+                        shadow = c.CreateDropShadow();
+                        shadow.Color = Microsoft.UI.Colors.Black;
+                        v.Shadow = shadow;
+                        _shadowRoot.Children.InsertAtTop(v);
+                        return v;
+                    }
+                    var sheetCaster = Caster(out var sheetShadow);
+                    var tabCaster = Caster(out var tabShadow);
+                    _shadowCasters.Add(new ShadowCaster(sheetCaster, tabCaster, sheetShadow, tabShadow, fill));
+                }
+                Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(ShadowReceiver, _shadowRoot);
+            }
+
+            var specs = ShadowSpecs(dark);
+            for (var i = 0; i < _shadowCasters.Count; i++)
+            {
+                var l = _shadowCasters[i];
+                foreach (var shadow in new[] { l.SheetShadow, l.TabShadow })
+                {
+                    shadow.Opacity = specs[i].Opacity;
+                    shadow.BlurRadius = specs[i].Blur;
+                    shadow.Offset = new Vector3(0, specs[i].OffsetY, 0);
+                }
+                l.Fill.Color = page;
+                Place(l.Sheet, sheet);
+                if (tab.IsEmpty) l.Tab.Size = Vector2.Zero; else Place(l.Tab, tab);
+            }
+        }
+        catch (Exception ex) { Kerno.Core.Diagnostics.Log.Info($"Sheet shadow not available: {ex.Message}"); }
+    }
+
+    private static void Place(Microsoft.UI.Composition.SpriteVisual v, Windows.Foundation.Rect r)
+    {
+        v.Offset = new Vector3((float)r.X + ShadowInset, (float)r.Y + ShadowInset, 0);
+        v.Size = new Vector2(Math.Max(0, (float)r.Width - 2 * ShadowInset), Math.Max(0, (float)r.Height - 2 * ShadowInset));
     }
 
     /// <summary>The page inside follows the rounded corners (a geometric clip on the composition visual).</summary>
@@ -61,8 +161,15 @@ public sealed partial class MainWindow
     // ------------------------------------------------------------------ tab colours
 
     private readonly Dictionary<TabViewItem, PageTabViewModel> _tabItems = [];
+    private static readonly SolidColorBrush ClearBrush = new(Microsoft.UI.Colors.Transparent);
 
-    /// <summary>Hooks a tab item: its page colour is shown when it is inactive and keeps the selected state's fill in step.</summary>
+    /// <summary>
+    /// Hooks a tab item. The active tab is painted with <see cref="PageSurface.Active"/>, the same brush instance as the sheet and
+    /// the page, with nothing drawn over it in any selected state. WinUI's template puts the inactive-tab tint
+    /// (<c>TabViewItemHeaderBackground</c>) on the tab's container in the Selected / PointerOverSelected / PressedSelected states,
+    /// on top of the selected fill: that is why the active tab used to look a shade lighter than the page. Kerno therefore keeps that
+    /// resource transparent and paints the inactive tint as the item's own background, which only the Normal state shows.
+    /// </summary>
     private void HookTabColour(TabViewItem item)
     {
         if (item.DataContext is not PageTabViewModel tab || _tabItems.ContainsKey(item)) return;
@@ -73,18 +180,25 @@ public sealed partial class MainWindow
         };
         tab.PropertyChanged += onChange;
         item.Unloaded += (_, _) => { tab.PropertyChanged -= onChange; _tabItems.Remove(item); };
-        // The template's visual states set the selected fill from a theme resource: put the page colour back each time.
+        // The template's visual states set the selected fill from a theme resource: put the shared surface brush back each time.
         if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } path)
-            path.RegisterPropertyChangedCallback(Shape.FillProperty, (_, _) => KeepSelectedFill(path, tab));
+            path.RegisterPropertyChangedCallback(Shape.FillProperty, (_, _) => KeepSelectedFill(path));
+        if (TabContainerOf(item) is { } container)
+            container.RegisterPropertyChangedCallback(Panel.BackgroundProperty, (_, _) => KeepContainerClear(item, container));
         ApplyTabColour(item, tab);
+        QueueTabGeometry();
+        // a new tab grows in from the strip (a XAML scale: its close button is clickable at once)
+        if (_tabsReady) Helpers.Motion.Grow(item, 0.7, 1, new Windows.Foundation.Point(0, 0.5));
     }
+
+    private static Grid? TabContainerOf(TabViewItem item) => Descendants(item).OfType<Grid>().FirstOrDefault(g => g.Name == "TabContainer");
 
     private static readonly string[] TabStates = ["", "PointerOver", "Pressed", "Selected"];
 
     /// <summary>
-    /// A coloured page's tab: a soft tint of the page when inactive (a little stronger under the pointer), the page colour
-    /// itself when selected, so it joins the sheet. The brushes go into the tab's own resources (the template's visual
-    /// states read them) and a quick theme flip makes the states pick them up. Without transparency the tint is opaque.
+    /// Inactive tabs: a soft tint (of the page colour for coloured pages), a little stronger under the pointer; opaque without
+    /// transparency. The active tab: the shared page surface. The brushes go into the tab's own resources (the template's visual
+    /// states read them) and a quick theme flip makes the states pick them up.
     /// </summary>
     private void ApplyTabColour(TabViewItem item, PageTabViewModel tab)
     {
@@ -92,53 +206,78 @@ public sealed partial class MainWindow
         var opaque = ViewModel.Appearance.DisableTransparency;
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
         foreach (var state in TabStates) item.Resources.Remove("TabViewItemHeaderBackground" + state);
-        item.ClearValue(Control.BackgroundProperty);
+        item.Resources.Remove("TabViewSelectedItemHeaderMargin");
+        Brush inactive, hover;
         if (palette is not null)
         {
-            var tint = palette.InactiveTab;
+            // tabs are told apart from the sheet by colour only: keep the inactive tint at least 5 % OKLCH lightness away from the page
+            var tint = ChromeSeparation.Separate(palette.InactiveTab, palette.Background, dark);
             var alpha = opaque ? (byte)255 : (byte)225;
-            item.Resources["TabViewItemHeaderBackground"] = new SolidColorBrush(Color.FromArgb(alpha, tint.R, tint.G, tint.B));
-            var hover = Kerno.Core.Theming.ColorSpace.ToOklch(tint);
-            var hoverRgb = Kerno.Core.Theming.ColorSpace.ToRgb(hover with { L = Math.Clamp(hover.L + (dark ? 0.04 : -0.03), 0, 1) });
-            item.Resources["TabViewItemHeaderBackgroundPointerOver"] = new SolidColorBrush(Color.FromArgb(alpha, hoverRgb.R, hoverRgb.G, hoverRgb.B));
-            item.Resources["TabViewItemHeaderBackgroundPressed"] = item.Resources["TabViewItemHeaderBackgroundPointerOver"];
-            item.Resources["TabViewItemHeaderBackgroundSelected"] = new SolidColorBrush(Color.FromArgb(255, palette.Background.R, palette.Background.G, palette.Background.B));
-            item.Background = (Brush)item.Resources["TabViewItemHeaderBackground"];
+            inactive = new SolidColorBrush(Color.FromArgb(alpha, tint.R, tint.G, tint.B));
+            var lch = Kerno.Core.Theming.ColorSpace.ToOklch(tint);
+            var hoverRgb = Kerno.Core.Theming.ColorSpace.ToRgb(lch with { L = Math.Clamp(lch.L + (dark ? 0.04 : -0.03), 0, 1) });
+            hover = new SolidColorBrush(Color.FromArgb(alpha, hoverRgb.R, hoverRgb.G, hoverRgb.B));
         }
         else if (opaque)
         {
-            item.Resources["TabViewItemHeaderBackground"] = new SolidColorBrush(OpaqueInactiveTab(dark));
-            item.Background = (Brush)item.Resources["TabViewItemHeaderBackground"];
+            var page = PageSurface.DefaultColor(dark);
+            var chrome = ChromeSeparation.Compute(new Rgb(SolidBase(dark).R, SolidBase(dark).G, SolidBase(dark).B), new Rgb(page.R, page.G, page.B), dark);
+            inactive = new SolidColorBrush(ToColor(chrome.InactiveTab));
+            hover = new SolidColorBrush(ToColor(chrome.InactiveTabHover));
         }
+        else
+        {
+            // the same values as KernoInactiveTabBackground(PointerOver) in App.xaml, for the theme this window really shows
+            inactive = new SolidColorBrush(dark ? Color.FromArgb(0x1F, 255, 255, 255) : Color.FromArgb(0x59, 255, 255, 255));
+            hover = new SolidColorBrush(dark ? Color.FromArgb(0x33, 255, 255, 255) : Color.FromArgb(0x99, 255, 255, 255));
+        }
+        item.Resources["TabViewItemHeaderBackground"] = ClearBrush; // what the selected states put over the selected fill
+        item.Resources["TabViewItemHeaderBackgroundPointerOver"] = hover;
+        item.Resources["TabViewItemHeaderBackgroundPressed"] = hover;
+        item.Resources["TabViewItemHeaderBackgroundSelected"] = PageSurface.Active;
+        // the first tab's selected container does not reach 1 DIP past its left edge: its left rim is the sheet's left rim
+        if (IsFirstTab(tab)) item.Resources["TabViewSelectedItemHeaderMargin"] = new Thickness(0, 0, -1, 1);
+        item.Background = inactive;
         // re-read the theme resources of the visual states (they were resolved when the template loaded)
         item.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
         item.RequestedTheme = ElementTheme.Default;
-        if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } path) KeepSelectedFill(path, tab);
+        if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } path) KeepSelectedFill(path);
+        if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
         if (ReferenceEquals(tab, ViewModel.SelectedTab)) ApplySheetColour();
     }
 
+    private bool IsFirstTab(PageTabViewModel tab) => ViewModel.Tabs.Count > 0 && ReferenceEquals(ViewModel.Tabs[0], tab);
+
     private bool _settingFill;
 
-    private void KeepSelectedFill(Path path, PageTabViewModel tab)
+    private void KeepSelectedFill(Path path)
     {
-        if (_settingFill) return;
+        if (_settingFill || ReferenceEquals(path.Fill, PageSurface.Active)) return;
         _settingFill = true;
-        try
-        {
-            path.Fill = tab.Palette is { } p
-                ? new SolidColorBrush(Color.FromArgb(255, p.Background.R, p.Background.G, p.Background.B))
-                : (Brush)Application.Current.Resources["KernoPageBackground"];
-        }
+        try { path.Fill = PageSurface.Active; }
         finally { _settingFill = false; }
     }
 
-    /// <summary>The selected page's colour also paints the sheet (its corners and the area around the page view).</summary>
+    /// <summary>Nothing over the active tab's fill: its container stays transparent in every selected state.</summary>
+    private void KeepContainerClear(TabViewItem item, Grid container)
+    {
+        if (_settingFill || !item.IsSelected || container.Background is SolidColorBrush { Color.A: 0 }) return;
+        _settingFill = true;
+        try { container.Background = ClearBrush; }
+        finally { _settingFill = false; }
+    }
+
+    /// <summary>The selected page's colour paints the shared surface brush: the active tab, the sheet, the page, the empty state.</summary>
     private void ApplySheetColour()
     {
+        PageSurface.SetActive(ViewModel.SelectedTab?.Palette, RootGrid.ActualTheme == ElementTheme.Dark);
+        EmptyPageSurface.Background = PageSurface.Active;
+        foreach (var (item, _) in _tabItems)
+            if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
+        QueueSheetShadow();
+        QueueTabGeometry();
         if (_sheet is null) return;
-        _sheet.Background = ViewModel.SelectedTab?.Palette is { } p
-            ? new SolidColorBrush(Color.FromArgb(255, p.Background.R, p.Background.G, p.Background.B))
-            : (Brush)Application.Current.Resources["KernoPageBackground"];
+        if (!ReferenceEquals(_sheet.Background, PageSurface.Active)) _sheet.Background = PageSurface.Active;
     }
 
     private void RefreshAllTabColours()
@@ -147,5 +286,100 @@ public sealed partial class MainWindow
         ApplySheetColour();
     }
 
-    private static Color OpaqueInactiveTab(bool dark) => dark ? Color.FromArgb(255, 44, 44, 44) : Color.FromArgb(255, 233, 233, 233);
+    // ------------------------------------------------------------------ the first tab sits flush with the sheet
+
+    private bool _geometryQueued, _tabsReady;
+    private PageTabViewModel? _firstTab;
+
+    private void QueueTabGeometry()
+    {
+        if (_geometryQueued || _windowClosed) return;
+        _geometryQueued = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _geometryQueued = false;
+            if (_windowClosed) return;
+            try { UpdateTabGeometry(); }
+            catch (Exception ex) { Kerno.Core.Diagnostics.Log.Info($"Tab geometry not updated: {ex.Message}"); }
+        });
+    }
+
+    /// <summary>
+    /// The left edge of the first tab (whichever page it shows) is exactly the left edge of the sheet: the tab list is shifted by
+    /// what the template puts before it (a 2 DIP minimum column and padding). While the first tab is the active one, the sheet's
+    /// top-left corner is square, so the tab's left side and the sheet's left side are one straight line; with any other tab
+    /// active that corner is rounded (8 DIP) again. The selected fill's outward bottom-left curve is clipped away on the first tab
+    /// (it would stick out past the sheet).
+    /// </summary>
+    private void UpdateTabGeometry()
+    {
+        if (_sheet is null || _sheet.XamlRoot is null) return;
+        _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
+        var first = ViewModel.Tabs.FirstOrDefault();
+        if (!ReferenceEquals(first, _firstTab))
+        {
+            // the first tab changed (closed, reordered, a tab opened before it): its selected-state margin follows
+            var old = _firstTab;
+            _firstTab = first;
+            foreach (var (item, tab) in _tabItems.ToList())
+                if (ReferenceEquals(tab, old) || ReferenceEquals(tab, first)) ApplyTabColour(item, tab);
+        }
+        var firstItem = first is null ? null : PageTabs.ContainerFromItem(first) as TabViewItem;
+        FlushTabStripStart();
+        foreach (var item in _tabItems.Keys)
+        {
+            if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is not { } path) continue;
+            var isFirst = ReferenceEquals(item, firstItem);
+            if (isFirst && path.Clip is null) path.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(4, -1000, 100000, 100000) };
+            else if (!isFirst && path.Clip is not null) path.Clip = null;
+        }
+        var flush = first is not null && ReferenceEquals(ViewModel.SelectedTab, first) && RootGrid.FlowDirection == FlowDirection.LeftToRight;
+        var corners = new CornerRadius(flush ? 0 : WorkAreaRadius, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);
+        if (_sheet.CornerRadius != corners) _sheet.CornerRadius = corners;
+        _tabsReady = true;
+    }
+
+    private bool _stripFlushed;
+
+    /// <summary>
+    /// WinUI's tab strip starts 6 DIP in from the tab view's left edge: a column with a 2 DIP minimum width before the tab list and a
+    /// 4 DIP header inside it (it carries a piece of the strip's bottom border line, which Kerno does not draw). The first tab is
+    /// brought to the sheet's left edge by shifting the list by the measured offset.
+    /// </summary>
+    private void FlushTabStripStart()
+    {
+        // Changing the template's own parts (the column's minimum, the header's width) breaks the strip's measuring, so the tab list
+        // is moved left by exactly what precedes its first tab, measured: it overlaps only the empty 2 + 4 DIP in front of the tabs.
+        if (_stripFlushed || _tabList is null || ViewModel.Tabs.FirstOrDefault() is not { } first || PageTabs.ContainerFromItem(first) is not TabViewItem item
+            || item.ActualWidth <= 0 || _sheet is null || RootGrid.FlowDirection != FlowDirection.LeftToRight) return;
+        var x = item.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+        if (Math.Abs(x) <= 0.25) { _stripFlushed = true; return; }
+        var m = _tabList.Margin;
+        _tabList.Margin = new Thickness(m.Left - x, m.Top, m.Right, m.Bottom);
+    }
+
+    /// <summary>For the UI tests: the sheet's corners and the first tab's offset from the sheet's left edge (DIP).</summary>
+    internal (CornerRadius Corners, double FirstTabOffset)? SheetGeometry()
+    {
+        if (_sheet is null || ViewModel.Tabs.FirstOrDefault() is not { } first || PageTabs.ContainerFromItem(first) is not TabViewItem item) return null;
+        return (_sheet.CornerRadius, item.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0)).X);
+    }
+
+    // ------------------------------------------------------------------ paper over the active tab
+
+    /// <summary>
+    /// With Settings → Appearance → "Paper effect on the page" the active tab carries the same faint texture as the page under it,
+    /// continuing its tile grid, so the tab and the page read as one sheet of paper.
+    /// </summary>
+    private void PlaceTabPaper(Windows.Foundation.Rect tab, Windows.Foundation.Rect sheet)
+    {
+        var on = ViewModel.Settings.PaperTexture && !tab.IsEmpty && tab.Width > 0 && sheet.Y > tab.Y;
+        TabPaper.IsOn = on;
+        if (!on) return;
+        TabPaper.Margin = new Thickness(tab.X, tab.Y, 0, 0);
+        TabPaper.Width = tab.Width;
+        TabPaper.Height = sheet.Y - tab.Y;
+        // the page's own paper starts at the sheet's top-left, inside the 1 DIP rim
+        TabPaper.SetPhase(tab.X - (sheet.X + 1), tab.Y - sheet.Y);
+    }
 }

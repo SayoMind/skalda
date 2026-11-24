@@ -44,7 +44,7 @@ internal static class DbUi
         return t;
     }
 
-    public static FontIcon Glyph(string glyph, double size = 12) => new() { Glyph = glyph, FontSize = size };
+    public static PathIcon Glyph(string glyph, double size = 12) => Helpers.Icons.FromGlyph(glyph, size);
 
     public static Button Button(object content, RoutedEventHandler click, string? name = null, string? id = null, bool subtle = true)
     {
@@ -74,7 +74,7 @@ internal static class DbUi
     public static MenuFlyoutItem Item(string text, Action click, string? glyph = null)
     {
         var i = new MenuFlyoutItem { Text = text };
-        if (glyph is not null) i.Icon = Glyph(glyph);
+        if (glyph is not null) i.Icon = Helpers.Icons.FromGlyph(glyph);
         i.Click += (_, _) => click();
         return i;
     }
@@ -89,7 +89,7 @@ internal static class DbUi
     public static MenuFlyoutSubItem Sub(string text, string? glyph = null)
     {
         var s = new MenuFlyoutSubItem { Text = text };
-        if (glyph is not null) s.Icon = Glyph(glyph);
+        if (glyph is not null) s.Icon = Helpers.Icons.FromGlyph(glyph);
         return s;
     }
 }

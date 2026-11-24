@@ -28,346 +28,343 @@
             <KeyboardAccelerator Modifiers="Control" Key="Number0" Invoked="Accel_ToggleSidebar" />
             <KeyboardAccelerator Key="Escape" Invoked="Accel_Escape" />
         </Grid.KeyboardAccelerators>
+        <!-- One title strip (48 DIP, the height of the Windows 11 "tall" caption buttons): the sidebar button over the sidebar,
+             then the page tabs, a free drag area, Undo / Redo and the system caption buttons, all on one line. -->
         <Grid.RowDefinitions>
-            <RowDefinition Height="40" />
+            <RowDefinition Height="48" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SidebarColumn" Width="{x:Bind h:Bind.SidebarColumn(ViewModel.SidebarWidth, ViewModel.IsSidebarOpen, ViewModel.Metrics), Mode=OneWay}" />
+            <!-- the gap between the sidebar and the raised sheet; the sidebar is resized by dragging it (no visible divider) -->
+            <ColumnDefinition Width="8" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
         <!-- Gradient theme: painted behind everything (title bar, sidebar and, softly, the workspace) -->
-        <Grid x:Name="ThemeLayer" Grid.RowSpan="2" IsHitTestVisible="False" Visibility="Collapsed">
+        <Grid x:Name="ThemeLayer" Grid.RowSpan="2" Grid.ColumnSpan="3" IsHitTestVisible="False" Visibility="Collapsed">
             <Rectangle x:Name="GradientRect" />
             <Image x:Name="GrainImage" Stretch="Fill" />
         </Grid>
 
-        <!-- ============ Title bar ============ -->
-        <Grid x:Name="AppTitleBar" Grid.Row="0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="140" />
-            </Grid.ColumnDefinitions>
-            <Button x:Name="SidebarToggleButton" AutomationProperties.AutomationId="SidebarToggleButton" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
-                    h:Toolbar.Kind="Subtle" Width="32" Padding="0" Margin="6,0,0,0" VerticalAlignment="Center">
-                <!-- a window outline with the side panel on the left: filled while the sidebar is open, outlined when it is closed -->
-                <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                          Data="{x:Bind h:Bind.SidebarIcon(ViewModel.IsSidebarOpen), Mode=OneWay}" />
+        <!-- ============ Title strip ============ -->
+        <!-- The whole strip is the window's caption (drag, double-click to maximize); the controls on it are cut out of the
+             caption as pass-through regions (MainWindow.TitleBar.cs). -->
+        <Grid x:Name="AppTitleBar" Grid.Row="0" Grid.ColumnSpan="3" Background="Transparent" />
+        <Button x:Name="SidebarToggleButton" Grid.Row="0" Grid.Column="0" AutomationProperties.AutomationId="SidebarToggleButton" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
+                h:Toolbar.Kind="Shell"
+                Margin="{StaticResource KernoRailInset}" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <!-- a window outline with the side panel on the left: filled while the sidebar is open, outlined when it is closed -->
+            <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="{x:Bind h:Bind.SidebarIcon(ViewModel.IsSidebarOpen), Mode=OneWay}" />
+        </Button>
+
+        <!-- Compact layout: the sidebar floats over the page; this dims the page and closes it when tapped -->
+        <Rectangle x:Name="SidebarScrim" Grid.Row="1" Grid.ColumnSpan="3" Fill="{ThemeResource SmokeFillColorDefaultBrush}" Visibility="Collapsed" Tapped="SidebarScrim_Tapped" />
+
+        <!-- ============ Sidebar ============ -->
+        <!-- Open: search, favorites, the page tree and the footer. Closed: a narrow rail (search, avatar and the three footer icons). -->
+        <Grid x:Name="Sidebar" Grid.Row="1" Grid.Column="0" AutomationProperties.AutomationId="Sidebar" Padding="8,0,0,8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Search (Ctrl+P): right under the sidebar button and on its left line, above "Workspace"; a magnifier only in the rail -->
+            <Button x:Name="SidebarSearchButton" AutomationProperties.AutomationId="SidebarSearchButton" Click="Search_Click" Height="{StaticResource KernoIconButtonSize}"
+                    Padding="10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" CornerRadius="6"
+                    Margin="0,0,4,4" h:Loc.Tooltip="shell.searchTip" h:Loc.AutomationName="common.search">
+                <Grid x:Name="SidebarSearchContent" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <PathIcon h:Icons.Name="search" Width="16" Height="16" VerticalAlignment="Center" />
+                    <TextBlock x:Name="SidebarSearchLabel" Grid.Column="1" h:Loc.Text="common.search" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="SidebarSearchShortcut" Grid.Column="2" Text="Ctrl+P" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" FontSize="12" />
+                </Grid>
             </Button>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0,0,0">
-                <PathIcon Data="M3,2 L5.5,2 L5.5,7 L10.5,2 L13.5,2 L8,8 L13.5,14 L10.5,14 L5.5,9 L5.5,14 L3,14 Z" Width="16" Height="16" />
-                <TextBlock x:Name="AppTitleText" Text="Kerno" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-                <TextBlock x:Name="VaultNameText" AutomationProperties.AutomationId="VaultNameText" Text="{x:Bind ViewModel.VaultName}"
-                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-            </StackPanel>
-            <Grid x:Name="TitleDragArea" Grid.Column="2" Background="Transparent" />
-            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                <Button AutomationProperties.AutomationId="TitleSearchButton" Click="Search_Click" Padding="12,0" MinWidth="220" Height="32" VerticalContentAlignment="Center" CornerRadius="6"
-                        h:Loc.Tooltip="shell.searchTip" h:Loc.AutomationName="common.search">
-                    <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE721;" FontSize="12" />
-                        <TextBlock Grid.Column="1" h:Loc.Text="common.search" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="2" Text="Ctrl+P" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                    </Grid>
-                </Button>
-                <Button x:Name="UndoButton" AutomationProperties.AutomationId="UndoButton" h:Loc.AutomationName="shell.undo"
-                        h:Loc.Tooltip="shell.undoTip" Command="{x:Bind ViewModel.UndoCommand}" h:Toolbar.Kind="Subtle" Width="32" Padding="0" Margin="8,0,0,0">
-                    <FontIcon Glyph="&#xE7A7;" FontSize="14" />
-                </Button>
-                <Button x:Name="RedoButton" AutomationProperties.AutomationId="RedoButton" h:Loc.AutomationName="shell.redo"
-                        h:Loc.Tooltip="shell.redoTip" Command="{x:Bind ViewModel.RedoCommand}" h:Toolbar.Kind="Subtle" Width="32" Padding="0">
-                    <FontIcon Glyph="&#xE7A6;" FontSize="14" />
-                </Button>
-            </StackPanel>
-        </Grid>
 
-        <!-- ============ Body ============ -->
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="SidebarColumn" Width="{x:Bind h:Bind.SidebarColumn(ViewModel.SidebarWidth, ViewModel.IsSidebarOpen, ViewModel.Metrics), Mode=OneWay}" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <!-- Compact layout: the sidebar floats over the page; this dims the page and closes it when tapped -->
-            <Rectangle x:Name="SidebarScrim" Grid.ColumnSpan="3" Fill="{ThemeResource SmokeFillColorDefaultBrush}" Visibility="Collapsed" Tapped="SidebarScrim_Tapped" />
-
-            <!-- Sidebar -->
-            <Grid x:Name="Sidebar" AutomationProperties.AutomationId="Sidebar" Padding="8,0,4,8"
-                  Visibility="{x:Bind h:Bind.Visible(ViewModel.IsSidebarOpen), Mode=OneWay}">
+            <!-- The tree gets the remaining height and scrolls itself, so it virtualizes (a TreeView inside a
+                 StackPanel/ScrollViewer measures every node: 1,000 pages took seconds to show). -->
+            <Grid x:Name="SidebarTreeArea" Grid.Row="1" RowSpacing="2" Margin="0,4,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-
-
-                <!-- The tree gets the remaining height and scrolls itself, so it virtualizes (a TreeView inside a
-                     StackPanel/ScrollViewer measures every node: 1,000 pages took seconds to show). -->
-                <Grid Grid.Row="1" RowSpacing="2" Margin="0,8,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                        <!-- Favorites -->
-                        <StackPanel Grid.Row="0" Visibility="{x:Bind h:Bind.Visible(ViewModel.Sidebar.HasFavorites), Mode=OneWay}">
-                            <TextBlock h:Loc.Text="shell.favorites" Style="{StaticResource CaptionTextBlockStyle}" Margin="12,4,0,4"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <ListView x:Name="FavoritesList" AutomationProperties.AutomationId="FavoritesList" ItemsSource="{x:Bind ViewModel.Sidebar.Favorites}" MaxHeight="240"
-                                      SelectionMode="None" IsItemClickEnabled="True" ItemClick="Favorite_ItemClick">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:PageNodeViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="8" AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}">
-                                            <TextBlock Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" />
-                                            <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" h:TextTrimmingToolTip.IsEnabled="True" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-                        </StackPanel>
-
-                        <!-- Pages -->
-                        <Grid Grid.Row="1" Margin="12,8,0,4">
-                            <TextBlock h:Loc.Text="shell.pages" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
-                                <!-- New: page, database in any view, or a template -->
-                                <Button x:Name="NewMenuButton" AutomationProperties.AutomationId="NewMenuButton" h:Loc.AutomationName="new.menu" h:Loc.Tooltip="new.menu"
-                                        h:Toolbar.Kind="Subtle" Width="32" Padding="0">
-                                    <FontIcon Glyph="&#xE70D;" FontSize="10" />
-                                    <Button.Flyout>
-                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                            <MenuFlyoutItem h:Loc.Text="new.page" AutomationProperties.AutomationId="NewMenu_Page" Command="{x:Bind ViewModel.NewPageCommand}">
-                                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A5;" /></MenuFlyoutItem.Icon>
-                                            </MenuFlyoutItem>
-                                            <MenuFlyoutSubItem h:Loc.Text="new.database" AutomationProperties.AutomationId="NewMenu_Database">
-                                                <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE80A;" /></MenuFlyoutSubItem.Icon>
-                                                <MenuFlyoutItem h:Loc.Text="db.view.table" AutomationProperties.AutomationId="NewMenu_table" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="table" />
-                                                <MenuFlyoutItem h:Loc.Text="db.view.board" AutomationProperties.AutomationId="NewMenu_board" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="board" />
-                                                <MenuFlyoutItem h:Loc.Text="db.view.calendar" AutomationProperties.AutomationId="NewMenu_calendar" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="calendar" />
-                                                <MenuFlyoutItem h:Loc.Text="db.view.gallery" AutomationProperties.AutomationId="NewMenu_gallery" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="gallery" />
-                                                <MenuFlyoutItem h:Loc.Text="db.view.list" AutomationProperties.AutomationId="NewMenu_list" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="list" />
-                                                <MenuFlyoutItem h:Loc.Text="db.view.timeline" AutomationProperties.AutomationId="NewMenu_timeline" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="timeline" />
-                                            </MenuFlyoutSubItem>
-                                            <MenuFlyoutItem h:Loc.Text="new.fromTemplate" AutomationProperties.AutomationId="NewMenu_Template" Command="{x:Bind ViewModel.NewFromTemplateCommand}">
-                                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon>
-                                            </MenuFlyoutItem>
-                                        </MenuFlyout>
-                                    </Button.Flyout>
-                                </Button>
-                                <Button x:Name="NewPageButton" AutomationProperties.AutomationId="NewPageButton" h:Loc.AutomationName="shell.newPage"
-                                        h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
-                                        h:Toolbar.Kind="Subtle" Width="32" Padding="0">
-                                    <FontIcon Glyph="&#xE710;" FontSize="12" />
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                        <TreeView Grid.Row="2" x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}"
-                                  SelectionMode="None" CanDragItems="True" CanReorderItems="False" AllowDrop="True"
-                                  ItemInvoked="PagesTree_ItemInvoked" DragItemsStarting="PagesTree_DragItemsStarting">
-                            <TreeView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:PageNodeViewModel">
-                                    <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
-                                                  AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}"
-                                                  Background="{x:Bind h:Bind.GroupBrush(GroupPosition), Mode=OneWay}"
-                                                  BorderBrush="{x:Bind h:Bind.GroupStroke(GroupPosition), Mode=OneWay}"
-                                                  BorderThickness="{x:Bind h:Bind.GroupBorder(GroupPosition), Mode=OneWay}"
-                                                  CornerRadius="{x:Bind h:Bind.GroupCorners(GroupPosition), Mode=OneWay}"
-                                                  Margin="{x:Bind h:Bind.GroupMargin(GroupPosition), Mode=OneWay}"
-                                                  AllowDrop="True" DragOver="Node_DragOver" Drop="Node_Drop" DragLeave="Node_DragLeave" Loaded="TreeItem_Loaded">
-                                        <TreeViewItem.Resources>
-                                            <!-- rows touch (no 2 DIP gaps) so a branch's plate is one surface; the padding keeps the row height -->
-                                            <Thickness x:Key="TreeViewItemPresenterMargin">4,0</Thickness>
-                                            <Thickness x:Key="TreeViewItemPresenterPadding">0,5,0,7</Thickness>
-                                        </TreeViewItem.Resources>
-                                        <TreeViewItem.ContextFlyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind AddSubpageCommand}" />
-                                                <MenuFlyoutItem h:Loc.Text="common.rename" Command="{x:Bind RenameCommand}" />
-                                                <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(IsFavorite), Mode=OneWay}" Command="{x:Bind ToggleFavoriteCommand}" />
-                                                <MenuFlyoutSeparator />
-                                                <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind DeleteCommand}" />
-                                            </MenuFlyout>
-                                        </TreeViewItem.ContextFlyout>
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" h:TextTrimmingToolTip.IsEnabled="True"
-                                                       FontWeight="{x:Bind h:Bind.HeadingWeight(IsActive), Mode=OneWay}" />
-                                            <Button Grid.Column="2" Command="{x:Bind AddSubpageCommand}" h:Loc.AutomationName="shell.addSubpage"
-                                                    h:Loc.Tooltip="shell.addPageInside" Background="Transparent" BorderThickness="0" Padding="4,2" Opacity="0.6">
-                                                <FontIcon Glyph="&#xE710;" FontSize="10" />
-                                            </Button>
-                                        </Grid>
-                                    </TreeViewItem>
-                                </DataTemplate>
-                            </TreeView.ItemTemplate>
-                        </TreeView>
-                </Grid>
-
-                <!-- Footer -->
-                <StackPanel Grid.Row="2" Spacing="2" Margin="0,8,0,0">
-                    <!-- Profile card: avatar with an account-type badge, display name, short account id. Fixed height, one line each. -->
-                    <Button x:Name="ProfileButton" AutomationProperties.AutomationId="ProfileButton" AutomationProperties.Name="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}"
-                            h:Loc.Tooltip="id.sidebarTip" Style="{StaticResource KernoSidebarFooterButton}" Height="52" MinHeight="52" Padding="8,0,8,0" Margin="0,0,0,4">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <Grid Width="32" Height="32" VerticalAlignment="Center">
-                                <Border x:Name="ProfileAvatarCircle" CornerRadius="16" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                                    <TextBlock x:Name="ProfileAvatarText" Text="{x:Bind ViewModel.Identity.Avatar, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" FontSize="16"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <Border x:Name="ProfileBadge" Width="14" Height="14" CornerRadius="7" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-2"
-                                        Background="{ThemeResource AccentFillColorDefaultBrush}" BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1"
-                                        Visibility="{x:Bind h:Bind.VisibleIfText(ViewModel.Identity.AccountBadge), Mode=OneWay}">
-                                    <FontIcon Glyph="{x:Bind ViewModel.Identity.AccountBadge, Mode=OneWay}" FontSize="7" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                                </Border>
-                            </Grid>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
-                                <TextBlock x:Name="ProfileNameText" AutomationProperties.AutomationId="SidebarProfileName" Text="{x:Bind ViewModel.Identity.CardTitle, Mode=OneWay}"
-                                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" h:TextTrimmingToolTip.IsEnabled="True" />
-                                <TextBlock x:Name="ProfileIdText" AutomationProperties.AutomationId="SidebarIdentityStatus" AutomationProperties.Name="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}"
-                                           Text="{x:Bind ViewModel.Identity.CardSubtitle, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" h:TextTrimmingToolTip.IsEnabled="True" />
-                            </StackPanel>
-                        </Grid>
-                    </Button>
-                    <Button x:Name="TemplatesButton" AutomationProperties.AutomationId="TemplatesButton" h:Loc.AutomationName="new.templates" h:Loc.Tooltip="tpl.gallery"
-                            Command="{x:Bind ViewModel.NewFromTemplateCommand}" Style="{StaticResource KernoSidebarFooterButton}">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <FontIcon Glyph="&#xE8F4;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" h:Loc.Text="new.templates" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" h:TextTrimmingToolTip.IsEnabled="True" />
-                        </Grid>
-                    </Button>
-                    <Button x:Name="TrashButton" AutomationProperties.AutomationId="TrashButton" h:Loc.AutomationName="shell.trash" Command="{x:Bind ViewModel.Trash.OpenCommand}"
-                            Style="{StaticResource KernoSidebarFooterButton}">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <FontIcon Glyph="&#xE74D;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" h:Loc.Text="shell.trash" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" h:TextTrimmingToolTip.IsEnabled="True" />
-                        </Grid>
-                    </Button>
-                    <Button x:Name="SettingsButton" AutomationProperties.AutomationId="SettingsButton" h:Loc.AutomationName="common.settings" h:Loc.Tooltip="shell.settingsTip" Click="Settings_Click"
-                            Style="{StaticResource KernoSidebarFooterButton}">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <FontIcon Glyph="&#xE713;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" h:Loc.Text="common.settings" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" h:TextTrimmingToolTip.IsEnabled="True" />
-                        </Grid>
-                    </Button>
-                    <TextBlock x:Name="StorageStatusText" AutomationProperties.AutomationId="StorageStatusText" Text="{x:Bind ViewModel.StorageStatus, Mode=OneWay}"
-                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                               TextWrapping="Wrap" Margin="12,6,4,0" />
-                    <TextBlock Text="{x:Bind ViewModel.VaultPath}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="12,0,4,0" h:TextTrimmingToolTip.IsEnabled="True" />
+                <!-- Favorites -->
+                <StackPanel Grid.Row="0" Visibility="{x:Bind h:Bind.Visible(ViewModel.Sidebar.HasFavorites), Mode=OneWay}">
+                    <TextBlock h:Loc.Text="shell.favorites" Style="{StaticResource CaptionTextBlockStyle}" Margin="12,4,0,4"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ListView x:Name="FavoritesList" AutomationProperties.AutomationId="FavoritesList" ItemsSource="{x:Bind ViewModel.Sidebar.Favorites}" MaxHeight="240"
+                              SelectionMode="None" IsItemClickEnabled="True" ItemClick="Favorite_ItemClick">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PageNodeViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="8" AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" h:TextTrimmingToolTip.IsEnabled="True" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
                 </StackPanel>
-            </Grid>
 
-            <!-- Resize handle -->
-            <h:SplitterGrid x:Name="Splitter" Grid.Column="1" Width="6" Background="Transparent" AutomationProperties.AutomationId="SidebarSplitter"
-                            h:Loc.AutomationName="shell.resizeSidebar" h:Loc.Tooltip="shell.resizeSidebarTip"
-                            PointerPressed="Splitter_PointerPressed" PointerMoved="Splitter_PointerMoved"
-                            PointerReleased="Splitter_PointerReleased" PointerCaptureLost="Splitter_PointerCaptureLost"
-                            PointerEntered="Splitter_PointerEntered" PointerExited="Splitter_PointerExited" DoubleTapped="Splitter_DoubleTapped">
-                <Rectangle x:Name="SplitterLine" Width="1" HorizontalAlignment="Center" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-            </h:SplitterGrid>
-
-            <!-- Content -->
-            <!-- Behind the content: makes the workspace opaque when the gradient is limited to the window frame -->
-            <Grid x:Name="WorkArea" Grid.Column="2" Background="Transparent">
-                <!-- receives the sheet's ThemeShadow (the chrome under the raised work area) -->
-                <Grid x:Name="ShadowReceiver" Background="Transparent" IsHitTestVisible="False" />
-                <!-- Frame zone: the tab strip gets the solid base color; workspace zone: the gradient shows behind it -->
-                <Border x:Name="ContentVeil" Height="40" VerticalAlignment="Top" CornerRadius="8,0,0,0" Visibility="Collapsed" />
-                <!-- Empty state: an opaque page surface under the tab strip -->
-                <Border x:Name="EmptyPageSurface" Margin="0,40,6,6" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource KernoPageBackground}"
-                        Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}" />
-                <TabView x:Name="PageTabs" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
-                         SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
-                         IsAddTabButtonVisible="False" CanReorderTabs="True" TabWidthMode="SizeToContent" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
-                         Margin="0,0,6,6" Loaded="PageTabs_Loaded">
-                    <TabView.Resources>
-                        <!-- Active tab: opaque, the same color as the page it opens (the content presenter uses the same brush).
-                             Inactive tabs: translucent like the window chrome, a soft highlight on hover. -->
-                        <ResourceDictionary>
-                            <ResourceDictionary.ThemeDictionaries>
-                                <ResourceDictionary x:Key="Light">
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="KernoPageBackground" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackground" ResourceKey="KernoInactiveTabBackground" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
-                                    <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FF5C5C5C" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewSelectedItemBorderBrush" Color="#1F000000" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="Dark">
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="KernoPageBackground" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackground" ResourceKey="KernoInactiveTabBackground" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
-                                    <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FFC5C5C5" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewSelectedItemBorderBrush" Color="#33FFFFFF" />
-                                </ResourceDictionary>
-                            </ResourceDictionary.ThemeDictionaries>
-                        </ResourceDictionary>
-                    </TabView.Resources>
-                    <!-- Our own add button: the built-in one is 32x24, smaller than the minimum click target -->
-                    <TabView.TabStripFooter>
-                        <Button AutomationProperties.AutomationId="AddTabButton" h:Loc.AutomationName="shell.newPage" h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
-                                h:Toolbar.Kind="Subtle" Width="32" Padding="0" Margin="4,0,0,0">
-                            <FontIcon Glyph="&#xE710;" FontSize="12" />
+                <!-- Workspace: the page tree -->
+                <Grid Grid.Row="1" Margin="12,4,4,4">
+                    <TextBlock x:Name="WorkspaceHeader" AutomationProperties.AutomationId="WorkspaceHeader" h:Loc.Text="shell.pages" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
+                        <!-- New: page, database in any view, or a template -->
+                        <Button x:Name="NewMenuButton" AutomationProperties.AutomationId="NewMenuButton" h:Loc.AutomationName="new.menu" h:Loc.Tooltip="new.menu"
+                                h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                            <PathIcon h:Icons.Name="chevron-down" Width="16" Height="16" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem h:Loc.Text="new.page" AutomationProperties.AutomationId="NewMenu_Page" Command="{x:Bind ViewModel.NewPageCommand}">
+                                        <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSubItem h:Loc.Text="new.database" AutomationProperties.AutomationId="NewMenu_Database">
+                                        <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="table" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
+                                        <MenuFlyoutItem h:Loc.Text="db.view.table" AutomationProperties.AutomationId="NewMenu_table" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="table" />
+                                        <MenuFlyoutItem h:Loc.Text="db.view.board" AutomationProperties.AutomationId="NewMenu_board" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="board" />
+                                        <MenuFlyoutItem h:Loc.Text="db.view.calendar" AutomationProperties.AutomationId="NewMenu_calendar" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="calendar" />
+                                        <MenuFlyoutItem h:Loc.Text="db.view.gallery" AutomationProperties.AutomationId="NewMenu_gallery" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="gallery" />
+                                        <MenuFlyoutItem h:Loc.Text="db.view.list" AutomationProperties.AutomationId="NewMenu_list" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="list" />
+                                        <MenuFlyoutItem h:Loc.Text="db.view.timeline" AutomationProperties.AutomationId="NewMenu_timeline" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="timeline" />
+                                    </MenuFlyoutSubItem>
+                                    <MenuFlyoutItem h:Loc.Text="new.fromTemplate" AutomationProperties.AutomationId="NewMenu_Template" Command="{x:Bind ViewModel.NewFromTemplateCommand}">
+                                        <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="templates" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
                         </Button>
-                    </TabView.TabStripFooter>
-                    <TabView.TabItemTemplate>
-                        <DataTemplate x:DataType="vm:PageTabViewModel">
-                            <TabViewItem AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}" Loaded="TabItem_Loaded" MinWidth="120" MaxWidth="220"
-                                         ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}">
-                                <TabViewItem.Header>
-                                    <!-- A Grid, not a StackPanel: only a constrained column lets the title end in an ellipsis -->
-                                    <Grid ColumnSpacing="8" VerticalAlignment="Center">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <!-- the page colour as a thin strip (only for coloured pages) -->
-                                        <Border Width="3" Height="16" CornerRadius="2" VerticalAlignment="Center" AutomationProperties.AutomationId="TabColorStrip"
-                                                Background="{x:Bind h:Bind.TabStrip(Palette), Mode=OneWay}" Visibility="{x:Bind h:Bind.VisibleIfPalette(Palette), Mode=OneWay}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
-                                    </Grid>
-                                </TabViewItem.Header>
-                                <views:PageView Tab="{x:Bind}" />
-                            </TabViewItem>
+                        <Button x:Name="NewPageButton" AutomationProperties.AutomationId="NewPageButton" h:Loc.AutomationName="shell.newPage"
+                                h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
+                                h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                            <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                <TreeView Grid.Row="2" x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}"
+                          SelectionMode="None" CanDragItems="True" CanReorderItems="False" AllowDrop="True"
+                          ItemInvoked="PagesTree_ItemInvoked" DragItemsStarting="PagesTree_DragItemsStarting">
+                    <TreeView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PageNodeViewModel">
+                            <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                                          AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}"
+                                          Background="{x:Bind h:Bind.GroupBrush(GroupPosition), Mode=OneWay}"
+                                          BorderBrush="{x:Bind h:Bind.GroupStroke(GroupPosition), Mode=OneWay}"
+                                          BorderThickness="{x:Bind h:Bind.GroupBorder(GroupPosition), Mode=OneWay}"
+                                          CornerRadius="{x:Bind h:Bind.GroupCorners(GroupPosition), Mode=OneWay}"
+                                          Margin="{x:Bind h:Bind.GroupMargin(GroupPosition), Mode=OneWay}"
+                                          AllowDrop="True" DragOver="Node_DragOver" Drop="Node_Drop" DragLeave="Node_DragLeave">
+                                <TreeViewItem.Resources>
+                                    <!-- rows touch (no 2 DIP gaps) so a branch's plate is one surface; the padding keeps the row height -->
+                                    <Thickness x:Key="TreeViewItemPresenterMargin">4,0</Thickness>
+                                    <Thickness x:Key="TreeViewItemPresenterPadding">0,5,0,7</Thickness>
+                                </TreeViewItem.Resources>
+                                <TreeViewItem.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind AddSubpageCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="plus" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem h:Loc.Text="common.rename" Command="{x:Bind RenameCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="rename" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(IsFavorite), Mode=OneWay}" Command="{x:Bind ToggleFavoriteCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="star" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem h:Loc.Text="link.copy" AutomationProperties.AutomationId="TreeCopyLink" Command="{x:Bind CopyLinkCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="link" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind DeleteCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="trash" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </TreeViewItem.ContextFlyout>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" h:TextTrimmingToolTip.IsEnabled="True"
+                                               FontWeight="{x:Bind h:Bind.HeadingWeight(IsActive), Mode=OneWay}" />
+                                    <Button Grid.Column="2" Command="{x:Bind AddSubpageCommand}" h:Loc.AutomationName="shell.addSubpage"
+                                            h:Loc.Tooltip="shell.addPageInside" Background="Transparent" BorderThickness="0" Padding="0" Width="32" Height="32"
+                                            VerticalAlignment="Center" Opacity="0.6">
+                                        <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
+                                    </Button>
+                                </Grid>
+                            </TreeViewItem>
                         </DataTemplate>
-                    </TabView.TabItemTemplate>
-                </TabView>
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
-                            Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}">
-                    <TextBlock x:Name="NoTabsText" AutomationProperties.AutomationId="NoTabsText" h:Loc.Text="shell.noPage"
-                               Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-                    <Button h:Loc.Content="shell.newPage" Command="{x:Bind ViewModel.NewPageCommand}" HorizontalAlignment="Center" Style="{StaticResource AccentButtonStyle}" />
-                </StackPanel>
+                    </TreeView.ItemTemplate>
+                </TreeView>
             </Grid>
+
+            <!-- Footer: four equal 36×36 buttons — the avatar (account switcher), Templates, Trash, Settings — in one row that starts on
+                 the left line of the sidebar button and of the search field; a column on the same line in the rail. Rows / columns are
+                 assigned in code (MainWindow.Sidebar.cs) and the row ↔ column move is a spring on a XAML transform (clicks follow). -->
+            <Grid x:Name="FooterIcons" Grid.Row="2" Margin="0,8,0,0" AutomationProperties.AutomationId="SidebarFooterIcons" HorizontalAlignment="Left"
+                  ColumnSpacing="4" RowSpacing="4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <!-- the avatar: who is signed in is in its tooltip and in the account switcher it opens -->
+                <Button x:Name="ProfileButton" AutomationProperties.AutomationId="ProfileButton" AutomationProperties.Name="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}" h:Toolbar.Kind="Shell">
+                    <Grid Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Border x:Name="ProfileAvatarCircle" CornerRadius="13" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                            <TextBlock x:Name="ProfileAvatarText" Text="{x:Bind ViewModel.Identity.Avatar, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" FontSize="13"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Border x:Name="ProfileBadge" Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-3"
+                                Background="{ThemeResource AccentFillColorDefaultBrush}" BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1"
+                                Visibility="{x:Bind h:Bind.VisibleIfText(ViewModel.Identity.AccountBadge), Mode=OneWay}">
+                            <Viewbox Width="7" Height="7">
+                                <PathIcon Data="{x:Bind h:Bind.IconFromGlyph(ViewModel.Identity.AccountBadge), Mode=OneWay}" Width="16" Height="16" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                            </Viewbox>
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button x:Name="TemplatesButton" Grid.Column="1" AutomationProperties.AutomationId="TemplatesButton" h:Loc.AutomationName="new.templates" h:Loc.Tooltip="tpl.gallery"
+                        Command="{x:Bind ViewModel.NewFromTemplateCommand}" h:Toolbar.Kind="Shell">
+                    <PathIcon h:Icons.Name="templates" Width="16" Height="16" />
+                </Button>
+                <Button x:Name="TrashButton" Grid.Column="2" AutomationProperties.AutomationId="TrashButton" h:Loc.AutomationName="shell.trash" h:Loc.Tooltip="shell.trash"
+                        Command="{x:Bind ViewModel.Trash.OpenCommand}" h:Toolbar.Kind="Shell">
+                    <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
+                </Button>
+                <Button x:Name="SettingsButton" Grid.Column="3" AutomationProperties.AutomationId="SettingsButton" h:Loc.AutomationName="common.settings" h:Loc.Tooltip="shell.settingsTip"
+                        Click="Settings_Click" h:Toolbar.Kind="Shell">
+                    <PathIcon h:Icons.Name="settings" Width="16" Height="16" />
+                </Button>
+            </Grid>
+        </Grid>
+
+        <!-- Resize: an invisible 8 DIP band in the gap along the sheet's left edge (no divider line); double-click resets the width -->
+        <h:SplitterGrid x:Name="Splitter" Grid.Row="1" Grid.Column="1" Background="Transparent" AutomationProperties.AutomationId="SidebarSplitter"
+                        h:Loc.AutomationName="shell.resizeSidebar" h:Loc.Tooltip="shell.resizeSidebarTip"
+                        PointerPressed="Splitter_PointerPressed" PointerMoved="Splitter_PointerMoved"
+                        PointerReleased="Splitter_PointerReleased" PointerCaptureLost="Splitter_PointerCaptureLost" DoubleTapped="Splitter_DoubleTapped" />
+
+        <!-- ============ Work area: the tab strip (in the title strip) and the raised sheet ============ -->
+        <Grid x:Name="WorkArea" Grid.Row="0" Grid.RowSpan="2" Grid.Column="2" Background="Transparent" Margin="{StaticResource KernoWorkAreaMargin}">
+            <!-- receives nothing: the sheet's layered shadow is a composition child of this element (MainWindow.Surface.cs) -->
+            <Grid x:Name="ShadowReceiver" Background="Transparent" IsHitTestVisible="False" />
+            <!-- Frame zone: the tab strip gets the solid base color; workspace zone: the gradient shows behind it -->
+            <Border x:Name="ContentVeil" Height="{StaticResource KernoTitleBarHeight}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
+            <!-- Empty state: an opaque page surface under the tab strip -->
+            <Border x:Name="EmptyPageSurface" Margin="0,48,0,0" CornerRadius="8"
+                    Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}" />
+            <TabView x:Name="PageTabs" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
+                     SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
+                     IsAddTabButtonVisible="False" CanReorderTabs="True" TabWidthMode="SizeToContent" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                     Padding="0,8,0,0" Loaded="PageTabs_Loaded">
+                <TabView.Resources>
+                    <!-- Active tab: opaque, the same color as the page it opens (the content presenter uses the same brush).
+                         Inactive tabs: told apart by colour only. No divider lines anywhere: not under the strip, not between tabs. -->
+                    <ResourceDictionary>
+                        <x:Double x:Key="TabViewItemMinHeight">40</x:Double>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Light">
+                                <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="KernoPageBackground" />
+                                <StaticResource x:Key="TabViewItemHeaderBackground" ResourceKey="KernoInactiveTabBackground" />
+                                <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
+                                <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
+                                <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
+                                <SolidColorBrush x:Key="TabViewBorderBrush" Color="Transparent" />
+                                <SolidColorBrush x:Key="TabViewItemSeparator" Color="Transparent" />
+                                <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FF5C5C5C" />
+                                <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#E4000000" />
+                                <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="KernoSheetRimBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Dark">
+                                <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="KernoPageBackground" />
+                                <StaticResource x:Key="TabViewItemHeaderBackground" ResourceKey="KernoInactiveTabBackground" />
+                                <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
+                                <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
+                                <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
+                                <SolidColorBrush x:Key="TabViewBorderBrush" Color="Transparent" />
+                                <SolidColorBrush x:Key="TabViewItemSeparator" Color="Transparent" />
+                                <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FFC5C5C5" />
+                                <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FFFFFFFF" />
+                                <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="KernoSheetRimBrush" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </TabView.Resources>
+                <!-- Right of the tabs: + (aligned with the tabs), the free drag area, Undo / Redo (centred like the caption
+                     buttons) and room for the system caption buttons. -->
+                <TabView.TabStripFooter>
+                    <!-- Undo and Redo each sit in a slot as wide as one caption button, right before them: the five icons on the right
+                         of the strip are one grid (h:ShellGrid), and the page actions below line up on the same columns. -->
+                    <Grid x:Name="TabStripFooterGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition x:Name="UndoSlotColumn" Width="46" />
+                            <ColumnDefinition x:Name="RedoSlotColumn" Width="46" />
+                            <ColumnDefinition x:Name="CaptionButtonsColumn" Width="138" />
+                        </Grid.ColumnDefinitions>
+                        <!-- Our own add button: the built-in one is 32x24, smaller than the minimum click target -->
+                        <Button x:Name="AddTabButton" AutomationProperties.AutomationId="AddTabButton" h:Loc.AutomationName="shell.newPage" h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
+                                h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0" Margin="4,0,0,4" VerticalAlignment="Bottom">
+                            <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
+                        </Button>
+                        <Grid x:Name="TitleDragArea" Grid.Column="1" Background="Transparent" />
+                        <Button x:Name="UndoButton" Grid.Column="2" AutomationProperties.AutomationId="UndoButton" h:Loc.AutomationName="shell.undo" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                h:Loc.Tooltip="shell.undoTip" Command="{x:Bind ViewModel.UndoCommand}" h:Toolbar.Kind="Shell">
+                            <PathIcon h:Icons.Name="undo" Width="16" Height="16" />
+                        </Button>
+                        <Button x:Name="RedoButton" Grid.Column="3" AutomationProperties.AutomationId="RedoButton" h:Loc.AutomationName="shell.redo" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                h:Loc.Tooltip="shell.redoTip" Command="{x:Bind ViewModel.RedoCommand}" h:Toolbar.Kind="Shell">
+                            <PathIcon h:Icons.Name="redo" Width="16" Height="16" />
+                        </Button>
+                    </Grid>
+                </TabView.TabStripFooter>
+                <TabView.TabItemTemplate>
+                    <DataTemplate x:DataType="vm:PageTabViewModel">
+                        <TabViewItem AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}" Loaded="TabItem_Loaded" MinWidth="120" MaxWidth="220" MinHeight="40"
+                                     ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}">
+                            <TabViewItem.Header>
+                                <!-- A Grid, not a StackPanel: only a constrained column lets the title end in an ellipsis -->
+                                <Grid ColumnSpacing="8" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- the page colour as a thin strip (only for coloured pages) -->
+                                    <Border Width="3" Height="16" CornerRadius="2" VerticalAlignment="Center" AutomationProperties.AutomationId="TabColorStrip"
+                                            Background="{x:Bind h:Bind.TabStrip(Palette), Mode=OneWay}" Visibility="{x:Bind h:Bind.VisibleIfPalette(Palette), Mode=OneWay}" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                </Grid>
+                            </TabViewItem.Header>
+                            <views:PageView Tab="{x:Bind}" />
+                        </TabViewItem>
+                    </DataTemplate>
+                </TabView.TabItemTemplate>
+            </TabView>
+            <!-- the active tab's paper texture, continuing the page's (placed in code; never takes clicks) -->
+            <views:PaperLayer x:Name="TabPaper" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
+                        Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}">
+                <TextBlock x:Name="NoTabsText" AutomationProperties.AutomationId="NoTabsText" h:Loc.Text="shell.noPage"
+                           Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                <Button h:Loc.Content="shell.newPage" Command="{x:Bind ViewModel.NewPageCommand}" HorizontalAlignment="Center" Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
         </Grid>
 
         <!-- ============ Error bar ============ -->
-        <InfoBar x:Name="ErrorBar" Grid.Row="1" AutomationProperties.AutomationId="ErrorBar" Severity="{x:Bind h:Bind.NoticeSeverity(ViewModel.IsNoticeInfo), Mode=OneWay}"
+        <InfoBar x:Name="ErrorBar" Grid.Row="1" Grid.ColumnSpan="3" AutomationProperties.AutomationId="ErrorBar" Severity="{x:Bind h:Bind.NoticeSeverity(ViewModel.IsNoticeInfo), Mode=OneWay}"
                  IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}" Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                  CloseButtonClick="ErrorBar_CloseButtonClick" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,24" MaxWidth="560" />
 
         <!-- ============ Search overlay ============ -->
-        <Grid x:Name="SearchOverlay" Grid.RowSpan="2" AutomationProperties.AutomationId="SearchOverlay"
-              Visibility="{x:Bind h:Bind.Visible(ViewModel.Search.IsOpen), Mode=OneWay}"
+        <Grid x:Name="SearchOverlay" Grid.RowSpan="2" Grid.ColumnSpan="3" AutomationProperties.AutomationId="SearchOverlay"
+              Visibility="Collapsed"
               Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="Overlay_Tapped">
             <Border x:Name="SearchPanelBorder" Width="640" MaxHeight="520" VerticalAlignment="Top" Margin="0,80,0,0" CornerRadius="8" Padding="12"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1"
@@ -415,12 +412,12 @@
         </Grid>
 
         <!-- ============ Settings hub ============ -->
-        <views:SettingsView x:Name="SettingsOverlay" Grid.RowSpan="2" Vm="{x:Bind ViewModel.Settings}"
-                            Visibility="{x:Bind h:Bind.Visible(ViewModel.Settings.IsOpen), Mode=OneWay}" />
+        <views:SettingsView x:Name="SettingsOverlay" Grid.RowSpan="2" Grid.ColumnSpan="3" Vm="{x:Bind ViewModel.Settings}"
+                            Visibility="Collapsed" />
 
         <!-- ============ Trash panel ============ -->
-        <Grid x:Name="TrashOverlay" Grid.RowSpan="2" AutomationProperties.AutomationId="TrashPanel"
-              Visibility="{x:Bind h:Bind.Visible(ViewModel.Trash.IsOpen), Mode=OneWay}"
+        <Grid x:Name="TrashOverlay" Grid.RowSpan="2" Grid.ColumnSpan="3" AutomationProperties.AutomationId="TrashPanel"
+              Visibility="Collapsed"
               Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="Overlay_Tapped">
             <Border x:Name="TrashPanelBorder" Width="560" MaxHeight="560" VerticalAlignment="Center" CornerRadius="8" Padding="16"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1"
@@ -436,7 +433,7 @@
                         <TextBlock h:Loc.Text="shell.trash" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Button AutomationProperties.AutomationId="CloseTrashButton" h:Loc.AutomationName="trash.close" Command="{x:Bind ViewModel.Trash.CloseCommand}"
                                 HorizontalAlignment="Right" h:Toolbar.Kind="Subtle" Width="32" Padding="0">
-                            <FontIcon Glyph="&#xE711;" FontSize="12" />
+                            <PathIcon h:Icons.Name="close" Width="16" Height="16" />
                         </Button>
                     </Grid>
                     <TextBox Grid.Row="1" AutomationProperties.AutomationId="TrashFilter" h:Loc.Placeholder="trash.filter" h:Toolbar.Kind="Field"
@@ -459,10 +456,10 @@
                                         </TextBlock>
                                     </StackPanel>
                                     <Button Grid.Column="2" Click="TrashRestore_Click" h:Loc.AutomationName="common.restore" h:Loc.Tooltip="common.restore" h:Toolbar.Kind="Subtle" Width="32" Padding="0">
-                                        <FontIcon Glyph="&#xE7A7;" FontSize="12" />
+                                        <PathIcon h:Icons.Name="undo" Width="16" Height="16" />
                                     </Button>
                                     <Button Grid.Column="3" Click="TrashDelete_Click" h:Loc.AutomationName="trash.deleteForever" h:Loc.Tooltip="trash.deleteForever" h:Toolbar.Kind="Subtle" Width="32" Padding="0">
-                                        <FontIcon Glyph="&#xE74D;" FontSize="12" />
+                                        <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
                                     </Button>
                                 </Grid>
                             </DataTemplate>

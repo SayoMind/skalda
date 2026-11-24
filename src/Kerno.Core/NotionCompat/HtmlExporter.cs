@@ -193,6 +193,13 @@ public sealed class HtmlExporter(Workspace ws)
                 sb.Append("<figure class=\"bookmark source\"><a href=\"").Append(url).Append("\">").Append(url).Append("</a></figure>");
                 break;
             }
+            case BlockTypes.LinkToPage:
+                if (PageLinks.TargetOf(b) is { } linked)
+                {
+                    var href = _plan.Entries.TryGetValue(linked, out var linkedTarget) ? ExportPlan.Relative(page.RelPath, linkedTarget.RelPath) : "#";
+                    sb.Append("<figure class=\"link-to-page\"><a href=\"").Append(href).Append("\">").Append(H(ws.Blocks.GetTitle(linked))).Append("</a></figure>");
+                }
+                break;
             case BlockTypes.Page:
             case BlockTypes.Database:
                 if (_plan.Entries.TryGetValue(b.Id, out var target))

@@ -178,6 +178,11 @@ public static class Migrations
         """
         ALTER TABLE pages ADD COLUMN background TEXT;
         """,
+
+        // ---- v4: room above headings per page ('compact' | 'standard' | 'spacious'; NULL = standard) ----
+        """
+        ALTER TABLE pages ADD COLUMN heading_spacing TEXT;
+        """,
     ];
 
     /// <summary>Applies pending migrations, each in its own transaction. Returns the resulting version.</summary>

@@ -70,7 +70,7 @@ public class PageColorTests
             }
             using var again = Workspace.Open(dir);
             Assert.Equal("lavender", again.Blocks.GetPageMeta(id)!.Background);
-            Assert.Equal(3, Migrations.LatestVersion);
+            Assert.Equal(4, Migrations.LatestVersion);
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }

@@ -61,6 +61,12 @@ public sealed partial class BlockViewModel : ObservableObject
     [ObservableProperty] public partial int Columns { get; set; } = 2;
     [ObservableProperty] public partial bool IsEmptyText { get; set; } = true;
 
+    /// <summary>Extra room above a heading that follows another block (see <see cref="HeadingSpacing"/>); 0 for everything else.</summary>
+    [ObservableProperty] public partial double HeadingGap { get; set; }
+
+    /// <summary>The page a link-to-page block points to (null for other blocks).</summary>
+    public string? LinkTarget { get; internal set; }
+
     /// <summary>Embedded database (inline database block or linked view), else null.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsInlineDatabase), nameof(IsDatabaseLink), nameof(IsLink))]
     public partial Databases.DatabaseViewModel? Database { get; set; }
@@ -92,7 +98,9 @@ public sealed partial class BlockViewModel : ObservableObject
     public bool IsPageLink => Type == BlockTypes.Page;
     /// <summary>A full-page database shown as a link (inline databases and linked views are embedded instead).</summary>
     public bool IsDatabaseLink => Type == BlockTypes.Database && Database is null;
-    public bool IsLink => IsPageLink || IsDatabaseLink;
+    /// <summary>A link to an existing page elsewhere (the page is not a child of this one).</summary>
+    public bool IsLinkToPage => Type == BlockTypes.LinkToPage;
+    public bool IsLink => IsPageLink || IsDatabaseLink || IsLinkToPage;
     public bool IsInlineDatabase => Database is not null;
     public bool IsToc => Type == BlockTypes.Toc;
     public bool IsTable => Type == BlockTypes.Table;
@@ -133,7 +141,7 @@ public sealed partial class BlockViewModel : ObservableObject
         {
             nameof(IsText), nameof(IsHeading1), nameof(IsHeading2), nameof(IsHeading3), nameof(IsHeading), nameof(IsBulleted),
             nameof(IsNumbered), nameof(IsTodo), nameof(IsToggle), nameof(IsQuote), nameof(IsCallout), nameof(IsCode), nameof(IsDivider),
-            nameof(IsEquation), nameof(IsImage), nameof(IsFile), nameof(IsBookmark), nameof(IsPageLink), nameof(IsDatabaseLink), nameof(IsLink),
+            nameof(IsEquation), nameof(IsImage), nameof(IsFile), nameof(IsBookmark), nameof(IsPageLink), nameof(IsDatabaseLink), nameof(IsLink), nameof(IsLinkToPage),
             nameof(IsToc), nameof(IsTable), nameof(IsTableRow), nameof(IsColumnList), nameof(IsColumn), nameof(IsSynced),
             nameof(HasMarker), nameof(ShowChildren), nameof(Placeholder), nameof(FontSize),
         })

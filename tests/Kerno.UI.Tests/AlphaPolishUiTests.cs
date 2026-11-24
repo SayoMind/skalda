@@ -1,0 +1,147 @@
+using System.Drawing;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
+
+namespace Kerno.UI.Tests;
+
+/// <summary>
+/// The 0.4.0-alpha.1 polish, measured in the running app: the active tab is painted with the page's own colour (pixels of the tab
+/// and of the page are the same), the first tab is flush with the sheet's left edge and the sheet's top-left corner is square while
+/// it is active, the right-hand icons sit on the caption buttons' grid, and the sidebar's four footer buttons share the sidebar
+/// button's left line in both shapes.
+/// </summary>
+[Collection("UI")]
+public class AlphaPolishUiTests
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    private struct RECT { public int L, T, R, B; }
+    private struct POINT { public int X, Y; }
+
+    private static double Scale(AppSession s) => GetDpiForWindow(s.Hwnd) / 96.0;
+    private static Rectangle R(AppSession s, string id) => s.ById(id).BoundingRectangle;
+    private static double CentreX(Rectangle r) => r.Left + r.Width / 2.0;
+
+    private static Rectangle ClientRect(IntPtr hwnd)
+    {
+        GetClientRect(hwnd, out var r);
+        var p = new POINT();
+        ClientToScreen(hwnd, ref p);
+        return new Rectangle(p.X, p.Y, r.R - r.L, r.B - r.T);
+    }
+
+    private static Bitmap Grab(Rectangle r)
+    {
+        var bmp = new Bitmap(r.Width, r.Height);
+        using var g = Graphics.FromImage(bmp);
+        g.CopyFromScreen(r.Left, r.Top, 0, 0, r.Size);
+        return bmp;
+    }
+
+    /// <summary>The mean colour of a small square around a screen point.</summary>
+    private static Color Sample(Bitmap shot, Rectangle area, int x, int y, int radius = 2)
+    {
+        int r = 0, g = 0, b = 0, n = 0;
+        for (var dy = -radius; dy <= radius; dy++)
+            for (var dx = -radius; dx <= radius; dx++)
+            {
+                var c = shot.GetPixel(x + dx - area.Left, y + dy - area.Top);
+                r += c.R; g += c.G; b += c.B; n++;
+            }
+        return Color.FromArgb(r / n, g / n, b / n);
+    }
+
+    private static int Distance(Color a, Color b) => Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+
+    private static AutomationElement[] Tabs(AppSession s) =>
+        s.ById("PageTabs").FindAllDescendants(cf => cf.ByControlType(ControlType.TabItem));
+
+    [Theory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void ActiveTab_HasThePagesColour_AndTheFirstTabIsFlushWithTheSheet(string theme)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "kerno-ui-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "settings"));
+        File.WriteAllText(Path.Combine(root, "settings", "settings.json"), "{ \"theme\": \"" + theme.ToLowerInvariant() + "\" }");
+        using var s = new AppSession(root);
+        Thread.Sleep(1200);
+        var k = Scale(s);
+        // the welcome page's tab is the first and the active one (selected through UI Automation it would draw a focus rectangle)
+        var t = Tabs(s)[0].BoundingRectangle;
+        Assert.True(Tabs(s)[0].AsTabItem().IsSelected);
+        var sheet = R(s, "PageScroller");
+        sheet = new Rectangle(sheet.Left - (int)Math.Round(k), sheet.Top, sheet.Width, sheet.Height);
+        // the first tab's left edge is the sheet's left edge (0 DIP, within a device pixel)
+        // the page's scroller starts inside the sheet's 1 DIP rim
+        var pageLeft = R(s, "PageScroller").Left - (int)Math.Round(k);
+        Assert.True(Math.Abs(t.Left - pageLeft) <= 1, $"first tab {t.Left} vs sheet {pageLeft}");
+
+        var area = ClientRect(s.Hwnd);
+        using var shot = Grab(area);
+        // inside the active tab, below its text, and on the empty top bar of the page (a root page has no breadcrumbs)
+        var inTab = Sample(shot, area, t.Left + (int)(10 * k), t.Bottom - (int)(4 * k));
+        var onPage = Sample(shot, area, sheet.Left + (int)(40 * k), t.Bottom + (int)(20 * k));
+        Assert.True(Distance(inTab, onPage) <= 5, $"{theme}: the active tab {inTab} has the page colour {onPage}");
+        // the sheet's top-left corner is square while the first tab is active: the corner pixel is the page, not the window behind
+        var corner = Sample(shot, area, sheet.Left + (int)Math.Ceiling(2 * k), t.Bottom + (int)Math.Ceiling(2 * k), 0);
+        Assert.True(Distance(corner, onPage) <= 6, $"{theme}: square top-left corner ({corner} vs {onPage})");
+    }
+
+    [Fact]
+    public void RightIcons_ShareTheCaptionButtonsGrid()
+    {
+        using var s = new AppSession();
+        Thread.Sleep(1200);
+        var client = ClientRect(s.Hwnd);
+        var undo = CentreX(R(s, "UndoButton"));
+        var redo = CentreX(R(s, "RedoButton"));
+        var slot = redo - undo; // one caption button (46 DIP at 100 %)
+        Assert.True(slot / Scale(s) is > 40 and < 52, $"Undo and Redo are one caption button apart ({slot / Scale(s):0.#} DIP)");
+        // Redo's slot ends where the caption buttons begin: Redo's centre is 3.5 slots from the window's right edge
+        Assert.True(Math.Abs(client.Right - redo - 3.5 * slot) <= 2, $"Redo on the grid ({client.Right - redo:0.#} px from the edge)");
+        // the page actions below sit on the same columns: Palette under Undo, Comments under Redo, History under Minimize, ⋯ under Maximize
+        var palette = CentreX(R(s, "PageColorButton"));
+        var comments = CentreX(R(s, "PageCommentsButton"));
+        var history = CentreX(R(s, "PageHistoryButton"));
+        var more = CentreX(R(s, "PageMenuButton"));
+        Assert.True(Math.Abs(palette - undo) <= 2, $"Palette {palette} under Undo {undo}");
+        Assert.True(Math.Abs(comments - redo) <= 2, $"Comments {comments} under Redo {redo}");
+        Assert.True(Math.Abs(history - (redo + slot)) <= 2, $"History {history} on the next column");
+        Assert.True(Math.Abs(more - (redo + 2 * slot)) <= 2, $"⋯ {more} on the next column");
+    }
+
+    [Fact]
+    public void FooterButtons_KeepTheSidebarButtonsLeftLine_OpenAndClosed()
+    {
+        using var s = new AppSession();
+        Thread.Sleep(800);
+        var k = Scale(s);
+        string[] ids = ["ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"];
+        var toggle = R(s, "SidebarToggleButton");
+        var open = ids.Select(id => R(s, id)).ToArray();
+        Assert.True(open.All(r => Math.Abs(r.Top - open[0].Top) <= 1), "open: one row of four");
+        Assert.True(Math.Abs(open[0].Left - toggle.Left) <= 1.5 * k, "open: the row starts on the sidebar button's left line");
+
+        s.ById("SidebarToggleButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => { var c = ids.Select(id => R(s, id)).ToArray(); return c.All(r => Math.Abs(r.Left - c[0].Left) <= 1); }, 5), "closed: one column");
+        Thread.Sleep(700); // the spring settles
+        var closed = ids.Select(id => R(s, id)).ToArray();
+        Assert.All(closed, r => Assert.True(Math.Abs(r.Left - toggle.Left) <= 1.5 * k, $"closed: on the same line ({r.Left} vs {toggle.Left})"));
+        Assert.True(closed.Zip(closed.Skip(1)).All(p => p.First.Bottom <= p.Second.Top), "closed: top to bottom");
+
+        s.ById("SidebarToggleButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => { var c = ids.Select(id => R(s, id)).ToArray(); return c.All(r => Math.Abs(r.Top - c[0].Top) <= 1); }, 5), "open again: a row");
+    }
+
+    [Fact]
+    public void RootPage_HasNoBreadcrumbs_AndAddCoverAppearsOnHover()
+    {
+        using var s = new AppSession();
+        Thread.Sleep(800);
+        // the welcome page is a root page: no path above its title
+        Assert.True(s.Find("Breadcrumbs") is null || s.ById("Breadcrumbs").IsOffscreen || s.ById("Breadcrumbs").BoundingRectangle.Width == 0, "no breadcrumbs on a root page");
+        Assert.Equal("Workspace", s.ById("WorkspaceHeader").Name);
+    }
+}

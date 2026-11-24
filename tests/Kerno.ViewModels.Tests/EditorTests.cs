@@ -243,7 +243,8 @@ public class EditorTests
         c.E.Enter(c.E.Find(b.Id)!, 12);
 
         var vm = c.E.Find(b.Id)!;
-        Assert.Equal("see Getting started ", vm.Text);
+        var icon = c.H.Main.Workspace.Blocks.GetPageMeta(welcome)!.Icon ?? "📄";
+        Assert.Equal($"see {icon} Getting started ", vm.Text); // a mention shows the page's icon and its title
         Assert.Equal(welcome, vm.Content.Spans.Single(s => s.Mention is not null).Mention);
         Assert.Single(c.H.Main.Workspace.Search.GetBacklinks(welcome)); // committed immediately
 

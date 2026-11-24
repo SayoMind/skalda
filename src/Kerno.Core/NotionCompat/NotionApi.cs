@@ -154,6 +154,8 @@ public static class NotionApi
                 ["cells"] = new JsonArray((data["cells"] as JsonArray ?? []).Select(c => (JsonNode)JsonValue.Create(FromRichText(c).PlainText)).ToArray()),
             }),
             "child_page" => new ImportBlock(BlockTypes.Page, RichText.Plain(data["title"]?.GetValue<string>() ?? "")),
+            "link_to_page" when (data["page_id"] ?? data["database_id"])?.GetValue<string>() is { } linkedId
+                => new ImportBlock(BlockTypes.LinkToPage, null, new JsonObject { ["page"] = NormalizeId(linkedId) }),
             "child_database" => new ImportBlock(BlockTypes.Database, RichText.Plain(data["title"]?.GetValue<string>() ?? "")),
             _ => text.IsEmpty ? null : new ImportBlock(BlockTypes.Paragraph, text),
         };
@@ -216,6 +218,7 @@ public static class NotionApi
                 ["cells"] = new JsonArray(((p["cells"] as JsonArray) ?? []).Select(c => (JsonNode)ToRichText(RichText.Plain(c?.GetValue<string>() ?? ""))).ToArray()),
             }),
             BlockTypes.Page => ("child_page", new JsonObject { ["title"] = ws.Blocks.GetTitle(b.Id) }),
+            BlockTypes.LinkToPage => ("link_to_page", new JsonObject { ["type"] = "page_id", ["page_id"] = DashedId(p["page"]?.GetValue<string>() ?? "") }),
             BlockTypes.Database => ("child_database", new JsonObject { ["title"] = ws.Blocks.GetTitle(b.Id) }),
             _ => ("paragraph", new JsonObject { ["rich_text"] = rt, ["color"] = color }),
         };

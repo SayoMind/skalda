@@ -57,9 +57,9 @@ public sealed class BlockStore
     public PageMeta? GetPageMeta(string id)
     {
         var rows = C.Query(
-            "SELECT title, icon, cover, cover_offset, font, small_text, full_width, locked, favorite_key, background FROM pages WHERE id=@id",
+            "SELECT title, icon, cover, cover_offset, font, small_text, full_width, locked, favorite_key, background, heading_spacing FROM pages WHERE id=@id",
             r => new PageMeta(r.GetString(0), r.StringOrNull(1), r.StringOrNull(2), r.GetDouble(3), r.GetString(4),
-                r.GetInt64(5) != 0, r.GetInt64(6) != 0, r.GetInt64(7) != 0, r.StringOrNull(8), r.StringOrNull(9)),
+                r.GetInt64(5) != 0, r.GetInt64(6) != 0, r.GetInt64(7) != 0, r.StringOrNull(8), r.StringOrNull(9), HeadingSpacing.Normalize(r.StringOrNull(10))),
             ("@id", id));
         return rows.Count == 0 ? null : rows[0];
     }
@@ -164,14 +164,16 @@ public sealed class BlockStore
 
     internal void UpsertPageMeta(string id, PageMeta m) => C.Exec(
         """
-        INSERT INTO pages (id, title, icon, cover, cover_offset, font, small_text, full_width, locked, favorite_key, background)
-        VALUES (@id,@title,@icon,@cover,@off,@font,@small,@full,@locked,@fav,@bg)
+        INSERT INTO pages (id, title, icon, cover, cover_offset, font, small_text, full_width, locked, favorite_key, background, heading_spacing)
+        VALUES (@id,@title,@icon,@cover,@off,@font,@small,@full,@locked,@fav,@bg,@hs)
         ON CONFLICT(id) DO UPDATE SET title=excluded.title, icon=excluded.icon, cover=excluded.cover,
           cover_offset=excluded.cover_offset, font=excluded.font, small_text=excluded.small_text,
-          full_width=excluded.full_width, locked=excluded.locked, favorite_key=excluded.favorite_key, background=excluded.background
+          full_width=excluded.full_width, locked=excluded.locked, favorite_key=excluded.favorite_key, background=excluded.background,
+          heading_spacing=excluded.heading_spacing
         """,
         ("@id", id), ("@title", m.Title), ("@icon", m.Icon), ("@cover", m.Cover), ("@off", m.CoverOffset), ("@font", m.Font),
-        ("@small", m.SmallText ? 1 : 0), ("@full", m.FullWidth ? 1 : 0), ("@locked", m.Locked ? 1 : 0), ("@fav", m.FavoriteKey), ("@bg", m.Background));
+        ("@small", m.SmallText ? 1 : 0), ("@full", m.FullWidth ? 1 : 0), ("@locked", m.Locked ? 1 : 0), ("@fav", m.FavoriteKey), ("@bg", m.Background),
+        ("@hs", HeadingSpacing.Normalize(m.HeadingSpacing)));
 
     /// <summary>Sets page_id on a block and, for non-page blocks, on its descendants down to nested pages.</summary>
     internal void SetPageIdRecursive(string id, string? pageId)

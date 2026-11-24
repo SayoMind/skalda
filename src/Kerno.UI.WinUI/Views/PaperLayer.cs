@@ -71,12 +71,29 @@ public sealed partial class PaperLayer : Canvas
         foreach (var img in Children.OfType<Image>()) img.Source = bmp;
     }
 
+    private double _phaseX, _phaseY;
+
+    /// <summary>
+    /// Shifts the tile grid by (<paramref name="x"/>, <paramref name="y"/>) DIPs, so a second layer (the one over the active tab)
+    /// continues the page's texture without a seam.
+    /// </summary>
+    public void SetPhase(double x, double y)
+    {
+        x = ((x % Tile) + Tile) % Tile;
+        y = ((y % Tile) + Tile) % Tile;
+        if (Math.Abs(x - _phaseX) < 0.01 && Math.Abs(y - _phaseY) < 0.01) return;
+        (_phaseX, _phaseY) = (x, y);
+        _cols = _rows = -1;
+        Fill();
+    }
+
     /// <summary>Enough tiles to cover the layer (a 4K page needs about 15×9).</summary>
     private void Fill()
     {
         if (Visibility != Visibility.Visible || ActualWidth <= 0 || ActualHeight <= 0) return;
-        var cols = (int)Math.Ceiling(ActualWidth / Tile);
-        var rows = (int)Math.Ceiling(ActualHeight / Tile);
+        var extra = _phaseX > 0 || _phaseY > 0 ? 1 : 0;
+        var cols = (int)Math.Ceiling(ActualWidth / Tile) + extra;
+        var rows = (int)Math.Ceiling(ActualHeight / Tile) + extra;
         if (cols == _cols && rows == _rows) return;
         _cols = cols;
         _rows = rows;
@@ -86,8 +103,8 @@ public sealed partial class PaperLayer : Canvas
             for (var x = 0; x < cols; x++)
             {
                 var img = new Image { Source = bmp, Width = Tile, Height = Tile, Stretch = Stretch.None, IsHitTestVisible = false };
-                SetLeft(img, x * Tile);
-                SetTop(img, y * Tile);
+                SetLeft(img, x * Tile - _phaseX);
+                SetTop(img, y * Tile - _phaseY);
                 Children.Add(img);
             }
     }

@@ -420,7 +420,7 @@ public sealed partial class DatabaseView : UserControl
 
     private MenuFlyoutSubItem RollupMenu(DbProperty p)
     {
-        var sub = DbUi.Sub(L.T("db.rollup"), "");
+        var sub = DbUi.Sub(L.T("db.rollup"), "");
         var cfg = p.Rollup;
         foreach (var rel in Vm.AllProperties.Where(x => x.Type == PropertyTypes.Relation && x.Relation is not null))
         {

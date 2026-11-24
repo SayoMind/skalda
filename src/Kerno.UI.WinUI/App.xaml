@@ -8,6 +8,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary Source="ms-appx:///Themes/KernoSpacing.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <!-- The page (and the active tab) is always opaque: nothing shows through the text you write. -->
@@ -16,12 +17,19 @@
                     <SolidColorBrush x:Key="KernoInactiveTabBackground" Color="#59FFFFFF" />
                     <SolidColorBrush x:Key="KernoInactiveTabBackgroundPointerOver" Color="#99FFFFFF" />
                     <SolidColorBrush x:Key="KernoSettingsContentBackground" Color="#FFF9F9F9" />
+                    <!-- the rim of the raised sheet and of its active tab: a soft contour in the light theme -->
+                    <SolidColorBrush x:Key="KernoSheetRimBrush" Color="#17000000" />
+                    <!-- the row under the pointer in the editor (as in Notion): ~3.5 % dark -->
+                    <SolidColorBrush x:Key="KernoBlockHoverBrush" Color="#09000000" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="KernoPageBackground" Color="#FF1E1E1E" />
                     <SolidColorBrush x:Key="KernoInactiveTabBackground" Color="#1FFFFFFF" />
                     <SolidColorBrush x:Key="KernoInactiveTabBackgroundPointerOver" Color="#33FFFFFF" />
                     <SolidColorBrush x:Key="KernoSettingsContentBackground" Color="#FF242424" />
+                    <!-- a hair of light on the edge of the floating sheet in the dark theme -->
+                    <SolidColorBrush x:Key="KernoSheetRimBrush" Color="#12FFFFFF" />
+                    <SolidColorBrush x:Key="KernoBlockHoverBrush" Color="#0AFFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <FontFamily x:Key="KernoSansFont">Segoe UI Variable Text, Segoe UI</FontFamily>
