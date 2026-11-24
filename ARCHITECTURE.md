@@ -30,19 +30,24 @@ Kerno.sln
 │  │  ├─ Assets/             Content-addressed file store (SHA-256) under <vault>/assets
 │  │  ├─ History/            Page snapshots, trash (soft delete / restore / purge)
 │  │  ├─ Search/             FTS5 queries, ranking, snippets
-│  │  └─ NotionCompat/       Notion export ZIP import/export, Markdown/CSV/HTML/JSON, Notion API JSON
+│  │  ├─ NotionCompat/       Notion export ZIP import/export, Markdown/CSV/HTML/JSON, Notion API JSON
+│  │  └─ Localization/       ILocalizationService, plural rules, Strings/<tag>.json (12 embedded dictionaries)
 │  ├─ Kerno.ViewModels/      net10.0, CommunityToolkit.Mvvm — platform-neutral view models (no WinUI;
 │  │                         enforced by its ArchitectureTests): MainViewModel, sidebar tree, tabs,
 │  │                         search, trash, AppSettings/SettingsStore, LaunchOptions, VaultLauncher,
-│  │                         IDialogService (implemented by the UI layer)
+│  │                         IDialogService (implemented by the UI layer), Settings/ (settings hub),
+│  │                         Layout/ (AdaptiveLayoutManager), BackupService
 │  └─ Kerno.UI.WinUI/        net10.0-windows10.0.19041.0, WinUI 3 — a thin view layer that binds (x:Bind)
 │     ├─ Views/              PageView, PageEditorView, BlockView, Database/ (DatabaseView, CellView)
-│     ├─ Helpers/            x:Bind functions (Bind), RichTextBridge, snippet highlighting, splitter
-│     └─ Services/           Windows-only adapters (ContentDialog, folder picker)
+│     ├─ Helpers/            x:Bind functions (Bind), Loc (localized XAML text), RichTextBridge, splitter
+│     └─ Services/           Windows-only adapters (ContentDialog, folder picker), LayoutAuditRunner
+│  └─ Kerno.Setup/           net10.0-windows WinForms web installer (single file, ~47 MB)
 └─ tests/
    ├─ Kerno.Core.Tests/       xUnit: storage, formulas, DB engine, undo, trash, FTS, Notion round-trip
-   ├─ Kerno.ViewModels.Tests/ xUnit: shell behaviour without a window (fake dialogs, temp vaults)
-   └─ Kerno.UI.Tests/         FlaUI drives the real Kerno.exe through UI Automation
+   ├─ Kerno.ViewModels.Tests/ xUnit: shell behaviour without a window (fake dialogs, temp vaults), settings, layout
+   ├─ Kerno.Setup.Tests/      xUnit: installer engine against a fake package, temp folders and a temp registry key
+   └─ Kerno.UI.Tests/         FlaUI drives the real Kerno.exe through UI Automation; layout audit at 720p–16K
+scripts/release-milestone.ps1  build, test, package, installer, tag, push, GitHub release
 ```
 
 ### Dependency rule
@@ -279,6 +284,27 @@ search the trash.
   and panels with no automation peer don't appear in UIA, and `TreeView` replaces its own
   AutomationId. `AppSession` always launches Kerno on a temp vault and temp settings folder.
 
+## Localization, settings and adaptive layout
+
+- **Strings.** All user-visible text is in `Kerno.Core/Localization/Strings/<tag>.json` (en-US is the master; a key is a plain
+  string or an object of CLDR plural forms). `ILocalizationService` formats text, numbers, dates and file sizes for the
+  active language; `LocalizationService.Resolve` maps any culture name to the closest of the 12 supported tags. XAML uses
+  `h:Loc.Text="key"` (also `Content`, `Header`, `Placeholder`, `Tooltip`, `AutomationName`); code uses `L.T("key")`,
+  `L.Plural("key", n)`. Never write a literal user-facing string: `LocalizationCoverageTests` fails the build.
+  Adding a language: add a `LanguageInfo` and a JSON file; `DictionaryTests` then demands all keys and plural forms.
+- **Switching** the language raises `ILocalizationService.LanguageChanged`: `Loc.Refresh()` re-translates XAML, the view models
+  re-translate what they hold, views built in code rebuild on `MainViewModel.LocalizationRefreshed`. Tabs stay open.
+  Arabic sets `RootGrid.FlowDirection = RightToLeft`.
+- **Settings.** `AppSettings` (JSON) holds every preference; `SettingsViewModel` is the hub (overlay, 8 categories). A setter
+  saves and applies at once. Preferences of features that do not exist yet (accounts, LAN collaboration, reminders, AI) are only stored.
+- **Layout.** `AdaptiveLayoutManager.Compute(widthDip, heightDip, dpiScale, …)` is a pure function returning `LayoutMetrics`
+  (mode, floating sidebar, compact toolbars, frozen column, stacked columns, text-column width, UiZoom). `MainWindow` feeds it
+  the size of `ZoomHost` (or the simulated one) and applies the result; views bind to `MainViewModel.Metrics`.
+  Rules: every clickable control ≥ 32×32 DIPs; text wraps or ends in an ellipsis inside a constrained `Grid` column, never a `StackPanel`;
+  icons are vectors (`FontIcon`/`PathIcon`).
+- **Audit.** `Kerno.exe --viewport 7680x4320@250 --audit-out report.json` lays the app out at that size, walks every screen and
+  reports defects; `ResolutionAuditTests` runs it over the resolution/DPI/language matrix.
+
 ## Performance and safety rules
 
 - **Big content is virtualized or paged** (measured in Stage 7 on a vault with a 2,000-block page, a
@@ -307,3 +333,13 @@ dotnet build Kerno.sln
 dotnet test Kerno.sln
 dotnet publish src/Kerno.UI.WinUI -c Release -o dist/Kerno
 ```
+
+Release (needs git, GitHub CLI and a GitHub sign-in; the script installs/asks for what is missing):
+
+```powershell
+.\scripts\release-milestone.ps1 -Version 0.1.0-pre-alpha.1            # build, test, package, installer, tag, push, GitHub release
+.\scripts\release-milestone.ps1 -NoPublish                            # build and package only, git untouched
+```
+
+It always refreshes `dist\Kerno.Setup-v<version>-win-x64.exe` and `dist\latest\Kerno.Setup.exe`. The installer is a web
+bootstrapper: it downloads `Kerno-v<version>-win-x64.zip` from the release and checks its SHA-256.

@@ -1,4 +1,5 @@
 using Kerno.Core.Databases;
+using Kerno.Core.Localization;
 using Kerno.ViewModels;
 using Kerno.ViewModels.Databases;
 using Microsoft.UI.Xaml;
@@ -41,7 +42,7 @@ internal sealed partial class CellView : ContentControl
         var c = _cell;
         if (c.IsCheckbox)
         {
-            var box = new CheckBox { IsChecked = c.IsChecked, MinWidth = 0, Padding = new Thickness(0), IsEnabled = !_readOnly };
+            var box = new CheckBox { IsChecked = c.IsChecked, MinWidth = 32, MinHeight = 32, Padding = new Thickness(0), IsEnabled = !_readOnly };
             AutomationProperties.SetName(box, c.Property.Name);
             box.Click += (_, _) => _editor.SetChecked(c, box.IsChecked == true);
             return box;
@@ -52,11 +53,11 @@ internal sealed partial class CellView : ContentControl
             // the picker (already open) on the first click.
             var show = new Button
             {
-                Content = DbUi.Text(c.Text.Length == 0 ? "Empty" : c.Text, 14, c.Text.Length == 0 ? DbUi.Tertiary : null),
+                Content = DbUi.Text(c.Text.Length == 0 ? L.T("common.empty") : c.Text, 14, c.Text.Length == 0 ? DbUi.Tertiary : null),
                 Background = DbUi.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4),
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 30,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 32,
             };
-            AutomationProperties.SetName(show, $"{c.Property.Name}: {(c.Text.Length == 0 ? "Empty" : c.Text)}");
+            AutomationProperties.SetName(show, $"{c.Property.Name}: {(c.Text.Length == 0 ? L.T("common.empty") : c.Text)}");
             show.Click += (_, _) =>
             {
                 var p = DatePicker();
@@ -75,14 +76,14 @@ internal sealed partial class CellView : ContentControl
         {
             var picker = new CalendarDatePicker
             {
-                PlaceholderText = "Empty",
+                PlaceholderText = L.T("common.empty"),
                 Date = c.Date is { } d ? new DateTimeOffset(d.Start.Date) : null,
                 BorderThickness = new Thickness(0),
                 Background = DbUi.Transparent,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 IsTodayHighlighted = true,
                 DateFormat = "{month.abbreviated} {day.integer}, {year.full}",
-                Language = "en-US", // match the rest of the (English) UI
+                Language = L.Service.LanguageTag,
             };
             AutomationProperties.SetName(picker, c.Property.Name);
             picker.DateChanged += (_, e) =>
@@ -108,9 +109,9 @@ internal sealed partial class CellView : ContentControl
         var button = new Button
         {
             Content = display, Background = DbUi.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4),
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 30,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 32,
         };
-        AutomationProperties.SetName(button, $"{c.Property.Name}: {(c.Text.Length == 0 ? "Empty" : c.Text)}");
+        AutomationProperties.SetName(button, $"{c.Property.Name}: {(c.Text.Length == 0 ? L.T("common.empty") : c.Text)}");
         button.Click += (_, _) => OpenEditor(button);
         return button;
     }
@@ -137,11 +138,11 @@ internal sealed partial class CellView : ContentControl
     {
         var c = _cell;
         var empty = c.Text.Length == 0;
-        var label = DbUi.Text(empty ? (c.IsTitle ? "Untitled" : "") : c.Text, 14, empty ? DbUi.Tertiary : null);
+        var label = DbUi.Text(empty ? (c.IsTitle ? L.T("common.untitled") : "") : c.Text, 14, empty ? DbUi.Tertiary : null);
         var button = new Button
         {
             Content = label, Background = DbUi.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4),
-            HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 30,
+            HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 32,
             HorizontalContentAlignment = c.Type == PropertyTypes.Number ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
         AutomationProperties.SetName(button, c.Property.Name);
@@ -167,7 +168,7 @@ internal sealed partial class CellView : ContentControl
         var box = new TextBox
         {
             Text = c.EditText, BorderThickness = new Thickness(0), Background = DbUi.Transparent, Padding = new Thickness(6, 4, 6, 4),
-            PlaceholderText = c.IsTitle ? "Untitled" : "", TextWrapping = TextWrapping.NoWrap, MinHeight = 30,
+            PlaceholderText = c.IsTitle ? L.T("common.untitled") : "", TextWrapping = TextWrapping.NoWrap, MinHeight = 32,
             TextAlignment = c.Type == PropertyTypes.Number ? TextAlignment.Right : TextAlignment.Left,
         };
         AutomationProperties.SetName(box, c.Property.Name);
@@ -207,7 +208,7 @@ internal sealed partial class CellView : ContentControl
         var multi = c.Type == PropertyTypes.MultiSelect;
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var panel = new StackPanel { Width = 260, Spacing = 6 };
-        var input = new TextBox { PlaceholderText = multi ? "Search or create options" : "Search or create an option" };
+        var input = new TextBox { PlaceholderText = multi ? L.T("cell.searchOptions") : L.T("cell.searchOption") };
         AutomationProperties.SetAutomationId(input, "OptionSearch");
         var list = new StackPanel { Spacing = 2 };
         panel.Children.Add(input);
@@ -237,13 +238,13 @@ internal sealed partial class CellView : ContentControl
             }
             if (q.Length > 0 && !c.Property.Options.Any(o => string.Equals(o.Name, q, StringComparison.OrdinalIgnoreCase)))
             {
-                var create = DbUi.Button(DbUi.Row(6, DbUi.Text("Create"), DbUi.Chip(q, "default")), (_, _) => Pick(q), "Create " + q);
+                var create = DbUi.Button(DbUi.Row(6, DbUi.Text(L.T("common.create")), DbUi.Chip(q, "default")), (_, _) => Pick(q), L.T("cell.createNamed", q));
                 create.HorizontalAlignment = HorizontalAlignment.Stretch;
                 create.HorizontalContentAlignment = HorizontalAlignment.Left;
                 list.Children.Add(create);
             }
             if (!multi && c.Chips.Count > 0 && q.Length == 0)
-                list.Children.Add(DbUi.Button(DbUi.Text("Clear", 13, DbUi.Secondary), (_, _) => { flyout.Hide(); _editor.SelectOption(c, null); }));
+                list.Children.Add(DbUi.Button(DbUi.Text(L.T("common.clear"), 13, DbUi.Secondary), (_, _) => { flyout.Hide(); _editor.SelectOption(c, null); }));
         }
 
         input.TextChanged += (_, _) => Fill();
@@ -264,7 +265,7 @@ internal sealed partial class CellView : ContentControl
         var c = _cell;
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var panel = new StackPanel { Width = 280, Spacing = 6 };
-        var input = new TextBox { PlaceholderText = "Search pages" };
+        var input = new TextBox { PlaceholderText = L.T("cell.searchPages") };
         var list = new StackPanel { Spacing = 2 };
         panel.Children.Add(input);
         panel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 300 });
@@ -286,7 +287,7 @@ internal sealed partial class CellView : ContentControl
                 AutomationProperties.SetName(b, p.Title);
                 list.Children.Add(b);
             }
-            if (list.Children.Count == 0) list.Children.Add(DbUi.Text("No pages", 13, DbUi.Secondary));
+            if (list.Children.Count == 0) list.Children.Add(DbUi.Text(L.T("cell.noPages"), 13, DbUi.Secondary));
         }
         input.TextChanged += (_, _) => Fill();
         Fill();
@@ -305,12 +306,12 @@ internal sealed partial class CellView : ContentControl
             }, ""));
         }
         if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(DbUi.Item("Upload a file…", async () =>
+        menu.Items.Add(DbUi.Item(L.T("cell.uploadFile"), async () =>
         {
-            var path = await _dialogs.PickFileAsync("Choose a file", []);
+            var path = await _dialogs.PickFileAsync(L.T("dialog.chooseFile"), []);
             if (path is not null) _editor.AttachFile(c, path);
         }, ""));
-        if (!c.IsEmpty) menu.Items.Add(DbUi.Item("Remove all files", () => _editor.ClearFiles(c), ""));
+        if (!c.IsEmpty) menu.Items.Add(DbUi.Item(L.T("cell.removeAllFiles"), () => _editor.ClearFiles(c), ""));
         menu.ShowAt(anchor);
     }
 }

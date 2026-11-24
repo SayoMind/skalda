@@ -43,6 +43,8 @@ public sealed class AppSession : IDisposable
         psi.ArgumentList.Add(VaultDir);
         psi.ArgumentList.Add("--settings-dir");
         psi.ArgumentList.Add(SettingsDir);
+        // The tests read English labels; never depend on the language of the PC that runs them.
+        if (!(extraArgs ?? []).Contains("--language")) { psi.ArgumentList.Add("--language"); psi.ArgumentList.Add("en-US"); }
         foreach (var a in extraArgs ?? []) psi.ArgumentList.Add(a);
         App = Application.Launch(psi);
         MainWindow = App.GetMainWindow(Automation, TimeSpan.FromSeconds(30))

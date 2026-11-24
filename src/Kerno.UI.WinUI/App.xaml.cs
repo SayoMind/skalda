@@ -1,4 +1,5 @@
 using Kerno.Core;
+using Kerno.Core.Localization;
 using Kerno.Core.Storage;
 using Kerno.UI.WinUI.Services;
 using Kerno.ViewModels;
@@ -12,6 +13,8 @@ public partial class App : Application
     private MainWindow? _window;
     private SettingsStore _store = null!;
     private AppSettings _settings = null!;
+    private LaunchOptions _options = null!;
+    private ILocalizationService _loc = null!;
 
     public App()
     {
@@ -21,9 +24,11 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var options = LaunchOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToList());
+        var options = _options = LaunchOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToList());
         _store = SettingsStore.InDirectory(options.SettingsDir ?? SettingsStore.DefaultDirectory);
         _settings = _store.Load();
+        // First start: the saved language is "auto", so the system language is detected. --language overrides it for one run.
+        _loc = L.Service = new LocalizationService(options.Language ?? _settings.Language);
         OpenWindow(VaultLauncher.ChooseVaultPath(options, _settings));
         if (options.ImportPath is { } import && _window is not null)
         {
@@ -45,12 +50,12 @@ public partial class App : Application
         {
             CrashLog.Write(ex);
             if (string.Equals(Path.GetFullPath(vaultPath), Path.GetFullPath(Vault.DefaultPath), StringComparison.OrdinalIgnoreCase)) throw;
-            error = $"Could not open \"{vaultPath}\": {ex.Message}";
+            error = L.T("error.openVault", vaultPath, ex.Message);
             ws = VaultLauncher.Open(Vault.DefaultPath, _settings);
         }
 
         var dialogs = new DialogService();
-        var vm = new MainViewModel(ws, _settings, _store, dialogs);
+        var vm = new MainViewModel(ws, _settings, _store, dialogs, _loc);
         if (error is not null) vm.ShowError(error);
         vm.VaultSwitchRequested += (_, path) =>
         {
@@ -59,7 +64,7 @@ public partial class App : Application
             old?.Close();
         };
 
-        _window = new MainWindow(vm, dialogs);
+        _window = new MainWindow(vm, dialogs, _options);
         _window.Activate();
     }
 }

@@ -1,4 +1,5 @@
 using Kerno.Core;
+using Kerno.Core.Localization;
 
 namespace Kerno.ViewModels.Tests;
 
@@ -36,6 +37,8 @@ public sealed class Harness : IDisposable
     public SettingsStore Store { get; }
     public AppSettings Settings { get; private set; }
     public MainViewModel Main { get; private set; }
+    /// <summary>This harness's own language service (the global one is shared by parallel tests).</summary>
+    public ILocalizationService Loc { get; } = new LocalizationService("en-US");
 
     public Harness()
     {
@@ -44,7 +47,7 @@ public sealed class Harness : IDisposable
         Main = Create();
     }
 
-    private MainViewModel Create() => new(VaultLauncher.Open(VaultDir, Settings, Clock), Settings, Store, Dialogs);
+    private MainViewModel Create() => new(VaultLauncher.Open(VaultDir, Settings, Clock), Settings, Store, Dialogs, Loc);
 
     /// <summary>Closes the window state and reopens it from disk (simulates an app restart).</summary>
     public void Restart()

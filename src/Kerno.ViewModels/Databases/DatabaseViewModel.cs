@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Kerno.Core.Localization;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -39,7 +40,7 @@ public sealed class RowViewModel
     internal RowViewModel(QueryRow row, IReadOnlyList<DbProperty> all)
     {
         PageId = row.PageId;
-        Title = row.Title.Length == 0 ? "Untitled" : row.Title;
+        Title = row.Title.Length == 0 ? L.T("common.untitled") : row.Title;
         Icon = row.Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : null;
         Cover = row.Cover;
         Cells = all.ToDictionary(p => p.Id, p => new CellViewModel(row.PageId, p, row[p.Id]));
@@ -102,6 +103,9 @@ public sealed partial class DatabaseViewModel : ObservableObject
     public IDialogService Dialogs => _main.Dialogs;
 
     public ObservableCollection<ViewTab> Views { get; } = [];
+
+    /// <summary>The window, for layout (compact toolbars, frozen column) and language changes.</summary>
+    public MainViewModel Main => _main;
     public IReadOnlyList<DbProperty> AllProperties { get; private set; } = [];
     public IReadOnlyList<ColumnViewModel> Columns { get; private set; } = [];
     public IReadOnlyList<RowViewModel> Rows { get; private set; } = [];
@@ -129,7 +133,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
     public string ViewType => SelectedView?.Type ?? ViewTypes.Table;
     public bool HasGroups => Groups.Count > 0;
     public int RowCount => Rows.Count;
-    public string CalendarTitle => CalendarMonth.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+    public string CalendarTitle => L.Service.FormatDate(CalendarMonth, DateStyle.MonthYear);
     public string? DateProperty => _config.DateProperty;
     public string? EndDateProperty => _config.EndDateProperty;
     public string CardPreview => _config.Card?.Preview ?? (ViewType == ViewTypes.Gallery ? "page_cover" : "none");
@@ -381,26 +385,26 @@ public sealed partial class DatabaseViewModel : ObservableObject
     {
         var common = new List<(string, string)>
         {
-            (Aggregates.CountAll, "Count all"), (Aggregates.CountValues, "Count values"), (Aggregates.CountUnique, "Count unique values"),
-            (Aggregates.CountEmpty, "Count empty"), (Aggregates.CountNotEmpty, "Count not empty"),
-            (Aggregates.PercentEmpty, "Percent empty"), (Aggregates.PercentNotEmpty, "Percent not empty"),
+            (Aggregates.CountAll, L.T("calc.countAll")), (Aggregates.CountValues, L.T("calc.countValues")), (Aggregates.CountUnique, L.T("calc.countUnique")),
+            (Aggregates.CountEmpty, L.T("calc.countEmpty")), (Aggregates.CountNotEmpty, L.T("calc.countNotEmpty")),
+            (Aggregates.PercentEmpty, L.T("calc.percentEmpty")), (Aggregates.PercentNotEmpty, L.T("calc.percentNotEmpty")),
         };
         switch (type)
         {
             case PropertyTypes.Number:
             case PropertyTypes.Formula:
             case PropertyTypes.Rollup:
-                common.AddRange([(Aggregates.Sum, "Sum"), (Aggregates.Average, "Average"), (Aggregates.Median, "Median"),
-                    (Aggregates.Min, "Min"), (Aggregates.Max, "Max"), (Aggregates.Range, "Range")]);
+                common.AddRange([(Aggregates.Sum, L.T("calc.sum")), (Aggregates.Average, L.T("calc.average")), (Aggregates.Median, L.T("calc.median")),
+                    (Aggregates.Min, L.T("calc.min")), (Aggregates.Max, L.T("calc.max")), (Aggregates.Range, L.T("calc.range"))]);
                 break;
             case PropertyTypes.Date:
             case PropertyTypes.CreatedTime:
             case PropertyTypes.LastEditedTime:
-                common.AddRange([(Aggregates.Earliest, "Earliest date"), (Aggregates.Latest, "Latest date"), (Aggregates.DateRange, "Date range (days)")]);
+                common.AddRange([(Aggregates.Earliest, L.T("calc.earliest")), (Aggregates.Latest, L.T("calc.latest")), (Aggregates.DateRange, L.T("calc.dateRange"))]);
                 break;
             case PropertyTypes.Checkbox:
-                return [(Aggregates.CountAll, "Count all"), (Aggregates.Checked, "Checked"), (Aggregates.Unchecked, "Unchecked"),
-                    (Aggregates.PercentChecked, "Percent checked"), (Aggregates.PercentUnchecked, "Percent unchecked")];
+                return [(Aggregates.CountAll, L.T("calc.countAll")), (Aggregates.Checked, L.T("calc.checked")), (Aggregates.Unchecked, L.T("calc.unchecked")),
+                    (Aggregates.PercentChecked, L.T("calc.percentChecked")), (Aggregates.PercentUnchecked, L.T("calc.percentUnchecked"))];
         }
         return common;
     }
@@ -458,23 +462,23 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     public static string OperatorLabel(string op) => op switch
     {
-        FilterOps.Equals_ => "is",
-        FilterOps.DoesNotEqual => "is not",
-        FilterOps.Contains => "contains",
-        FilterOps.DoesNotContain => "does not contain",
-        FilterOps.StartsWith => "starts with",
-        FilterOps.EndsWith => "ends with",
-        FilterOps.IsEmpty => "is empty",
-        FilterOps.IsNotEmpty => "is not empty",
+        FilterOps.Equals_ => L.T("op.is"),
+        FilterOps.DoesNotEqual => L.T("op.isNot"),
+        FilterOps.Contains => L.T("op.contains"),
+        FilterOps.DoesNotContain => L.T("op.notContains"),
+        FilterOps.StartsWith => L.T("op.startsWith"),
+        FilterOps.EndsWith => L.T("op.endsWith"),
+        FilterOps.IsEmpty => L.T("op.isEmpty"),
+        FilterOps.IsNotEmpty => L.T("op.isNotEmpty"),
         FilterOps.GreaterThan => ">",
         FilterOps.LessThan => "<",
         FilterOps.GreaterThanOrEqual => "≥",
         FilterOps.LessThanOrEqual => "≤",
-        FilterOps.Before => "is before",
-        FilterOps.After => "is after",
-        FilterOps.OnOrBefore => "is on or before",
-        FilterOps.OnOrAfter => "is on or after",
-        FilterOps.IsWithin => "is within",
+        FilterOps.Before => L.T("op.before"),
+        FilterOps.After => L.T("op.after"),
+        FilterOps.OnOrBefore => L.T("op.onOrBefore"),
+        FilterOps.OnOrAfter => L.T("op.onOrAfter"),
+        FilterOps.IsWithin => L.T("op.within"),
         _ => op,
     };
 
@@ -519,7 +523,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     public void AddFilter(string propertyId)
     {
-        if (IsFilterAdvanced) { _main.ShowError("This view has an advanced filter; clear it to edit filters here."); return; }
+        if (IsFilterAdvanced) { _main.ShowError(L.T("db.err.advancedFilter")); return; }
         var type = AllProperties.FirstOrDefault(p => p.Id == propertyId)?.Type ?? PropertyTypes.Text;
         var op = OperatorsFor(type)[0].Op;
         SaveFilter([.. FilterRules, new FilterRule(propertyId, op, type == PropertyTypes.Checkbox ? "true" : "")], FilterMatchAny);
@@ -579,7 +583,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
     public string? AddRelation(string targetDatabaseId, bool twoWay, string? name = null)
     {
         string? id = null;
-        Run(() => id = Db.AddRelation(Editor, DatabaseId, name ?? UniqueName(_main.Workspace.Blocks.GetTitle(targetDatabaseId) is { Length: > 0 } t ? t : "Related"),
+        Run(() => id = Db.AddRelation(Editor, DatabaseId, name ?? UniqueName(_main.Workspace.Blocks.GetTitle(targetDatabaseId) is { Length: > 0 } t ? t : L.T("db.related")),
             targetDatabaseId, twoWay).PropertyId);
         return id;
     }
@@ -610,7 +614,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
     {
         var p = Db.GetProperty(propertyId);
         if (p is null || p.Type == PropertyTypes.Title) return;
-        if (!await _main.Dialogs.ConfirmAsync("Delete property?", $"\"{p.Name}\" and its values in every row will be deleted. You can undo this.", "Delete")) return;
+        if (!await _main.Dialogs.ConfirmAsync(L.T("db.confirmProperty.title"), L.T("db.confirmProperty.body", p.Name), L.T("common.delete"))) return;
         Run(() => Db.RemoveProperty(Editor, propertyId));
     }
 
@@ -626,7 +630,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
     {
         if (Db.GetProperty(propertyId) is not { Type: PropertyTypes.Formula }) return;
         var check = Kerno.Core.Formulas.FormulaEngine.Check(expression);
-        if (!check.IsValid && expression.Trim().Length > 0) _main.ShowError($"Formula: {check.Error} (at {check.Position + 1})");
+        if (!check.IsValid && expression.Trim().Length > 0) _main.ShowError(L.T("db.err.formula", check.Error, check.Position + 1));
         Run(() => Db.UpdatePropertyConfig(Editor, propertyId, PropertyConfig.Formula(expression)));
     }
 
@@ -649,7 +653,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     /// <summary>Other databases in the workspace (relation targets).</summary>
     public IReadOnlyList<(string Id, string Title)> OtherDatabases() =>
-        _main.Workspace.Blocks.GetPageTree().Where(p => p.IsDatabase).Select(p => (p.Id, p.Title.Length == 0 ? "Untitled" : p.Title)).ToList();
+        _main.Workspace.Blocks.GetPageTree().Where(p => p.IsDatabase).Select(p => (p.Id, p.Title.Length == 0 ? L.T("common.untitled") : p.Title)).ToList();
 
     public void SetTitle(string title)
     {
@@ -712,7 +716,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
                 break;
             }
             default:
-                _main.ShowError($"Rows can't be moved between groups of a {DisplayFormat.TypeLabel(p.Type)} property.");
+                _main.ShowError(L.T("db.err.groupMove", DisplayFormat.TypeLabel(p.Type)));
                 return false;
         }
         return Run(() => Db.SetValue(Editor, rowId, p.Id, value));

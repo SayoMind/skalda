@@ -27,7 +27,7 @@ public class ImportExportTests
         Assert.Equal("Home", h.Main.SelectedTab!.Title);
         Assert.Contains(h.Main.Sidebar.Pages, p => p.Title == "Home");
         Assert.True(h.Main.IsNoticeInfo);
-        Assert.StartsWith("Imported 1 page(s), 1 database(s), 2 row(s)", h.Main.ErrorMessage);
+        Assert.StartsWith("Imported 1 page, 1 database, 2 rows", h.Main.ErrorMessage);
         var db = h.Main.SelectedTab.Editor.Blocks.Single(b => b.IsInlineDatabase).Database!;
         Assert.Equal(["A", "B"], db.Rows.Select(r => r.Title));
 

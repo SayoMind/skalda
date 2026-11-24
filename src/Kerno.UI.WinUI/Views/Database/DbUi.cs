@@ -48,7 +48,7 @@ internal static class DbUi
 
     public static Button Button(object content, RoutedEventHandler click, string? name = null, string? id = null, bool subtle = true)
     {
-        var b = new Button { Content = content, Padding = new Thickness(8, 3, 8, 3), MinWidth = 0 };
+        var b = new Button { Content = content, Padding = new Thickness(8, 3, 8, 3), MinWidth = 32, MinHeight = 32 };
         if (subtle) { b.Background = Transparent; b.BorderThickness = new Thickness(0); }
         b.Click += click;
         if (name is not null) { AutomationProperties.SetName(b, name); ToolTipService.SetToolTip(b, name); }

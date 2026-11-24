@@ -1,4 +1,5 @@
 using Kerno.ViewModels;
+using Kerno.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -65,8 +66,8 @@ public sealed partial class PageView : UserControl
             RowPropertiesPanel.Children.Add(row);
         }
         if (!tab.Locked)
-            RowPropertiesPanel.Children.Add(Database.DbUi.Button(Database.DbUi.Row(6, Database.DbUi.Glyph("E710"), Database.DbUi.Text("Add a property", 13, Database.DbUi.Secondary)),
-                (_, _) => tab.AddRowPropertyCommand.Execute(null), "Add a property", "AddRowPropertyButton"));
+            RowPropertiesPanel.Children.Add(Database.DbUi.Button(Database.DbUi.Row(6, Database.DbUi.Glyph("E710"), Database.DbUi.Text(L.T("page.addProperty"), 13, Database.DbUi.Secondary)),
+                (_, _) => tab.AddRowPropertyCommand.Execute(null), L.T("page.addProperty"), "AddRowPropertyButton"));
     }
 
     /// <summary>A brand-new page starts with the cursor in its title.</summary>

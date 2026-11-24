@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Kerno.Core.Tests" />
+    <EmbeddedResource Include="Localization\Strings\*.json" />
   </ItemGroup>
 
 </Project>

@@ -20,14 +20,14 @@
                   Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}"
                   Background="{x:Bind h:Bind.CoverBrush(Tab.Cover, Tab.CoverImagePath), Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12">
-                    <Button Content="Change cover" AutomationProperties.AutomationId="ChangeCoverButton" Command="{x:Bind Tab.NextCoverCommand, Mode=OneWay}" />
-                    <Button Content="Upload image" AutomationProperties.AutomationId="UploadCoverButton" Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" />
-                    <Button Content="Remove" AutomationProperties.AutomationId="RemoveCoverButton" Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" />
+                    <Button h:Loc.Content="page.changeCover" AutomationProperties.AutomationId="ChangeCoverButton" Command="{x:Bind Tab.NextCoverCommand, Mode=OneWay}" />
+                    <Button h:Loc.Content="page.uploadImage" AutomationProperties.AutomationId="UploadCoverButton" Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" />
+                    <Button h:Loc.Content="common.remove" AutomationProperties.AutomationId="RemoveCoverButton" Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
 
-            <StackPanel Grid.Row="1" Padding="48,16,48,64" HorizontalAlignment="Stretch"
-                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase), Mode=OneWay}">
+            <StackPanel Grid.Row="1" Padding="{x:Bind h:Bind.PagePadding(Tab.Main.Metrics), Mode=OneWay}" HorizontalAlignment="Stretch"
+                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.Main.Metrics), Mode=OneWay}">
 
                 <!-- Breadcrumbs and page menu -->
                 <Grid Margin="0,0,0,12">
@@ -55,7 +55,7 @@
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
 
-                    <Button Grid.Column="1" AutomationProperties.AutomationId="PageMenuButton" AutomationProperties.Name="Page options"
+                    <Button Grid.Column="1" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options"
                             Background="Transparent" BorderThickness="0" Padding="8,4">
                         <FontIcon Glyph="&#xE712;" FontSize="16" />
                         <Button.Flyout>
@@ -63,28 +63,28 @@
                                 <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE734;" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Add subpage" Command="{x:Bind Tab.AddSubpageCommand, Mode=OneWay}">
+                                <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind Tab.AddSubpageCommand, Mode=OneWay}">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE710;" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutSubItem Text="Font">
-                                    <RadioMenuFlyoutItem Text="Default" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'sans'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="sans" />
-                                    <RadioMenuFlyoutItem Text="Serif" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'serif'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="serif" />
-                                    <RadioMenuFlyoutItem Text="Mono" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'mono'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="mono" />
+                                <MenuFlyoutSubItem h:Loc.Text="page.font">
+                                    <RadioMenuFlyoutItem h:Loc.Text="page.fontDefault" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'sans'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="sans" />
+                                    <RadioMenuFlyoutItem h:Loc.Text="page.fontSerif" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'serif'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="serif" />
+                                    <RadioMenuFlyoutItem h:Loc.Text="page.fontMono" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'mono'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="mono" />
                                 </MenuFlyoutSubItem>
-                                <ToggleMenuFlyoutItem Text="Small text" IsChecked="{x:Bind Tab.SmallText, Mode=OneWay}" Command="{x:Bind Tab.ToggleSmallTextCommand, Mode=OneWay}" />
-                                <ToggleMenuFlyoutItem Text="Full width" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}" />
-                                <ToggleMenuFlyoutItem Text="Lock page" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}" />
+                                <ToggleMenuFlyoutItem h:Loc.Text="page.smallText" IsChecked="{x:Bind Tab.SmallText, Mode=OneWay}" Command="{x:Bind Tab.ToggleSmallTextCommand, Mode=OneWay}" />
+                                <ToggleMenuFlyoutItem h:Loc.Text="page.fullWidth" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}" />
+                                <ToggleMenuFlyoutItem h:Loc.Text="page.lock" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}" />
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutSubItem Text="Export">
+                                <MenuFlyoutSubItem h:Loc.Text="page.export">
                                     <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xEDE1;" /></MenuFlyoutSubItem.Icon>
-                                    <MenuFlyoutItem Text="Markdown &amp; CSV (.zip)" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="markdown" />
-                                    <MenuFlyoutItem Text="HTML (.zip)" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="html" />
-                                    <MenuFlyoutItem Text="Kerno backup (.zip, lossless)" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="kerno" />
-                                    <MenuFlyoutItem Text="Notion API JSON (.json)" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="notion-api" />
+                                    <MenuFlyoutItem h:Loc.Text="export.markdown" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="markdown" />
+                                    <MenuFlyoutItem h:Loc.Text="export.html" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="html" />
+                                    <MenuFlyoutItem h:Loc.Text="export.kerno" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="kerno" />
+                                    <MenuFlyoutItem h:Loc.Text="export.notionApi" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="notion-api" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Move to trash" Command="{x:Bind Tab.DeleteCommand, Mode=OneWay}">
+                                <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind Tab.DeleteCommand, Mode=OneWay}">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                             </MenuFlyout>
@@ -93,7 +93,7 @@
                 </Grid>
 
                 <!-- Icon -->
-                <Button x:Name="IconButton" AutomationProperties.AutomationId="PageIconButton" AutomationProperties.Name="Page icon"
+                <Button x:Name="IconButton" AutomationProperties.AutomationId="PageIconButton" h:Loc.AutomationName="page.icon"
                         Visibility="{x:Bind h:Bind.Visible(Tab.HasIcon), Mode=OneWay}"
                         Background="Transparent" BorderThickness="0" Padding="4" Margin="-4,0,0,4">
                     <TextBlock Text="{x:Bind Tab.DisplayIcon, Mode=OneWay}" FontSize="64" FontFamily="{StaticResource KernoEmojiFont}" />
@@ -101,8 +101,8 @@
                         <Flyout x:Name="IconFlyout">
                             <StackPanel Width="340" Spacing="8">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="Random" AutomationProperties.AutomationId="RandomIconButton" Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" Click="IconAction_Click" />
-                                    <Button Content="Remove" AutomationProperties.AutomationId="RemoveIconButton" Command="{x:Bind Tab.RemoveIconCommand, Mode=OneWay}" Click="IconAction_Click" />
+                                    <Button h:Loc.Content="page.randomIcon" AutomationProperties.AutomationId="RandomIconButton" Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" Click="IconAction_Click" />
+                                    <Button h:Loc.Content="common.remove" AutomationProperties.AutomationId="RemoveIconButton" Command="{x:Bind Tab.RemoveIconCommand, Mode=OneWay}" Click="IconAction_Click" />
                                 </StackPanel>
                                 <GridView x:Name="EmojiGrid" AutomationProperties.AutomationId="EmojiGrid" MaxHeight="260"
                                           SelectionMode="None" IsItemClickEnabled="True" ItemClick="Emoji_ItemClick">
@@ -119,22 +119,22 @@
 
                 <!-- Add icon / add cover -->
                 <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0">
-                    <Button AutomationProperties.AutomationId="AddIconButton" AutomationProperties.Name="Add icon" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
+                    <Button AutomationProperties.AutomationId="AddIconButton" h:Loc.AutomationName="page.addIcon" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
                             Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE76E;" FontSize="14" /><TextBlock Text="Add icon" /></StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE76E;" FontSize="14" /><TextBlock h:Loc.Text="page.addIcon" /></StackPanel>
                     </Button>
-                    <Button AutomationProperties.AutomationId="AddCoverButton" AutomationProperties.Name="Add cover" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
+                    <Button AutomationProperties.AutomationId="AddCoverButton" h:Loc.AutomationName="page.addCover" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
                             Command="{x:Bind Tab.AddCoverCommand, Mode=OneWay}" Background="Transparent" BorderThickness="0"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xEB9F;" FontSize="14" /><TextBlock Text="Add cover" /></StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xEB9F;" FontSize="14" /><TextBlock h:Loc.Text="page.addCover" /></StackPanel>
                     </Button>
                 </StackPanel>
 
                 <!-- Title -->
-                <TextBox x:Name="TitleBox" AutomationProperties.AutomationId="PageTitleBox" AutomationProperties.Name="Page title"
+                <TextBox x:Name="TitleBox" AutomationProperties.AutomationId="PageTitleBox" h:Loc.AutomationName="page.title"
                          Text="{x:Bind Tab.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         PlaceholderText="Untitled" TextWrapping="Wrap" AcceptsReturn="False"
+                         h:Loc.Placeholder="common.untitled" TextWrapping="Wrap" AcceptsReturn="False"
                          IsReadOnly="{x:Bind Tab.Locked, Mode=OneWay}"
                          FontSize="{x:Bind h:Bind.TitleSize(Tab.SmallText), Mode=OneWay}"
                          FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"

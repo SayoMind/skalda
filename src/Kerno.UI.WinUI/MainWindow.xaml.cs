@@ -1,4 +1,7 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
+using Kerno.Core.Localization;
+using Kerno.UI.WinUI.Helpers;
+using Kerno.ViewModels.Layout;
 using Kerno.UI.WinUI.Services;
 using Kerno.ViewModels;
 using Microsoft.UI;
@@ -20,16 +23,18 @@ public sealed partial class MainWindow : Window
     private double _resizeStartX, _resizeStartWidth;
     private bool _syncingTabs;
 
-    internal MainWindow(MainViewModel viewModel, DialogService dialogs)
+    internal MainWindow(MainViewModel viewModel, DialogService dialogs, LaunchOptions? options = null)
     {
         ViewModel = viewModel;
         InitializeComponent();
         dialogs.Attach(this);
+        _options = options ?? new LaunchOptions(null, null);
+        if (AdaptiveLayoutManager.TryParseViewport(_options.Viewport, out var vw, out var vh, out var vs)) _simulated = (vw, vh, vs);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleDragArea);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Kerno.ico"));
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
+        SetInitialSize();
 
         // Ctrl+\ toggles the sidebar. VK_OEM_5 (220) has no VirtualKey name and KeyboardAccelerator does not
         // match it reliably, so it is handled as a raw key press (even if a child already handled it).
@@ -38,12 +43,127 @@ public sealed partial class MainWindow : Window
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Search.PropertyChanged += Search_PropertyChanged;
         RootGrid.ActualThemeChanged += (_, _) => UpdateCaptionButtons();
+        L.Service.LanguageChanged += OnLanguageChanged;
+        AppTitleBar.FlowDirection = FlowDirection.LeftToRight; // the caption buttons stay on the right in every language
+        ApplyFlowDirection();
         ApplyTheme();
         SyncSelectedTab();
-        Closed += (_, _) => ViewModel.Dispose();
+        Closed += (_, _) => { L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Dispose(); };
+        RootGrid.Loaded += (_, _) =>
+        {
+            ApplyViewport();
+            // A scheduled backup runs a few seconds after start so it never delays the first paint.
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromSeconds(5);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) => ViewModel.RunAutoBackupIfDue();
+            timer.Start();
+            if (_options.AuditOut is not null) _ = new LayoutAuditRunner(this, ViewModel, _options.AuditOut, _simulated).RunAsync();
+        };
+    }
+
+    private readonly LaunchOptions _options;
+    private readonly (double W, double H, double Scale)? _simulated;
+
+    // ------------------------------------------------------------------ language and layout
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        Loc.Refresh();
+        ApplyFlowDirection();
+    }
+
+    /// <summary>Arabic mirrors the whole layout (sidebar on the right, text right-to-left); the title bar stays as it is.</summary>
+    private void ApplyFlowDirection() =>
+        RootGrid.FlowDirection = L.Service.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+    private void ZoomHost_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyViewport();
+
+    /// <summary>Feeds the (real or simulated) window size to the layout manager and magnifies the app on huge windows.</summary>
+    internal void ApplyViewport()
+    {
+        double w, h, scale;
+        if (_simulated is { } sim) (w, h, scale) = sim;
+        else
+        {
+            scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
+            (w, h) = (ZoomHost.ActualWidth, ZoomHost.ActualHeight);
+        }
+        if (w < 1 || h < 1) return;
+        ViewModel.UpdateViewport(w, h, scale);
+        var m = ViewModel.Metrics;
+        if (m.UiZoom > 1.001 || _simulated is not null)
+        {
+            RootGrid.Width = w / m.UiZoom;
+            RootGrid.Height = h / m.UiZoom;
+            RootGrid.HorizontalAlignment = HorizontalAlignment.Left;
+            RootGrid.VerticalAlignment = VerticalAlignment.Top;
+            RootGrid.RenderTransformOrigin = new Windows.Foundation.Point(0, 0);
+            RootGrid.RenderTransform = new Microsoft.UI.Xaml.Media.ScaleTransform { ScaleX = m.UiZoom, ScaleY = m.UiZoom };
+        }
+        else
+        {
+            RootGrid.ClearValue(FrameworkElement.WidthProperty);
+            RootGrid.ClearValue(FrameworkElement.HeightProperty);
+            RootGrid.HorizontalAlignment = HorizontalAlignment.Stretch;
+            RootGrid.VerticalAlignment = VerticalAlignment.Stretch;
+            RootGrid.RenderTransform = null;
+        }
+        ApplyLayout();
+    }
+
+    /// <summary>Compact layout: the sidebar floats over the page instead of taking a column.</summary>
+    private void ApplyLayout()
+    {
+        var m = ViewModel.Metrics;
+        var overlay = m.SidebarOverlay;
+        if (overlay)
+        {
+            Grid.SetColumn(Sidebar, 0);
+            Grid.SetColumnSpan(Sidebar, 3);
+            Sidebar.HorizontalAlignment = HorizontalAlignment.Left;
+            Sidebar.Width = Math.Min(ViewModel.SidebarWidth, Math.Max(220, m.WidthDip * 0.85));
+            Sidebar.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
+            Canvas.SetZIndex(SidebarScrim, 9);
+            Canvas.SetZIndex(Sidebar, 10);
+        }
+        else
+        {
+            Grid.SetColumnSpan(Sidebar, 1);
+            Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Sidebar.ClearValue(FrameworkElement.WidthProperty);
+            Sidebar.Background = null;
+            Canvas.SetZIndex(SidebarScrim, 0);
+            Canvas.SetZIndex(Sidebar, 0);
+        }
+        SidebarScrim.Visibility = overlay && ViewModel.IsSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
+        Splitter.Visibility = !overlay && ViewModel.IsSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SidebarScrim_Tapped(object sender, TappedRoutedEventArgs e) => ViewModel.IsSidebarOpen = false;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    /// <summary>
+    /// 1440×900 DIPs (so the sidebar is docked) scaled to the display, but never larger than 95% of the work area:
+    /// small screens get the compact layout instead of a window that does not fit.
+    /// </summary>
+    private void SetInitialSize()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var scale = Math.Max(1.0, GetDpiForWindow(hwnd) / 96.0);
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
+        var width = (int)Math.Min(1440 * scale, area.Width * 0.95);
+        var height = (int)Math.Min(900 * scale, area.Height * 0.95);
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(width, height));
+        AppWindow.Move(new Windows.Graphics.PointInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2));
     }
 
     public MainViewModel ViewModel { get; }
+
+    /// <summary>The app's visual root (for the layout audit).</summary>
+    internal FrameworkElement AuditRoot => RootGrid;
 
     // ------------------------------------------------------------------ theme
 
@@ -69,20 +189,7 @@ public sealed partial class MainWindow : Window
         tb.ButtonHoverForegroundColor = tb.ButtonForegroundColor;
     }
 
-    private void SettingsMenu_Opening(object sender, object e)
-    {
-        ThemeSystemItem.IsChecked = ViewModel.Theme == AppSettings.ThemeSystem;
-        ThemeLightItem.IsChecked = ViewModel.Theme == AppSettings.ThemeLight;
-        ThemeDarkItem.IsChecked = ViewModel.Theme == AppSettings.ThemeDark;
-        RecentVaultsMenu.Items.Clear();
-        foreach (var path in ViewModel.RecentVaults)
-        {
-            var item = new MenuFlyoutItem { Text = path, Command = ViewModel.SwitchVaultCommand, CommandParameter = path };
-            if (string.Equals(path, ViewModel.VaultPath, StringComparison.OrdinalIgnoreCase)) item.Icon = new FontIcon { Glyph = "" };
-            RecentVaultsMenu.Items.Add(item);
-        }
-        RecentVaultsMenu.IsEnabled = RecentVaultsMenu.Items.Count > 0;
-    }
+    private void Settings_Click(object sender, RoutedEventArgs e) => ViewModel.Settings.Open();
 
     // ------------------------------------------------------------------ view model sync
 
@@ -90,8 +197,14 @@ public sealed partial class MainWindow : Window
     {
         switch (e.PropertyName)
         {
-            case nameof(MainViewModel.SelectedTab): SyncSelectedTab(); break;
+            case nameof(MainViewModel.SelectedTab):
+                SyncSelectedTab();
+                if (ViewModel.Metrics.SidebarOverlay && ViewModel.IsSidebarOpen) ViewModel.IsSidebarOpen = false; // a choice closes the floating sidebar
+                break;
             case nameof(MainViewModel.Theme): ApplyTheme(); break;
+            case nameof(MainViewModel.Metrics):
+            case nameof(MainViewModel.IsSidebarOpen):
+            case nameof(MainViewModel.SidebarWidth): ApplyLayout(); break;
         }
     }
 
@@ -110,8 +223,6 @@ public sealed partial class MainWindow : Window
 
     private void PageTabs_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args) =>
         ViewModel.CloseTab(args.Item as PageTabViewModel);
-
-    private void PageTabs_AddTabButtonClick(TabView sender, object args) => ViewModel.NewPageCommand.Execute(null);
 
     private void Search_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -163,7 +274,7 @@ public sealed partial class MainWindow : Window
             if (!text.StartsWith(DragFormatPrefix, StringComparison.Ordinal)) return;
             e.AcceptedOperation = DataPackageOperation.Move;
             var pos = PositionFor(item, e);
-            e.DragUIOverride.Caption = pos switch { DropPosition.Before => "Move above", DropPosition.After => "Move below", _ => "Move inside" };
+            e.DragUIOverride.Caption = pos switch { DropPosition.Before => L.T("shell.moveAbove"), DropPosition.After => L.T("shell.moveBelow"), _ => L.T("shell.moveInside") };
             item.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
             item.BorderThickness = pos switch { DropPosition.Before => new Thickness(0, 2, 0, 0), DropPosition.After => new Thickness(0, 0, 0, 2), _ => new Thickness(2) };
         }
@@ -200,7 +311,8 @@ public sealed partial class MainWindow : Window
     private void Splitter_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
         if (!_resizing) return;
-        ViewModel.SidebarWidth = _resizeStartWidth + e.GetCurrentPoint(RootGrid).Position.X - _resizeStartX;
+        var dx = e.GetCurrentPoint(RootGrid).Position.X - _resizeStartX;
+        ViewModel.SidebarWidth = _resizeStartWidth + (RootGrid.FlowDirection == FlowDirection.RightToLeft ? -dx : dx);
     }
 
     private void Splitter_PointerReleased(object sender, PointerRoutedEventArgs e)
@@ -264,10 +376,15 @@ public sealed partial class MainWindow : Window
 
     private void RootGrid_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if ((int)e.Key != 220) return;
+        // VK_OEM_5 (220) is "\\" and VK_OEM_COMMA (188) is ",": neither has a VirtualKey name, so both are raw key presses.
+        if ((int)e.Key is not (220 or 188)) return;
         var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (!ctrl) return;
-        ViewModel.ToggleSidebarCommand.Execute(null);
+        if ((int)e.Key == 188)
+        {
+            if (ViewModel.Settings.IsOpen) ViewModel.Settings.Close(); else ViewModel.Settings.Open();
+        }
+        else ViewModel.ToggleSidebarCommand.Execute(null);
         e.Handled = true;
     }
 
@@ -288,9 +405,10 @@ public sealed partial class MainWindow : Window
 
     private void Accel_Escape(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e)
     {
-        if (!ViewModel.Search.IsOpen && !ViewModel.Trash.IsOpen) return;
+        if (!ViewModel.Search.IsOpen && !ViewModel.Trash.IsOpen && !ViewModel.Settings.IsOpen) return;
         ViewModel.Search.Close();
         ViewModel.Trash.IsOpen = false;
+        ViewModel.Settings.Close();
         e.Handled = true;
     }
 }

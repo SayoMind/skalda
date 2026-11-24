@@ -13,6 +13,14 @@ public sealed class AppSettings
     [JsonPropertyName("theme")] public string Theme { get; set; } = ThemeSystem;
     [JsonPropertyName("sidebarWidth")] public double SidebarWidth { get; set; } = 260;
     [JsonPropertyName("sidebarCollapsed")] public bool SidebarCollapsed { get; set; }
+    /// <summary>Interface language: <c>auto</c> (follow the system, detected at every start) or a tag such as <c>ru-RU</c>.</summary>
+    [JsonPropertyName("language")] public string Language { get; set; } = "auto";
+    [JsonPropertyName("appearance")] public AppearanceSettings Appearance { get; set; } = new();
+    [JsonPropertyName("account")] public AccountSettings Account { get; set; } = new();
+    [JsonPropertyName("backup")] public BackupSettings Backup { get; set; } = new();
+    [JsonPropertyName("collaboration")] public CollaborationSettings Collaboration { get; set; } = new();
+    [JsonPropertyName("calendar")] public CalendarSettings Calendar { get; set; } = new();
+    [JsonPropertyName("ai")] public AiSettings Ai { get; set; } = new();
     /// <summary>Per-vault UI state, keyed by vault id.</summary>
     [JsonPropertyName("vaults")] public Dictionary<string, VaultUiState> Vaults { get; set; } = [];
 
@@ -32,6 +40,63 @@ public sealed class AppSettings
         if (!Vaults.TryGetValue(vaultId, out var s)) Vaults[vaultId] = s = new VaultUiState();
         return s;
     }
+}
+
+public sealed class AppearanceSettings
+{
+    public const string DensityStandard = "standard", DensityCompact = "compact";
+    [JsonPropertyName("density")] public string Density { get; set; } = DensityStandard;
+    /// <summary>Keeps the page text column readable on very wide windows (pages set to Full width ignore it).</summary>
+    [JsonPropertyName("limitTextWidth")] public bool LimitTextWidth { get; set; } = true;
+}
+
+/// <summary>A local profile only: Kerno has no sign-in. Stored for future sharing features and never sent anywhere.</summary>
+public sealed class AccountSettings
+{
+    [JsonPropertyName("displayName")] public string DisplayName { get; set; } = "";
+    [JsonPropertyName("email")] public string Email { get; set; } = "";
+    [JsonPropertyName("domain")] public string Domain { get; set; } = "";
+}
+
+public sealed class BackupSettings
+{
+    [JsonPropertyName("auto")] public bool Auto { get; set; }
+    [JsonPropertyName("intervalDays")] public int IntervalDays { get; set; } = 7;
+    [JsonPropertyName("keep")] public int Keep { get; set; } = 5;
+    /// <summary>Empty = <c>Documents\Kerno\Backups</c>.</summary>
+    [JsonPropertyName("folder")] public string Folder { get; set; } = "";
+    [JsonPropertyName("lastBackupUtc")] public DateTime? LastBackupUtc { get; set; }
+}
+
+/// <summary>Preferences for LAN collaboration. The feature is not implemented yet; the values are only stored.</summary>
+public sealed class CollaborationSettings
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("deviceName")] public string DeviceName { get; set; } = Environment.MachineName;
+    [JsonPropertyName("port")] public int Port { get; set; } = 47600;
+    [JsonPropertyName("discoverable")] public bool Discoverable { get; set; } = true;
+    [JsonPropertyName("requirePairing")] public bool RequirePairing { get; set; } = true;
+}
+
+public sealed class CalendarSettings
+{
+    /// <summary>0 = Monday, 1 = Sunday, 2 = Saturday.</summary>
+    [JsonPropertyName("weekStart")] public int WeekStart { get; set; }
+    [JsonPropertyName("clock24")] public bool Clock24 { get; set; } = true;
+    [JsonPropertyName("notifications")] public bool Notifications { get; set; } = true;
+    [JsonPropertyName("sound")] public bool Sound { get; set; }
+    [JsonPropertyName("reminderMinutes")] public int ReminderMinutes { get; set; } = 10;
+}
+
+/// <summary>Preferences for the AI assistant. The feature is not implemented yet; nothing is ever sent anywhere.</summary>
+public sealed class AiSettings
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    /// <summary>0 = local model, 1 = custom endpoint.</summary>
+    [JsonPropertyName("provider")] public int Provider { get; set; }
+    [JsonPropertyName("endpoint")] public string Endpoint { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("sendContent")] public bool SendContent { get; set; }
 }
 
 public sealed class VaultUiState
@@ -82,11 +147,18 @@ public sealed class SettingsStore(string path)
 /// Command-line options: <c>--vault &lt;folder&gt;</c>, <c>--settings-dir &lt;folder&gt;</c> (used by UI tests) and
 /// <c>--import &lt;file or folder&gt;</c> (imports a Notion or Kerno export at startup).
 /// </summary>
-public sealed record LaunchOptions(string? VaultPath, string? SettingsDir, string? ImportPath = null)
+public sealed record LaunchOptions(string? VaultPath, string? SettingsDir, string? ImportPath = null,
+    string? Language = null, string? Viewport = null, string? AuditOut = null)
 {
+    /// <summary>
+    /// <c>--language &lt;tag&gt;</c> overrides the saved language for this run (UI tests use en-US),
+    /// <c>--viewport WxH@S</c> simulates a screen of W×H physical pixels at S% scale (for example <c>7680x4320@250</c>),
+    /// <c>--audit-out &lt;file&gt;</c> runs the layout audit on every screen, writes the report and exits.
+    /// </summary>
     public static LaunchOptions Parse(IReadOnlyList<string> args)
     {
         string? vault = null, import = null, settings = Environment.GetEnvironmentVariable("KERNO_SETTINGS_DIR");
+        string? language = Environment.GetEnvironmentVariable("KERNO_LANGUAGE"), viewport = null, audit = null;
         for (var i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -94,8 +166,12 @@ public sealed record LaunchOptions(string? VaultPath, string? SettingsDir, strin
                 case "--vault" when i + 1 < args.Count: vault = args[++i]; break;
                 case "--settings-dir" when i + 1 < args.Count: settings = args[++i]; break;
                 case "--import" when i + 1 < args.Count: import = args[++i]; break;
+                case "--language" when i + 1 < args.Count: language = args[++i]; break;
+                case "--viewport" when i + 1 < args.Count: viewport = args[++i]; break;
+                case "--audit-out" when i + 1 < args.Count: audit = args[++i]; break;
             }
         }
-        return new LaunchOptions(vault, string.IsNullOrWhiteSpace(settings) ? null : settings, import);
+        return new LaunchOptions(vault, string.IsNullOrWhiteSpace(settings) ? null : settings, import,
+            string.IsNullOrWhiteSpace(language) ? null : language, viewport, audit);
     }
 }

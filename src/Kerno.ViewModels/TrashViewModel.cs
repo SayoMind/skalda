@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Kerno.Core.Localization;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -36,8 +37,8 @@ public sealed partial class TrashViewModel : ObservableObject
         {
             var icon = t.Type switch { BlockTypes.Page => "📄", BlockTypes.Database => "🗃️", _ => "¶" };
             if (BlockTypes.IsPageLike(t.Type) && _main.Workspace.Blocks.GetPageMeta(t.Id)?.Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal)) icon = i;
-            var title = t.Title.Length == 0 ? (BlockTypes.IsPageLike(t.Type) ? "Untitled" : "Empty block") : t.Title;
-            var location = t.ParentPageId is null ? "Workspace" : (t.ParentPageTitle.Length == 0 ? "Untitled" : t.ParentPageTitle);
+            var title = t.Title.Length == 0 ? (BlockTypes.IsPageLike(t.Type) ? L.T("common.untitled") : L.T("trash.emptyBlock")) : t.Title;
+            var location = t.ParentPageId is null ? L.T("trash.workspace") : (t.ParentPageTitle.Length == 0 ? L.T("common.untitled") : t.ParentPageTitle);
             Items.Add(new TrashItemViewModel(t.Id, title, icon, location, Ago(now - t.DeletedAt)));
         }
         IsEmpty = Items.Count == 0;
@@ -46,10 +47,10 @@ public sealed partial class TrashViewModel : ObservableObject
     internal static string Ago(long ms)
     {
         var span = TimeSpan.FromMilliseconds(Math.Max(0, ms));
-        if (span.TotalMinutes < 1) return "just now";
-        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes} min ago";
-        if (span.TotalDays < 1) return $"{(int)span.TotalHours} h ago";
-        return span.TotalDays < 2 ? "yesterday" : $"{(int)span.TotalDays} days ago";
+        if (span.TotalMinutes < 1) return L.T("time.justNow");
+        if (span.TotalHours < 1) return L.Plural("time.minutesAgo", (int)span.TotalMinutes);
+        if (span.TotalDays < 1) return L.Plural("time.hoursAgo", (int)span.TotalHours);
+        return span.TotalDays < 2 ? L.T("time.yesterday") : L.Plural("time.daysAgo", (int)span.TotalDays);
     }
 
     [RelayCommand]
@@ -70,8 +71,8 @@ public sealed partial class TrashViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteForever(TrashItemViewModel item)
     {
-        if (!await _main.Dialogs.ConfirmAsync("Delete forever?",
-                $"\"{item.Title}\" and everything inside it will be permanently deleted. This cannot be undone.", "Delete forever"))
+        if (!await _main.Dialogs.ConfirmAsync(L.T("trash.confirmItem.title"),
+                L.T("trash.confirmItem.body", item.Title), L.T("trash.deleteForever")))
             return;
         _main.Workspace.Trash.Purge(item.Id);
         Refresh();
@@ -81,8 +82,8 @@ public sealed partial class TrashViewModel : ObservableObject
     private async Task EmptyTrash()
     {
         if (Items.Count == 0) return;
-        if (!await _main.Dialogs.ConfirmAsync("Empty trash?",
-                $"{Items.Count.ToString(CultureInfo.InvariantCulture)} item(s) will be permanently deleted. This cannot be undone.", "Empty trash"))
+        if (!await _main.Dialogs.ConfirmAsync(L.T("trash.confirmEmpty.title"),
+                L.Plural("trash.confirmEmpty.body", Items.Count), L.T("trash.emptyAction")))
             return;
         _main.Workspace.Trash.Empty();
         Refresh();

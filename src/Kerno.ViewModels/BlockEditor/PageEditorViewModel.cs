@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Kerno.Core.Localization;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Kerno.Core;
@@ -64,6 +65,9 @@ public sealed partial class InlinePickerViewModel : ObservableObject
 public sealed partial class PageEditorViewModel : ObservableObject
 {
     private readonly MainViewModel _main;
+
+    /// <summary>The window (layout metrics, language changes).</summary>
+    public MainViewModel Main => _main;
     private readonly Dictionary<string, RichText> _pending = new(StringComparer.Ordinal);
     private readonly HashSet<string> _openToggles = new(StringComparer.Ordinal);
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
@@ -183,7 +187,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
                         vm.Database.IsReadOnly = IsReadOnly;
                     }
                     var m = Ws.Blocks.GetPageMeta(b.Id) ?? PageMeta.Default;
-                    vm.LinkedTitle = m.Title.Length == 0 ? "Untitled" : m.Title;
+                    vm.LinkedTitle = m.Title.Length == 0 ? L.T("common.untitled") : m.Title;
                     vm.LinkedIcon = m.Icon is { Length: > 0 } ic && !ic.StartsWith("asset:", StringComparison.Ordinal) ? ic : b.Type == BlockTypes.Database ? "🗃️" : "📄";
                     break;
                 }
@@ -196,7 +200,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
                         else if (vm.Database.IsAffectedBy(_main.CurrentChange)) vm.Database.Refresh();
                         vm.Database.IsReadOnly = IsReadOnly;
                     }
-                    vm.LinkedTitle = db is null ? "Linked view" : (Ws.Blocks.GetTitle(db) is { Length: > 0 } t ? t : "Untitled") + " (linked)";
+                    vm.LinkedTitle = db is null ? L.T("editor.linkedView") : L.T("editor.linkedSuffix", Ws.Blocks.GetTitle(db) is { Length: > 0 } t ? t : L.T("common.untitled"));
                     vm.LinkedIcon = "🗃️";
                     break;
                 }
@@ -251,7 +255,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     {
         foreach (var b in blocks)
         {
-            if (b.IsHeading) into.Add(new TocEntry(b.Id, b.Text.Length == 0 ? "Untitled" : b.Text, b.IsHeading1 ? 1 : b.IsHeading2 ? 2 : 3));
+            if (b.IsHeading) into.Add(new TocEntry(b.Id, b.Text.Length == 0 ? L.T("common.untitled") : b.Text, b.IsHeading1 ? 1 : b.IsHeading2 ? 2 : 3));
             if (!b.IsSynced) CollectHeadings(b.Children, into);
         }
     }
@@ -415,12 +419,12 @@ public sealed partial class PageEditorViewModel : ObservableObject
         }
         var q = picker.Query.Trim();
         var items = new List<PickerItem>();
-        foreach (var (key, label) in new[] { ("date:today", "Today"), ("date:tomorrow", "Tomorrow"), ("date:yesterday", "Yesterday") })
-            if (q.Length > 0 && label.StartsWith(q, StringComparison.OrdinalIgnoreCase)) items.Add(new PickerItem(key, label, "Date", "📅"));
+        foreach (var (key, label) in new[] { ("date:today", L.T("common.today")), ("date:tomorrow", L.T("common.tomorrow")), ("date:yesterday", L.T("common.yesterday")) })
+            if (q.Length > 0 && label.StartsWith(q, StringComparison.OrdinalIgnoreCase)) items.Add(new PickerItem(key, label, L.T("common.date"), "📅"));
         items.AddRange(Ws.Blocks.GetPageTree()
             .Where(p => p.Id != PageId && (q.Length == 0 || p.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)))
             .Take(12)
-            .Select(p => new PickerItem(p.Id, p.Title.Length == 0 ? "Untitled" : p.Title, "Page",
+            .Select(p => new PickerItem(p.Id, p.Title.Length == 0 ? L.T("common.untitled") : p.Title, L.T("common.page"),
                 p.Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : p.IsDatabase ? "🗃️" : "📄")));
         picker.SetItems(items);
     }
@@ -463,7 +467,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
         {
             var today = _main.Workspace.Databases.ToLocalNow().Date;
             var d = item.Key switch { "date:tomorrow" => today.AddDays(1), "date:yesterday" => today.AddDays(-1), _ => today };
-            span = new TextSpan(d.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture), Date: d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            span = new TextSpan(L.Service.FormatDate(d, DateStyle.LongNoWeekday), Date: d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         }
         else
         {
@@ -592,9 +596,9 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Asks which database to show and inserts a linked view of it.</summary>
     private async Task InsertLinkedViewAsync(string parentId, string sortKey, string? replaceId)
     {
-        var dbs = Ws.Blocks.GetPageTree().Where(p => p.IsDatabase).Select(p => (p.Id, p.Title.Length == 0 ? "Untitled" : p.Title)).ToList();
-        if (dbs.Count == 0) { _main.ShowError("There is no database yet. Create one with /database first."); return; }
-        var dbId = await _main.Dialogs.ChooseAsync("Linked view of…", dbs);
+        var dbs = Ws.Blocks.GetPageTree().Where(p => p.IsDatabase).Select(p => (p.Id, p.Title.Length == 0 ? L.T("common.untitled") : p.Title)).ToList();
+        if (dbs.Count == 0) { _main.ShowError(L.T("editor.noDatabase")); return; }
+        var dbId = await _main.Dialogs.ChooseAsync(L.T("editor.linkedViewOf"), dbs);
         if (dbId is null) return;
         try
         {
@@ -901,7 +905,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     public async Task UploadAsset(BlockViewModel b)
     {
         if (IsReadOnly) return;
-        var path = await _main.Dialogs.PickFileAsync(b.IsImage ? "Choose an image" : "Choose a file", b.IsImage ? ImageExtensions : []);
+        var path = await _main.Dialogs.PickFileAsync(b.IsImage ? L.T("dialog.chooseImage") : L.T("dialog.chooseFile"), b.IsImage ? ImageExtensions : []);
         if (path is null) return;
         AttachFile(b, path);
     }
@@ -920,8 +924,8 @@ public sealed partial class PageEditorViewModel : ObservableObject
             FlushPending();
             Commit([UpdateBlock.Props(b.Id, props)], "Attach file");
         }
-        catch (IOException ex) { _main.ShowError($"Could not import the file: {ex.Message}"); }
-        catch (UnauthorizedAccessException ex) { _main.ShowError($"Could not import the file: {ex.Message}"); }
+        catch (IOException ex) { _main.ShowError(L.T("error.importFile", ex.Message)); }
+        catch (UnauthorizedAccessException ex) { _main.ShowError(L.T("error.importFile", ex.Message)); }
     }
 
     /// <summary>Files dropped on a block: images become image blocks, others file blocks, inserted after it.</summary>
@@ -943,7 +947,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
                 ops.Add(Ops.CreateBlock(isImage ? BlockTypes.Image : BlockTypes.File, parent, keys[i],
                     props: new JsonObject { ["src"] = asset.Reference, ["name"] = asset.OriginalName }));
             }
-            catch (IOException ex) { _main.ShowError($"Could not import {Path.GetFileName(paths[i])}: {ex.Message}"); }
+            catch (IOException ex) { _main.ShowError(L.T("error.importNamed", Path.GetFileName(paths[i]), ex.Message)); }
         }
         Commit(ops, "Insert files");
     }

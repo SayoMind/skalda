@@ -26,7 +26,7 @@ public class NotionImportFlowTests
             using var s = new AppSession(root, extraArgs: ["--import", zip]);
             Assert.True(AppSession.WaitUntil(() => s.TreeHas("Team wiki"), 15), "the imported page is in the sidebar");
             Assert.True(AppSession.WaitUntil(() => s.Find("PageTitleBox")?.AsTextBox().Text == "Team wiki"), "the imported page opens");
-            Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants().Any(e => (e.Properties.Name.ValueOrDefault ?? "").StartsWith("Imported 1 page(s), 1 database(s), 2 row(s)", StringComparison.Ordinal))),
+            Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants().Any(e => (e.Properties.Name.ValueOrDefault ?? "").StartsWith("Imported 1 page, 1 database, 2 rows", StringComparison.Ordinal))),
                 "the import summary is shown");
             Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("RowTitleCell")).Length == 2), "the inline database shows its rows");
             Assert.NotNull(s.MainWindow.FindFirstDescendant(cf => cf.ByName("Status: In progress")));

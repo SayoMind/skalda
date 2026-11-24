@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Kerno.Core.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kerno.Core.Editing;
@@ -27,7 +28,7 @@ public sealed partial class PageNodeViewModel : ObservableObject
     [ObservableProperty] public partial bool IsExpanded { get; set; }
     [ObservableProperty] public partial bool IsActive { get; set; }
 
-    public string DisplayTitle => Title.Length == 0 ? "Untitled" : Title;
+    public string DisplayTitle => Title.Length == 0 ? L.T("common.untitled") : Title;
     public string DisplayIcon => Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : IsDatabase ? "🗃️" : "📄";
 
     partial void OnIsExpandedChanged(bool value) => _sidebar.SetExpanded(Id, value);

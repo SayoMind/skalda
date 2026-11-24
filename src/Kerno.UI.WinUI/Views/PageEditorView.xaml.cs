@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Kerno.Core.Localization;
 using Kerno.ViewModels.BlockEditor;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
@@ -258,8 +259,8 @@ public sealed partial class PageEditorView : UserControl
         var box = new Microsoft.UI.Xaml.Controls.TextBox { PlaceholderText = "https://…" };
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "Link", Content = box, PrimaryButtonText = "Apply", SecondaryButtonText = "Remove link",
-            CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot, Title = L.T("link.title"), Content = box, PrimaryButtonText = L.T("common.apply"), SecondaryButtonText = L.T("link.remove"),
+            CloseButtonText = L.T("common.cancel"), DefaultButton = ContentDialogButton.Primary,
         };
         var result = await dialog.ShowAsync();
         return result switch

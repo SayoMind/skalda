@@ -1,4 +1,5 @@
 using Microsoft.UI;
+using Kerno.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
@@ -17,7 +18,11 @@ public static class Bind
     public static bool Not(bool value) => !value;
     public static InfoBarSeverity NoticeSeverity(bool isInfo) => isInfo ? InfoBarSeverity.Success : InfoBarSeverity.Warning;
 
-    public static GridLength SidebarColumn(double width, bool open) => new(open ? width : 0);
+    /// <summary>The sidebar column is empty when it is collapsed or floats over the content (compact layout).</summary>
+    public static GridLength SidebarColumn(double width, bool open, Kerno.ViewModels.Layout.LayoutMetrics m) =>
+        new(open && !m.SidebarOverlay ? Math.Min(width, m.MaxSidebarWidth) : 0);
+    public static bool IsSidebarOverlay(Kerno.ViewModels.Layout.LayoutMetrics m) => m.SidebarOverlay;
+    public static Thickness PagePadding(Kerno.ViewModels.Layout.LayoutMetrics m) => new(m.PagePadding, 16, m.PagePadding, 64);
 
     public static FontFamily Font(string font) => (FontFamily)Application.Current.Resources[font switch
     {
@@ -29,9 +34,9 @@ public static class Bind
     public static double TitleSize(bool small) => small ? 32 : 40;
     public static double BodySize(double size, bool small) => small ? size * 0.875 : size;
     /// <summary>Text pages are 900 px wide unless "full width"; full-page databases always use the full width.</summary>
-    public static double ContentMaxWidth(bool fullWidth, bool isDatabase) => fullWidth || isDatabase ? double.PositiveInfinity : 900;
+    public static double ContentMaxWidth(bool fullWidth, bool isDatabase, Kerno.ViewModels.Layout.LayoutMetrics m) => fullWidth || isDatabase ? double.PositiveInfinity : m.MaxTextWidth;
     public static Thickness Indent(double left) => new(left, 2, 0, 2);
-    public static string FavoriteText(bool isFavorite) => isFavorite ? "Remove from favorites" : "Add to favorites";
+    public static string FavoriteText(bool isFavorite) => isFavorite ? L.T("shell.removeFavorite") : L.T("shell.addFavorite");
     public static Windows.UI.Text.FontWeight HeadingWeight(bool heading) => heading ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
     public static bool IsTheme(string current, string theme) => current == theme;
     public static bool IsFont(string current, string font) => current == font;

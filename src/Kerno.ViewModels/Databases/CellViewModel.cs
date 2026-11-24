@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kerno.Core.Localization;
 using System.Text.Json.Nodes;
 using Kerno.Core.Databases;
 
@@ -25,7 +26,7 @@ public sealed class CellViewModel
         Chips = DisplayFormat.Chips(value, property);
         IsChecked = value is BoolValue { Bool: true };
         Date = value as DateValue;
-        Related = value is ListValue rl ? rl.Items.OfType<PageValue>().Select(p => new RelatedPage(p.Id, p.Title.Length == 0 ? "Untitled" : p.Title)).ToList() : [];
+        Related = value is ListValue rl ? rl.Items.OfType<PageValue>().Select(p => new RelatedPage(p.Id, p.Title.Length == 0 ? L.T("common.untitled") : p.Title)).ToList() : [];
         IsError = value is ErrorValue;
     }
 
@@ -64,7 +65,7 @@ public sealed class CellViewModel
 /// <summary>Turns runtime values into display text and chips.</summary>
 public static class DisplayFormat
 {
-    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private static CultureInfo Inv => L.Service.Culture;
 
     public static string Text(Value v, DbProperty p) => v switch
     {
@@ -74,13 +75,13 @@ public static class DisplayFormat
         BoolValue b => p.Type == PropertyTypes.Checkbox ? "" : b.Bool ? "✓" : "✗",
         ErrorValue e => "⚠ " + e.Message,
         ListValue l => string.Join(", ", l.Items.Select(i => Text(i, p))),
-        PageValue pg => pg.Title.Length == 0 ? "Untitled" : pg.Title,
+        PageValue pg => pg.Title.Length == 0 ? L.T("common.untitled") : pg.Title,
         _ => v.ToPlainString(),
     };
 
     public static string Date(DateValue d)
     {
-        string One(DateTime x) => d.HasTime ? x.ToString("MMM d, yyyy h:mm tt", Inv) : x.ToString("MMM d, yyyy", Inv);
+        string One(DateTime x) => L.Service.FormatDate(x, d.HasTime ? DateStyle.MediumDateTime : DateStyle.Medium);
         return d.End is { } e ? $"{One(d.Start)} → {One(e)}" : One(d.Start);
     }
 
@@ -116,33 +117,11 @@ public static class DisplayFormat
         return names.Select(n => new Chip(n, p.FindOption(n)?.Color ?? "default")).ToList();
     }
 
-    public static readonly IReadOnlyList<(string Id, string Label)> NumberFormats =
-    [
-        ("number", "Number"), ("number_with_commas", "Number with commas"), ("percent", "Percent"), ("dollar", "US dollar"),
-        ("euro", "Euro"), ("pound", "Pound"), ("yen", "Yen"), ("ruble", "Ruble"), ("rupee", "Rupee"), ("won", "Won"), ("yuan", "Yuan"),
-    ];
+    public static IReadOnlyList<(string Id, string Label)> NumberFormats { get; } =
+        new[] { "number", "number_with_commas", "percent", "dollar", "euro", "pound", "yen", "ruble", "rupee", "won", "yuan" }
+            .Select(id => (id, L.T("numfmt." + id))).ToList();
 
-    public static string TypeLabel(string type) => type switch
-    {
-        PropertyTypes.Title => "Title",
-        PropertyTypes.Text => "Text",
-        PropertyTypes.Number => "Number",
-        PropertyTypes.Select => "Select",
-        PropertyTypes.MultiSelect => "Multi-select",
-        PropertyTypes.Status => "Status",
-        PropertyTypes.Date => "Date",
-        PropertyTypes.Checkbox => "Checkbox",
-        PropertyTypes.Url => "URL",
-        PropertyTypes.Email => "Email",
-        PropertyTypes.Phone => "Phone",
-        PropertyTypes.Files => "Files & media",
-        PropertyTypes.Relation => "Relation",
-        PropertyTypes.Rollup => "Rollup",
-        PropertyTypes.Formula => "Formula",
-        PropertyTypes.CreatedTime => "Created time",
-        PropertyTypes.LastEditedTime => "Last edited time",
-        _ => type,
-    };
+    public static string TypeLabel(string type) => L.T("ptype." + type);
 
     /// <summary>A Segoe Fluent glyph for a property type (column headers, menus).</summary>
     public static string TypeGlyph(string type) => type switch
@@ -208,10 +187,10 @@ public sealed class CellEditor(MainViewModel main)
             case PropertyTypes.Number:
                 if (text.Length == 0) return Set(cell, null);
                 if (TryParseNumber(text, out var n)) return Set(cell, Cells.Number(n));
-                main.ShowError($"\"{text}\" is not a number.");
+                main.ShowError(L.T("db.err.notNumber", text));
                 return false;
             default:
-                main.ShowError($"{DisplayFormat.TypeLabel(p.Type)} values are not edited as text.");
+                main.ShowError(L.T("db.err.notTextEditable", DisplayFormat.TypeLabel(p.Type)));
                 return false;
         }
     }
@@ -272,7 +251,7 @@ public sealed class CellEditor(MainViewModel main)
     public IReadOnlyList<RelatedPage> RelationCandidates(CellViewModel cell)
     {
         if (cell.Property.Relation is not { } rel) return [];
-        return Db.GetRows(rel.DatabaseId).Select(r => new RelatedPage(r.PageId, r.Title.Length == 0 ? "Untitled" : r.Title)).ToList();
+        return Db.GetRows(rel.DatabaseId).Select(r => new RelatedPage(r.PageId, r.Title.Length == 0 ? L.T("common.untitled") : r.Title)).ToList();
     }
 
     /// <summary>Imports a file into the vault and appends it to a files cell.</summary>
@@ -288,7 +267,7 @@ public sealed class CellEditor(MainViewModel main)
         }
         catch (IOException ex)
         {
-            main.ShowError($"Could not import the file: {ex.Message}");
+            main.ShowError(L.T("error.importFile", ex.Message));
             return false;
         }
     }

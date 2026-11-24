@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Kerno.Core.Localization;
+using Kerno.ViewModels;
 using System.Globalization;
 using Kerno.Core.Databases;
 using Kerno.ViewModels.Databases;
@@ -48,10 +50,38 @@ public sealed partial class DatabaseView : UserControl
 
     private void OnDatabaseChanged(DatabaseViewModel? old)
     {
-        if (old is not null) old.PropertyChanged -= Vm_PropertyChanged;
-        if (Database is not null) Database.PropertyChanged += Vm_PropertyChanged;
+        if (old is not null) { old.PropertyChanged -= Vm_PropertyChanged; old.Main.PropertyChanged -= Main_PropertyChanged; old.Main.LocalizationRefreshed -= Main_LocalizationRefreshed; }
+        if (Database is not null)
+        {
+            Database.PropertyChanged += Vm_PropertyChanged;
+            Database.Main.PropertyChanged += Main_PropertyChanged;
+            Database.Main.LocalizationRefreshed += Main_LocalizationRefreshed;
+            _builtFor = Database.Main.Metrics;
+        }
         Rebuild();
     }
+
+    private Kerno.ViewModels.Layout.LayoutMetrics? _builtFor;
+    private readonly List<FrameworkElement> _frozen = [];
+
+    private void QueueRebuild()
+    {
+        if (_rebuildQueued) return;
+        _rebuildQueued = true;
+        DispatcherQueue.TryEnqueue(() => { _rebuildQueued = false; Rebuild(); });
+    }
+
+    /// <summary>Compact toolbars, stacked header and the frozen column depend on the layout; rebuild only when those flags change.</summary>
+    private void Main_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MainViewModel.Metrics) || Database is null) return;
+        var m = Database.Main.Metrics;
+        if (_builtFor is { } b && b.CompactToolbars == m.CompactToolbars && b.FreezeFirstColumn == m.FreezeFirstColumn) return;
+        _builtFor = m;
+        QueueRebuild();
+    }
+
+    private void Main_LocalizationRefreshed(object? sender, EventArgs e) => QueueRebuild();
 
     private void Vm_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -68,7 +98,7 @@ public sealed partial class DatabaseView : UserControl
         if (Database is null) return;
         if (!Vm.IsAvailable)
         {
-            _root.Children.Add(DbUi.Text("This database is in the trash or was deleted.", 14, DbUi.Secondary));
+            _root.Children.Add(DbUi.Text(L.T("db.gone"), 14, DbUi.Secondary));
             return;
         }
         if (ShowTitle) _root.Children.Add(TitleBox());
@@ -89,7 +119,7 @@ public sealed partial class DatabaseView : UserControl
     {
         var box = new TextBox
         {
-            Text = Vm.Title, PlaceholderText = "Untitled", FontSize = 20, FontWeight = FontWeights.Bold, BorderThickness = new Thickness(0),
+            Text = Vm.Title, PlaceholderText = L.T("common.untitled"), FontSize = 20, FontWeight = FontWeights.Bold, BorderThickness = new Thickness(0),
             Background = DbUi.Transparent, Padding = new Thickness(0, 4, 0, 4), IsReadOnly = ReadOnly,
         };
         AutomationProperties.SetAutomationId(box, "DatabaseTitle");
@@ -122,9 +152,9 @@ public sealed partial class DatabaseView : UserControl
         }
         if (!ReadOnly)
         {
-            var add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, "Add view", "AddViewButton");
+            var add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("db.addView"), "AddViewButton");
             var menu = new MenuFlyout();
-            foreach (var (type, label) in new[] { (ViewTypes.Table, "Table"), (ViewTypes.Board, "Board"), (ViewTypes.Gallery, "Gallery"), (ViewTypes.List, "List"), (ViewTypes.Calendar, "Calendar"), (ViewTypes.Timeline, "Timeline") })
+            foreach (var (type, label) in new[] { (ViewTypes.Table, L.T("db.view.table")), (ViewTypes.Board, L.T("db.view.board")), (ViewTypes.Gallery, L.T("db.view.gallery")), (ViewTypes.List, L.T("db.view.list")), (ViewTypes.Calendar, L.T("db.view.calendar")), (ViewTypes.Timeline, L.T("db.view.timeline")) })
                 menu.Items.Add(DbUi.Item(label, () => Vm.AddView(type), new ViewTab("", "", type).Glyph));
             add.Flyout = menu;
             tabs.Children.Add(add);
@@ -132,33 +162,50 @@ public sealed partial class DatabaseView : UserControl
         grid.Children.Add(new ScrollViewer { Content = tabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled });
 
         // toolbar
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        var search = new TextBox { Text = Vm.Search, PlaceholderText = "Search", Width = 150, Padding = new Thickness(8, 3, 8, 3), MinHeight = 28, Name = "DbSearchBox" };
+        // A CommandBar moves the commands that do not fit into its "…" overflow menu, so the toolbar never runs off the window.
+        var tools = new CommandBar
+        {
+            DefaultLabelPosition = CommandBarDefaultLabelPosition.Right, IsDynamicOverflowEnabled = true, OverflowButtonVisibility = CommandBarOverflowButtonVisibility.Auto,
+            Background = DbUi.Transparent, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        AutomationProperties.SetAutomationId(tools, "DatabaseToolbar");
+        var search = new TextBox { Text = Vm.Search, PlaceholderText = L.T("common.search"), Width = 150, Padding = new Thickness(8, 3, 8, 3), MinHeight = 32, Name = "DbSearchBox" };
         AutomationProperties.SetAutomationId(search, "DatabaseSearch");
         search.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Vm.Search = search.Text; } };
         search.LostFocus += (_, _) => { if (search.Text != Vm.Search) Vm.Search = search.Text; };
-        tools.Children.Add(search);
-        tools.Children.Add(ToolButton("", "Filter", FilterMenu(), Vm.HasActiveFilter, "FilterButton"));
-        tools.Children.Add(ToolButton("", "Sort", SortMenu(), Vm.Sorts.Count > 0, "SortButton"));
+        tools.PrimaryCommands.Add(new AppBarElementContainer { Content = search });
+        tools.PrimaryCommands.Add(ToolButton("", L.T("db.filter"), FilterMenu(), Vm.HasActiveFilter, "FilterButton"));
+        tools.PrimaryCommands.Add(ToolButton("", L.T("db.sort"), SortMenu(), Vm.Sorts.Count > 0, "SortButton"));
         if (Vm.ViewType is ViewTypes.Table or ViewTypes.Board or ViewTypes.List or ViewTypes.Gallery)
-            tools.Children.Add(ToolButton("", "Group", GroupMenu(), Vm.Group is not null, "GroupButton"));
-        tools.Children.Add(ToolButton("", "Properties", PropertiesMenu(), false, "PropertiesButton"));
+            tools.PrimaryCommands.Add(ToolButton("", L.T("db.group"), GroupMenu(), Vm.Group is not null, "GroupButton"));
+        tools.PrimaryCommands.Add(ToolButton("", L.T("db.properties"), PropertiesMenu(), false, "PropertiesButton"));
         if (!ReadOnly)
         {
-            var newRow = new Button { Content = "New", Style = (Style)Application.Current.Resources["AccentButtonStyle"], Padding = new Thickness(12, 3, 12, 3) };
+            var newRow = new Button { Content = L.T("common.new"), Style = (Style)Application.Current.Resources["AccentButtonStyle"], Padding = new Thickness(12, 3, 12, 3) };
             AutomationProperties.SetAutomationId(newRow, "NewRowButton");
             newRow.Click += (_, _) => NewRow();
-            tools.Children.Add(newRow);
+            tools.PrimaryCommands.Add(new AppBarElementContainer { Content = newRow });
         }
-        Grid.SetColumn(tools, 1);
+        if (Vm.Main.Metrics.CompactToolbars)
+        {
+            // Narrow window: the toolbar gets its own full-width row under the view tabs.
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(tools, 1);
+            Grid.SetColumnSpan(tools, 2);
+            tools.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+        else Grid.SetColumn(tools, 1);
         grid.Children.Add(tools);
         return grid;
     }
 
-    private Button ToolButton(string glyph, string name, FlyoutBase menu, bool active, string id)
+    private AppBarButton ToolButton(string glyph, string name, FlyoutBase menu, bool active, string id)
     {
-        var b = DbUi.Button(DbUi.Row(4, DbUi.Glyph(glyph), DbUi.Text(name, 13, active ? DbUi.Res("AccentTextFillColorPrimaryBrush") : DbUi.Secondary)), (_, _) => { }, name, id);
-        b.Flyout = menu;
+        var b = new AppBarButton { Icon = new FontIcon { Glyph = glyph, FontSize = 14 }, Label = name, Flyout = menu };
+        if (active) b.Foreground = DbUi.Res("AccentTextFillColorPrimaryBrush");
+        AutomationProperties.SetName(b, name);
+        AutomationProperties.SetAutomationId(b, id);
         return b;
     }
 
@@ -172,17 +219,17 @@ public sealed partial class DatabaseView : UserControl
     {
         var menu = new MenuFlyout();
         if (ReadOnly) return menu;
-        menu.Items.Add(DbUi.Item("Rename…", async () =>
+        menu.Items.Add(DbUi.Item(L.T("common.rename"), async () =>
         {
-            var name = await Vm.Dialogs.PromptAsync("Rename view", v.Name);
+            var name = await Vm.Dialogs.PromptAsync(L.T("db.renameView"), v.Name);
             if (name is not null) Vm.RenameView(v.Id, name);
         }, ""));
-        var layout = DbUi.Sub("Layout", "");
+        var layout = DbUi.Sub(L.T("db.layout"), "");
         foreach (var type in new[] { ViewTypes.Table, ViewTypes.Board, ViewTypes.Gallery, ViewTypes.List, ViewTypes.Calendar, ViewTypes.Timeline })
             layout.Items.Add(DbUi.Item(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(type), () => { Vm.SelectedView = v; Vm.ChangeViewType(type); }));
         menu.Items.Add(layout);
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(DbUi.Item("Delete view", () => Vm.DeleteView(v.Id), ""));
+        menu.Items.Add(DbUi.Item(L.T("db.deleteView"), () => Vm.DeleteView(v.Id), ""));
         return menu;
     }
 
@@ -195,8 +242,8 @@ public sealed partial class DatabaseView : UserControl
         flyout.Content = panel;
         if (Vm.IsFilterAdvanced)
         {
-            panel.Children.Add(DbUi.Text("This view uses an advanced (nested) filter.", 13, DbUi.Secondary));
-            panel.Children.Add(DbUi.Button("Clear filter", (_, _) => { flyout.Hide(); Vm.ClearFilter(); }, subtle: false));
+            panel.Children.Add(DbUi.Text(L.T("db.advancedFilter"), 13, DbUi.Secondary));
+            panel.Children.Add(DbUi.Button(L.T("db.clearFilter"), (_, _) => { flyout.Hide(); Vm.ClearFilter(); }, subtle: false));
             return flyout;
         }
         var props = Vm.AllProperties;
@@ -209,29 +256,29 @@ public sealed partial class DatabaseView : UserControl
             var propBox = new ComboBox { ItemsSource = props.Select(p => p.Name).ToList(), SelectedIndex = prop is null ? -1 : props.ToList().IndexOf(prop), MinWidth = 120 };
             var ops = DatabaseViewModel.OperatorsFor(prop?.Type ?? PropertyTypes.Text);
             var opBox = new ComboBox { ItemsSource = ops.Select(o => o.Label).ToList(), SelectedIndex = Math.Max(0, ops.ToList().FindIndex(o => o.Op == rule.Op)), MinWidth = 110 };
-            var value = new TextBox { Text = rule.Value, MinWidth = 120, PlaceholderText = "Value", Visibility = DatabaseViewModel.OperatorNeedsValue(rule.Op) ? Visibility.Visible : Visibility.Collapsed };
+            var value = new TextBox { Text = rule.Value, MinWidth = 120, PlaceholderText = L.T("db.value"), Visibility = DatabaseViewModel.OperatorNeedsValue(rule.Op) ? Visibility.Visible : Visibility.Collapsed };
             AutomationProperties.SetAutomationId(value, "FilterValue");
-            if (prop?.Type == PropertyTypes.Checkbox) value.PlaceholderText = "true / false";
-            if (prop?.Type is PropertyTypes.Date or PropertyTypes.CreatedTime or PropertyTypes.LastEditedTime) value.PlaceholderText = "today, 2027-01-31, past_week…";
+            if (prop?.Type == PropertyTypes.Checkbox) value.PlaceholderText = L.T("db.valueBool");
+            if (prop?.Type is PropertyTypes.Date or PropertyTypes.CreatedTime or PropertyTypes.LastEditedTime) value.PlaceholderText = L.T("db.valueDate");
             void Save() => Vm.UpdateFilter(index, new FilterRule(props[Math.Max(0, propBox.SelectedIndex)].Id, ops[Math.Max(0, opBox.SelectedIndex)].Op, value.Text));
             propBox.SelectionChanged += (_, _) => { if (props[propBox.SelectedIndex].Id != rule.PropertyId) Save(); };
             opBox.SelectionChanged += (_, _) => { if (ops[opBox.SelectedIndex].Op != rule.Op) Save(); };
             value.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Save(); } };
             value.LostFocus += (_, _) => { if (value.Text != rule.Value) Save(); };
-            row.Children.Add(DbUi.Text(i == 0 ? "Where" : Vm.FilterMatchAny ? "Or" : "And", 13, DbUi.Secondary));
+            row.Children.Add(DbUi.Text(i == 0 ? L.T("db.where") : Vm.FilterMatchAny ? L.T("db.or") : L.T("db.and"), 13, DbUi.Secondary));
             row.Children.Add(propBox);
             row.Children.Add(opBox);
             row.Children.Add(value);
-            row.Children.Add(DbUi.Button(DbUi.Glyph(""), (_, _) => Vm.RemoveFilter(index), "Remove filter"));
+            row.Children.Add(DbUi.Button(DbUi.Glyph(""), (_, _) => Vm.RemoveFilter(index), L.T("db.removeFilter")));
             panel.Children.Add(row);
         }
         if (Vm.FilterRules.Count > 1)
         {
-            var any = new ToggleSwitch { Header = "Match any condition (or)", IsOn = Vm.FilterMatchAny };
+            var any = new ToggleSwitch { Header = L.T("db.matchAny"), IsOn = Vm.FilterMatchAny };
             any.Toggled += (_, _) => Vm.SetFilterMatchAny(any.IsOn);
             panel.Children.Add(any);
         }
-        var add = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text("Add a filter", 13)), (_, _) => { }, "Add a filter", "AddFilterButton");
+        var add = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text(L.T("db.addFilter"), 13)), (_, _) => { }, L.T("db.addFilter"), "AddFilterButton");
         var addMenu = new MenuFlyout();
         foreach (var p in props) addMenu.Items.Add(DbUi.Item(p.Name, () => Vm.AddFilter(p.Id), DisplayFormat.TypeGlyph(p.Type)));
         add.Flyout = addMenu;
@@ -249,37 +296,37 @@ public sealed partial class DatabaseView : UserControl
             var name = Vm.AllProperties.FirstOrDefault(p => p.Id == s.Property)?.Name ?? "?";
             var desc = s.Direction == SortSpec.Descending;
             var sub = DbUi.Sub($"{name} {(desc ? "↓" : "↑")}", "");
-            sub.Items.Add(DbUi.Item("Ascending", () => Vm.SetSort(index, s.Property, false)));
-            sub.Items.Add(DbUi.Item("Descending", () => Vm.SetSort(index, s.Property, true)));
-            sub.Items.Add(DbUi.Item("Remove", () => Vm.RemoveSort(index), ""));
+            sub.Items.Add(DbUi.Item(L.T("db.ascending"), () => Vm.SetSort(index, s.Property, false)));
+            sub.Items.Add(DbUi.Item(L.T("db.descending"), () => Vm.SetSort(index, s.Property, true)));
+            sub.Items.Add(DbUi.Item(L.T("common.remove"), () => Vm.RemoveSort(index), ""));
             menu.Items.Add(sub);
         }
         if (Vm.Sorts.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
-        var add = DbUi.Sub("Add a sort", "");
+        var add = DbUi.Sub(L.T("db.addSort"), "");
         foreach (var p in Vm.AllProperties)
         {
             add.Items.Add(DbUi.Item(p.Name + " ↑", () => Vm.AddSort(p.Id)));
             add.Items.Add(DbUi.Item(p.Name + " ↓", () => Vm.AddSort(p.Id, true)));
         }
         menu.Items.Add(add);
-        if (Vm.Sorts.Count > 0) menu.Items.Add(DbUi.Item("Clear sorts", Vm.ClearSorts, ""));
+        if (Vm.Sorts.Count > 0) menu.Items.Add(DbUi.Item(L.T("db.clearSorts"), Vm.ClearSorts, ""));
         return menu;
     }
 
     private MenuFlyout GroupMenu()
     {
         var menu = new MenuFlyout();
-        menu.Items.Add(DbUi.Toggle("None", Vm.Group is null, _ => Vm.SetGroupBy(null)));
+        menu.Items.Add(DbUi.Toggle(L.T("common.none"), Vm.Group is null, _ => Vm.SetGroupBy(null)));
         foreach (var p in Vm.AllProperties.Where(p => p.Type is not (PropertyTypes.Title or PropertyTypes.Files)))
             menu.Items.Add(DbUi.Toggle(p.Name, Vm.Group?.Property == p.Id, _ => Vm.SetGroupBy(p.Id)));
         if (Vm.Group is not null)
         {
             menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(DbUi.Toggle("Hide empty groups", Vm.Group.HideEmpty, on => Vm.SetHideEmptyGroups(on)));
+            menu.Items.Add(DbUi.Toggle(L.T("db.hideEmptyGroups"), Vm.Group.HideEmpty, on => Vm.SetHideEmptyGroups(on)));
             if (Vm.AllProperties.FirstOrDefault(p => p.Id == Vm.Group.Property)?.Type is PropertyTypes.Date or PropertyTypes.CreatedTime or PropertyTypes.LastEditedTime)
             {
-                var g = DbUi.Sub("Date grouping");
-                foreach (var gran in new[] { "day", "week", "month", "year" }) g.Items.Add(DbUi.Item(gran, () => Vm.SetGroupGranularity(gran)));
+                var g = DbUi.Sub(L.T("db.dateGrouping"));
+                foreach (var gran in new[] { "day", "week", "month", "year" }) g.Items.Add(DbUi.Item(L.T("db.gran." + gran), () => Vm.SetGroupGranularity(gran)));
                 menu.Items.Add(g);
             }
         }
@@ -298,13 +345,13 @@ public sealed partial class DatabaseView : UserControl
         {
             menu.Items.Add(new MenuFlyoutSeparator());
             var dates = Vm.AllProperties.Where(p => p.Type is PropertyTypes.Date or PropertyTypes.CreatedTime or PropertyTypes.LastEditedTime).ToList();
-            var show = DbUi.Sub(Vm.ViewType == ViewTypes.Timeline ? "Start date by" : "Show calendar by", "");
+            var show = DbUi.Sub(Vm.ViewType == ViewTypes.Timeline ? L.T("db.startDateBy") : L.T("db.showCalendarBy"), "");
             foreach (var d in dates) show.Items.Add(DbUi.Toggle(d.Name, Vm.DateProperty == d.Id, _ => Vm.SetDateProperty(d.Id)));
             menu.Items.Add(show);
             if (Vm.ViewType == ViewTypes.Timeline)
             {
-                var end = DbUi.Sub("End date by");
-                end.Items.Add(DbUi.Toggle("Same as start", Vm.EndDateProperty is null, _ => Vm.SetEndDateProperty(null)));
+                var end = DbUi.Sub(L.T("db.endDateBy"));
+                end.Items.Add(DbUi.Toggle(L.T("db.sameAsStart"), Vm.EndDateProperty is null, _ => Vm.SetEndDateProperty(null)));
                 foreach (var d in dates) end.Items.Add(DbUi.Toggle(d.Name, Vm.EndDateProperty == d.Id, _ => Vm.SetEndDateProperty(d.Id)));
                 menu.Items.Add(end);
             }
@@ -312,14 +359,14 @@ public sealed partial class DatabaseView : UserControl
         if (Vm.ViewType == ViewTypes.Gallery)
         {
             menu.Items.Add(new MenuFlyoutSeparator());
-            var preview = DbUi.Sub("Card preview", "");
-            preview.Items.Add(DbUi.Toggle("None", Vm.CardPreview == "none", _ => Vm.SetCardPreview("none")));
-            preview.Items.Add(DbUi.Toggle("Page cover", Vm.CardPreview == "page_cover", _ => Vm.SetCardPreview("page_cover")));
+            var preview = DbUi.Sub(L.T("db.cardPreview"), "");
+            preview.Items.Add(DbUi.Toggle(L.T("common.none"), Vm.CardPreview == "none", _ => Vm.SetCardPreview("none")));
+            preview.Items.Add(DbUi.Toggle(L.T("db.pageCover"), Vm.CardPreview == "page_cover", _ => Vm.SetCardPreview("page_cover")));
             foreach (var f in Vm.AllProperties.Where(p => p.Type == PropertyTypes.Files))
                 preview.Items.Add(DbUi.Toggle(f.Name, Vm.CardPreview == f.Id, _ => Vm.SetCardPreview(f.Id)));
             menu.Items.Add(preview);
-            var size = DbUi.Sub("Card size");
-            foreach (var s in new[] { "small", "medium", "large" }) size.Items.Add(DbUi.Toggle(s, Vm.CardSize == s, _ => Vm.SetCardSize(s)));
+            var size = DbUi.Sub(L.T("db.cardSize"));
+            foreach (var s in new[] { "small", "medium", "large" }) size.Items.Add(DbUi.Toggle(L.T("db.size." + s), Vm.CardSize == s, _ => Vm.SetCardSize(s)));
             menu.Items.Add(size);
         }
         if (!ReadOnly)
@@ -332,7 +379,7 @@ public sealed partial class DatabaseView : UserControl
 
     private MenuFlyoutSubItem AddPropertyMenu()
     {
-        var add = DbUi.Sub("New property", "");
+        var add = DbUi.Sub(L.T("db.newProperty"), "");
         AddPropertyItems(add.Items);
         return add;
     }
@@ -359,69 +406,69 @@ public sealed partial class DatabaseView : UserControl
         var menu = new MenuFlyout();
         if (!ReadOnly)
         {
-            menu.Items.Add(DbUi.Item("Rename…", async () =>
+            menu.Items.Add(DbUi.Item(L.T("common.rename"), async () =>
             {
-                var name = await Vm.Dialogs.PromptAsync("Rename property", p.Name);
+                var name = await Vm.Dialogs.PromptAsync(L.T("db.renameProperty"), p.Name);
                 if (name is not null) Vm.RenameProperty(p.Id, name);
             }, ""));
             if (p.Type != PropertyTypes.Title)
             {
-                var type = DbUi.Sub("Type: " + DisplayFormat.TypeLabel(p.Type), DisplayFormat.TypeGlyph(p.Type));
+                var type = DbUi.Sub(L.T("db.typeLabel", DisplayFormat.TypeLabel(p.Type)), DisplayFormat.TypeGlyph(p.Type));
                 foreach (var t in DisplayFormat.AddableTypes.Where(t => t != PropertyTypes.Rollup))
                     type.Items.Add(DbUi.Toggle(DisplayFormat.TypeLabel(t), t == p.Type, _ => Vm.ChangePropertyType(p.Id, t)));
                 menu.Items.Add(type);
             }
             if (p.Type == PropertyTypes.Number)
             {
-                var fmt = DbUi.Sub("Number format", "");
+                var fmt = DbUi.Sub(L.T("db.numberFormat"), "");
                 foreach (var (id, label) in DisplayFormat.NumberFormats) fmt.Items.Add(DbUi.Toggle(label, p.NumberFormat == id, _ => Vm.SetNumberFormat(p.Id, id)));
                 menu.Items.Add(fmt);
             }
             if (p.Type == PropertyTypes.Formula)
-                menu.Items.Add(DbUi.Item("Edit formula…", async () =>
+                menu.Items.Add(DbUi.Item(L.T("db.editFormula"), async () =>
                 {
-                    var expr = await Vm.Dialogs.PromptAsync("Formula", p.FormulaExpression ?? "");
+                    var expr = await Vm.Dialogs.PromptAsync(L.T("db.formula"), p.FormulaExpression ?? "");
                     if (expr is not null) Vm.SetFormula(p.Id, expr);
                 }, ""));
             if (p.Type == PropertyTypes.Rollup) menu.Items.Add(RollupMenu(p));
             if (p.Type == PropertyTypes.Relation)
             {
-                var target = DbUi.Sub("Related database", "");
+                var target = DbUi.Sub(L.T("db.relatedDatabase"), "");
                 foreach (var (id, title) in Vm.OtherDatabases())
                     target.Items.Add(DbUi.Toggle(title, p.Relation?.DatabaseId == id, _ => Vm.SetRelationTarget(p.Id, id)));
                 menu.Items.Add(target);
             }
             if (p.Type is PropertyTypes.Select or PropertyTypes.MultiSelect or PropertyTypes.Status && p.Options.Count > 0)
             {
-                var opts = DbUi.Sub("Options");
-                foreach (var o in p.Options) opts.Items.Add(DbUi.Item("Delete \"" + o.Name + "\"", () => Vm.RemoveOption(p.Id, o.Id), ""));
+                var opts = DbUi.Sub(L.T("db.options"));
+                foreach (var o in p.Options) opts.Items.Add(DbUi.Item(L.T("db.deleteOption", o.Name), () => Vm.RemoveOption(p.Id, o.Id), ""));
                 menu.Items.Add(opts);
             }
             menu.Items.Add(new MenuFlyoutSeparator());
         }
-        menu.Items.Add(DbUi.Item("Sort ascending", () => Vm.AddSort(p.Id), ""));
-        menu.Items.Add(DbUi.Item("Sort descending", () => Vm.AddSort(p.Id, true), ""));
-        menu.Items.Add(DbUi.Item("Filter", () => Vm.AddFilter(p.Id), ""));
+        menu.Items.Add(DbUi.Item(L.T("db.sortAsc"), () => Vm.AddSort(p.Id), ""));
+        menu.Items.Add(DbUi.Item(L.T("db.sortDesc"), () => Vm.AddSort(p.Id, true), ""));
+        menu.Items.Add(DbUi.Item(L.T("db.filter"), () => Vm.AddFilter(p.Id), ""));
         if (p.Type != PropertyTypes.Title)
         {
-            menu.Items.Add(DbUi.Item("Hide in view", () => Vm.SetPropertyVisible(p.Id, false), ""));
-            if (!ReadOnly) menu.Items.Add(DbUi.Item("Delete property", () => _ = Vm.DeletePropertyAsync(p.Id), ""));
+            menu.Items.Add(DbUi.Item(L.T("db.hideInView"), () => Vm.SetPropertyVisible(p.Id, false), ""));
+            if (!ReadOnly) menu.Items.Add(DbUi.Item(L.T("db.deleteProperty"), () => _ = Vm.DeletePropertyAsync(p.Id), ""));
         }
         return menu;
     }
 
     private MenuFlyoutSubItem RollupMenu(DbProperty p)
     {
-        var sub = DbUi.Sub("Rollup", "");
+        var sub = DbUi.Sub(L.T("db.rollup"), "");
         var cfg = p.Rollup;
         foreach (var rel in Vm.AllProperties.Where(x => x.Type == PropertyTypes.Relation && x.Relation is not null))
         {
-            var relSub = DbUi.Sub("Via " + rel.Name);
+            var relSub = DbUi.Sub(L.T("db.via", rel.Name));
             var targetProps = Vm.AllProperties.Count == 0 ? [] : new DatabaseViewModelProbe(rel.Relation!.DatabaseId).Properties(Vm);
             foreach (var tp in targetProps)
             {
                 var propSub = DbUi.Sub(tp.Name);
-                foreach (var (fn, label) in DatabaseViewModel.CalculationsFor(tp.Type).Prepend((Aggregates.ShowOriginal, "Show original")))
+                foreach (var (fn, label) in DatabaseViewModel.CalculationsFor(tp.Type).Prepend((Aggregates.ShowOriginal, L.T("db.showOriginal"))))
                     propSub.Items.Add(DbUi.Toggle(label, cfg?.RelationPropertyId == rel.Id && cfg.TargetPropertyId == tp.Id && cfg.Function == fn,
                         _ => Vm.SetRollup(p.Id, rel.Id, tp.Id, fn)));
                 relSub.Items.Add(propSub);
@@ -441,13 +488,13 @@ public sealed partial class DatabaseView : UserControl
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         if (Vm.Sorts.Count > 0)
-            panel.Children.Add(DbUi.Chip("Sorted by " + string.Join(", ", Vm.Sorts.Select(s => Vm.AllProperties.FirstOrDefault(p => p.Id == s.Property)?.Name)), "blue"));
+            panel.Children.Add(DbUi.Chip(L.T("db.sortedBy", string.Join(", ", Vm.Sorts.Select(s => Vm.AllProperties.FirstOrDefault(p => p.Id == s.Property)?.Name))), "blue"));
         foreach (var r in Vm.FilterRules)
         {
             var name = Vm.AllProperties.FirstOrDefault(p => p.Id == r.PropertyId)?.Name ?? "?";
             panel.Children.Add(DbUi.Chip($"{name} {DatabaseViewModel.OperatorLabel(r.Op)} {r.Value}".Trim(), "purple"));
         }
-        if (Vm.IsFilterAdvanced) panel.Children.Add(DbUi.Chip("Advanced filter", "purple"));
+        if (Vm.IsFilterAdvanced) panel.Children.Add(DbUi.Chip(L.T("db.advancedFilterChip"), "purple"));
         panel.Visibility = panel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         return panel;
     }
@@ -457,6 +504,7 @@ public sealed partial class DatabaseView : UserControl
     private UIElement Table()
     {
         var outer = new StackPanel { Spacing = 0 };
+        _frozen.Clear();
         var columns = Vm.Columns;
         if (Vm.HasGroups)
         {
@@ -470,19 +518,40 @@ public sealed partial class DatabaseView : UserControl
         {
             outer.Children.Add(TableGrid(columns, Vm.Rows, Vm.Columns.ToDictionary(c => c.Id, c => c.CalcText), null));
         }
-        return new ScrollViewer
+        var scroller = new ScrollViewer
         {
             Content = outer, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled,
         };
+        AutomationProperties.SetAutomationId(scroller, "DatabaseTableScroller");
+        if (Vm.Main.Metrics.FreezeFirstColumn)
+        {
+            // The first column (the title) slides with the scroll offset, so it stays visible while the rest scrolls sideways.
+            var frozen = _frozen.ToList();
+            scroller.ViewChanged += (_, _) =>
+            {
+                foreach (var f in frozen) ((TranslateTransform)f.RenderTransform).X = scroller.HorizontalOffset;
+            };
+        }
+        return scroller;
+    }
+
+    private Border Freezable(Border cell, int column)
+    {
+        if (column != 0 || !Vm.Main.Metrics.FreezeFirstColumn) return cell;
+        cell.Background = DbUi.Res("SolidBackgroundFillColorBaseBrush");
+        cell.RenderTransform = new TranslateTransform();
+        Canvas.SetZIndex(cell, 5);
+        _frozen.Add(cell);
+        return cell;
     }
 
     /// <summary>"Load more" under a list of rows that is cut at <see cref="DatabaseViewModel.RowLimit"/>.</summary>
     private Button LoadMoreButton(int hidden)
     {
         var next = Math.Min(hidden, DatabaseViewModel.RowPageSize);
-        var b = DbUi.Button(DbUi.Row(6, DbUi.Glyph("оќ‹"), DbUi.Text($"Load {next} more ({hidden.ToString("N0", CultureInfo.InvariantCulture)} not shown)", 13, DbUi.Secondary)),
-            (_, _) => Vm.LoadMoreRows(), "Load more rows", "LoadMoreRows");
+        var b = DbUi.Button(DbUi.Row(6, DbUi.Glyph("оќ‹"), DbUi.Text(L.T("db.loadMore", next, L.Service.FormatNumber(hidden)), 13, DbUi.Secondary)),
+            (_, _) => Vm.LoadMoreRows(), L.T("db.loadMoreRows"), "LoadMoreRows");
         b.HorizontalAlignment = HorizontalAlignment.Stretch;
         b.HorizontalContentAlignment = HorizontalAlignment.Left;
         return b;
@@ -491,7 +560,7 @@ public sealed partial class DatabaseView : UserControl
     private UIElement GroupHeader(GroupViewModel g) => new Border
     {
         Margin = new Thickness(0, 12, 0, 4),
-        Child = DbUi.Row(8, DbUi.Chip(g.Label.Length == 0 ? "No value" : g.Label, g.Color, 13), DbUi.Text(g.Count.ToString(CultureInfo.InvariantCulture), 13, DbUi.Tertiary)),
+        Child = DbUi.Row(8, DbUi.Chip(g.Label.Length == 0 ? L.T("common.noValue") : g.Label, g.Color, 13), DbUi.Text(g.Count.ToString(CultureInfo.InvariantCulture), 13, DbUi.Tertiary)),
     };
 
     private UIElement TableGrid(IReadOnlyList<ColumnViewModel> columns, IReadOnlyList<RowViewModel> allRows, IReadOnlyDictionary<string, string> calcs, string? groupKey)
@@ -513,11 +582,11 @@ public sealed partial class DatabaseView : UserControl
             head.HorizontalAlignment = HorizontalAlignment.Stretch;
             head.HorizontalContentAlignment = HorizontalAlignment.Left;
             head.Flyout = PropertyMenu(col.Property);
-            Place(grid, Cell(head, true), 0, i);
+            Place(grid, Freezable(Cell(head, true), i), 0, i);
         }
         if (!ReadOnly)
         {
-            var add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, "Add a property", "AddPropertyButton");
+            var add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("page.addProperty"), "AddPropertyButton");
             var fl = new MenuFlyout();
             AddPropertyItems(fl.Items);
             add.Flyout = fl;
@@ -534,9 +603,9 @@ public sealed partial class DatabaseView : UserControl
                 var col = columns[i];
                 UIElement content = new CellView(row.Cell(col.Id), Vm.Cells, Vm.Dialogs, ReadOnly);
                 if (col.IsTitle) content = TitleCell(row, content);
-                Place(grid, Cell(content, false), r + 1, i);
+                Place(grid, Freezable(Cell(content, false), i), r + 1, i);
             }
-            var rowMenuButton = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, "Row options");
+            var rowMenuButton = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("db.rowOptions"));
             rowMenuButton.Flyout = RowMenu(row);
             Place(grid, Cell(rowMenuButton, false), r + 1, columns.Count);
         }
@@ -554,7 +623,7 @@ public sealed partial class DatabaseView : UserControl
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         if (!ReadOnly)
         {
-            var newRow = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text("New", 13, DbUi.Secondary)), (_, _) => Vm.AddRow(groupKey), "New row", "TableNewRow");
+            var newRow = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text(L.T("common.new"), 13, DbUi.Secondary)), (_, _) => Vm.AddRow(groupKey), L.T("db.newRow"), "TableNewRow");
             newRow.HorizontalAlignment = HorizontalAlignment.Stretch;
             newRow.HorizontalContentAlignment = HorizontalAlignment.Left;
             Place(grid, newRow, footer, 0);
@@ -566,12 +635,12 @@ public sealed partial class DatabaseView : UserControl
             var col = columns[i];
             var text = calcs.GetValueOrDefault(col.Id) ?? "";
             var label = col.CalcFunction.Length == 0 ? "" : CalcLabel(col);
-            var b = DbUi.Button(DbUi.Text(text.Length == 0 && label.Length == 0 ? "Calculate" : $"{label} {text}".Trim(), 12, DbUi.Tertiary), (_, _) => { }, "Calculate " + col.Name);
+            var b = DbUi.Button(DbUi.Text(text.Length == 0 && label.Length == 0 ? L.T("db.calculate") : $"{label} {text}".Trim(), 12, DbUi.Tertiary), (_, _) => { }, L.T("db.calculateCol", col.Name));
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment = HorizontalAlignment.Right;
             b.Opacity = text.Length == 0 ? 0.6 : 1;
             var menu = new MenuFlyout();
-            menu.Items.Add(DbUi.Toggle("None", col.CalcFunction.Length == 0, _ => Vm.SetCalculation(col.Id, null)));
+            menu.Items.Add(DbUi.Toggle(L.T("common.none"), col.CalcFunction.Length == 0, _ => Vm.SetCalculation(col.Id, null)));
             foreach (var (fn, name) in DatabaseViewModel.CalculationsFor(col.Property.Type))
                 menu.Items.Add(DbUi.Toggle(name, col.CalcFunction == fn, _ => Vm.SetCalculation(col.Id, fn)));
             b.Flyout = menu;
@@ -594,7 +663,7 @@ public sealed partial class DatabaseView : UserControl
         g.Children.Add(icon);
         Grid.SetColumn((FrameworkElement)editor, 1);
         g.Children.Add(editor);
-        var open = DbUi.Button(DbUi.Text("Open", 12, DbUi.Secondary), (_, _) => Vm.OpenRow(row.PageId), "Open " + row.Title, "OpenRowButton");
+        var open = DbUi.Button(DbUi.Text(L.T("common.open"), 12, DbUi.Secondary), (_, _) => Vm.OpenRow(row.PageId), L.T("db.openRow", row.Title), "OpenRowButton");
         Grid.SetColumn(open, 2);
         g.Children.Add(open);
         return g;
@@ -603,18 +672,18 @@ public sealed partial class DatabaseView : UserControl
     private MenuFlyout RowMenu(RowViewModel row)
     {
         var menu = new MenuFlyout();
-        menu.Items.Add(DbUi.Item("Open", () => Vm.OpenRow(row.PageId), ""));
+        menu.Items.Add(DbUi.Item(L.T("common.open"), () => Vm.OpenRow(row.PageId), ""));
         if (!ReadOnly)
         {
             if (Vm.Sorts.Count == 0)
             {
                 var idx = Vm.Rows.ToList().FindIndex(r => r.PageId == row.PageId);
-                if (idx > 0) menu.Items.Add(DbUi.Item("Move up", () => Vm.MoveRow(row.PageId, Vm.Rows[idx - 1].PageId), ""));
+                if (idx > 0) menu.Items.Add(DbUi.Item(L.T("block.moveUp"), () => Vm.MoveRow(row.PageId, Vm.Rows[idx - 1].PageId), ""));
                 if (idx >= 0 && idx < Vm.Rows.Count - 1)
-                    menu.Items.Add(DbUi.Item("Move down", () => Vm.MoveRow(row.PageId, idx + 2 < Vm.Rows.Count ? Vm.Rows[idx + 2].PageId : null), ""));
+                    menu.Items.Add(DbUi.Item(L.T("block.moveDown"), () => Vm.MoveRow(row.PageId, idx + 2 < Vm.Rows.Count ? Vm.Rows[idx + 2].PageId : null), ""));
             }
             menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(DbUi.Item("Delete", () => Vm.DeleteRows([row.PageId]), ""));
+            menu.Items.Add(DbUi.Item(L.T("common.delete"), () => Vm.DeleteRows([row.PageId]), ""));
         }
         return menu;
     }
@@ -640,19 +709,19 @@ public sealed partial class DatabaseView : UserControl
     {
         var lanes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         AutomationProperties.SetAutomationId(lanes, "DatabaseBoard");
-        IReadOnlyList<GroupViewModel> groups = Vm.HasGroups ? Vm.Groups : [new GroupViewModel("", "All", "default", Vm.Rows, new Dictionary<string, string>())];
+        IReadOnlyList<GroupViewModel> groups = Vm.HasGroups ? Vm.Groups : [new GroupViewModel("", L.T("common.all"), "default", Vm.Rows, new Dictionary<string, string>())];
         if (!Vm.HasGroups && Vm.Group is null)
-            lanes.Children.Add(DbUi.Text("Group the board by a select or status property (Group ▸).", 13, DbUi.Secondary));
+            lanes.Children.Add(DbUi.Text(L.T("db.boardHint"), 13, DbUi.Secondary));
         foreach (var g in groups)
         {
             var lane = new StackPanel { Width = 260, Spacing = 6, Padding = new Thickness(6), Background = DbUi.Res("LayerOnAcrylicFillColorDefaultBrush") };
-            AutomationProperties.SetName(lane, g.Label.Length == 0 ? "No value" : g.Label);
-            lane.Children.Add(DbUi.Row(8, DbUi.Chip(g.Label.Length == 0 ? "No value" : g.Label, g.Color, 13), DbUi.Text(g.Count.ToString(CultureInfo.InvariantCulture), 13, DbUi.Tertiary)));
+            AutomationProperties.SetName(lane, g.Label.Length == 0 ? L.T("common.noValue") : g.Label);
+            lane.Children.Add(DbUi.Row(8, DbUi.Chip(g.Label.Length == 0 ? L.T("common.noValue") : g.Label, g.Color, 13), DbUi.Text(g.Count.ToString(CultureInfo.InvariantCulture), 13, DbUi.Tertiary)));
             foreach (var row in Vm.Visible(g.Rows)) lane.Children.Add(CardFor(row, g.Key, 260 - 12, showCover: false));
             if (Vm.HiddenCount(g.Rows) is > 0 and var laneHidden) lane.Children.Add(LoadMoreButton(laneHidden));
             if (!ReadOnly)
             {
-                var add = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text("New", 13, DbUi.Secondary)), (_, _) => Vm.AddRow(Vm.HasGroups ? g.Key : null), "New in " + g.Label);
+                var add = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text(L.T("common.new"), 13, DbUi.Secondary)), (_, _) => Vm.AddRow(Vm.HasGroups ? g.Key : null), L.T("db.newIn", g.Label));
                 add.HorizontalAlignment = HorizontalAlignment.Stretch;
                 add.HorizontalContentAlignment = HorizontalAlignment.Left;
                 lane.Children.Add(add);
@@ -726,7 +795,7 @@ public sealed partial class DatabaseView : UserControl
         }
         if (!ReadOnly)
         {
-            var add = new Button { Content = DbUi.Row(6, DbUi.Glyph(""), DbUi.Text("New", 13, DbUi.Secondary)), Width = width, Height = 80, Background = DbUi.Transparent };
+            var add = new Button { Content = DbUi.Row(6, DbUi.Glyph(""), DbUi.Text(L.T("common.new"), 13, DbUi.Secondary)), Width = width, Height = 80, Background = DbUi.Transparent };
             add.Click += (_, _) => { if (Vm.AddRow() is { } id) Vm.OpenRow(id); };
             wrap.Children.Add(add);
         }
@@ -767,7 +836,7 @@ public sealed partial class DatabaseView : UserControl
         else AddRows(Vm.Rows);
         if (!ReadOnly)
         {
-            var add = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text("New", 13, DbUi.Secondary)), (_, _) => { if (Vm.AddRow() is { } id) Vm.OpenRow(id); }, "New row");
+            var add = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text(L.T("common.new"), 13, DbUi.Secondary)), (_, _) => { if (Vm.AddRow() is { } id) Vm.OpenRow(id); }, L.T("db.newRow"));
             list.Children.Add(add);
         }
         return list;
@@ -779,9 +848,9 @@ public sealed partial class DatabaseView : UserControl
     {
         return DbUi.Row(4,
             DbUi.Text(title, 16, bold: true),
-            DbUi.Button(DbUi.Glyph(""), (_, _) => Vm.PreviousPeriod(), "Previous", "PreviousPeriod"),
-            DbUi.Button(DbUi.Text("Today", 13), (_, _) => Vm.GoToToday(), "Today", "TodayButton"),
-            DbUi.Button(DbUi.Glyph(""), (_, _) => Vm.NextPeriod(), "Next", "NextPeriod"));
+            DbUi.Button(DbUi.Glyph(""), (_, _) => Vm.PreviousPeriod(), L.T("common.previous"), "PreviousPeriod"),
+            DbUi.Button(DbUi.Text(L.T("common.today"), 13), (_, _) => Vm.GoToToday(), L.T("common.today"), "TodayButton"),
+            DbUi.Button(DbUi.Glyph(""), (_, _) => Vm.NextPeriod(), L.T("common.next"), "NextPeriod"));
     }
 
     private UIElement Calendar()
@@ -790,14 +859,14 @@ public sealed partial class DatabaseView : UserControl
         root.Children.Add(PeriodBar(Vm.CalendarTitle));
         if (Vm.DateProperty is null)
         {
-            root.Children.Add(DbUi.Text("Add a Date property to use the calendar (Properties ▸ New property ▸ Date).", 13, DbUi.Secondary));
+            root.Children.Add(DbUi.Text(L.T("db.calendarNeedsDate"), 13, DbUi.Secondary));
             return root;
         }
         var grid = new Grid();
         AutomationProperties.SetAutomationId(grid, "DatabaseCalendar");
         for (var i = 0; i < 7; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var names = new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+        var names = Enumerable.Range(1, 7).Select(i => L.Service.Culture.DateTimeFormat.AbbreviatedDayNames[i % 7]).ToArray();
         for (var i = 0; i < 7; i++)
         {
             var h = DbUi.Text(names[i], 12, DbUi.Secondary);
@@ -822,7 +891,7 @@ public sealed partial class DatabaseView : UserControl
         if (day.IsToday) number.Foreground = DbUi.Res("AccentTextFillColorPrimaryBrush");
         if (!ReadOnly)
         {
-            var add = DbUi.Button(DbUi.Glyph("", 10), (_, _) => Vm.AddRow(date: day.Date), "New on " + day.Date.ToString("MMM d", CultureInfo.InvariantCulture));
+            var add = DbUi.Button(DbUi.Glyph("", 10), (_, _) => Vm.AddRow(date: day.Date), L.T("db.newOn", L.Service.FormatDate(day.Date, DateStyle.DayMonthShort)));
             add.HorizontalAlignment = HorizontalAlignment.Right;
             add.Padding = new Thickness(4, 0, 4, 0);
             add.Opacity = 0.5;
@@ -870,10 +939,10 @@ public sealed partial class DatabaseView : UserControl
         var root = new StackPanel { Spacing = 6 };
         var end = Vm.TimelineStart.AddDays(DatabaseViewModel.TimelineDays - 1);
         var inv = CultureInfo.InvariantCulture;
-        root.Children.Add(PeriodBar($"{Vm.TimelineStart.ToString("MMM d", inv)} – {end.ToString("MMM d, yyyy", inv)}"));
+        root.Children.Add(PeriodBar($"{L.Service.FormatDate(Vm.TimelineStart, DateStyle.DayMonthShort)} – {L.Service.FormatDate(end, DateStyle.Medium)}"));
         if (Vm.DateProperty is null)
         {
-            root.Children.Add(DbUi.Text("Add a Date property to use the timeline.", 13, DbUi.Secondary));
+            root.Children.Add(DbUi.Text(L.T("db.timelineNeedsDate"), 13, DbUi.Secondary));
             return root;
         }
         var grid = new Grid();
@@ -885,7 +954,7 @@ public sealed partial class DatabaseView : UserControl
         for (var i = 0; i < DatabaseViewModel.TimelineDays; i++)
         {
             var d = Vm.TimelineStart.AddDays(i);
-            var label = DbUi.Text(d.Day == 1 || i == 0 ? d.ToString("MMM d", CultureInfo.InvariantCulture) : d.Day.ToString(CultureInfo.InvariantCulture), 11,
+            var label = DbUi.Text(d.Day == 1 || i == 0 ? L.Service.FormatDate(d, DateStyle.DayMonthShort) : d.Day.ToString(CultureInfo.InvariantCulture), 11,
                 d.Date == today ? DbUi.Res("AccentTextFillColorPrimaryBrush") : d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? DbUi.Tertiary : DbUi.Secondary, d.Date == today, trim: false);
             var cell = new Border { Child = label, BorderBrush = DbUi.Divider, BorderThickness = new Thickness(1, 0, 0, 1), Padding = new Thickness(2) };
             Place(grid, cell, 0, i + 1);
@@ -913,7 +982,7 @@ public sealed partial class DatabaseView : UserControl
         if (Vm.TimelineItems.Count == 0)
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var empty = DbUi.Text("No rows with dates in this period.", 13, DbUi.Secondary);
+            var empty = DbUi.Text(L.T("db.noRowsPeriod"), 13, DbUi.Secondary);
             empty.Margin = new Thickness(6, 10, 0, 10);
             Place(grid, empty, 1, 0);
             Grid.SetColumnSpan(empty, 12);

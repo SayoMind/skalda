@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Kerno.Core.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kerno.Core;
@@ -6,6 +7,8 @@ using Kerno.Core.Editing;
 using Kerno.Core.Model;
 using Kerno.Core.Ordering;
 using Kerno.Core.Storage;
+using Kerno.ViewModels.Layout;
+using Kerno.ViewModels.Settings;
 
 namespace Kerno.ViewModels;
 
@@ -19,8 +22,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly List<string> _recent;
     private bool _initializing = true; // property setters in the constructor must not save half-built state
 
-    public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs)
+    private readonly ILocalizationService _loc;
+    private SqliteCapabilities _caps;
+
+    public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null)
     {
+        _loc = loc ?? L.Service;
         Workspace = workspace;
         _settings = settings;
         _store = store;
@@ -32,13 +39,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Sidebar = new SidebarViewModel(this, _state.Expanded);
         Search = new SearchViewModel(this);
         Trash = new TrashViewModel(this);
+        Settings = new SettingsViewModel(this, settings, _loc);
+        Layout.Changed += (_, m) => { Metrics = m; Settings.NotifyLayoutChanged(); };
+        Layout.Configure(settings.Appearance.LimitTextWidth, settings.Appearance.Density == AppearanceSettings.DensityCompact);
+        Metrics = Layout.Current;
         Theme = settings.Theme;
         SidebarWidth = Math.Clamp(settings.SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
         IsSidebarOpen = !settings.SidebarCollapsed;
-        var caps = SqliteCapabilities.Probe();
-        StorageStatus = caps.IsSupported
-            ? $"Local storage ready · SQLite {caps.SqliteVersion} · FTS5 {(caps.HasFts5 ? "on" : "off")}"
-            : $"Local storage unavailable: {caps.Error}";
+        _caps = SqliteCapabilities.Probe();
+        StorageStatus = StorageStatusText();
+        _loc.LanguageChanged += OnLanguageChanged;
 
         Workspace.Changed += OnWorkspaceChanged;
         Editor.HistoryChanged += (_, _) => { UndoCommand.NotifyCanExecuteChanged(); RedoCommand.NotifyCanExecuteChanged(); };
@@ -66,7 +76,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<string> RecentPages => _recent;
     public string VaultName => Workspace.Vault.Info.Name;
     public string VaultPath => Workspace.Vault.Root;
-    public string StorageStatus { get; }
+    public SettingsViewModel Settings { get; }
+    public AdaptiveLayoutManager Layout { get; } = new();
+
+    /// <summary>The current layout (bound by views so they adapt to the window).</summary>
+    [ObservableProperty] public partial LayoutMetrics Metrics { get; set; } = new AdaptiveLayoutManager().Current;
+
+    [ObservableProperty] public partial string StorageStatus { get; set; }
+
+    private string StorageStatusText() => _caps.IsSupported
+        ? L.T("status.storageReady", _caps.SqliteVersion, _caps.HasFts5 ? L.T("common.on") : L.T("common.off"))
+        : L.T("status.storageUnavailable", _caps.Error);
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNoTabs))] public partial PageTabViewModel? SelectedTab { get; set; }
     [ObservableProperty] public partial string Theme { get; set; }
@@ -87,7 +107,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     partial void OnThemeChanged(string value) { _settings.Theme = value; SaveSettings(); }
-    partial void OnIsSidebarOpenChanged(bool value) { _settings.SidebarCollapsed = !value; SaveSettings(); }
+    // In the compact layout the sidebar floats over the page and closes after a choice; that transient state is not the user's preference.
+    partial void OnIsSidebarOpenChanged(bool value)
+    {
+        if (!Metrics.SidebarOverlay) _settings.SidebarCollapsed = !value;
+        SaveSettings();
+    }
+
+    partial void OnMetricsChanged(LayoutMetrics oldValue, LayoutMetrics newValue)
+    {
+        if (_initializing || oldValue is null || oldValue.SidebarOverlay == newValue.SidebarOverlay) return;
+        // Entering the overlay layout starts with the sidebar closed; leaving it restores the saved preference.
+        IsSidebarOpen = !newValue.SidebarOverlay && !_settings.SidebarCollapsed;
+    }
 
     partial void OnSidebarWidthChanged(double value)
     {
@@ -152,7 +184,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var meta = Workspace.Blocks.GetPageMeta(pageId);
         if (meta is null) return;
-        var name = await Dialogs.PromptAsync("Rename page", meta.Title);
+        var name = await Dialogs.PromptAsync(L.T("dialog.renamePage"), meta.Title);
         if (name is null) return;
         name = name.Trim();
         if (name != meta.Title) Editor.Commit([new SetPageMeta(pageId, meta with { Title = name })], "Rename page");
@@ -202,7 +234,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         FlushAllEditors(); // typing not yet committed becomes its own undo step first
         try { action(); }
-        catch (InvalidOperationException ex) { ShowError($"Could not undo/redo: {ex.Message}"); }
+        catch (InvalidOperationException ex) { ShowError(L.T("error.undoRedo", ex.Message)); }
     }
 
     // ------------------------------------------------------------------ misc
@@ -240,14 +272,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task Import()
     {
-        var path = await Dialogs.PickFileAsync("Import from Notion or Kerno", ImportExtensions);
+        var path = await Dialogs.PickFileAsync(L.T("dialog.import.title"), ImportExtensions);
         if (path is not null) ImportFrom(path);
     }
 
     [RelayCommand]
     private async Task ImportFolder()
     {
-        var path = await Dialogs.PickFolderAsync("Import an unzipped Notion export folder");
+        var path = await Dialogs.PickFolderAsync(L.T("dialog.importFolder.title"));
         if (path is not null) ImportFrom(path);
     }
 
@@ -270,7 +302,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             Sidebar.Refresh();
             if (result.RootIds.Count > 0) OpenPage(result.RootIds[0]);
-            var summary = $"Imported {result.Pages} page(s), {result.Databases} database(s), {result.Rows} row(s), {result.Files} file(s).";
+            var summary = L.T("import.summary", L.Plural("count.pages", result.Pages), L.Plural("count.databases", result.Databases), L.Plural("count.rows", result.Rows), L.Plural("count.files", result.Files));
             if (result.Warnings.Count > 0) summary += $" {result.Warnings.Count} warning(s): {string.Join("; ", result.Warnings.Take(3))}";
             ShowInfo(summary);
             return result;
@@ -278,7 +310,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException
                                        or InvalidOperationException or ArgumentException)
         {
-            ShowError($"Import failed: {ex.Message}");
+            ShowError(L.T("error.importFailed", ex.Message));
             return null;
         }
     }
@@ -295,12 +327,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         catch (InvalidDataException) { return false; }
     }
 
-    public static readonly IReadOnlyList<(string Id, string Label, string Extension)> ExportFormats =
+    public static IReadOnlyList<(string Id, string Label, string Extension)> ExportFormats =>
     [
-        ("markdown", "Markdown & CSV (.zip)", ".zip"),
-        ("html", "HTML (.zip)", ".zip"),
-        ("kerno", "Kerno backup (.zip, lossless)", ".zip"),
-        ("notion-api", "Notion API JSON (.json)", ".json"),
+        ("markdown", L.T("export.markdown"), ".zip"),
+        ("html", L.T("export.html"), ".zip"),
+        ("kerno", L.T("export.kerno"), ".zip"),
+        ("notion-api", L.T("export.notionApi"), ".json"),
     ];
 
     /// <summary>Asks where to save and exports a page (with its subpages) or a database.</summary>
@@ -310,7 +342,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (fmt.Id is null || Workspace.Blocks.Get(pageId) is null) return;
         FlushAllEditors();
         var title = Workspace.Blocks.GetTitle(pageId);
-        var path = await Dialogs.PickSaveFileAsync("Export", (title.Length == 0 ? "Untitled" : title) + (format == "kerno" ? " (Kerno)" : ""), fmt.Extension);
+        var path = await Dialogs.PickSaveFileAsync(L.T("dialog.export.title"), (title.Length == 0 ? L.T("common.untitled") : title) + (format == "kerno" ? L.T("export.kernoSuffix") : ""), fmt.Extension);
         if (path is not null) ExportPage(pageId, format, path);
     }
 
@@ -333,12 +365,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     break;
                 default: return null;
             }
-            ShowInfo($"Exported to {written}");
+            ShowInfo(L.T("export.done", written));
             return written;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ShowError($"Export failed: {ex.Message}");
+            ShowError(L.T("error.exportFailed", ex.Message));
             return null;
         }
     }
@@ -346,11 +378,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task OpenVault()
     {
-        var path = await Dialogs.PickFolderAsync("Open or create a vault folder");
+        var path = await Dialogs.PickFolderAsync(L.T("dialog.openVault.title"));
         if (path is null) return;
         if (!Vault.Exists(path) && Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
         {
-            ShowError("That folder is not a Kerno vault and is not empty. Choose an existing vault or an empty folder.");
+            ShowError(L.T("error.notVault"));
             return;
         }
         SwitchVault(path);
@@ -405,8 +437,60 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (var t in Tabs.ToList()) t.Editor.FlushPending();
     }
 
+    // ------------------------------------------------------------------ language and layout
+
+    /// <summary>Raised after every text that view models hold was re-translated (views that build text in code rebuild).</summary>
+    public event EventHandler? LocalizationRefreshed;
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        if (_initializing) return;
+        FlushAllEditors();
+        StorageStatus = StorageStatusText();
+        Sidebar.Refresh();
+        foreach (var tab in Tabs.ToList()) tab.RefreshLocalization();
+        if (Trash.IsOpen) Trash.Refresh();
+        if (Search.IsOpen) Search.Run();
+        Settings.RefreshLocalized();
+        LocalizationRefreshed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Feeds the window size (DIPs) and display scale to the layout manager.</summary>
+    public void UpdateViewport(double widthDip, double heightDip, double dpiScale)
+    {
+        Layout.Update(widthDip, heightDip, dpiScale);
+    }
+
+    // ------------------------------------------------------------------ backups
+
+    /// <summary>Writes a backup now and reports the result in the notice bar.</summary>
+    public string? BackupNow()
+    {
+        FlushAllEditors();
+        try
+        {
+            var path = BackupService.Run(Workspace, _settings.Backup, DateTime.UtcNow);
+            SaveSettings();
+            if (path is not null) ShowInfo(L.T("sto.backupDone", path));
+            return path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ShowError(L.T("sto.backupFailed", ex.Message));
+            return null;
+        }
+    }
+
+    /// <summary>Runs the scheduled backup if it is due. The window calls this a few seconds after start.</summary>
+    public bool RunAutoBackupIfDue()
+    {
+        if (!BackupService.IsDue(_settings.Backup, DateTime.UtcNow)) return false;
+        return BackupNow() is not null;
+    }
+
     public void Dispose()
     {
+        _loc.LanguageChanged -= OnLanguageChanged;
         FlushAllEditors();
         SaveSettings();
         Workspace.Changed -= OnWorkspaceChanged;

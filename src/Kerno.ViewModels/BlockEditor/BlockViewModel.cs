@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Kerno.Core.Localization;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Kerno.Core.Editing;
@@ -107,15 +108,15 @@ public sealed partial class BlockViewModel : ObservableObject
 
     public string Placeholder => Type switch
     {
-        BlockTypes.Heading1 or BlockTypes.ToggleHeading1 => "Heading 1",
-        BlockTypes.Heading2 or BlockTypes.ToggleHeading2 => "Heading 2",
-        BlockTypes.Heading3 or BlockTypes.ToggleHeading3 => "Heading 3",
-        BlockTypes.Todo => "To-do",
-        BlockTypes.Bulleted or BlockTypes.Numbered => "List",
-        BlockTypes.Toggle => "Toggle",
-        BlockTypes.Quote => "Empty quote",
-        BlockTypes.Callout => "Type something…",
-        _ => "Type '/' for commands",
+        BlockTypes.Heading1 or BlockTypes.ToggleHeading1 => L.T("ph.heading1"),
+        BlockTypes.Heading2 or BlockTypes.ToggleHeading2 => L.T("ph.heading2"),
+        BlockTypes.Heading3 or BlockTypes.ToggleHeading3 => L.T("ph.heading3"),
+        BlockTypes.Todo => L.T("ph.todo"),
+        BlockTypes.Bulleted or BlockTypes.Numbered => L.T("ph.list"),
+        BlockTypes.Toggle => L.T("ph.toggle"),
+        BlockTypes.Quote => L.T("ph.quote"),
+        BlockTypes.Callout => L.T("ph.callout"),
+        _ => L.T("ph.default"),
     };
 
     public double FontSize => Type switch

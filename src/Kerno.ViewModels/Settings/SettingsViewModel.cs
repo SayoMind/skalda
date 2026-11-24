@@ -1,0 +1,293 @@
+﻿using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Kerno.Core.Localization;
+using Kerno.ViewModels.Layout;
+
+namespace Kerno.ViewModels.Settings;
+
+public enum SettingsCategoryId { General, Appearance, Accounts, Storage, Collaboration, Calendar, Ai, About }
+
+/// <summary>One entry of the left menu. <paramref name="TitleKey"/> is a dictionary key.</summary>
+public sealed record SettingsCategory(SettingsCategoryId Id, string TitleKey, string Glyph)
+{
+    public string Title => L.T(TitleKey);
+}
+
+/// <summary>One row of the language picker. <see cref="Tag"/> is <c>auto</c> for "follow the system".</summary>
+public sealed record LanguageOption(string Tag, string NativeName, string EnglishName, bool IsSelected)
+{
+    public string Check => IsSelected ? "" : "";
+}
+
+/// <summary>
+/// The settings hub. Every change is written to <c>settings.json</c> at once and applied at once (theme, language, layout),
+/// without touching the open tabs. Features that do not exist yet (accounts, LAN collaboration, calendar reminders, AI) only
+/// store their preferences.
+/// </summary>
+public sealed partial class SettingsViewModel : ObservableObject
+{
+    private readonly MainViewModel _main;
+    private readonly AppSettings _s;
+    private readonly ILocalizationService _loc;
+
+    internal SettingsViewModel(MainViewModel main, AppSettings settings, ILocalizationService loc)
+    {
+        _main = main;
+        _s = settings;
+        _loc = loc;
+        Categories =
+        [
+            new(SettingsCategoryId.General, "cat.general", ""),
+            new(SettingsCategoryId.Appearance, "cat.appearance", ""),
+            new(SettingsCategoryId.Accounts, "cat.accounts", ""),
+            new(SettingsCategoryId.Storage, "cat.storage", ""),
+            new(SettingsCategoryId.Collaboration, "cat.p2p", ""),
+            new(SettingsCategoryId.Calendar, "cat.calendar", ""),
+            new(SettingsCategoryId.Ai, "cat.ai", ""),
+            new(SettingsCategoryId.About, "cat.about", ""),
+        ];
+        _selected = Categories[0];
+        RebuildLanguages();
+    }
+
+    public MainViewModel Main => _main;
+    public IReadOnlyList<SettingsCategory> Categories { get; }
+
+    // ------------------------------------------------------------------ navigation
+
+    [ObservableProperty] public partial bool IsOpen { get; set; }
+
+    private SettingsCategory _selected;
+    public SettingsCategory SelectedCategory
+    {
+        get => _selected;
+        set
+        {
+            if (SetProperty(ref _selected, value))
+                foreach (var n in new[] { nameof(IsGeneral), nameof(IsAppearance), nameof(IsAccounts), nameof(IsStorage), nameof(IsCollaboration), nameof(IsCalendar), nameof(IsAi), nameof(IsAbout), nameof(SelectedTitle) })
+                    OnPropertyChanged(n);
+        }
+    }
+
+    public bool IsGeneral => _selected.Id == SettingsCategoryId.General;
+    public bool IsAppearance => _selected.Id == SettingsCategoryId.Appearance;
+    public bool IsAccounts => _selected.Id == SettingsCategoryId.Accounts;
+    public bool IsStorage => _selected.Id == SettingsCategoryId.Storage;
+    public bool IsCollaboration => _selected.Id == SettingsCategoryId.Collaboration;
+    public bool IsCalendar => _selected.Id == SettingsCategoryId.Calendar;
+    public bool IsAi => _selected.Id == SettingsCategoryId.Ai;
+    public bool IsAbout => _selected.Id == SettingsCategoryId.About;
+    public string SelectedTitle => _selected.Title;
+
+    /// <summary>The features behind these categories are not implemented yet; the page says so.</summary>
+    public bool ShowNotAvailable => _selected.Id is SettingsCategoryId.Accounts or SettingsCategoryId.Collaboration or SettingsCategoryId.Calendar or SettingsCategoryId.Ai;
+
+    [RelayCommand]
+    public void Open(SettingsCategoryId? category = null)
+    {
+        if (category is { } c) SelectedCategory = Categories.First(x => x.Id == c);
+        RefreshLocalized();
+        IsOpen = true;
+    }
+
+    [RelayCommand] public void Close() => IsOpen = false;
+
+    [RelayCommand]
+    private void SelectCategory(SettingsCategory category)
+    {
+        SelectedCategory = category;
+        OnPropertyChanged(nameof(ShowNotAvailable));
+    }
+
+    partial void OnIsOpenChanged(bool value) { if (value) OnPropertyChanged(nameof(ShowNotAvailable)); }
+
+    // ------------------------------------------------------------------ language
+
+    public ObservableCollection<LanguageOption> Languages { get; } = [];
+
+    private string _languageQuery = "";
+    public string LanguageQuery
+    {
+        get => _languageQuery;
+        set { if (SetProperty(ref _languageQuery, value ?? "")) RebuildLanguages(); }
+    }
+
+    public bool HasNoLanguages => Languages.Count == 0;
+
+    /// <summary>The saved choice: <c>auto</c> or a tag.</summary>
+    public string LanguageSetting => string.IsNullOrWhiteSpace(_s.Language) ? LocalizationService.Auto : _s.Language;
+
+    private void RebuildLanguages()
+    {
+        Languages.Clear();
+        var auto = LocalizationService.Auto;
+        var detected = _loc.Languages.First(l => l.Tag == _loc.DetectSystemLanguage());
+        var autoName = _loc.Get("gen.languageAuto", detected.NativeName);
+        if (string.IsNullOrWhiteSpace(_languageQuery) || autoName.Contains(_languageQuery.Trim(), StringComparison.CurrentCultureIgnoreCase)
+            || detected.Matches(_languageQuery))
+            Languages.Add(new LanguageOption(auto, autoName, detected.EnglishName, LanguageSetting == auto));
+        foreach (var l in _loc.Languages.Where(l => l.Matches(_languageQuery)))
+            Languages.Add(new LanguageOption(l.Tag, l.NativeName, l.EnglishName, LanguageSetting.Equals(l.Tag, StringComparison.OrdinalIgnoreCase)));
+        OnPropertyChanged(nameof(HasNoLanguages));
+    }
+
+    /// <summary>Switches the language now: saved, applied to the whole UI, tabs stay open.</summary>
+    [RelayCommand]
+    public void SelectLanguage(string tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag)) return;
+        _s.Language = tag.Equals(LocalizationService.Auto, StringComparison.OrdinalIgnoreCase) ? LocalizationService.Auto : LocalizationService.Resolve(tag);
+        _loc.SetLanguage(_s.Language);
+        Save();
+        RefreshLocalized();
+    }
+
+    public string SampleDate => _loc.FormatDate(DateTime.Now, DateStyle.Long);
+    public string SampleNumber => _loc.FormatNumber(1234567.89, "N2");
+    public string SampleSize => _loc.FormatFileSize(3_145_728);
+    public string SamplePlural => string.Join(" · ", new long[] { 1, 2, 5 }.Select(n => _loc.Plural("count.pages", n)));
+    public string DirectionText => _loc.IsRightToLeft ? _loc["gen.rtl"] : _loc["gen.ltr"];
+
+    /// <summary>Re-reads every translated text (called after a language switch and when the hub opens).</summary>
+    public void RefreshLocalized()
+    {
+        RebuildLanguages();
+        OnPropertyChanged(string.Empty); // every bound text and sample changes with the language
+        OnPropertyChanged(nameof(Categories));
+    }
+
+    public void NotifyLayoutChanged() => OnPropertyChanged(nameof(LayoutInfo));
+
+    // ------------------------------------------------------------------ appearance
+
+    /// <summary>0 = system, 1 = light, 2 = dark.</summary>
+    public int ThemeIndex
+    {
+        get => _main.Theme switch { AppSettings.ThemeLight => 1, AppSettings.ThemeDark => 2, _ => 0 };
+        set
+        {
+            var theme = value switch { 1 => AppSettings.ThemeLight, 2 => AppSettings.ThemeDark, _ => AppSettings.ThemeSystem };
+            if (_main.Theme == theme) return;
+            _main.Theme = theme;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool DensityCompact
+    {
+        get => _s.Appearance.Density == AppearanceSettings.DensityCompact;
+        set => Set(DensityCompact, value, v => _s.Appearance.Density = v ? AppearanceSettings.DensityCompact : AppearanceSettings.DensityStandard, ApplyAppearance);
+    }
+
+    public bool LimitTextWidth
+    {
+        get => _s.Appearance.LimitTextWidth;
+        set => Set(LimitTextWidth, value, v => _s.Appearance.LimitTextWidth = v, ApplyAppearance);
+    }
+
+    public bool StartSidebarCollapsed
+    {
+        get => _s.SidebarCollapsed;
+        set => Set(StartSidebarCollapsed, value, v => _s.SidebarCollapsed = v);
+    }
+
+    private void ApplyAppearance() => _main.Layout.Configure(_s.Appearance.LimitTextWidth, _s.Appearance.Density == AppearanceSettings.DensityCompact);
+
+    public string LayoutInfo
+    {
+        get
+        {
+            var m = _main.Layout.Current;
+            return _loc.Get("app.layoutNow", _loc[m.ModeKey], (int)Math.Round(m.WidthDip * m.UiZoom), (int)Math.Round(m.HeightDip * m.UiZoom), (int)Math.Round(m.DpiScale * 100));
+        }
+    }
+
+    // ------------------------------------------------------------------ accounts (stored only)
+
+    public string DisplayName { get => _s.Account.DisplayName; set => Set(DisplayName, value, v => _s.Account.DisplayName = v); }
+    public string Email { get => _s.Account.Email; set => Set(Email, value, v => _s.Account.Email = v); }
+    public string Domain { get => _s.Account.Domain; set => Set(Domain, value, v => _s.Account.Domain = v); }
+
+    // ------------------------------------------------------------------ storage and backups
+
+    public string VaultPath => _main.VaultPath;
+    public IReadOnlyList<string> RecentVaults => _main.RecentVaults;
+    public bool HasRecentVaults => _main.RecentVaults.Count > 1;
+
+    public bool AutoBackup { get => _s.Backup.Auto; set => Set(AutoBackup, value, v => _s.Backup.Auto = v); }
+    public double BackupIntervalDays { get => _s.Backup.IntervalDays; set => Set(BackupIntervalDays, Clamp(value, 1, 365), v => _s.Backup.IntervalDays = (int)v); }
+    public double BackupKeep { get => _s.Backup.Keep; set => Set(BackupKeep, Clamp(value, 1, 100), v => _s.Backup.Keep = (int)v); }
+    public string BackupFolder => BackupService.ResolveFolder(_s.Backup);
+
+    public string LastBackupText => _s.Backup.LastBackupUtc is { } t
+        ? _loc.Get("sto.lastBackup", _loc.FormatDate(t.ToLocalTime(), DateStyle.DateTime))
+        : _loc.Get("sto.neverBacked");
+
+    [RelayCommand]
+    private async Task PickBackupFolder()
+    {
+        var path = await _main.Dialogs.PickFolderAsync(_loc["sto.folder"]);
+        if (path is null) return;
+        _s.Backup.Folder = path;
+        Save();
+        OnPropertyChanged(nameof(BackupFolder));
+    }
+
+    [RelayCommand]
+    private void BackupNow()
+    {
+        _main.BackupNow();
+        OnPropertyChanged(nameof(LastBackupText));
+    }
+
+    // ------------------------------------------------------------------ LAN collaboration (stored only)
+
+    public bool CollabEnabled { get => _s.Collaboration.Enabled; set => Set(CollabEnabled, value, v => _s.Collaboration.Enabled = v); }
+    public string DeviceName { get => _s.Collaboration.DeviceName; set => Set(DeviceName, value, v => _s.Collaboration.DeviceName = v); }
+    public double Port { get => _s.Collaboration.Port; set => Set(Port, Clamp(value, 1024, 65535), v => _s.Collaboration.Port = (int)v); }
+    public bool Discoverable { get => _s.Collaboration.Discoverable; set => Set(Discoverable, value, v => _s.Collaboration.Discoverable = v); }
+    public bool RequirePairing { get => _s.Collaboration.RequirePairing; set => Set(RequirePairing, value, v => _s.Collaboration.RequirePairing = v); }
+
+    // ------------------------------------------------------------------ calendars and notifications (stored only)
+
+    public int WeekStartIndex { get => _s.Calendar.WeekStart; set => Set(WeekStartIndex, Math.Clamp(value, 0, 2), v => _s.Calendar.WeekStart = v); }
+    public bool Clock24 { get => _s.Calendar.Clock24; set => Set(Clock24, value, v => _s.Calendar.Clock24 = v); }
+    public bool Notifications { get => _s.Calendar.Notifications; set => Set(Notifications, value, v => _s.Calendar.Notifications = v); }
+    public bool Sound { get => _s.Calendar.Sound; set => Set(Sound, value, v => _s.Calendar.Sound = v); }
+    public double ReminderMinutes { get => _s.Calendar.ReminderMinutes; set => Set(ReminderMinutes, Clamp(value, 0, 1440), v => _s.Calendar.ReminderMinutes = (int)v); }
+
+    // ------------------------------------------------------------------ AI (stored only)
+
+    public bool AiEnabled { get => _s.Ai.Enabled; set => Set(AiEnabled, value, v => _s.Ai.Enabled = v); }
+    public int AiProviderIndex { get => _s.Ai.Provider; set => Set(AiProviderIndex, Math.Clamp(value, 0, 1), v => _s.Ai.Provider = v); }
+    public string AiEndpoint { get => _s.Ai.Endpoint; set => Set(AiEndpoint, value, v => _s.Ai.Endpoint = v); }
+    public string AiModel { get => _s.Ai.Model; set => Set(AiModel, value, v => _s.Ai.Model = v); }
+    public bool AiSendContent { get => _s.Ai.SendContent; set => Set(AiSendContent, value, v => _s.Ai.SendContent = v); }
+
+    // ------------------------------------------------------------------ about
+
+    public string VersionText => _loc.Get("about.version", AppVersion);
+    public string RuntimeText => _loc.Get("about.runtime", System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
+    public string OsText => _loc.Get("about.os", System.Runtime.InteropServices.RuntimeInformation.OSDescription);
+
+    public static string AppVersion =>
+        typeof(SettingsViewModel).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.1.0";
+
+    // ------------------------------------------------------------------ plumbing
+
+    private static double Clamp(double v, double min, double max) => double.IsNaN(v) ? min : Math.Clamp(v, min, max);
+
+    private void Set<T>(T current, T value, Action<T> apply, Action? after = null, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(current, value)) return;
+        apply(value);
+        Save();
+        after?.Invoke();
+        OnPropertyChanged(name);
+    }
+
+    private void Save() => _main.SaveSettings();
+}

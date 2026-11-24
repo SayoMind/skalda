@@ -1,4 +1,5 @@
 using Kerno.Core;
+using Kerno.Core.Localization;
 using Kerno.Core.Editing;
 using Kerno.Core.Model;
 using Kerno.Core.Storage;
@@ -32,19 +33,19 @@ public static class VaultLauncher
     public static string SeedWelcome(Workspace ws)
     {
         var editor = ws.CreateEditor();
-        var page = Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), "Getting started", "👋");
+        var page = Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), L.T("welcome.page"), "👋");
         var id = page.Block.Id;
         var keys = Kerno.Core.Ordering.FractionalIndex.Sequence(null, null, 6);
         var ops = new List<Operation>
         {
             page,
-            Ops.Paragraph(id, keys[0], "Welcome to Kerno — your notes live in this folder, fully offline."),
-            Ops.CreateBlock(BlockTypes.Heading2, id, keys[1], RichText.Plain("Try this")),
-            Ops.CreateBlock(BlockTypes.Todo, id, keys[2], RichText.Plain("Create a page with the + next to Pages")),
-            Ops.CreateBlock(BlockTypes.Todo, id, keys[3], RichText.Plain("Search everything with Ctrl+P")),
-            Ops.CreateBlock(BlockTypes.Todo, id, keys[4], RichText.Plain("Drag pages in the sidebar to reorder or nest them")),
+            Ops.Paragraph(id, keys[0], L.T("welcome.intro")),
+            Ops.CreateBlock(BlockTypes.Heading2, id, keys[1], RichText.Plain(L.T("welcome.try"))),
+            Ops.CreateBlock(BlockTypes.Todo, id, keys[2], RichText.Plain(L.T("welcome.todo1"))),
+            Ops.CreateBlock(BlockTypes.Todo, id, keys[3], RichText.Plain(L.T("welcome.todo2"))),
+            Ops.CreateBlock(BlockTypes.Todo, id, keys[4], RichText.Plain(L.T("welcome.todo3"))),
         };
-        var child = Ops.CreatePage(id, keys[5], "Ideas", "💡");
+        var child = Ops.CreatePage(id, keys[5], L.T("welcome.ideas"), "💡");
         ops.Add(child);
         editor.Commit(ops);
         return id;

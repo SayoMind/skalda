@@ -1,4 +1,5 @@
 using Kerno.ViewModels;
+using Kerno.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -21,7 +22,7 @@ internal sealed class DialogService : IDialogService
             Title = title,
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = confirmText,
-            CloseButtonText = "Cancel",
+            CloseButtonText = L.T("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
@@ -36,8 +37,8 @@ internal sealed class DialogService : IDialogService
             XamlRoot = Root,
             Title = title,
             Content = box,
-            PrimaryButtonText = "OK",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.T("common.ok"),
+            CloseButtonText = L.T("common.cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text : null;
@@ -51,7 +52,7 @@ internal sealed class DialogService : IDialogService
             SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
             SuggestedFileName = string.Concat(suggestedName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)),
         };
-        picker.FileTypeChoices.Add(extension.TrimStart('.').ToUpperInvariant() + " file", [extension]);
+        picker.FileTypeChoices.Add(L.T("dialog.fileSuffix", extension.TrimStart('.').ToUpperInvariant()), [extension]);
         var result = await picker.PickSaveFileAsync();
         return result?.Path;
     }
@@ -65,8 +66,8 @@ internal sealed class DialogService : IDialogService
             XamlRoot = Root,
             Title = title,
             Content = list,
-            PrimaryButtonText = "OK",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.T("common.ok"),
+            CloseButtonText = L.T("common.cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
         var doubleTapped = false;

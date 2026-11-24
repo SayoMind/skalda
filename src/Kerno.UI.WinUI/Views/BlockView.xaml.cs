@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Kerno.Core.Localization;
 using Kerno.Core.Editing;
 using Kerno.Core.Model;
 using Kerno.UI.WinUI.Helpers;
@@ -39,8 +40,17 @@ public sealed partial class BlockView : UserControl
     public BlockView()
     {
         InitializeComponent();
-        Loaded += (_, _) => { _host = FindHost(); _host?.Register(this); };
-        Unloaded += (_, _) => _host?.Unregister(this);
+        Loaded += (_, _) =>
+        {
+            _host = FindHost();
+            _host?.Register(this);
+            if (Editor is { } ed) { _stacked = ed.Main.Metrics.StackColumns; ed.Main.PropertyChanged += Main_PropertyChanged; }
+        };
+        Unloaded += (_, _) =>
+        {
+            _host?.Unregister(this);
+            if (Editor is { } ed) ed.Main.PropertyChanged -= Main_PropertyChanged;
+        };
     }
 
     public BlockViewModel? Block
@@ -144,8 +154,8 @@ public sealed partial class BlockView : UserControl
     public Thickness ChildIndent(bool isColumn, bool isSynced) => new(isColumn || isSynced ? 0 : 24, 0, 0, 0);
     public string PlaceholderFor(bool focused, string placeholder, bool heading) => focused || heading ? placeholder : "";
     public string DatabaseHint(bool db) => db ? "  · open to see its rows" : "";
-    public string FileLabel(string name, bool has) => has ? name : "No file yet";
-    public string FileButtonText(bool has) => has ? "Open" : "Upload…";
+    public string FileLabel(string name, bool has) => has ? name : L.T("block.noFile");
+    public string FileButtonText(bool has) => has ? L.T("common.open") : L.T("block.upload");
     public string BookmarkHost(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
 
     private PageEditorView? FindHost()
@@ -614,16 +624,39 @@ public sealed partial class BlockView : UserControl
 
     // ------------------------------------------------------------------ columns and tables (built in code)
 
+    private bool _stacked;
+
+    /// <summary>Narrow windows stack the columns of a column block vertically instead of squeezing them side by side.</summary>
+    private void Main_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(Kerno.ViewModels.MainViewModel.Metrics) || Editor is not { } ed) return;
+        var stack = ed.Main.Metrics.StackColumns;
+        if (stack == _stacked) return;
+        _stacked = stack;
+        RebuildColumns();
+    }
+
     private void RebuildColumns()
     {
         if (Block is not { IsColumnList: true } || ColumnsGrid is null) return;
+        var stack = Editor?.Main.Metrics.StackColumns == true;
+        _stacked = stack;
         ColumnsGrid.Children.Clear();
         ColumnsGrid.ColumnDefinitions.Clear();
+        ColumnsGrid.RowDefinitions.Clear();
         for (var i = 0; i < Block.Children.Count; i++)
         {
-            ColumnsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var col = new BlockView { Block = Block.Children[i] };
-            Grid.SetColumn(col, i);
+            if (stack)
+            {
+                ColumnsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(col, i);
+            }
+            else
+            {
+                ColumnsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(col, i);
+            }
             ColumnsGrid.Children.Add(col);
         }
     }
@@ -685,11 +718,11 @@ public sealed partial class BlockView : UserControl
             i.Click += (_, _) => action();
             return i;
         }
-        BlockMenu.Items.Add(Item("Delete", "", () => ed.Delete(b)));
-        BlockMenu.Items.Add(Item("Duplicate", "", () => ed.Duplicate(b)));
+        BlockMenu.Items.Add(Item(L.T("common.delete"), "", () => ed.Delete(b)));
+        BlockMenu.Items.Add(Item(L.T("block.duplicate"), "", () => ed.Duplicate(b)));
         if (b.IsText)
         {
-            var turn = new MenuFlyoutSubItem { Text = "Turn into", Icon = new FontIcon { Glyph = "" } };
+            var turn = new MenuFlyoutSubItem { Text = L.T("block.turnInto"), Icon = new FontIcon { Glyph = "" } };
             foreach (var k in BlockCatalog.TurnInto)
             {
                 var item = new MenuFlyoutItem { Text = k.Label };
@@ -698,12 +731,12 @@ public sealed partial class BlockView : UserControl
             }
             BlockMenu.Items.Add(turn);
         }
-        var color = new MenuFlyoutSubItem { Text = "Color", Icon = new FontIcon { Glyph = "" } };
+        var color = new MenuFlyoutSubItem { Text = L.T("block.color"), Icon = new FontIcon { Glyph = "" } };
         foreach (var c in BlockCatalog.Colors)
         {
             foreach (var variant in c == "default" ? [c] : new[] { c, c + "_background" })
             {
-                var item = new MenuFlyoutItem { Text = variant.Replace("_", " "), Background = Bind.BlockBackground(variant, false) };
+                var item = new MenuFlyoutItem { Text = ColorLabel(variant), Background = Bind.BlockBackground(variant, false) };
                 if (Bind.BlockForeground(variant) is { } fg) item.Foreground = fg;
                 item.Click += (_, _) => ed.SetColor(b, variant);
                 color.Items.Add(item);
@@ -711,9 +744,14 @@ public sealed partial class BlockView : UserControl
         }
         BlockMenu.Items.Add(color);
         BlockMenu.Items.Add(new MenuFlyoutSeparator());
-        BlockMenu.Items.Add(Item("Move up", "", () => ed.MoveBlock(b, -1, 0)));
-        BlockMenu.Items.Add(Item("Move down", "", () => ed.MoveBlock(b, 1, 0)));
+        BlockMenu.Items.Add(Item(L.T("block.moveUp"), "", () => ed.MoveBlock(b, -1, 0)));
+        BlockMenu.Items.Add(Item(L.T("block.moveDown"), "", () => ed.MoveBlock(b, 1, 0)));
     }
+
+    private static string ColorLabel(string variant) =>
+        variant.EndsWith("_background", StringComparison.Ordinal)
+            ? L.T("color.background", L.T("color." + variant[..^"_background".Length]))
+            : L.T("color." + variant);
 
     private void Handle_DragStarting(UIElement sender, DragStartingEventArgs args)
     {

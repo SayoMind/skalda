@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Kerno.Core.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kerno.Core.Editing;
@@ -56,12 +57,21 @@ public sealed partial class PageTabViewModel : ObservableObject
     [ObservableProperty] public partial bool IsEmpty { get; set; }
     [ObservableProperty] public partial string Placeholder { get; set; } = "";
 
-    public string DisplayTitle => Title.Length == 0 ? "Untitled" : Title;
+    public string DisplayTitle => Title.Length == 0 ? L.T("common.untitled") : Title;
     public bool HasIcon => Icon is { Length: > 0 };
     public bool HasCover => Cover is { Length: > 0 };
     public string DisplayIcon => HasIcon && !Icon!.StartsWith("asset:", StringComparison.Ordinal) ? Icon! : IsDatabase ? "🗃️" : "📄";
 
+    public MainViewModel Main => _main;
+
     private PageMeta Meta => _main.Workspace.Blocks.GetPageMeta(PageId) ?? PageMeta.Default;
+
+    /// <summary>Re-translates what this tab shows (title fallback, breadcrumbs, placeholders) after a language switch.</summary>
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(DisplayTitle));
+        Refresh();
+    }
 
     /// <summary>Reloads everything from the vault. Returns false when the page is gone (trashed/purged).</summary>
     public bool Refresh()
@@ -88,7 +98,7 @@ public sealed partial class PageTabViewModel : ObservableObject
             foreach (var b in path)
             {
                 var bm = ws.Blocks.GetPageMeta(b.Id) ?? PageMeta.Default;
-                Breadcrumbs.Add(new BreadcrumbItem(b.Id, bm.Title.Length == 0 ? "Untitled" : bm.Title,
+                Breadcrumbs.Add(new BreadcrumbItem(b.Id, bm.Title.Length == 0 ? L.T("common.untitled") : bm.Title,
                     bm.Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : b.Type == BlockTypes.Database ? "🗃️" : "📄",
                     b.Id != path[^1].Id));
             }
@@ -163,14 +173,14 @@ public sealed partial class PageTabViewModel : ObservableObject
     [RelayCommand]
     private async Task UploadCover()
     {
-        var path = await _main.Dialogs.PickFileAsync("Choose a cover image", BlockEditor.PageEditorViewModel.ImageExtensions);
+        var path = await _main.Dialogs.PickFileAsync(L.T("dialog.chooseCover"), BlockEditor.PageEditorViewModel.ImageExtensions);
         if (path is null) return;
         try
         {
             var asset = _main.Workspace.Assets.Import(path);
             SetMeta(m => m with { Cover = asset.Reference, CoverOffset = 0.5 }, "Change cover");
         }
-        catch (IOException ex) { _main.ShowError($"Could not import the image: {ex.Message}"); }
+        catch (IOException ex) { _main.ShowError(L.T("error.importImage", ex.Message)); }
     }
 
     private void SetMeta(Func<PageMeta, PageMeta> change, string label)

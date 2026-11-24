@@ -13,11 +13,13 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 5. Database UI (6 views) | ✅ Done (2026-11-23) |
 | 6. Notion compatibility | ✅ Done (2026-11-23) |
 | 7. Test, audit, release build in `./dist` | ✅ Done (2026-11-23) |
+| 8. Settings hub, 12-language i18n, adaptive layout, installer (`v0.1.0-pre-alpha.1`) | ✅ Done (2026-11-24) |
 
-## Handoff and open items (2026-11-23, tag `v0.0.1-mvp`)
+## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
-All seven planned stages are done and committed; **no task is half-finished**. The working tree was clean at
-the tag, 318 tests were green, and the Release build in `dist/Kerno` is not committed (rebuild it, see below).
+All eight stages are done; **no task is half-finished**. At the release 592 tests were green (Debug build, the run
+that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 36 are the layout audit matrix).
+`dist/` is not committed: `scripts/release-milestone.ps1` rebuilds the app, the zip and the installer.
 
 **Set up on another PC**
 - Windows 10 1809+ or Windows 11, .NET SDK 10.0.404 (a `global.json` is not used, newer 10.x should do),
@@ -29,7 +31,7 @@ the tag, 318 tests were green, and the Release build in `dist/Kerno` is not comm
 - Opt-in probes: `KERNO_PERF=1` (view-model `PerfProbe`, vault size with `KERNO_PERF_BLOCKS/ROWS/PAGES`,
   keep the vault with `KERNO_PERF_VAULT=<new folder>`), `KERNO_PERF_VAULT=<folder> --filter PerfUiProbe`,
   `KERNO_SCREENSHOTS=1` (screenshot probes, written to `%TEMP%\kerno-ui-screenshots`).
-- Git author is set per repository (`Sayo Mind`); commits end with a `Co-Authored-By` line.
+- Git author is set per repository; commits end with a `Co-Authored-By` line.
 
 **Not done (ideas for a next round, none is blocking)**
 - *Checks by hand:* drag-and-drop (tree, blocks, board cards, file drop); a screen reader (Narrator/NVDA);
@@ -42,9 +44,88 @@ the tag, 318 tests were green, and the Release build in `dist/Kerno` is not comm
 - *Notion:* CSV import loses relation, rollup, formula and person types; Notion-hosted files in API JSON become
   bookmarks (offline app); Markdown export drops underline and writes toggles as bullets (use the Kerno backup).
 - *Performance:* a database query still reads all rows (about 85 ms per 5,000); only the display is paged.
-- *Release:* no installer, no code signing, no auto-update. `dist/` is a portable folder.
+- *Release:* no code signing (SmartScreen may warn), no auto-update. The installer is a web bootstrapper: it needs the release
+  page to be downloadable without signing in, so a **private** repository only works for people who download the zip in a
+  browser and run `Kerno.Setup.exe --payload <zip>`. GitHub's `releases/latest/download/...` skips pre-releases.
+- *Stage 8 gaps:* translations were written with AI assistance and are not reviewed by native speakers; the 8K/16K layouts are
+  simulated (no physical 8K/16K display, no FPS measurement); accounts / LAN collaboration / reminders / AI assistant only store
+  preferences; the portable-archive fallback of `release-milestone.ps1` for git/gh was written but not exercised (both were installed);
+  raw system exception texts and undo labels are not translated.
+- *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 8 — Settings, localization, adaptive layout, installer ✅ (2026-11-24, `v0.1.0-pre-alpha.1`)
+
+**Toolchain note:** the PC had no .NET SDK (only the runtime); .NET SDK 10.0.404 was installed with
+`winget install Microsoft.DotNet.SDK.10`. Git 2.56 and GitHub CLI 2.105 were already present.
+
+**1. Settings hub** (`Kerno.ViewModels/Settings/SettingsViewModel`, `Views/SettingsView`)
+- Overlay over the window (like search/trash), so open tabs are never touched. Opens from the sidebar button and
+  `Ctrl+,` (raw key 188: it has no `VirtualKey` name), `Esc` closes. Left menu with the 8 categories; below 760 DIPs the menu
+  becomes a drop-down and the panel fills the window.
+- All values live in `AppSettings` (`settings.json`): `language`, `appearance`, `account`, `backup`, `collaboration`,
+  `calendar`, `ai`. Each setter saves at once through `MainViewModel.SaveSettings()` and applies at once.
+- **Functional:** language, theme, density, text-width limit, start-collapsed sidebar, backup now / on start
+  (`BackupService`: Kerno archive of all root pages, interval + retention, runs 5 s after start), backup folder,
+  open/create vault, imports. **Stored only (feature missing):** accounts and domain, LAN collaboration, calendars and
+  reminders, AI assistant; the page shows an info bar saying so.
+
+**2. Localization** (`Kerno.Core/Localization`)
+- `ILocalizationService` + `LocalizationService`: embedded JSON dictionaries (`Strings/<tag>.json`, 489 keys), plain keys and
+  plural objects (CLDR categories), fallback to en-US, culture-aware dates/numbers/file sizes, Arabic uses the Gregorian calendar.
+  `L` is the ambient accessor for code without an instance (`L.T("key")`, `L.Plural("key", n)`); the app sets `L.Service` at startup.
+- XAML uses the attached properties in `Helpers/Loc.cs` (`h:Loc.Text|Content|Header|Placeholder|Tooltip|AutomationName="key"`).
+  Elements are tracked weakly and re-translated on `LanguageChanged`; view models re-translate what they hold and raise
+  `LocalizationRefreshed` (database views, which are built in code, rebuild on it).
+- Language is `auto` by default (the system language is detected at every start; `zh-TW`→`zh-CN`, `pt-PT`→`pt-BR`,
+  anything unknown→`en-US`). `--language <tag>` / `KERNO_LANGUAGE` override it for one run (UI tests use `en-US`).
+- Arabic: `RootGrid.FlowDirection = RightToLeft`; the title bar stays left-to-right (caption buttons stay on the right);
+  the splitter drag direction is inverted.
+- **Guards:** `DictionaryTests` (12 languages: same keys as en-US, no empty values, same `{n}` placeholders, right plural
+  categories), `PluralTests`, `LocalizationCoverageTests` (every `L.T`/`h:Loc` key exists; no literal user text in XAML;
+  no literal messages in `ShowError`/dialogs).
+- Not translated by design: page/database names typed by the user, undo-history labels, raw system exception texts.
+
+**3. Adaptive layout** (`Kerno.ViewModels/Layout/AdaptiveLayoutManager`)
+- Breakpoints in DIPs (Windows scaling is already folded in): **Compact** < 1366 wide or < 760 high; **Standard** < 2200;
+  **Expanded** < 3200; **Ultra** ≥ 3200. Above 3840 DIPs the root is magnified (`UiZoom` = width/3840, max 4) so an 8K/16K screen
+  at low scaling is not microscopic. `MainViewModel.Metrics` is bound by the views.
+- Compact: floating sidebar (closes after a choice; not saved as the preference), database toolbar in a `CommandBar` with
+  dynamic overflow on its own row, first table column frozen (translate transform on scroll), column blocks stack under
+  1100 DIPs. All sizes: min click target 32×32 (implicit styles for `Button`/`ToggleButton`/Accent), text column limited to
+  900/1000/1100 unless *Full width* or the limit is turned off.
+- Vector only: the title-bar logo is a `PathIcon`; icons are `FontIcon`. (The `.ico` is only the window/taskbar icon.)
+- Virtualization/FPS: unchanged mechanism (virtualized block list, tables/boards/lists realize at most 50 rows per group
+  and offer "Load more"), so realized controls do not grow with the viewport. No FPS measurement was done at 8K/16K.
+- Initial window is 1440×900 DIPs, capped at 95% of the work area.
+
+**Layout audit and UI tests**
+- `--viewport WxH@S` (physical pixels, scale in %) simulates a screen; `--audit-out <file>` walks the live visual tree on every
+  screen (pages, 6 database views, 8 settings pages, search, trash, floating sidebar) and writes JSON, then exits
+  (`Services/LayoutAuditRunner`). Checks: `OFFSCREEN`, `CLIPPED_TEXT`, `CLIPPED_BY_PARENT`, `TRIMMED_UI_TEXT`, `OVERLAP`, `SMALL_TARGET`.
+- `ResolutionAuditTests` runs it at 1024×600, 1280×720, 1920×1080, 3840×2160, 7680×4320, 15360×8640 at DPI 100–400% and in
+  ru/de/ar/ja/fr: 36 tests, zero findings. The seeded vault has a Tasks database in all six views and a page with
+  most block types, three columns and a table. `KERNO_SEED_AUDIT=1` writes that vault to `%TEMP%\kerno-audit-seed`.
+- Bugs this audit found and fixed: tab titles clipped without an ellipsis (StackPanel instead of Grid), settings menu text cut
+  in Russian, table/cell buttons 30 px high, accent buttons 27 px high, the TabView "+" button 24 px high, OS-language
+  "On/Off" labels on toggles (hidden).
+- **Honest limit:** 7680×4320 and 15360×8640 are simulated layouts (the window is a normal one); nothing was rendered on an
+  8K/16K display.
+
+**4. Installer and release** (`src/Kerno.Setup`, `scripts/release-milestone.ps1`)
+- `Kerno.Setup.exe`: WinForms, self-contained single file, about 47 MB. Downloads `Kerno-v<ver>-win-x64.zip` from the release,
+  verifies SHA-256 (baked in at build time), extracts to a staging folder and swaps it in (the old version comes back if the swap
+  fails), copies itself as the uninstaller, adds Desktop/Start-menu shortcuts and an HKCU "Apps & features" entry. Refuses
+  system and personal folders, protects against zip-slip, only https (or loopback) downloads. Per-user, no UAC.
+  CLI: `--silent --dir --payload --sha256 --no-launch --uninstall --lang --log`.
+- `Kerno.Setup.Tests`: 21 tests (engine against a fake package in temp folders and a temp registry key, a local HTTP server, the
+  real exe's exit codes).
+- Release script steps and safety: see its header. `-NoPublish` builds everything without touching git.
+
+**Tests at the end of this stage:** Core 343, ViewModels 156, Setup 21, UI 72 — 592 green. The release dry run (`-NoPublish`)
+built the 105 MB app zip and the 46.9 MB installer; the installer was run silently on that zip and the installed `Kerno.exe` passed the
+layout audit; the uninstall removed it.
 
 ## Stage 7 — Test, audit, release build ✅ (2026-11-23)
 

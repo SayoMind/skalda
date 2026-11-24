@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Kerno.Core.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kerno.Core.Model;
@@ -26,7 +27,7 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty] public partial bool IsOpen { get; set; }
     [ObservableProperty] public partial string Query { get; set; } = "";
     [ObservableProperty] public partial int SelectedIndex { get; set; } = -1;
-    [ObservableProperty] public partial string Heading { get; set; } = "Recent";
+    [ObservableProperty] public partial string Heading { get; set; } = L.T("search.recent");
     [ObservableProperty] public partial bool IncludeTrash { get; set; }
     [ObservableProperty] public partial bool HasNoResults { get; set; }
 
@@ -49,7 +50,7 @@ public sealed partial class SearchViewModel : ObservableObject
         var ws = _main.Workspace;
         if (string.IsNullOrWhiteSpace(Query))
         {
-            Heading = "Recent";
+            Heading = L.T("search.recent");
             foreach (var id in _main.RecentPages)
             {
                 var b = ws.Blocks.Get(id);
@@ -60,13 +61,13 @@ public sealed partial class SearchViewModel : ObservableObject
         }
         else
         {
-            Heading = "Results";
+            Heading = L.T("search.results");
             foreach (var hit in ws.Search.Search(Query, new SearchOptions(Limit: 30, IncludeTrash: IncludeTrash)))
             {
                 var m = ws.Blocks.GetPageMeta(hit.PageId) ?? PageMeta.Default;
                 var type = ws.Blocks.Get(hit.PageId, includeDeleted: true)?.Type ?? BlockTypes.Page;
                 Results.Add(new SearchResultViewModel(hit.PageId, Display(hit.PageTitle), IconOf(m.Icon, type),
-                    (hit.IsDeleted ? "Trash · " : "") + PathOf(hit.PageId), hit.IsTitleMatch ? [] : SplitSnippet(hit.Snippet)));
+                    (hit.IsDeleted ? L.T("search.inTrash") + " · " : "") + PathOf(hit.PageId), hit.IsTitleMatch ? [] : SplitSnippet(hit.Snippet)));
             }
         }
         SelectedIndex = Results.Count > 0 ? 0 : -1;
@@ -98,7 +99,7 @@ public sealed partial class SearchViewModel : ObservableObject
         SelectedIndex = Math.Clamp(SelectedIndex + delta, 0, Results.Count - 1);
     }
 
-    private static string Display(string title) => title.Length == 0 ? "Untitled" : title;
+    private static string Display(string title) => title.Length == 0 ? L.T("common.untitled") : title;
 
     private static string IconOf(string? icon, string type) =>
         icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : type == BlockTypes.Database ? "🗃️" : "📄";
