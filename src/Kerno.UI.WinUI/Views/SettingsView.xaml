@@ -268,16 +268,7 @@
                             </StackPanel>
 
                             <!-- ============ 3. Accounts and domain ============ -->
-                            <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsAccounts), Mode=OneWay}">
-                                <TextBlock h:Loc.Text="acc.profile" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBox AutomationProperties.AutomationId="DisplayNameBox" h:Loc.Header="acc.displayName" Text="{x:Bind Vm.DisplayName, Mode=TwoWay}" MaxWidth="420" HorizontalAlignment="Left" Width="420" />
-                                <TextBox AutomationProperties.AutomationId="EmailBox" h:Loc.Header="acc.email" Text="{x:Bind Vm.Email, Mode=TwoWay}" MaxWidth="420" HorizontalAlignment="Left" Width="420" />
-                                <TextBox AutomationProperties.AutomationId="DomainBox" h:Loc.Header="acc.domain" Text="{x:Bind Vm.Domain, Mode=TwoWay}" MaxWidth="420" HorizontalAlignment="Left" Width="420" />
-                                <StackPanel Spacing="4">
-                                    <TextBlock h:Loc.Text="acc.mode" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock h:Loc.Text="acc.modeLocal" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </StackPanel>
+                            <views:AccountsPanel x:Name="AccountsHost" Visibility="{x:Bind h:Bind.Visible(Vm.IsAccounts), Mode=OneWay}" />
 
                             <!-- ============ 4. Storage and backups ============ -->
                             <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsStorage), Mode=OneWay}">

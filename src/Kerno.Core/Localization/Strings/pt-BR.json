@@ -27,27 +27,47 @@
   "common.page": "Página",
   "common.previous": "Anterior",
   "common.next": "Próximo",
-
   "unit.bytes": "{0} B",
   "unit.kb": "KB",
   "unit.mb": "MB",
   "unit.gb": "GB",
   "unit.tb": "TB",
-
-  "count.pages": { "one": "{0} página", "other": "{0} páginas" },
-  "count.databases": { "one": "{0} banco de dados", "other": "{0} bancos de dados" },
-  "count.rows": { "one": "{0} linha", "other": "{0} linhas" },
-  "count.files": { "one": "{0} arquivo", "other": "{0} arquivos" },
-  "count.items": { "one": "{0} item", "other": "{0} itens" },
-  "time.minutesAgo": { "one": "há {0} minuto", "other": "há {0} minutos" },
-  "time.hoursAgo": { "one": "há {0} hora", "other": "há {0} horas" },
-  "time.daysAgo": { "one": "há {0} dia", "other": "há {0} dias" },
+  "count.pages": {
+    "one": "{0} página",
+    "other": "{0} páginas"
+  },
+  "count.databases": {
+    "one": "{0} banco de dados",
+    "other": "{0} bancos de dados"
+  },
+  "count.rows": {
+    "one": "{0} linha",
+    "other": "{0} linhas"
+  },
+  "count.files": {
+    "one": "{0} arquivo",
+    "other": "{0} arquivos"
+  },
+  "count.items": {
+    "one": "{0} item",
+    "other": "{0} itens"
+  },
+  "time.minutesAgo": {
+    "one": "há {0} minuto",
+    "other": "há {0} minutos"
+  },
+  "time.hoursAgo": {
+    "one": "há {0} hora",
+    "other": "há {0} horas"
+  },
+  "time.daysAgo": {
+    "one": "há {0} dia",
+    "other": "há {0} dias"
+  },
   "time.justNow": "agora mesmo",
   "time.yesterday": "ontem",
-
   "status.storageReady": "Armazenamento local pronto · SQLite {0} · FTS5 {1}",
   "status.storageUnavailable": "Armazenamento local indisponível: {0}",
-
   "error.undoRedo": "Não foi possível desfazer ou refazer: {0}",
   "error.importFailed": "Falha na importação: {0}",
   "error.exportFailed": "Falha na exportação: {0}",
@@ -71,7 +91,6 @@
   "export.html": "HTML (.zip)",
   "export.kerno": "Backup do Kerno (.zip, sem perdas)",
   "export.notionApi": "JSON da API do Notion (.json)",
-
   "welcome.page": "Primeiros passos",
   "welcome.intro": "Boas-vindas ao Kerno — suas anotações ficam nesta pasta, totalmente offline.",
   "welcome.try": "Experimente",
@@ -79,7 +98,6 @@
   "welcome.todo2": "Pesquise tudo com Ctrl+P",
   "welcome.todo3": "Arraste páginas na barra lateral para reordenar ou aninhar",
   "welcome.ideas": "Ideias",
-
   "shell.toggleSidebar": "Mostrar/ocultar barra lateral (Ctrl+\\)",
   "shell.searchTip": "Pesquisar (Ctrl+P)",
   "shell.undo": "Desfazer",
@@ -109,14 +127,12 @@
   "shell.moveBelow": "Mover para baixo",
   "shell.moveInside": "Mover para dentro",
   "shell.settingsTip": "Configurações (Ctrl+,)",
-
   "search.placeholder": "Pesquisar páginas e conteúdo…",
   "search.includeTrash": "Incluir lixeira",
   "search.noResults": "Nenhum resultado",
   "search.recent": "Recentes",
   "search.results": "Resultados",
   "search.inTrash": "Lixeira",
-
   "trash.close": "Fechar lixeira",
   "trash.filter": "Filtrar por título",
   "trash.deleteForever": "Excluir permanentemente",
@@ -127,8 +143,10 @@
   "trash.confirmItem.title": "Excluir permanentemente?",
   "trash.confirmItem.body": "“{0}” e tudo dentro dele serão excluídos permanentemente. Isso não pode ser desfeito.",
   "trash.confirmEmpty.title": "Esvaziar a lixeira?",
-  "trash.confirmEmpty.body": { "one": "{0} item será excluído permanentemente. Isso não pode ser desfeito.", "other": "{0} itens serão excluídos permanentemente. Isso não pode ser desfeito." },
-
+  "trash.confirmEmpty.body": {
+    "one": "{0} item será excluído permanentemente. Isso não pode ser desfeito.",
+    "other": "{0} itens serão excluídos permanentemente. Isso não pode ser desfeito."
+  },
   "page.changeCover": "Alterar capa",
   "page.uploadImage": "Enviar imagem",
   "page.options": "Opções da página",
@@ -146,7 +164,6 @@
   "page.addCover": "Adicionar capa",
   "page.title": "Título da página",
   "page.addProperty": "Adicionar uma propriedade",
-
   "block.addBelow": "Adicionar bloco abaixo",
   "block.addBelowTip": "Clique para adicionar um bloco abaixo",
   "block.options": "Opções do bloco",
@@ -195,7 +212,6 @@
   "ph.quote": "Citação vazia",
   "ph.callout": "Digite algo…",
   "ph.default": "Digite “/” para comandos",
-
   "blockgroup.basic": "Básicos",
   "blockgroup.advanced": "Avançados",
   "blockgroup.database": "Banco de dados",
@@ -254,7 +270,6 @@
   "blockkind.file.desc": "Anexe um arquivo do seu computador.",
   "blockkind.bookmark": "Favorito da web",
   "blockkind.bookmark.desc": "Salve um link para uma página da web.",
-
   "db.gone": "Este banco de dados está na lixeira ou foi excluído.",
   "db.view.table": "Tabela",
   "db.view.board": "Quadro",
@@ -406,7 +421,6 @@
   "op.onOrBefore": "é igual ou anterior a",
   "op.onOrAfter": "é igual ou posterior a",
   "op.within": "está dentro de",
-
   "settings.title": "Configurações",
   "settings.close": "Fechar configurações",
   "settings.categories": "Categorias de configurações",
@@ -420,7 +434,6 @@
   "cat.calendar": "Calendários e notificações",
   "cat.ai": "Assistente de IA",
   "cat.about": "Sobre e licenças",
-
   "gen.language": "Idioma da interface",
   "gen.languageDesc": "A interface muda na hora e suas abas abertas continuam como estão.",
   "gen.languageSearch": "Pesquisar idiomas",
@@ -434,7 +447,6 @@
   "gen.direction": "Direção do texto",
   "gen.ltr": "Da esquerda para a direita",
   "gen.rtl": "Da direita para a esquerda (o layout é espelhado)",
-
   "app.theme": "Tema",
   "app.themeDesc": "Aplica-se imediatamente a todas as abas abertas.",
   "app.density": "Densidade da interface",
@@ -448,19 +460,20 @@
   "layout.standard": "Padrão",
   "layout.expanded": "Expandido",
   "layout.ultra": "Ultralargo / 8K+",
-
   "acc.profile": "Perfil local",
   "acc.displayName": "Nome de exibição",
   "acc.email": "E-mail",
   "acc.domain": "Organização / domínio",
   "acc.mode": "Login",
   "acc.modeLocal": "Sem login: tudo fica neste computador",
-
   "sto.vault": "Cofre atual",
   "sto.openVault": "Abrir ou criar cofre…",
   "sto.autoBackup": "Fazer backup automaticamente ao iniciar",
   "sto.interval": "Fazer backup no máximo a cada",
-  "sto.intervalDays": { "one": "{0} dia", "other": "{0} dias" },
+  "sto.intervalDays": {
+    "one": "{0} dia",
+    "other": "{0} dias"
+  },
   "sto.keep": "Backups a manter",
   "sto.folder": "Pasta de backups",
   "sto.backupNow": "Fazer backup agora",
@@ -469,13 +482,11 @@
   "sto.backupDone": "Backup salvo em {0}",
   "sto.backupFailed": "Falha no backup: {0}",
   "sto.backupFormat": "Um backup é um arquivo Kerno (.zip) sem perdas com todas as páginas e bancos de dados.",
-
   "p2p.enable": "Permitir colaboração na rede local",
   "p2p.deviceName": "Nome do dispositivo",
   "p2p.port": "Porta",
   "p2p.discoverable": "Visível para outros dispositivos da rede",
   "p2p.pairing": "Exigir um código de pareamento",
-
   "cal.weekStart": "Primeiro dia da semana",
   "cal.clock": "Formato de hora",
   "cal.clock12": "12 horas",
@@ -483,11 +494,13 @@
   "cal.notifications": "Mostrar lembretes",
   "cal.sound": "Tocar um som",
   "cal.reminderLead": "Lembrar antes de um evento",
-  "cal.minutes": { "one": "{0} minuto", "other": "{0} minutos" },
+  "cal.minutes": {
+    "one": "{0} minuto",
+    "other": "{0} minutos"
+  },
   "day.monday": "Segunda-feira",
   "day.sunday": "Domingo",
   "day.saturday": "Sábado",
-
   "ai.enable": "Ativar o assistente de IA",
   "ai.provider": "Provedor",
   "ai.providerLocal": "Modelo local neste computador",
@@ -496,7 +509,6 @@
   "ai.model": "Nome do modelo",
   "ai.sendContent": "Permitir o envio do conteúdo das páginas ao modelo",
   "ai.privacy": "Nada é enviado a lugar nenhum a menos que você ative isto e o recurso esteja disponível.",
-
   "about.version": "Versão {0}",
   "about.runtime": "Runtime: {0}",
   "about.os": "Sistema: {0}",
@@ -504,7 +516,6 @@
   "about.ai": "O Kerno é desenvolvido com a ajuda de IA (Claude). O código é verificado por testes, não por uma equipe de pessoas; trate-o como software experimental.",
   "about.license": "O Kerno ainda não tem arquivo de licença. Componentes de terceiros e suas licenças:",
   "about.third": "Windows App SDK — MIT\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — domínio público\nFlaUI (somente testes) — MIT",
-
   "block.addRow": "+ Linha",
   "block.addColumn": "+ Coluna",
   "db.err.notNumber": "“{0}” não é um número.",
@@ -563,5 +574,86 @@
   "thm.contrastOk": "WCAG AA passed",
   "thm.contrastFail": "below WCAG AA (4.5:1)",
   "thm.delete": "Delete theme",
-  "thm.on": "Gradient on"
+  "thm.on": "Gradient on",
+  "id.statusNone": "Not signed in",
+  "id.statusLocal": "Local profile: {0}",
+  "id.statusDomain": "Domain user {0}",
+  "id.sidebarTip": "Profile and sign-in",
+  "id.current": "Current user",
+  "id.signOut": "Sign out",
+  "id.newLocal": "New local profile",
+  "id.name": "Name",
+  "id.nickname": "Display nickname",
+  "id.avatar": "Avatar (emoji)",
+  "id.pin": "PIN (optional)",
+  "id.create": "Create profile",
+  "id.keyInfo": "An Ed25519 key pair is created for the profile. The private key is protected by Windows (DPAPI) and signs your edits.",
+  "id.domainSection": "Domain sign-in (Samba AD / Windows AD)",
+  "id.domainJoined": "This PC is joined to the domain {0}.",
+  "id.domainNotJoined": "This PC is not joined to a domain. You can still sign in with domain credentials if the domain controller is reachable.",
+  "id.useWindows": "Sign in as the current Windows user",
+  "id.manualHeader": "Sign in with domain credentials",
+  "id.login": "Login (user@domain.local or DOMAIN\\user)",
+  "id.password": "Password",
+  "id.signInDomain": "Sign in",
+  "id.passwordNote": "The password is only checked by the domain and is never stored.",
+  "id.profiles": "Profiles on this PC",
+  "id.switch": "Switch",
+  "id.pinPrompt": "PIN of {0}",
+  "id.deleteConfirm": "Delete the profile {0}? Its signing key will be lost.",
+  "id.local": "Local",
+  "id.domain": "Domain",
+  "id.groups": "Groups: {0}",
+  "id.sid": "SID: {0}",
+  "id.isCurrent": "current",
+  "id.signedIn": "Signed in as {0}.",
+  "cmt.title": "Comments",
+  "cmt.addToBlock": "Comment on block",
+  "cmt.addToSelection": "Comment on selection",
+  "cmt.placeholder": "Write a comment…",
+  "cmt.reply": "Reply",
+  "cmt.send": "Send",
+  "cmt.edit": "Edit",
+  "cmt.save": "Save",
+  "cmt.delete": "Delete",
+  "cmt.resolve": "Resolve",
+  "cmt.reopen": "Reopen",
+  "cmt.showResolved": "Show resolved",
+  "cmt.statusOpen": "Open",
+  "cmt.statusResolved": "Resolved",
+  "cmt.resolvedBy": "Resolved by {0}",
+  "cmt.none": "No comments on this page yet.",
+  "cmt.edited": "edited {0}",
+  "cmt.deleted": "comment deleted",
+  "cmt.detached": "The commented text was removed",
+  "cmt.wholeBlock": "Whole block",
+  "cmt.react": "React",
+  "cmt.badgeTip": "Comment threads: {0}",
+  "cmt.selectFirst": "Select some text in the block first.",
+  "cmt.newThread": "New comment",
+  "cmt.openCount": "Open: {0}",
+  "cmt.by": "{0} · {1}",
+  "his.title": "Version history",
+  "his.author": "Author",
+  "his.allAuthors": "All authors",
+  "his.from": "From",
+  "his.to": "To",
+  "his.clearDates": "Clear dates",
+  "his.empty": "No changes recorded yet.",
+  "his.created": "Created",
+  "his.updated": "Edited",
+  "his.moved": "Moved",
+  "his.deleted": "Deleted",
+  "his.property": "Property changed",
+  "his.commented": "Commented",
+  "his.restoreBlock": "Restore this block to this version",
+  "his.restorePage": "Restore the whole page to this point",
+  "his.restoreConfirm": "Restore the whole page to its state at {0}? You can undo it with Ctrl+Z.",
+  "his.restored": "Restored.",
+  "his.nothing": "Nothing to restore: it is already in this state.",
+  "his.sigValid": "Signature valid",
+  "his.sigInvalid": "SIGNATURE INVALID",
+  "his.sigNone": "Unsigned",
+  "his.selectEntry": "Select an entry to see what changed.",
+  "his.legend": "Red: removed · Green: added"
 }

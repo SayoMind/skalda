@@ -77,9 +77,13 @@ public sealed partial class PageEditorViewModel : ObservableObject
     {
         _main = main;
         PageId = pageId;
+        Comments = new Collaboration.PageCommentsViewModel(main, pageId);
     }
 
     public string PageId { get; }
+
+    /// <summary>Comment threads of this page: the blocks mark commented fragments and show a badge from it.</summary>
+    public Collaboration.PageCommentsViewModel Comments { get; }
     public ObservableCollection<BlockViewModel> Blocks { get; } = [];
     public InlinePickerViewModel Slash { get; } = new();
     public InlinePickerViewModel Mention { get; } = new();

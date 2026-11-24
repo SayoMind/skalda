@@ -27,27 +27,39 @@
   "common.page": "페이지",
   "common.previous": "이전",
   "common.next": "다음",
-
   "unit.bytes": "{0}바이트",
   "unit.kb": "KB",
   "unit.mb": "MB",
   "unit.gb": "GB",
   "unit.tb": "TB",
-
-  "count.pages": { "other": "페이지 {0}개" },
-  "count.databases": { "other": "데이터베이스 {0}개" },
-  "count.rows": { "other": "행 {0}개" },
-  "count.files": { "other": "파일 {0}개" },
-  "count.items": { "other": "항목 {0}개" },
-  "time.minutesAgo": { "other": "{0}분 전" },
-  "time.hoursAgo": { "other": "{0}시간 전" },
-  "time.daysAgo": { "other": "{0}일 전" },
+  "count.pages": {
+    "other": "페이지 {0}개"
+  },
+  "count.databases": {
+    "other": "데이터베이스 {0}개"
+  },
+  "count.rows": {
+    "other": "행 {0}개"
+  },
+  "count.files": {
+    "other": "파일 {0}개"
+  },
+  "count.items": {
+    "other": "항목 {0}개"
+  },
+  "time.minutesAgo": {
+    "other": "{0}분 전"
+  },
+  "time.hoursAgo": {
+    "other": "{0}시간 전"
+  },
+  "time.daysAgo": {
+    "other": "{0}일 전"
+  },
   "time.justNow": "방금",
   "time.yesterday": "어제",
-
   "status.storageReady": "로컬 저장소 준비됨 · SQLite {0} · FTS5 {1}",
   "status.storageUnavailable": "로컬 저장소를 사용할 수 없음: {0}",
-
   "error.undoRedo": "실행 취소/다시 실행할 수 없습니다: {0}",
   "error.importFailed": "가져오기 실패: {0}",
   "error.exportFailed": "내보내기 실패: {0}",
@@ -71,7 +83,6 @@
   "export.html": "HTML (.zip)",
   "export.kerno": "Kerno 백업 (.zip, 무손실)",
   "export.notionApi": "Notion API JSON (.json)",
-
   "welcome.page": "시작하기",
   "welcome.intro": "Kerno에 오신 것을 환영합니다. 메모는 이 폴더에 저장되며 완전히 오프라인으로 동작합니다.",
   "welcome.try": "이렇게 해 보세요",
@@ -79,7 +90,6 @@
   "welcome.todo2": "Ctrl+P로 모든 것 검색하기",
   "welcome.todo3": "사이드바에서 페이지를 끌어 순서를 바꾸거나 중첩하기",
   "welcome.ideas": "아이디어",
-
   "shell.toggleSidebar": "사이드바 전환 (Ctrl+\\)",
   "shell.searchTip": "검색 (Ctrl+P)",
   "shell.undo": "실행 취소",
@@ -109,14 +119,12 @@
   "shell.moveBelow": "아래로 이동",
   "shell.moveInside": "안으로 이동",
   "shell.settingsTip": "설정 (Ctrl+,)",
-
   "search.placeholder": "페이지와 내용 검색…",
   "search.includeTrash": "휴지통 포함",
   "search.noResults": "결과 없음",
   "search.recent": "최근",
   "search.results": "결과",
   "search.inTrash": "휴지통",
-
   "trash.close": "휴지통 닫기",
   "trash.filter": "제목으로 필터링",
   "trash.deleteForever": "영구 삭제",
@@ -127,8 +135,9 @@
   "trash.confirmItem.title": "영구 삭제할까요?",
   "trash.confirmItem.body": "“{0}”과(와) 그 안의 모든 내용이 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "trash.confirmEmpty.title": "휴지통을 비울까요?",
-  "trash.confirmEmpty.body": { "other": "항목 {0}개가 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다." },
-
+  "trash.confirmEmpty.body": {
+    "other": "항목 {0}개가 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다."
+  },
   "page.changeCover": "표지 변경",
   "page.uploadImage": "이미지 업로드",
   "page.options": "페이지 옵션",
@@ -146,7 +155,6 @@
   "page.addCover": "표지 추가",
   "page.title": "페이지 제목",
   "page.addProperty": "속성 추가",
-
   "block.addBelow": "아래에 블록 추가",
   "block.addBelowTip": "클릭하여 아래에 블록 추가",
   "block.options": "블록 옵션",
@@ -195,7 +203,6 @@
   "ph.quote": "빈 인용문",
   "ph.callout": "내용을 입력하세요…",
   "ph.default": "‘/’를 입력해 명령 보기",
-
   "blockgroup.basic": "기본",
   "blockgroup.advanced": "고급",
   "blockgroup.database": "데이터베이스",
@@ -254,7 +261,6 @@
   "blockkind.file.desc": "컴퓨터에서 파일을 첨부합니다.",
   "blockkind.bookmark": "웹 북마크",
   "blockkind.bookmark.desc": "웹 페이지 링크를 저장합니다.",
-
   "db.gone": "이 데이터베이스는 휴지통에 있거나 삭제되었습니다.",
   "db.view.table": "표",
   "db.view.board": "보드",
@@ -406,7 +412,6 @@
   "op.onOrBefore": "당일 또는 이전",
   "op.onOrAfter": "당일 또는 이후",
   "op.within": "기간 내",
-
   "settings.title": "설정",
   "settings.close": "설정 닫기",
   "settings.categories": "설정 범주",
@@ -420,7 +425,6 @@
   "cat.calendar": "캘린더 및 알림",
   "cat.ai": "AI 어시스턴트",
   "cat.about": "정보 및 라이선스",
-
   "gen.language": "인터페이스 언어",
   "gen.languageDesc": "인터페이스가 즉시 바뀌며 열린 탭은 그대로 유지됩니다.",
   "gen.languageSearch": "언어 검색",
@@ -434,7 +438,6 @@
   "gen.direction": "텍스트 방향",
   "gen.ltr": "왼쪽에서 오른쪽",
   "gen.rtl": "오른쪽에서 왼쪽 (레이아웃이 반전됨)",
-
   "app.theme": "테마",
   "app.themeDesc": "열려 있는 모든 탭에 즉시 적용됩니다.",
   "app.density": "인터페이스 밀도",
@@ -448,19 +451,19 @@
   "layout.standard": "표준",
   "layout.expanded": "확장",
   "layout.ultra": "초광폭 / 8K+",
-
   "acc.profile": "로컬 프로필",
   "acc.displayName": "표시 이름",
   "acc.email": "이메일",
   "acc.domain": "조직 / 도메인",
   "acc.mode": "로그인",
   "acc.modeLocal": "로그인 없음: 모든 것이 이 PC에 남습니다",
-
   "sto.vault": "현재 보관함",
   "sto.openVault": "보관함 열기 또는 만들기…",
   "sto.autoBackup": "시작할 때 자동으로 백업",
   "sto.interval": "최소 백업 간격",
-  "sto.intervalDays": { "other": "{0}일" },
+  "sto.intervalDays": {
+    "other": "{0}일"
+  },
   "sto.keep": "보관할 백업 수",
   "sto.folder": "백업 폴더",
   "sto.backupNow": "지금 백업",
@@ -469,13 +472,11 @@
   "sto.backupDone": "{0}에 백업을 저장했습니다",
   "sto.backupFailed": "백업 실패: {0}",
   "sto.backupFormat": "백업은 모든 페이지와 데이터베이스가 담긴 무손실 Kerno 아카이브(.zip)입니다.",
-
   "p2p.enable": "로컬 네트워크 협업 허용",
   "p2p.deviceName": "장치 이름",
   "p2p.port": "포트",
   "p2p.discoverable": "네트워크의 다른 장치에 표시",
   "p2p.pairing": "페어링 코드 요구",
-
   "cal.weekStart": "한 주의 시작 요일",
   "cal.clock": "시간 형식",
   "cal.clock12": "12시간제",
@@ -483,11 +484,12 @@
   "cal.notifications": "알림 표시",
   "cal.sound": "소리 재생",
   "cal.reminderLead": "일정 전에 알림",
-  "cal.minutes": { "other": "{0}분" },
+  "cal.minutes": {
+    "other": "{0}분"
+  },
   "day.monday": "월요일",
   "day.sunday": "일요일",
   "day.saturday": "토요일",
-
   "ai.enable": "AI 어시스턴트 사용",
   "ai.provider": "제공자",
   "ai.providerLocal": "이 PC의 로컬 모델",
@@ -496,7 +498,6 @@
   "ai.model": "모델 이름",
   "ai.sendContent": "페이지 내용을 모델로 보내는 것을 허용",
   "ai.privacy": "이 옵션을 켜고 기능이 제공되기 전에는 아무것도 전송되지 않습니다.",
-
   "about.version": "버전 {0}",
   "about.runtime": "런타임: {0}",
   "about.os": "시스템: {0}",
@@ -504,7 +505,6 @@
   "about.ai": "Kerno는 AI(Claude)의 도움으로 개발되었습니다. 코드는 사람 팀이 아니라 테스트로 검증되므로 실험적인 소프트웨어로 여겨 주세요.",
   "about.license": "Kerno에는 아직 라이선스 파일이 없습니다. 서드파티 구성 요소와 라이선스:",
   "about.third": "Windows App SDK — MIT\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — 퍼블릭 도메인\nFlaUI(테스트 전용) — MIT",
-
   "block.addRow": "+ 행",
   "block.addColumn": "+ 열",
   "db.err.notNumber": "“{0}”은(는) 숫자가 아닙니다.",
@@ -563,5 +563,86 @@
   "thm.contrastOk": "WCAG AA passed",
   "thm.contrastFail": "below WCAG AA (4.5:1)",
   "thm.delete": "Delete theme",
-  "thm.on": "Gradient on"
+  "thm.on": "Gradient on",
+  "id.statusNone": "Not signed in",
+  "id.statusLocal": "Local profile: {0}",
+  "id.statusDomain": "Domain user {0}",
+  "id.sidebarTip": "Profile and sign-in",
+  "id.current": "Current user",
+  "id.signOut": "Sign out",
+  "id.newLocal": "New local profile",
+  "id.name": "Name",
+  "id.nickname": "Display nickname",
+  "id.avatar": "Avatar (emoji)",
+  "id.pin": "PIN (optional)",
+  "id.create": "Create profile",
+  "id.keyInfo": "An Ed25519 key pair is created for the profile. The private key is protected by Windows (DPAPI) and signs your edits.",
+  "id.domainSection": "Domain sign-in (Samba AD / Windows AD)",
+  "id.domainJoined": "This PC is joined to the domain {0}.",
+  "id.domainNotJoined": "This PC is not joined to a domain. You can still sign in with domain credentials if the domain controller is reachable.",
+  "id.useWindows": "Sign in as the current Windows user",
+  "id.manualHeader": "Sign in with domain credentials",
+  "id.login": "Login (user@domain.local or DOMAIN\\user)",
+  "id.password": "Password",
+  "id.signInDomain": "Sign in",
+  "id.passwordNote": "The password is only checked by the domain and is never stored.",
+  "id.profiles": "Profiles on this PC",
+  "id.switch": "Switch",
+  "id.pinPrompt": "PIN of {0}",
+  "id.deleteConfirm": "Delete the profile {0}? Its signing key will be lost.",
+  "id.local": "Local",
+  "id.domain": "Domain",
+  "id.groups": "Groups: {0}",
+  "id.sid": "SID: {0}",
+  "id.isCurrent": "current",
+  "id.signedIn": "Signed in as {0}.",
+  "cmt.title": "Comments",
+  "cmt.addToBlock": "Comment on block",
+  "cmt.addToSelection": "Comment on selection",
+  "cmt.placeholder": "Write a comment…",
+  "cmt.reply": "Reply",
+  "cmt.send": "Send",
+  "cmt.edit": "Edit",
+  "cmt.save": "Save",
+  "cmt.delete": "Delete",
+  "cmt.resolve": "Resolve",
+  "cmt.reopen": "Reopen",
+  "cmt.showResolved": "Show resolved",
+  "cmt.statusOpen": "Open",
+  "cmt.statusResolved": "Resolved",
+  "cmt.resolvedBy": "Resolved by {0}",
+  "cmt.none": "No comments on this page yet.",
+  "cmt.edited": "edited {0}",
+  "cmt.deleted": "comment deleted",
+  "cmt.detached": "The commented text was removed",
+  "cmt.wholeBlock": "Whole block",
+  "cmt.react": "React",
+  "cmt.badgeTip": "Comment threads: {0}",
+  "cmt.selectFirst": "Select some text in the block first.",
+  "cmt.newThread": "New comment",
+  "cmt.openCount": "Open: {0}",
+  "cmt.by": "{0} · {1}",
+  "his.title": "Version history",
+  "his.author": "Author",
+  "his.allAuthors": "All authors",
+  "his.from": "From",
+  "his.to": "To",
+  "his.clearDates": "Clear dates",
+  "his.empty": "No changes recorded yet.",
+  "his.created": "Created",
+  "his.updated": "Edited",
+  "his.moved": "Moved",
+  "his.deleted": "Deleted",
+  "his.property": "Property changed",
+  "his.commented": "Commented",
+  "his.restoreBlock": "Restore this block to this version",
+  "his.restorePage": "Restore the whole page to this point",
+  "his.restoreConfirm": "Restore the whole page to its state at {0}? You can undo it with Ctrl+Z.",
+  "his.restored": "Restored.",
+  "his.nothing": "Nothing to restore: it is already in this state.",
+  "his.sigValid": "Signature valid",
+  "his.sigInvalid": "SIGNATURE INVALID",
+  "his.sigNone": "Unsigned",
+  "his.selectEntry": "Select an entry to see what changed.",
+  "his.legend": "Red: removed · Green: added"
 }

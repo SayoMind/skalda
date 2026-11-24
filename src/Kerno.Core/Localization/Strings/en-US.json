@@ -27,27 +27,47 @@
   "common.page": "Page",
   "common.previous": "Previous",
   "common.next": "Next",
-
   "unit.bytes": "{0} B",
   "unit.kb": "KB",
   "unit.mb": "MB",
   "unit.gb": "GB",
   "unit.tb": "TB",
-
-  "count.pages": { "one": "{0} page", "other": "{0} pages" },
-  "count.databases": { "one": "{0} database", "other": "{0} databases" },
-  "count.rows": { "one": "{0} row", "other": "{0} rows" },
-  "count.files": { "one": "{0} file", "other": "{0} files" },
-  "count.items": { "one": "{0} item", "other": "{0} items" },
-  "time.minutesAgo": { "one": "{0} minute ago", "other": "{0} minutes ago" },
-  "time.hoursAgo": { "one": "{0} hour ago", "other": "{0} hours ago" },
-  "time.daysAgo": { "one": "{0} day ago", "other": "{0} days ago" },
+  "count.pages": {
+    "one": "{0} page",
+    "other": "{0} pages"
+  },
+  "count.databases": {
+    "one": "{0} database",
+    "other": "{0} databases"
+  },
+  "count.rows": {
+    "one": "{0} row",
+    "other": "{0} rows"
+  },
+  "count.files": {
+    "one": "{0} file",
+    "other": "{0} files"
+  },
+  "count.items": {
+    "one": "{0} item",
+    "other": "{0} items"
+  },
+  "time.minutesAgo": {
+    "one": "{0} minute ago",
+    "other": "{0} minutes ago"
+  },
+  "time.hoursAgo": {
+    "one": "{0} hour ago",
+    "other": "{0} hours ago"
+  },
+  "time.daysAgo": {
+    "one": "{0} day ago",
+    "other": "{0} days ago"
+  },
   "time.justNow": "just now",
   "time.yesterday": "yesterday",
-
   "status.storageReady": "Local storage ready · SQLite {0} · FTS5 {1}",
   "status.storageUnavailable": "Local storage unavailable: {0}",
-
   "error.undoRedo": "Could not undo/redo: {0}",
   "error.importFailed": "Import failed: {0}",
   "error.exportFailed": "Export failed: {0}",
@@ -71,7 +91,6 @@
   "export.html": "HTML (.zip)",
   "export.kerno": "Kerno backup (.zip, lossless)",
   "export.notionApi": "Notion API JSON (.json)",
-
   "welcome.page": "Getting started",
   "welcome.intro": "Welcome to Kerno — your notes live in this folder, fully offline.",
   "welcome.try": "Try this",
@@ -79,7 +98,6 @@
   "welcome.todo2": "Search everything with Ctrl+P",
   "welcome.todo3": "Drag pages in the sidebar to reorder or nest them",
   "welcome.ideas": "Ideas",
-
   "shell.toggleSidebar": "Toggle sidebar (Ctrl+\\)",
   "shell.searchTip": "Search (Ctrl+P)",
   "shell.undo": "Undo",
@@ -109,14 +127,12 @@
   "shell.moveBelow": "Move below",
   "shell.moveInside": "Move inside",
   "shell.settingsTip": "Settings (Ctrl+,)",
-
   "search.placeholder": "Search pages and content…",
   "search.includeTrash": "Include trash",
   "search.noResults": "No results",
   "search.recent": "Recent",
   "search.results": "Results",
   "search.inTrash": "Trash",
-
   "trash.close": "Close trash",
   "trash.filter": "Filter by title",
   "trash.deleteForever": "Delete forever",
@@ -127,8 +143,10 @@
   "trash.confirmItem.title": "Delete forever?",
   "trash.confirmItem.body": "\"{0}\" and everything inside it will be permanently deleted. This cannot be undone.",
   "trash.confirmEmpty.title": "Empty trash?",
-  "trash.confirmEmpty.body": { "one": "{0} item will be permanently deleted. This cannot be undone.", "other": "{0} items will be permanently deleted. This cannot be undone." },
-
+  "trash.confirmEmpty.body": {
+    "one": "{0} item will be permanently deleted. This cannot be undone.",
+    "other": "{0} items will be permanently deleted. This cannot be undone."
+  },
   "page.changeCover": "Change cover",
   "page.uploadImage": "Upload image",
   "page.options": "Page options",
@@ -146,7 +164,6 @@
   "page.addCover": "Add cover",
   "page.title": "Page title",
   "page.addProperty": "Add a property",
-
   "block.addBelow": "Add block below",
   "block.addBelowTip": "Click to add a block below",
   "block.options": "Block options",
@@ -195,7 +212,6 @@
   "ph.quote": "Empty quote",
   "ph.callout": "Type something…",
   "ph.default": "Type '/' for commands",
-
   "blockgroup.basic": "Basic",
   "blockgroup.advanced": "Advanced",
   "blockgroup.database": "Database",
@@ -254,7 +270,6 @@
   "blockkind.file.desc": "Attach a file from your computer.",
   "blockkind.bookmark": "Web bookmark",
   "blockkind.bookmark.desc": "Save a link to a web page.",
-
   "db.gone": "This database is in the trash or was deleted.",
   "db.view.table": "Table",
   "db.view.board": "Board",
@@ -406,7 +421,6 @@
   "op.onOrBefore": "is on or before",
   "op.onOrAfter": "is on or after",
   "op.within": "is within",
-
   "settings.title": "Settings",
   "settings.close": "Close settings",
   "settings.categories": "Settings categories",
@@ -420,7 +434,6 @@
   "cat.calendar": "Calendars & Notifications",
   "cat.ai": "AI Assistant",
   "cat.about": "About & Licenses",
-
   "gen.language": "Interface language",
   "gen.languageDesc": "The interface switches instantly and your open tabs stay as they are.",
   "gen.languageSearch": "Search languages",
@@ -434,7 +447,6 @@
   "gen.direction": "Text direction",
   "gen.ltr": "Left to right",
   "gen.rtl": "Right to left (the layout is mirrored)",
-
   "app.theme": "Theme",
   "app.themeDesc": "Applies immediately to every open tab.",
   "app.density": "Interface density",
@@ -448,19 +460,20 @@
   "layout.standard": "Standard",
   "layout.expanded": "Expanded",
   "layout.ultra": "Ultra-wide / 8K+",
-
   "acc.profile": "Local profile",
   "acc.displayName": "Display name",
   "acc.email": "Email",
   "acc.domain": "Organization / domain",
   "acc.mode": "Sign-in",
   "acc.modeLocal": "No sign-in: everything stays on this PC",
-
   "sto.vault": "Current vault",
   "sto.openVault": "Open or create vault…",
   "sto.autoBackup": "Back up automatically on start",
   "sto.interval": "Back up at most every",
-  "sto.intervalDays": { "one": "{0} day", "other": "{0} days" },
+  "sto.intervalDays": {
+    "one": "{0} day",
+    "other": "{0} days"
+  },
   "sto.keep": "Backups to keep",
   "sto.folder": "Backup folder",
   "sto.backupNow": "Back up now",
@@ -469,13 +482,11 @@
   "sto.backupDone": "Backup saved to {0}",
   "sto.backupFailed": "Backup failed: {0}",
   "sto.backupFormat": "A backup is a lossless Kerno archive (.zip) of all pages and databases.",
-
   "p2p.enable": "Allow collaboration on the local network",
   "p2p.deviceName": "Device name",
   "p2p.port": "Port",
   "p2p.discoverable": "Visible to other devices on the network",
   "p2p.pairing": "Require a pairing code",
-
   "cal.weekStart": "First day of the week",
   "cal.clock": "Time format",
   "cal.clock12": "12-hour",
@@ -483,11 +494,13 @@
   "cal.notifications": "Show reminders",
   "cal.sound": "Play a sound",
   "cal.reminderLead": "Remind me before an event",
-  "cal.minutes": { "one": "{0} minute", "other": "{0} minutes" },
+  "cal.minutes": {
+    "one": "{0} minute",
+    "other": "{0} minutes"
+  },
   "day.monday": "Monday",
   "day.sunday": "Sunday",
   "day.saturday": "Saturday",
-
   "ai.enable": "Enable the AI assistant",
   "ai.provider": "Provider",
   "ai.providerLocal": "Local model on this PC",
@@ -496,7 +509,6 @@
   "ai.model": "Model name",
   "ai.sendContent": "Allow sending page content to the model",
   "ai.privacy": "Nothing is sent anywhere unless you enable this and the feature ships.",
-
   "about.version": "Version {0}",
   "about.runtime": "Runtime: {0}",
   "about.os": "System: {0}",
@@ -504,7 +516,6 @@
   "about.ai": "Kerno is developed with the help of AI (Claude). The code is reviewed by tests, not by a team of humans, so treat it as experimental software.",
   "about.license": "Kerno has no license file yet. Third-party components and their licenses:",
   "about.third": "Windows App SDK — MIT\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — public domain\nFlaUI (tests only) — MIT",
-
   "block.addRow": "+ Row",
   "block.addColumn": "+ Column",
   "db.err.notNumber": "\"{0}\" is not a number.",
@@ -563,5 +574,86 @@
   "thm.contrastOk": "WCAG AA passed",
   "thm.contrastFail": "below WCAG AA (4.5:1)",
   "thm.delete": "Delete theme",
-  "thm.on": "Gradient on"
+  "thm.on": "Gradient on",
+  "id.statusNone": "Not signed in",
+  "id.statusLocal": "Local profile: {0}",
+  "id.statusDomain": "Domain user {0}",
+  "id.sidebarTip": "Profile and sign-in",
+  "id.current": "Current user",
+  "id.signOut": "Sign out",
+  "id.newLocal": "New local profile",
+  "id.name": "Name",
+  "id.nickname": "Display nickname",
+  "id.avatar": "Avatar (emoji)",
+  "id.pin": "PIN (optional)",
+  "id.create": "Create profile",
+  "id.keyInfo": "An Ed25519 key pair is created for the profile. The private key is protected by Windows (DPAPI) and signs your edits.",
+  "id.domainSection": "Domain sign-in (Samba AD / Windows AD)",
+  "id.domainJoined": "This PC is joined to the domain {0}.",
+  "id.domainNotJoined": "This PC is not joined to a domain. You can still sign in with domain credentials if the domain controller is reachable.",
+  "id.useWindows": "Sign in as the current Windows user",
+  "id.manualHeader": "Sign in with domain credentials",
+  "id.login": "Login (user@domain.local or DOMAIN\\user)",
+  "id.password": "Password",
+  "id.signInDomain": "Sign in",
+  "id.passwordNote": "The password is only checked by the domain and is never stored.",
+  "id.profiles": "Profiles on this PC",
+  "id.switch": "Switch",
+  "id.pinPrompt": "PIN of {0}",
+  "id.deleteConfirm": "Delete the profile {0}? Its signing key will be lost.",
+  "id.local": "Local",
+  "id.domain": "Domain",
+  "id.groups": "Groups: {0}",
+  "id.sid": "SID: {0}",
+  "id.isCurrent": "current",
+  "id.signedIn": "Signed in as {0}.",
+  "cmt.title": "Comments",
+  "cmt.addToBlock": "Comment on block",
+  "cmt.addToSelection": "Comment on selection",
+  "cmt.placeholder": "Write a comment…",
+  "cmt.reply": "Reply",
+  "cmt.send": "Send",
+  "cmt.edit": "Edit",
+  "cmt.save": "Save",
+  "cmt.delete": "Delete",
+  "cmt.resolve": "Resolve",
+  "cmt.reopen": "Reopen",
+  "cmt.showResolved": "Show resolved",
+  "cmt.statusOpen": "Open",
+  "cmt.statusResolved": "Resolved",
+  "cmt.resolvedBy": "Resolved by {0}",
+  "cmt.none": "No comments on this page yet.",
+  "cmt.edited": "edited {0}",
+  "cmt.deleted": "comment deleted",
+  "cmt.detached": "The commented text was removed",
+  "cmt.wholeBlock": "Whole block",
+  "cmt.react": "React",
+  "cmt.badgeTip": "Comment threads: {0}",
+  "cmt.selectFirst": "Select some text in the block first.",
+  "cmt.newThread": "New comment",
+  "cmt.openCount": "Open: {0}",
+  "cmt.by": "{0} · {1}",
+  "his.title": "Version history",
+  "his.author": "Author",
+  "his.allAuthors": "All authors",
+  "his.from": "From",
+  "his.to": "To",
+  "his.clearDates": "Clear dates",
+  "his.empty": "No changes recorded yet.",
+  "his.created": "Created",
+  "his.updated": "Edited",
+  "his.moved": "Moved",
+  "his.deleted": "Deleted",
+  "his.property": "Property changed",
+  "his.commented": "Commented",
+  "his.restoreBlock": "Restore this block to this version",
+  "his.restorePage": "Restore the whole page to this point",
+  "his.restoreConfirm": "Restore the whole page to its state at {0}? You can undo it with Ctrl+Z.",
+  "his.restored": "Restored.",
+  "his.nothing": "Nothing to restore: it is already in this state.",
+  "his.sigValid": "Signature valid",
+  "his.sigInvalid": "SIGNATURE INVALID",
+  "his.sigNone": "Unsigned",
+  "his.selectEntry": "Select an entry to see what changed.",
+  "his.legend": "Red: removed · Green: added"
 }

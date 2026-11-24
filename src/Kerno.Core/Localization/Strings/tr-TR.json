@@ -27,27 +27,47 @@
   "common.page": "Sayfa",
   "common.previous": "Önceki",
   "common.next": "Sonraki",
-
   "unit.bytes": "{0} B",
   "unit.kb": "KB",
   "unit.mb": "MB",
   "unit.gb": "GB",
   "unit.tb": "TB",
-
-  "count.pages": { "one": "{0} sayfa", "other": "{0} sayfa" },
-  "count.databases": { "one": "{0} veritabanı", "other": "{0} veritabanı" },
-  "count.rows": { "one": "{0} satır", "other": "{0} satır" },
-  "count.files": { "one": "{0} dosya", "other": "{0} dosya" },
-  "count.items": { "one": "{0} öğe", "other": "{0} öğe" },
-  "time.minutesAgo": { "one": "{0} dakika önce", "other": "{0} dakika önce" },
-  "time.hoursAgo": { "one": "{0} saat önce", "other": "{0} saat önce" },
-  "time.daysAgo": { "one": "{0} gün önce", "other": "{0} gün önce" },
+  "count.pages": {
+    "one": "{0} sayfa",
+    "other": "{0} sayfa"
+  },
+  "count.databases": {
+    "one": "{0} veritabanı",
+    "other": "{0} veritabanı"
+  },
+  "count.rows": {
+    "one": "{0} satır",
+    "other": "{0} satır"
+  },
+  "count.files": {
+    "one": "{0} dosya",
+    "other": "{0} dosya"
+  },
+  "count.items": {
+    "one": "{0} öğe",
+    "other": "{0} öğe"
+  },
+  "time.minutesAgo": {
+    "one": "{0} dakika önce",
+    "other": "{0} dakika önce"
+  },
+  "time.hoursAgo": {
+    "one": "{0} saat önce",
+    "other": "{0} saat önce"
+  },
+  "time.daysAgo": {
+    "one": "{0} gün önce",
+    "other": "{0} gün önce"
+  },
   "time.justNow": "az önce",
   "time.yesterday": "dün",
-
   "status.storageReady": "Yerel depolama hazır · SQLite {0} · FTS5 {1}",
   "status.storageUnavailable": "Yerel depolama kullanılamıyor: {0}",
-
   "error.undoRedo": "Geri alınamadı veya yinelenemedi: {0}",
   "error.importFailed": "İçe aktarma başarısız: {0}",
   "error.exportFailed": "Dışa aktarma başarısız: {0}",
@@ -71,7 +91,6 @@
   "export.html": "HTML (.zip)",
   "export.kerno": "Kerno yedeği (.zip, kayıpsız)",
   "export.notionApi": "Notion API JSON (.json)",
-
   "welcome.page": "Başlarken",
   "welcome.intro": "Kerno’ya hoş geldiniz — notlarınız bu klasörde, tamamen çevrimdışı durur.",
   "welcome.try": "Şunları deneyin",
@@ -79,7 +98,6 @@
   "welcome.todo2": "Ctrl+P ile her şeyi arayın",
   "welcome.todo3": "Kenar çubuğunda sayfaları sürükleyerek sıralayın veya iç içe yerleştirin",
   "welcome.ideas": "Fikirler",
-
   "shell.toggleSidebar": "Kenar çubuğunu aç/kapat (Ctrl+\\)",
   "shell.searchTip": "Ara (Ctrl+P)",
   "shell.undo": "Geri al",
@@ -109,14 +127,12 @@
   "shell.moveBelow": "Alta taşı",
   "shell.moveInside": "İçine taşı",
   "shell.settingsTip": "Ayarlar (Ctrl+,)",
-
   "search.placeholder": "Sayfalarda ve içerikte ara…",
   "search.includeTrash": "Çöp kutusunu dahil et",
   "search.noResults": "Sonuç yok",
   "search.recent": "Son",
   "search.results": "Sonuçlar",
   "search.inTrash": "Çöp kutusu",
-
   "trash.close": "Çöp kutusunu kapat",
   "trash.filter": "Başlığa göre süz",
   "trash.deleteForever": "Kalıcı olarak sil",
@@ -127,8 +143,10 @@
   "trash.confirmItem.title": "Kalıcı olarak silinsin mi?",
   "trash.confirmItem.body": "“{0}” ve içindeki her şey kalıcı olarak silinecek. Bu işlem geri alınamaz.",
   "trash.confirmEmpty.title": "Çöp kutusu boşaltılsın mı?",
-  "trash.confirmEmpty.body": { "one": "{0} öğe kalıcı olarak silinecek. Bu işlem geri alınamaz.", "other": "{0} öğe kalıcı olarak silinecek. Bu işlem geri alınamaz." },
-
+  "trash.confirmEmpty.body": {
+    "one": "{0} öğe kalıcı olarak silinecek. Bu işlem geri alınamaz.",
+    "other": "{0} öğe kalıcı olarak silinecek. Bu işlem geri alınamaz."
+  },
   "page.changeCover": "Kapağı değiştir",
   "page.uploadImage": "Görsel yükle",
   "page.options": "Sayfa seçenekleri",
@@ -146,7 +164,6 @@
   "page.addCover": "Kapak ekle",
   "page.title": "Sayfa başlığı",
   "page.addProperty": "Özellik ekle",
-
   "block.addBelow": "Altına blok ekle",
   "block.addBelowTip": "Altına blok eklemek için tıklayın",
   "block.options": "Blok seçenekleri",
@@ -195,7 +212,6 @@
   "ph.quote": "Boş alıntı",
   "ph.callout": "Bir şey yazın…",
   "ph.default": "Komutlar için “/” yazın",
-
   "blockgroup.basic": "Temel",
   "blockgroup.advanced": "Gelişmiş",
   "blockgroup.database": "Veritabanı",
@@ -254,7 +270,6 @@
   "blockkind.file.desc": "Bilgisayarınızdan dosya ekleyin.",
   "blockkind.bookmark": "Web yer imi",
   "blockkind.bookmark.desc": "Bir web sayfasının bağlantısını kaydedin.",
-
   "db.gone": "Bu veritabanı çöp kutusunda veya silinmiş.",
   "db.view.table": "Tablo",
   "db.view.board": "Pano",
@@ -406,7 +421,6 @@
   "op.onOrBefore": "tarihinde veya öncesinde",
   "op.onOrAfter": "tarihinde veya sonrasında",
   "op.within": "aralığında",
-
   "settings.title": "Ayarlar",
   "settings.close": "Ayarları kapat",
   "settings.categories": "Ayar kategorileri",
@@ -420,7 +434,6 @@
   "cat.calendar": "Takvimler ve bildirimler",
   "cat.ai": "Yapay zekâ asistanı",
   "cat.about": "Hakkında ve lisanslar",
-
   "gen.language": "Arayüz dili",
   "gen.languageDesc": "Arayüz anında değişir ve açık sekmeleriniz olduğu gibi kalır.",
   "gen.languageSearch": "Dil ara",
@@ -434,7 +447,6 @@
   "gen.direction": "Metin yönü",
   "gen.ltr": "Soldan sağa",
   "gen.rtl": "Sağdan sola (düzen yansıtılır)",
-
   "app.theme": "Tema",
   "app.themeDesc": "Açık olan tüm sekmelere anında uygulanır.",
   "app.density": "Arayüz yoğunluğu",
@@ -448,19 +460,20 @@
   "layout.standard": "Standart",
   "layout.expanded": "Genişletilmiş",
   "layout.ultra": "Ultra geniş / 8K+",
-
   "acc.profile": "Yerel profil",
   "acc.displayName": "Görünen ad",
   "acc.email": "E-posta",
   "acc.domain": "Kuruluş / etki alanı",
   "acc.mode": "Oturum açma",
   "acc.modeLocal": "Oturum açma yok: her şey bu bilgisayarda kalır",
-
   "sto.vault": "Geçerli kasa",
   "sto.openVault": "Kasa aç veya oluştur…",
   "sto.autoBackup": "Başlangıçta otomatik yedekle",
   "sto.interval": "En sık şu aralıkla yedekle",
-  "sto.intervalDays": { "one": "{0} gün", "other": "{0} gün" },
+  "sto.intervalDays": {
+    "one": "{0} gün",
+    "other": "{0} gün"
+  },
   "sto.keep": "Saklanacak yedek sayısı",
   "sto.folder": "Yedek klasörü",
   "sto.backupNow": "Şimdi yedekle",
@@ -469,13 +482,11 @@
   "sto.backupDone": "Yedek {0} konumuna kaydedildi",
   "sto.backupFailed": "Yedekleme başarısız: {0}",
   "sto.backupFormat": "Yedek, tüm sayfaları ve veritabanlarını içeren kayıpsız bir Kerno arşividir (.zip).",
-
   "p2p.enable": "Yerel ağda iş birliğine izin ver",
   "p2p.deviceName": "Cihaz adı",
   "p2p.port": "Bağlantı noktası",
   "p2p.discoverable": "Ağdaki diğer cihazlara görünür",
   "p2p.pairing": "Eşleştirme kodu iste",
-
   "cal.weekStart": "Haftanın ilk günü",
   "cal.clock": "Saat biçimi",
   "cal.clock12": "12 saat",
@@ -483,11 +494,13 @@
   "cal.notifications": "Hatırlatıcıları göster",
   "cal.sound": "Ses çal",
   "cal.reminderLead": "Etkinlikten önce hatırlat",
-  "cal.minutes": { "one": "{0} dakika", "other": "{0} dakika" },
+  "cal.minutes": {
+    "one": "{0} dakika",
+    "other": "{0} dakika"
+  },
   "day.monday": "Pazartesi",
   "day.sunday": "Pazar",
   "day.saturday": "Cumartesi",
-
   "ai.enable": "Yapay zekâ asistanını etkinleştir",
   "ai.provider": "Sağlayıcı",
   "ai.providerLocal": "Bu bilgisayardaki yerel model",
@@ -496,7 +509,6 @@
   "ai.model": "Model adı",
   "ai.sendContent": "Sayfa içeriğinin modele gönderilmesine izin ver",
   "ai.privacy": "Bunu etkinleştirmediğiniz ve özellik gelmediği sürece hiçbir şey hiçbir yere gönderilmez.",
-
   "about.version": "Sürüm {0}",
   "about.runtime": "Çalışma zamanı: {0}",
   "about.os": "Sistem: {0}",
@@ -504,7 +516,6 @@
   "about.ai": "Kerno, yapay zekâ (Claude) yardımıyla geliştirilmektedir. Kod, bir insan ekibi tarafından değil testlerle denetlenir; deneysel yazılım olarak düşünün.",
   "about.license": "Kerno’nun henüz bir lisans dosyası yok. Üçüncü taraf bileşenler ve lisansları:",
   "about.third": "Windows App SDK — MIT\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — kamu malı\nFlaUI (yalnızca testler) — MIT",
-
   "block.addRow": "+ Satır",
   "block.addColumn": "+ Sütun",
   "db.err.notNumber": "“{0}” bir sayı değil.",
@@ -563,5 +574,86 @@
   "thm.contrastOk": "WCAG AA passed",
   "thm.contrastFail": "below WCAG AA (4.5:1)",
   "thm.delete": "Delete theme",
-  "thm.on": "Gradient on"
+  "thm.on": "Gradient on",
+  "id.statusNone": "Not signed in",
+  "id.statusLocal": "Local profile: {0}",
+  "id.statusDomain": "Domain user {0}",
+  "id.sidebarTip": "Profile and sign-in",
+  "id.current": "Current user",
+  "id.signOut": "Sign out",
+  "id.newLocal": "New local profile",
+  "id.name": "Name",
+  "id.nickname": "Display nickname",
+  "id.avatar": "Avatar (emoji)",
+  "id.pin": "PIN (optional)",
+  "id.create": "Create profile",
+  "id.keyInfo": "An Ed25519 key pair is created for the profile. The private key is protected by Windows (DPAPI) and signs your edits.",
+  "id.domainSection": "Domain sign-in (Samba AD / Windows AD)",
+  "id.domainJoined": "This PC is joined to the domain {0}.",
+  "id.domainNotJoined": "This PC is not joined to a domain. You can still sign in with domain credentials if the domain controller is reachable.",
+  "id.useWindows": "Sign in as the current Windows user",
+  "id.manualHeader": "Sign in with domain credentials",
+  "id.login": "Login (user@domain.local or DOMAIN\\user)",
+  "id.password": "Password",
+  "id.signInDomain": "Sign in",
+  "id.passwordNote": "The password is only checked by the domain and is never stored.",
+  "id.profiles": "Profiles on this PC",
+  "id.switch": "Switch",
+  "id.pinPrompt": "PIN of {0}",
+  "id.deleteConfirm": "Delete the profile {0}? Its signing key will be lost.",
+  "id.local": "Local",
+  "id.domain": "Domain",
+  "id.groups": "Groups: {0}",
+  "id.sid": "SID: {0}",
+  "id.isCurrent": "current",
+  "id.signedIn": "Signed in as {0}.",
+  "cmt.title": "Comments",
+  "cmt.addToBlock": "Comment on block",
+  "cmt.addToSelection": "Comment on selection",
+  "cmt.placeholder": "Write a comment…",
+  "cmt.reply": "Reply",
+  "cmt.send": "Send",
+  "cmt.edit": "Edit",
+  "cmt.save": "Save",
+  "cmt.delete": "Delete",
+  "cmt.resolve": "Resolve",
+  "cmt.reopen": "Reopen",
+  "cmt.showResolved": "Show resolved",
+  "cmt.statusOpen": "Open",
+  "cmt.statusResolved": "Resolved",
+  "cmt.resolvedBy": "Resolved by {0}",
+  "cmt.none": "No comments on this page yet.",
+  "cmt.edited": "edited {0}",
+  "cmt.deleted": "comment deleted",
+  "cmt.detached": "The commented text was removed",
+  "cmt.wholeBlock": "Whole block",
+  "cmt.react": "React",
+  "cmt.badgeTip": "Comment threads: {0}",
+  "cmt.selectFirst": "Select some text in the block first.",
+  "cmt.newThread": "New comment",
+  "cmt.openCount": "Open: {0}",
+  "cmt.by": "{0} · {1}",
+  "his.title": "Version history",
+  "his.author": "Author",
+  "his.allAuthors": "All authors",
+  "his.from": "From",
+  "his.to": "To",
+  "his.clearDates": "Clear dates",
+  "his.empty": "No changes recorded yet.",
+  "his.created": "Created",
+  "his.updated": "Edited",
+  "his.moved": "Moved",
+  "his.deleted": "Deleted",
+  "his.property": "Property changed",
+  "his.commented": "Commented",
+  "his.restoreBlock": "Restore this block to this version",
+  "his.restorePage": "Restore the whole page to this point",
+  "his.restoreConfirm": "Restore the whole page to its state at {0}? You can undo it with Ctrl+Z.",
+  "his.restored": "Restored.",
+  "his.nothing": "Nothing to restore: it is already in this state.",
+  "his.sigValid": "Signature valid",
+  "his.sigInvalid": "SIGNATURE INVALID",
+  "his.sigNone": "Unsigned",
+  "his.selectEntry": "Select an entry to see what changed.",
+  "his.legend": "Red: removed · Green: added"
 }

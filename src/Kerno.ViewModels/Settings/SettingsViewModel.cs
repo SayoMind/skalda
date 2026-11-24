@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -23,7 +23,7 @@ public sealed record LanguageOption(string Tag, string NativeName, string Englis
 
 /// <summary>
 /// The settings hub. Every change is written to <c>settings.json</c> at once and applied at once (theme, language, layout),
-/// without touching the open tabs. Features that do not exist yet (accounts, LAN collaboration, calendar reminders, AI) only
+/// without touching the open tabs. Features that do not exist yet (LAN collaboration, calendar reminders, AI) only
 /// store their preferences.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
@@ -83,7 +83,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string SelectedTitle => _selected.Title;
 
     /// <summary>The features behind these categories are not implemented yet; the page says so.</summary>
-    public bool ShowNotAvailable => _selected.Id is SettingsCategoryId.Accounts or SettingsCategoryId.Collaboration or SettingsCategoryId.Calendar or SettingsCategoryId.Ai;
+    public bool ShowNotAvailable => _selected.Id is SettingsCategoryId.Collaboration or SettingsCategoryId.Calendar or SettingsCategoryId.Ai;
 
     [RelayCommand]
     public void Open(SettingsCategoryId? category = null)

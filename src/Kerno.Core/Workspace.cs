@@ -1,6 +1,9 @@
 using Kerno.Core.Assets;
 using Kerno.Core.Editing;
+using Kerno.Core.Comments;
 using Kerno.Core.History;
+using Kerno.Core.Identity;
+using Kerno.Core.Revisions;
 using Kerno.Core.Search;
 using Kerno.Core.Storage;
 
@@ -24,6 +27,11 @@ public sealed class Workspace : IDisposable
     public SnapshotService Snapshots { get; }
     public AssetStore Assets { get; }
     public Databases.DatabaseService Databases { get; }
+    public RevisionService Revisions { get; }
+    public CommentService Comments { get; }
+
+    /// <summary>Who is editing now: stamped on every revision and comment. Set when the user signs in or switches profile.</summary>
+    public AuthorInfo Author { get; set; } = AuthorInfo.Anonymous;
     internal Indexer Indexer { get; }
 
     /// <summary>Raised after every committed transaction (edits, undo, redo).</summary>
@@ -38,6 +46,8 @@ public sealed class Workspace : IDisposable
         Trash = new TrashService(this);
         Snapshots = new SnapshotService(this);
         Assets = new AssetStore(vault);
+        Revisions = new RevisionService(this);
+        Comments = new CommentService(this);
         Databases = new Databases.DatabaseService(this) { FormulaEngine = new Formulas.FormulaEngine() };
     }
 
@@ -65,12 +75,33 @@ public sealed class Workspace : IDisposable
         {
             ctx = new OpContext(this, Vault.Clock.NowMs);
             var inv = new List<Operation>(ops.Count);
-            foreach (var op in ops) inv.Add(op.Apply(ctx));
+            foreach (var op in ops) inv.Add(ApplyRecorded(op, ctx));
             Indexer.Reindex(ctx.TouchedBlocks);
             inv.Reverse();
             return inv;
         });
         Changed?.Invoke(this, new ChangeSet(ctx!.TouchedBlocks, ctx.TouchedPages));
+        return inverse;
+    }
+
+    /// <summary>Applies one operation and writes its audit entry; composites are applied part by part.</summary>
+    private Operation ApplyRecorded(Operation op, OpContext ctx)
+    {
+        if (op is CompositeOp co)
+        {
+            var parts = new List<Operation>(co.Operations.Count);
+            foreach (var inner in co.Operations) parts.Add(ApplyRecorded(inner, ctx));
+            parts.Reverse();
+            return new CompositeOp(parts);
+        }
+        var draft = Revisions.Before(op, ctx);
+        var inverse = op.Apply(ctx);
+        if (draft is not null)
+        {
+            Revisions.After(draft, op, ctx);
+            if (draft.TextChanged && draft.BlockId is not null && draft.OldText is not null && draft.NewText is not null)
+                Comments.OnBlockTextChanged(draft.BlockId, draft.OldText, draft.NewText);
+        }
         return inverse;
     }
 

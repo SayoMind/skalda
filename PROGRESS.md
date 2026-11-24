@@ -15,6 +15,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 7. Test, audit, release build in `./dist` | ✅ Done (2026-11-23) |
 | 8. Settings hub, 12-language i18n, adaptive layout, installer (`v0.1.0-pre-alpha.1`) | ✅ Done (2026-11-24) |
 | 9. Window materials and gradient themes in OKLCH (`v0.2.0-pre-alpha.2`) | ✅ Done (2026-11-24) |
+| 10. Identity (local + Samba/Windows AD), comments, revision history (`v0.3.0-pre-alpha.3`) | ✅ Done (2026-11-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -55,6 +56,41 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 10 — Identity, comments, revision history ✅ (2026-11-24, `v0.3.0-pre-alpha.3`)
+
+**Core**
+- `Identity`: `Ed25519` (RFC 8032 on `BigInteger`, no new package; both RFC vectors checked), `DomainAccountName` (`DOMAIN\user`,
+  UPN, bare name, NetBIOS/DNS rules) and `SecurityId` (text and binary SIDs, domain/RID parts), `IdentityService`
+  (`profiles.json`, PBKDF2 PIN, protected seed, domain adopt/sign-in), `IDomainProvider`, `ISecretProtector`, `AuthorInfo`.
+  `Workspace.Author` stamps comments and revisions.
+- Schema **v2** (`Migrations`): `comment_threads`, `comments`, `comment_reactions`, `revisions`.
+- `Comments`: `CommentService` + `CommentAnchor.Rebase` (offsets follow edits; thread is *detached* when its words are gone).
+- `Revisions`: `RevisionService` (log written from `Workspace.ApplyRecorded`, grouping window 30 s, signature per entry,
+  `RestoreBlockVersion`, `RestorePageVersion`), `TextDiff`.
+
+**Windows / UI** (`Kerno.UI.WinUI`): `DpapiSecretProtector`, `WindowsDomainProvider` (`NetGetJoinInformation`, Windows token,
+`System.DirectoryServices.AccountManagement` 11.0.0 for details and `ValidateCredentials`), `AccountsPanel` (Settings ▸ Accounts),
+sidebar status button, `CommentsPanel`, `HistoryPanel`, comment badge + pop-over + soft marker in `BlockView`, page header buttons.
+View models: `IdentityViewModel`, `PageCommentsViewModel`, `PageHistoryViewModel`, `PageTabViewModel.SidePanel`.
+81 new interface strings in all 12 dictionaries (Russian translated, the rest English; `tools/add-stage10-strings.py`).
+
+**Decisions and deviations**
+- Domain sign-in uses `PrincipalContext.ValidateCredentials` (not `LogonUser`), so no Windows logon session is created.
+- The Ed25519 code is plain managed code (not constant-time); it protects an edit log, not against a local side-channel attacker.
+- `RestoreBlock`/`RestorePage` are named `RestoreBlockVersion`/`RestorePageVersion` (an operation type `RestoreBlock` already exists).
+- "Access rights" changes are not logged: there is no permission system yet. Database views and templates are not logged either.
+- A fragment edit is reduced to one changed region (common prefix/suffix); two separate edits at once (a paste with several
+  changes) are handled as their span.
+- The comments panel and the history panel are built in code (like the database views). A `Grid` with an AutomationId is not in
+  the UIA tree, so UI tests look for a child (`ShowResolvedSwitch`, `HistoryAuthorFilter`).
+
+**Tests:** Core 493 (+78), ViewModels 178 (+9), UI 77 (+2: profile creation and panels), Setup 21 (unchanged).
+
+**Not done / not verified:** no real Samba or Windows domain controller was available: domain code is covered by fakes, parsing
+tests and a build against the real APIs, not by a live sign-in; the marker colors and the diff look were not reviewed by eye on
+screen in the dark theme; selecting text by mouse and commenting it was not driven through UI Automation (the logic is tested in
+Core and the view models); translations of the new strings exist for Russian only; the log does not record permission changes.
 
 ## Stage 9 — Materials and gradient themes ✅ (2026-11-24, `v0.2.0-pre-alpha.2`)
 

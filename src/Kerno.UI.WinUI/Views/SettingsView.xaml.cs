@@ -42,6 +42,7 @@ public sealed partial class SettingsView : UserControl
     {
         if (Vm is null) return;
         Bindings.Update();
+        AccountsHost.Attach(Vm.Main.Identity);
         Vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SettingsViewModel.SelectedTitle) or nameof(SettingsViewModel.SelectedCategory) or "") SyncSelection();

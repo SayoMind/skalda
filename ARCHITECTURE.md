@@ -324,6 +324,43 @@ search the trash.
   (opacity 1 for the frame zone, 0.6 for the workspace zone; in the frame zone `ContentVeil` keeps the page opaque), the grain image (one noise
   bitmap, the slider is its opacity), the sidebar brush and acrylic or solid popups. `Views/ColorWheelView` is the interactive disc.
 
+## Identity, comments and the revision log (schema v2)
+
+**Who is editing** (`Kerno.Core/Identity`, `IIdentityService`): profiles live in `profiles.json` next to `settings.json`
+(not in the vault: they belong to the PC user). A profile is *local* (name, nickname, emoji avatar, optional PIN stored as
+PBKDF2-SHA256) or *domain* (`DOMAIN\user`, UPN, SID, security groups). Every profile owns an **Ed25519** key pair
+(`Ed25519`, RFC 8032 on `BigInteger`, tested against the RFC vectors). The private seed is stored only through
+`ISecretProtector` (Windows: `DpapiSecretProtector`, DPAPI/current user). Domain access sits behind `IDomainProvider`
+(Windows: `WindowsDomainProvider` — `NetGetJoinInformation`, the Windows token for the current user's SID and groups,
+`PrincipalContext.ValidateCredentials` with `Negotiate` for typed credentials; Samba AD works through the same Kerberos/NTLM
+calls). Passwords are checked and never stored. Account names and SIDs are parsed by `DomainAccountName` and `SecurityId`.
+`Workspace.Author` (`AuthorInfo`: id = profile id or SID, name, `DOMAIN\user`, public key, signing delegate) is set by
+`IdentityViewModel` whenever the profile changes and stamps everything below.
+
+**Comments** (`CommentService`, tables `comment_threads`, `comments`, `comment_reactions`): a thread belongs to a block
+and optionally to a fragment `[StartOffset, EndOffset)` of its plain text with `QuotedText`. When a block's text changes
+(`UpdateBlock`, also undo/redo and restore) `Workspace.ApplyRecorded` calls `OnBlockTextChanged`: `CommentAnchor.Rebase`
+treats the edit as one changed region (common prefix and suffix), shifts/stretches/shrinks the fragment, searches the quoted
+words again when the edit crosses a border, and marks the thread *detached* if they are gone. Replies nest through
+`parent_id`; only the author edits or deletes (a comment with replies stays as a stub); reactions are per user and emoji;
+status is Open or Resolved. Comments are not part of Undo.
+
+**Revision log** (`RevisionService`, table `revisions`): `Workspace.Apply` applies operations one by one
+(`ApplyRecorded`); `RevisionService.Before/After` read the state of the block around each operation and write a
+`RevisionEntry` (Created, Updated, Moved, Deleted, PropertyChanged for page meta / database properties / values,
+Commented). States are JSON (`BlockState`). An `Updated` entry by the same author on the same block that follows the
+latest entry of the page within `GroupingWindow` (30 s) is merged into it (typing becomes one entry; another block, another
+author or a pause starts a new one). Each entry is signed (`kerno-revision-v1` payload: id, page, block, action, author id,
+time, SHA-256 of both states); `RevisionService.Verify` reports Valid / Invalid / Unsigned. Restore:
+`RestoreBlockVersion` (one block to the state after an entry) and `RestorePageVersion` (the state at a point = the *previous*
+state of the first later change of every block; blocks created later go to the trash, deleted ones come back; a
+`before-restore` snapshot is taken first). Both are one undoable edit and are logged like any edit. `TextDiff` is a
+word-level LCS diff for the viewer.
+
+**UI:** sidebar status button → Settings ▸ Accounts (`AccountsPanel`); page header buttons toggle the right-hand
+`CommentsPanel` / `HistoryPanel` (`PageTabViewModel.SidePanel`); `BlockView` shows a badge and a soft background marker on
+commented fragments (a background colour only — `RichTextBridge.Read` ignores it) and opens the thread pop-over.
+
 ## Performance and safety rules
 
 - **Big content is virtualized or paged** (measured in Stage 7 on a vault with a 2,000-block page, a

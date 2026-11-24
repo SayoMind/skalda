@@ -7,6 +7,8 @@ using Kerno.Core.Model;
 
 namespace Kerno.ViewModels;
 
+public enum SidePanelKind { None, Comments, History }
+
 public sealed record BreadcrumbItem(string PageId, string Title, string Icon, bool ShowSeparator);
 
 /// <summary>An open page: header (icon, cover, title, layout options), breadcrumbs and a content preview.</summary>
@@ -34,6 +36,37 @@ public sealed partial class PageTabViewModel : ObservableObject
     }
 
     public string PageId { get; }
+
+    /// <summary>Comment threads of this page (created on first use).</summary>
+    public Collaboration.PageCommentsViewModel Comments => Editor.Comments;
+
+    /// <summary>The change feed of this page (created on first use).</summary>
+    public Collaboration.PageHistoryViewModel History => _history ??= new Collaboration.PageHistoryViewModel(_main, PageId);
+    private Collaboration.PageHistoryViewModel? _history;
+
+    /// <summary>Which panel sits to the right of the page: none, comments or history.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsCommentsOpen), nameof(IsHistoryOpen), nameof(IsSidePanelOpen))]
+    public partial SidePanelKind SidePanel { get; set; }
+
+    public bool IsCommentsOpen => SidePanel == SidePanelKind.Comments;
+    public bool IsHistoryOpen => SidePanel == SidePanelKind.History;
+    public bool IsSidePanelOpen => SidePanel != SidePanelKind.None;
+
+    [RelayCommand]
+    private void ToggleComments()
+    {
+        SidePanel = IsCommentsOpen ? SidePanelKind.None : SidePanelKind.Comments;
+        if (IsCommentsOpen) Comments.Refresh();
+    }
+
+    [RelayCommand]
+    private void ToggleHistory()
+    {
+        SidePanel = IsHistoryOpen ? SidePanelKind.None : SidePanelKind.History;
+        if (IsHistoryOpen) History.Refresh();
+    }
+
+    [RelayCommand] private void CloseSidePanel() => SidePanel = SidePanelKind.None;
 
     /// <summary>The block editor of this page.</summary>
     public BlockEditor.PageEditorViewModel Editor { get; }
@@ -121,6 +154,7 @@ public sealed partial class PageTabViewModel : ObservableObject
             }
             RefreshRowProperties();
             IsEmpty = Editor.IsEmpty;
+            if (IsHistoryOpen) History.Refresh();
         }
         finally
         {

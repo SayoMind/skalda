@@ -27,27 +27,39 @@
   "common.page": "页面",
   "common.previous": "上一个",
   "common.next": "下一个",
-
   "unit.bytes": "{0} 字节",
   "unit.kb": "KB",
   "unit.mb": "MB",
   "unit.gb": "GB",
   "unit.tb": "TB",
-
-  "count.pages": { "other": "{0} 个页面" },
-  "count.databases": { "other": "{0} 个数据库" },
-  "count.rows": { "other": "{0} 行" },
-  "count.files": { "other": "{0} 个文件" },
-  "count.items": { "other": "{0} 项" },
-  "time.minutesAgo": { "other": "{0} 分钟前" },
-  "time.hoursAgo": { "other": "{0} 小时前" },
-  "time.daysAgo": { "other": "{0} 天前" },
+  "count.pages": {
+    "other": "{0} 个页面"
+  },
+  "count.databases": {
+    "other": "{0} 个数据库"
+  },
+  "count.rows": {
+    "other": "{0} 行"
+  },
+  "count.files": {
+    "other": "{0} 个文件"
+  },
+  "count.items": {
+    "other": "{0} 项"
+  },
+  "time.minutesAgo": {
+    "other": "{0} 分钟前"
+  },
+  "time.hoursAgo": {
+    "other": "{0} 小时前"
+  },
+  "time.daysAgo": {
+    "other": "{0} 天前"
+  },
   "time.justNow": "刚刚",
   "time.yesterday": "昨天",
-
   "status.storageReady": "本地存储就绪 · SQLite {0} · FTS5 {1}",
   "status.storageUnavailable": "本地存储不可用：{0}",
-
   "error.undoRedo": "无法撤销或重做：{0}",
   "error.importFailed": "导入失败：{0}",
   "error.exportFailed": "导出失败：{0}",
@@ -71,7 +83,6 @@
   "export.html": "HTML (.zip)",
   "export.kerno": "Kerno 备份 (.zip，无损)",
   "export.notionApi": "Notion API JSON (.json)",
-
   "welcome.page": "快速入门",
   "welcome.intro": "欢迎使用 Kerno——您的笔记保存在此文件夹中，完全离线。",
   "welcome.try": "试试这些",
@@ -79,7 +90,6 @@
   "welcome.todo2": "按 Ctrl+P 搜索所有内容",
   "welcome.todo3": "在侧边栏拖动页面以重新排序或嵌套",
   "welcome.ideas": "想法",
-
   "shell.toggleSidebar": "切换侧边栏 (Ctrl+\\)",
   "shell.searchTip": "搜索 (Ctrl+P)",
   "shell.undo": "撤销",
@@ -109,14 +119,12 @@
   "shell.moveBelow": "移到下方",
   "shell.moveInside": "移到内部",
   "shell.settingsTip": "设置 (Ctrl+,)",
-
   "search.placeholder": "搜索页面和内容…",
   "search.includeTrash": "包含回收站",
   "search.noResults": "无结果",
   "search.recent": "最近",
   "search.results": "结果",
   "search.inTrash": "回收站",
-
   "trash.close": "关闭回收站",
   "trash.filter": "按标题筛选",
   "trash.deleteForever": "永久删除",
@@ -127,8 +135,9 @@
   "trash.confirmItem.title": "永久删除？",
   "trash.confirmItem.body": "“{0}”及其所有内容将被永久删除，且无法撤销。",
   "trash.confirmEmpty.title": "清空回收站？",
-  "trash.confirmEmpty.body": { "other": "{0} 项将被永久删除，且无法撤销。" },
-
+  "trash.confirmEmpty.body": {
+    "other": "{0} 项将被永久删除，且无法撤销。"
+  },
   "page.changeCover": "更换封面",
   "page.uploadImage": "上传图片",
   "page.options": "页面选项",
@@ -146,7 +155,6 @@
   "page.addCover": "添加封面",
   "page.title": "页面标题",
   "page.addProperty": "添加属性",
-
   "block.addBelow": "在下方添加块",
   "block.addBelowTip": "点击在下方添加块",
   "block.options": "块选项",
@@ -195,7 +203,6 @@
   "ph.quote": "空引用",
   "ph.callout": "输入内容…",
   "ph.default": "输入“/”调出命令",
-
   "blockgroup.basic": "基础",
   "blockgroup.advanced": "高级",
   "blockgroup.database": "数据库",
@@ -254,7 +261,6 @@
   "blockkind.file.desc": "从电脑附加文件。",
   "blockkind.bookmark": "网页书签",
   "blockkind.bookmark.desc": "保存网页链接。",
-
   "db.gone": "此数据库已在回收站中或已被删除。",
   "db.view.table": "表格",
   "db.view.board": "看板",
@@ -406,7 +412,6 @@
   "op.onOrBefore": "不晚于",
   "op.onOrAfter": "不早于",
   "op.within": "在范围内",
-
   "settings.title": "设置",
   "settings.close": "关闭设置",
   "settings.categories": "设置类别",
@@ -420,7 +425,6 @@
   "cat.calendar": "日历与通知",
   "cat.ai": "AI 助手",
   "cat.about": "关于与许可",
-
   "gen.language": "界面语言",
   "gen.languageDesc": "界面会立即切换，已打开的标签页保持不变。",
   "gen.languageSearch": "搜索语言",
@@ -434,7 +438,6 @@
   "gen.direction": "文字方向",
   "gen.ltr": "从左到右",
   "gen.rtl": "从右到左（界面镜像）",
-
   "app.theme": "主题",
   "app.themeDesc": "立即应用到所有已打开的标签页。",
   "app.density": "界面密度",
@@ -448,19 +451,19 @@
   "layout.standard": "标准",
   "layout.expanded": "扩展",
   "layout.ultra": "超宽 / 8K+",
-
   "acc.profile": "本地配置",
   "acc.displayName": "显示名称",
   "acc.email": "电子邮件",
   "acc.domain": "组织 / 域",
   "acc.mode": "登录",
   "acc.modeLocal": "无需登录：所有内容都保留在这台电脑上",
-
   "sto.vault": "当前库",
   "sto.openVault": "打开或创建库…",
   "sto.autoBackup": "启动时自动备份",
   "sto.interval": "备份间隔至少",
-  "sto.intervalDays": { "other": "{0} 天" },
+  "sto.intervalDays": {
+    "other": "{0} 天"
+  },
   "sto.keep": "保留备份数",
   "sto.folder": "备份文件夹",
   "sto.backupNow": "立即备份",
@@ -469,13 +472,11 @@
   "sto.backupDone": "备份已保存到 {0}",
   "sto.backupFailed": "备份失败：{0}",
   "sto.backupFormat": "备份是包含所有页面和数据库的无损 Kerno 压缩包 (.zip)。",
-
   "p2p.enable": "允许在局域网内协作",
   "p2p.deviceName": "设备名称",
   "p2p.port": "端口",
   "p2p.discoverable": "对网络中的其他设备可见",
   "p2p.pairing": "需要配对码",
-
   "cal.weekStart": "每周第一天",
   "cal.clock": "时间格式",
   "cal.clock12": "12 小时制",
@@ -483,11 +484,12 @@
   "cal.notifications": "显示提醒",
   "cal.sound": "播放提示音",
   "cal.reminderLead": "事件前提醒",
-  "cal.minutes": { "other": "{0} 分钟" },
+  "cal.minutes": {
+    "other": "{0} 分钟"
+  },
   "day.monday": "星期一",
   "day.sunday": "星期日",
   "day.saturday": "星期六",
-
   "ai.enable": "启用 AI 助手",
   "ai.provider": "提供方",
   "ai.providerLocal": "这台电脑上的本地模型",
@@ -496,7 +498,6 @@
   "ai.model": "模型名称",
   "ai.sendContent": "允许向模型发送页面内容",
   "ai.privacy": "除非您启用此项且功能上线，否则不会向任何地方发送任何内容。",
-
   "about.version": "版本 {0}",
   "about.runtime": "运行时：{0}",
   "about.os": "系统：{0}",
@@ -504,7 +505,6 @@
   "about.ai": "Kerno 在 AI（Claude）的协助下开发。代码由测试而非人工团队审查，请将其视为实验性软件。",
   "about.license": "Kerno 目前还没有许可证文件。第三方组件及其许可证：",
   "about.third": "Windows App SDK — MIT\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — 公有领域\nFlaUI（仅测试）— MIT",
-
   "block.addRow": "+ 行",
   "block.addColumn": "+ 列",
   "db.err.notNumber": "“{0}”不是数字。",
@@ -563,5 +563,86 @@
   "thm.contrastOk": "WCAG AA passed",
   "thm.contrastFail": "below WCAG AA (4.5:1)",
   "thm.delete": "Delete theme",
-  "thm.on": "Gradient on"
+  "thm.on": "Gradient on",
+  "id.statusNone": "Not signed in",
+  "id.statusLocal": "Local profile: {0}",
+  "id.statusDomain": "Domain user {0}",
+  "id.sidebarTip": "Profile and sign-in",
+  "id.current": "Current user",
+  "id.signOut": "Sign out",
+  "id.newLocal": "New local profile",
+  "id.name": "Name",
+  "id.nickname": "Display nickname",
+  "id.avatar": "Avatar (emoji)",
+  "id.pin": "PIN (optional)",
+  "id.create": "Create profile",
+  "id.keyInfo": "An Ed25519 key pair is created for the profile. The private key is protected by Windows (DPAPI) and signs your edits.",
+  "id.domainSection": "Domain sign-in (Samba AD / Windows AD)",
+  "id.domainJoined": "This PC is joined to the domain {0}.",
+  "id.domainNotJoined": "This PC is not joined to a domain. You can still sign in with domain credentials if the domain controller is reachable.",
+  "id.useWindows": "Sign in as the current Windows user",
+  "id.manualHeader": "Sign in with domain credentials",
+  "id.login": "Login (user@domain.local or DOMAIN\\user)",
+  "id.password": "Password",
+  "id.signInDomain": "Sign in",
+  "id.passwordNote": "The password is only checked by the domain and is never stored.",
+  "id.profiles": "Profiles on this PC",
+  "id.switch": "Switch",
+  "id.pinPrompt": "PIN of {0}",
+  "id.deleteConfirm": "Delete the profile {0}? Its signing key will be lost.",
+  "id.local": "Local",
+  "id.domain": "Domain",
+  "id.groups": "Groups: {0}",
+  "id.sid": "SID: {0}",
+  "id.isCurrent": "current",
+  "id.signedIn": "Signed in as {0}.",
+  "cmt.title": "Comments",
+  "cmt.addToBlock": "Comment on block",
+  "cmt.addToSelection": "Comment on selection",
+  "cmt.placeholder": "Write a comment…",
+  "cmt.reply": "Reply",
+  "cmt.send": "Send",
+  "cmt.edit": "Edit",
+  "cmt.save": "Save",
+  "cmt.delete": "Delete",
+  "cmt.resolve": "Resolve",
+  "cmt.reopen": "Reopen",
+  "cmt.showResolved": "Show resolved",
+  "cmt.statusOpen": "Open",
+  "cmt.statusResolved": "Resolved",
+  "cmt.resolvedBy": "Resolved by {0}",
+  "cmt.none": "No comments on this page yet.",
+  "cmt.edited": "edited {0}",
+  "cmt.deleted": "comment deleted",
+  "cmt.detached": "The commented text was removed",
+  "cmt.wholeBlock": "Whole block",
+  "cmt.react": "React",
+  "cmt.badgeTip": "Comment threads: {0}",
+  "cmt.selectFirst": "Select some text in the block first.",
+  "cmt.newThread": "New comment",
+  "cmt.openCount": "Open: {0}",
+  "cmt.by": "{0} · {1}",
+  "his.title": "Version history",
+  "his.author": "Author",
+  "his.allAuthors": "All authors",
+  "his.from": "From",
+  "his.to": "To",
+  "his.clearDates": "Clear dates",
+  "his.empty": "No changes recorded yet.",
+  "his.created": "Created",
+  "his.updated": "Edited",
+  "his.moved": "Moved",
+  "his.deleted": "Deleted",
+  "his.property": "Property changed",
+  "his.commented": "Commented",
+  "his.restoreBlock": "Restore this block to this version",
+  "his.restorePage": "Restore the whole page to this point",
+  "his.restoreConfirm": "Restore the whole page to its state at {0}? You can undo it with Ctrl+Z.",
+  "his.restored": "Restored.",
+  "his.nothing": "Nothing to restore: it is already in this state.",
+  "his.sigValid": "Signature valid",
+  "his.sigInvalid": "SIGNATURE INVALID",
+  "his.sigNone": "Unsigned",
+  "his.selectEntry": "Select an entry to see what changed.",
+  "his.legend": "Red: removed · Green: added"
 }

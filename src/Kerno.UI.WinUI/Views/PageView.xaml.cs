@@ -30,12 +30,45 @@ public sealed partial class PageView : UserControl
 
     private void OnTabChanged()
     {
-        if (_subscribed is not null) _subscribed.RowProperties.CollectionChanged -= RowProperties_CollectionChanged;
+        if (_subscribed is not null)
+        {
+            _subscribed.RowProperties.CollectionChanged -= RowProperties_CollectionChanged;
+            _subscribed.PropertyChanged -= Tab_PropertyChanged;
+            _subscribed.Comments.Reloaded -= Comments_Reloaded;
+        }
         _subscribed = Tab;
-        if (Tab is not null) Tab.RowProperties.CollectionChanged += RowProperties_CollectionChanged;
+        if (Tab is not null)
+        {
+            Tab.RowProperties.CollectionChanged += RowProperties_CollectionChanged;
+            Tab.PropertyChanged += Tab_PropertyChanged;
+            Tab.Comments.Reloaded += Comments_Reloaded;
+        }
         Bindings.Update();
+        BuildSidePanel();
+        UpdateCommentCount();
         BuildRowProperties();
         FocusTitleIfNew();
+    }
+
+    private void Tab_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PageTabViewModel.SidePanel)) BuildSidePanel();
+    }
+
+    private void Comments_Reloaded(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(UpdateCommentCount);
+
+    private void UpdateCommentCount() => CommentCountText.Text = Tab is { Comments.OpenCount: > 0 } t ? t.Comments.OpenCount.ToString() : "";
+
+    /// <summary>Shows the comments or history panel to the right of the page (or hides it).</summary>
+    private void BuildSidePanel()
+    {
+        SidePanelHost.Child = Tab switch
+        {
+            { IsCommentsOpen: true } t => new CommentsPanel(t),
+            { IsHistoryOpen: true } t => new HistoryPanel(t),
+            _ => null,
+        };
+        SidePanelHost.Visibility = SidePanelHost.Child is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private bool _rowRebuildQueued;

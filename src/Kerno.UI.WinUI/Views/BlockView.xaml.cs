@@ -69,6 +69,7 @@ public sealed partial class BlockView : UserControl
         {
             old.PropertyChanged -= Block_PropertyChanged;
             old.Children.CollectionChanged -= Children_CollectionChanged;
+            old.Editor.Comments.Reloaded -= Comments_Reloaded;
         }
         Bindings.Update();
         if (Block is null)
@@ -79,6 +80,7 @@ public sealed partial class BlockView : UserControl
         }
         Block.PropertyChanged += Block_PropertyChanged;
         Block.Children.CollectionChanged += Children_CollectionChanged;
+        Block.Editor.Comments.Reloaded += Comments_Reloaded;
         _host ??= FindHost();
         _host?.Register(this);
         ReloadAll();
@@ -221,11 +223,98 @@ public sealed partial class BlockView : UserControl
             RichTextBridge.Read(TextEditor, out _map);
             _lastSent = Block.Content; // the screen now matches the model (otherwise redo looked like typing)
             if (focused) RichTextBridge.SetCaret(TextEditor, _map, Math.Min(caret, _map.VisibleLength));
+            ApplyCommentMarkers();
         }
         finally
         {
             _loading = false;
         }
+    }
+
+    // ------------------------------------------------------------------ comments
+
+    private void Comments_Reloaded(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (Block is null) return;
+        _loading = true;
+        try { ApplyCommentMarkers(); }
+        finally { _loading = false; }
+    });
+
+    /// <summary>
+    /// Soft marker behind the commented fragments and the badge with the number of open threads. The marker is a
+    /// background colour only: <see cref="RichTextBridge.Read"/> ignores it, so it never reaches the stored text.
+    /// </summary>
+    private void ApplyCommentMarkers()
+    {
+        if (Block is null || Editor is null) return;
+        var threads = Editor.Comments.OpenOn(Block.Id);
+        CommentBadge.Visibility = threads.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CommentBadgeText.Text = threads.Count > 0 ? threads.Count.ToString() : "";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CommentBadge, L.T("cmt.badgeTip", threads.Count));
+        ToolTipService.SetToolTip(CommentBadge, L.T("cmt.badgeTip", threads.Count));
+
+        if (!Block.IsText || TextEditor is null) return;
+        var doc = TextEditor.Document;
+        var fragments = threads.Where(t => t.IsFragment && !t.IsDetached).ToList();
+        if (fragments.Count == 0 && !_hasMarkers) return;
+        var dark = TextEditor.ActualTheme == ElementTheme.Dark;
+        var marker = dark ? Windows.UI.Color.FromArgb(255, 92, 78, 16) : Windows.UI.Color.FromArgb(255, 255, 238, 170);
+        var length = _map.VisibleLength;
+        doc.GetRange(0, int.MaxValue).CharacterFormat.BackgroundColor = Microsoft.UI.Colors.Transparent;
+        foreach (var t in fragments)
+        {
+            var start = Math.Clamp(t.StartOffset!.Value, 0, length);
+            var end = Math.Clamp(t.EndOffset!.Value, start, length);
+            if (end > start) doc.GetRange(_map.ToDocument(start), _map.ToDocument(end)).CharacterFormat.BackgroundColor = marker;
+        }
+        _hasMarkers = fragments.Count > 0;
+    }
+
+    private bool _hasMarkers;
+
+    private void CommentBadge_Click(object sender, RoutedEventArgs e) => ShowComments(CommentBadge, null, null);
+
+    /// <summary>The pop-over card: open threads of this block and a box for a new one (on the whole block or on [start, end)).</summary>
+    private void ShowComments(FrameworkElement anchor, int? start, int? end)
+    {
+        if (Block is null || Editor is null) return;
+        var vm = Editor.Comments;
+        var blockId = Block.Id;
+        var flyout = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
+        var panel = new StackPanel { Spacing = 8, Width = 340 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(panel, "CommentPopover");
+        flyout.Content = new ScrollViewer { Content = panel, MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+        void Rebuild()
+        {
+            panel.Children.Clear();
+            foreach (var t in vm.OpenOn(blockId)) panel.Children.Add(CommentCards.Thread(vm, t));
+            var header = start is not null ? L.T("cmt.addToSelection") : L.T("cmt.addToBlock");
+            panel.Children.Add(new TextBlock { Text = header, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 13 });
+            panel.Children.Add(CommentCards.Composer(vm, L.T("cmt.placeholder"), text =>
+            {
+                var ok = vm.AddThread(blockId, text, start, end);
+                if (ok) { start = null; end = null; }
+                return ok;
+            }, "CommentInput"));
+        }
+
+        EventHandler reloaded = (_, _) => DispatcherQueue.TryEnqueue(Rebuild);
+        vm.Reloaded += reloaded;
+        flyout.Closed += (_, _) => vm.Reloaded -= reloaded;
+        Rebuild();
+        flyout.ShowAt(anchor);
+    }
+
+    /// <summary>Menu entry "Comment on selection": the selection is read now, before the menu steals focus.</summary>
+    private void CommentOnSelection()
+    {
+        if (Block is not { IsText: true } || TextEditor is null) { ShowComments(Handle, null, null); return; }
+        RichTextBridge.Read(TextEditor, out _map);
+        var (s, e) = RichTextBridge.Selection(TextEditor, _map);
+        if (e > s) ShowComments(Handle, s, e);
+        else Editor?.Main.ShowError(L.T("cmt.selectFirst"));
     }
 
     /// <summary>
@@ -720,6 +809,8 @@ public sealed partial class BlockView : UserControl
         }
         BlockMenu.Items.Add(Item(L.T("common.delete"), "", () => ed.Delete(b)));
         BlockMenu.Items.Add(Item(L.T("block.duplicate"), "", () => ed.Duplicate(b)));
+        BlockMenu.Items.Add(Item(L.T("cmt.addToBlock"), "", () => ShowComments(Handle, null, null)));
+        if (b.IsText) BlockMenu.Items.Add(Item(L.T("cmt.addToSelection"), "", CommentOnSelection));
         if (b.IsText)
         {
             var turn = new MenuFlyoutSubItem { Text = L.T("block.turnInto"), Icon = new FontIcon { Glyph = "" } };

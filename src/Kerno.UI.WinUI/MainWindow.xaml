@@ -179,6 +179,14 @@
 
                 <!-- Footer -->
                 <StackPanel Grid.Row="2" Spacing="2" Margin="0,8,0,0">
+                    <Button x:Name="ProfileButton" AutomationProperties.AutomationId="ProfileButton" AutomationProperties.Name="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}"
+                            h:Loc.Tooltip="id.sidebarTip" Click="Profile_Click"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="{x:Bind ViewModel.Identity.Avatar, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}" AutomationProperties.AutomationId="SidebarIdentityStatus" TextWrapping="Wrap" MaxWidth="170" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="TrashButton" AutomationProperties.AutomationId="TrashButton" h:Loc.AutomationName="shell.trash" Command="{x:Bind ViewModel.Trash.OpenCommand}"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0">
                         <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE74D;" FontSize="14" /><TextBlock h:Loc.Text="shell.trash" /></StackPanel>

@@ -1,0 +1,48 @@
+using System.Text.Json;
+using FlaUI.Core.AutomationElements;
+
+namespace Kerno.UI.Tests;
+
+/// <summary>Profiles, the sidebar status, and the comments / history panels through the real window.</summary>
+[Collection("UI")]
+public class CollaborationFlowTests
+{
+    [Fact]
+    public void CreatingALocalProfile_ShowsItInTheSidebar_AndIsSavedWithAKey()
+    {
+        using var s = new AppSession();
+        Assert.Contains("Not signed in", s.ById("SidebarIdentityStatus").Name);
+
+        s.ById("ProfileButton").AsButton().Invoke(); // the sidebar status opens Settings on the Accounts page
+        Assert.True(AppSession.WaitUntil(() => s.Find("DisplayNameBox") is not null), "the Accounts page opens");
+        s.ById("DisplayNameBox").AsTextBox().Enter("Ada Lovelace");
+        s.ById("CreateProfileButton").AsButton().Invoke();
+
+        Assert.True(AppSession.WaitUntil(() => s.ById("IdentityStatusText").Name.Contains("Local profile: Ada Lovelace")), "the page shows the new user");
+        Assert.Contains("Local profile: Ada Lovelace", s.ById("SidebarIdentityStatus").Name);
+
+        var file = Path.Combine(s.SettingsDir, "profiles.json");
+        Assert.True(AppSession.WaitUntil(() => File.Exists(file)));
+        var p = JsonDocument.Parse(File.ReadAllText(file)).RootElement.GetProperty("Profiles")[0];
+        Assert.Equal("Ada Lovelace", p.GetProperty("Name").GetString());
+        Assert.Equal(44, p.GetProperty("PublicKey").GetString()!.Length); // 32 bytes in base64
+        Assert.False(string.IsNullOrEmpty(p.GetProperty("ProtectedSeed").GetString()));
+    }
+
+    [Fact]
+    public void CommentsAndHistoryButtons_OpenTheirPanels_AndOnlyOneAtATime()
+    {
+        using var s = new AppSession();
+        Assert.Null(s.Find("ShowResolvedSwitch"));
+
+        s.ById("PageCommentsButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("ShowResolvedSwitch") is not null), "comments panel opens");
+
+        s.ById("PageHistoryButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("HistoryAuthorFilter") is not null), "history panel opens");
+        Assert.True(AppSession.WaitUntil(() => s.Find("ShowResolvedSwitch") is null), "and replaces the comments panel");
+
+        s.ById("CloseSidePanelButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("HistoryAuthorFilter") is null), "the close button hides it");
+    }
+}

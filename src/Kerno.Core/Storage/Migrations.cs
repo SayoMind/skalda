@@ -114,6 +114,65 @@ public static class Migrations
           tokenize = 'unicode61 remove_diacritics 2'
         );
         """,
+
+        // ---- v2: comments and the revision (audit) log ----
+        """
+        CREATE TABLE comment_threads (
+          id           TEXT PRIMARY KEY,
+          page_id      TEXT NOT NULL,
+          block_id     TEXT NOT NULL,
+          start_offset INTEGER,
+          end_offset   INTEGER,
+          quoted_text  TEXT,
+          status       TEXT NOT NULL DEFAULT 'open',
+          detached     INTEGER NOT NULL DEFAULT 0,
+          created_at   INTEGER NOT NULL,
+          resolved_at  INTEGER,
+          resolved_by  TEXT
+        );
+        CREATE INDEX ix_threads_page  ON comment_threads(page_id, created_at);
+        CREATE INDEX ix_threads_block ON comment_threads(block_id);
+
+        CREATE TABLE comments (
+          id            TEXT PRIMARY KEY,
+          thread_id     TEXT NOT NULL REFERENCES comment_threads(id) ON DELETE CASCADE,
+          parent_id     TEXT,
+          author_id     TEXT NOT NULL,
+          author_name   TEXT NOT NULL,
+          author_domain TEXT,
+          body          TEXT NOT NULL,
+          created_at    INTEGER NOT NULL,
+          edited_at     INTEGER,
+          deleted       INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX ix_comments_thread ON comments(thread_id, created_at);
+
+        CREATE TABLE comment_reactions (
+          comment_id  TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+          author_id   TEXT NOT NULL,
+          author_name TEXT NOT NULL,
+          emoji       TEXT NOT NULL,
+          PRIMARY KEY (comment_id, author_id, emoji)
+        );
+
+        CREATE TABLE revisions (
+          id            TEXT PRIMARY KEY,
+          page_id       TEXT,
+          block_id      TEXT,
+          action        TEXT NOT NULL,
+          author_id     TEXT NOT NULL,
+          author_name   TEXT NOT NULL,
+          author_domain TEXT,
+          author_key    TEXT,
+          timestamp     INTEGER NOT NULL,
+          group_start   INTEGER NOT NULL,
+          previous_json TEXT,
+          new_json      TEXT,
+          signature     TEXT
+        );
+        CREATE INDEX ix_revisions_page  ON revisions(page_id, timestamp);
+        CREATE INDEX ix_revisions_block ON revisions(block_id, timestamp);
+        """,
     ];
 
     /// <summary>Applies pending migrations, each in its own transaction. Returns the resulting version.</summary>

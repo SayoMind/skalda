@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kerno.Core;
 using Kerno.Core.Editing;
+using Kerno.Core.Identity;
+using Kerno.ViewModels.Identity;
 using Kerno.Core.Model;
 using Kerno.Core.Ordering;
 using Kerno.Core.Storage;
@@ -25,7 +27,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly ILocalizationService _loc;
     private SqliteCapabilities _caps;
 
-    public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null)
+    public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null, IIdentityService? identity = null)
     {
         _loc = loc ?? L.Service;
         Workspace = workspace;
@@ -36,6 +38,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _state = settings.StateFor(workspace.Vault.Info.Id);
         _recent = [.. _state.RecentPages];
 
+        Identity = new IdentityViewModel(this, identity ?? new IdentityService(
+            System.IO.Path.Combine(System.IO.Path.GetDirectoryName(store.Path)!, "profiles.json"), new PlainSecretProtector()));
         Sidebar = new SidebarViewModel(this, _state.Expanded);
         Search = new SearchViewModel(this);
         Trash = new TrashViewModel(this);
@@ -68,6 +72,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public Workspace Workspace { get; }
     public Editor Editor { get; }
     public IDialogService Dialogs { get; }
+    /// <summary>Who is signed in (local profile or domain user); stamps comments and the revision log.</summary>
+    public IdentityViewModel Identity { get; }
     public SidebarViewModel Sidebar { get; }
     public SearchViewModel Search { get; }
     public TrashViewModel Trash { get; }
@@ -455,6 +461,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_initializing) return;
         FlushAllEditors();
         StorageStatus = StorageStatusText();
+        Identity.Reload();
         Sidebar.Refresh();
         foreach (var tab in Tabs.ToList()) tab.RefreshLocalization();
         if (Trash.IsOpen) Trash.Refresh();

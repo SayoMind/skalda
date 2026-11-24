@@ -55,7 +55,9 @@ public partial class App : Application
         }
 
         var dialogs = new DialogService();
-        var vm = new MainViewModel(ws, _settings, _store, dialogs, _loc);
+        var identity = new Kerno.Core.Identity.IdentityService(
+            Path.Combine(Path.GetDirectoryName(_store.Path)!, "profiles.json"), new Services.DpapiSecretProtector(), new Services.WindowsDomainProvider());
+        var vm = new MainViewModel(ws, _settings, _store, dialogs, _loc, identity);
         if (error is not null) vm.ShowError(error);
         vm.VaultSwitchRequested += (_, path) =>
         {

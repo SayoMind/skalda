@@ -5,6 +5,50 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.3.0-pre-alpha.3] - 2026-11-24
+
+People, comments and history: Kerno now knows who edits, lets you discuss a block or a phrase, and keeps a signed,
+restorable record of every change.
+
+### Added
+- **Profiles and sign-in** (Settings ▸ Accounts & Domain, and the status line at the bottom of the sidebar):
+  - Local profile: name, nickname, emoji avatar and an optional PIN. Each profile gets an **Ed25519** key pair; the private
+    key is protected by Windows DPAPI and signs your edits.
+  - **Samba AD / Windows Active Directory:** detects whether the PC is domain-joined; one click signs in as the current
+    Windows domain user (name, `DOMAIN\user`, UPN, SID and security groups from the Windows token and the directory); on a
+    machine outside the domain you can type `user@domain.local` or `DOMAIN\user` and a password, checked by the domain
+    (Kerberos with NTLM fallback) and never stored.
+  - Switch or delete profiles; the sidebar always shows "Local profile: …" or "Domain user DOMAIN\user".
+- **Comments:** on a whole block or on a selected phrase (block menu ▸ *Comment on block / Comment on selection*). A soft
+  yellow marker shows commented text, a badge on the block opens a pop-over with the threads; a side panel lists every thread
+  of the page. Nested replies, edit and delete your own comments, emoji reactions, Open / Resolved status with a
+  *Show resolved* filter. Every comment records its author (name, local id or SID, `DOMAIN\user`) and exact time. The
+  commented fragment follows the text while you edit it, and is flagged when its words are deleted.
+- **Version history** (clock button in the page header): a feed of every change to the page's blocks, properties and
+  subpages, filtered by author and date; a colored diff (removed red and struck through, added green and underlined) with who
+  and when; a signature check for each entry. *Restore this block to this version* and *Restore the whole page to this
+  point* (both undoable with Ctrl+Z; the page is snapshotted first). Continuous typing by one author is one entry; a new
+  block, a new author or a pause starts a new one.
+- 89 new tests: Ed25519 (RFC 8032 vectors, tampering), account-name and SID parsing, identity service and PIN, comment
+  anchoring through edits and undo, replies and permissions, revision grouping, signatures, block and page restore, text
+  diff, the view models and two UI flows.
+
+### Changed
+- The vault schema is now version 2 (new tables for comments and the revision log). Older Kerno versions refuse to open
+  a vault saved by this one.
+- The Accounts page is no longer a "stored only" placeholder; its old display-name / email / domain fields are replaced
+  by profiles.
+
+### Known limitations
+- Access rights do not exist yet, so the log has no permission changes to record; database *views* and templates are not
+  logged either (properties, values, page and block edits are).
+- Signatures prove that an entry was not altered after it was written and who signed it, on this PC. They are not yet
+  exchanged or checked against other people's keys (no LAN collaboration yet).
+- Comments are stored in the vault but not synced; they are not part of Undo. The marker is shown on text blocks only
+  (blocks commented as a whole show the badge).
+- Domain sign-in was tested against fakes and the parsing code, not against a real Samba or Windows domain controller.
+- New interface texts are translated into Russian; the other eleven languages show the English text for now.
+
 ## [0.2.0-pre-alpha.2] - 2026-11-24
 
 Appearance & Themes grows into a real theming system: Windows 11 materials and a Zen-style color gradient that stays

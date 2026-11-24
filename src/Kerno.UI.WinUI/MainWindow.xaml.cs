@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using Kerno.Core.Localization;
 using Kerno.UI.WinUI.Helpers;
 using Kerno.ViewModels.Layout;
@@ -194,6 +194,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ViewModel.Settings.Open();
+    private void Profile_Click(object sender, RoutedEventArgs e) => ViewModel.Settings.Open(Kerno.ViewModels.Settings.SettingsCategoryId.Accounts);
 
     // ------------------------------------------------------------------ view model sync
 

@@ -1,4 +1,5 @@
 using Kerno.Core;
+using Kerno.Core.Identity;
 using Kerno.Core.Localization;
 
 namespace Kerno.ViewModels.Tests;
@@ -40,14 +41,18 @@ public sealed class Harness : IDisposable
     /// <summary>This harness's own language service (the global one is shared by parallel tests).</summary>
     public ILocalizationService Loc { get; } = new LocalizationService("en-US");
 
-    public Harness()
+    public Harness(IDomainProvider? domain = null)
     {
+        _domain = domain;
         Store = SettingsStore.InDirectory(SettingsDir);
         Settings = Store.Load();
         Main = Create();
     }
 
-    private MainViewModel Create() => new(VaultLauncher.Open(VaultDir, Settings, Clock), Settings, Store, Dialogs, Loc);
+    private readonly IDomainProvider? _domain;
+
+    private MainViewModel Create() => new(VaultLauncher.Open(VaultDir, Settings, Clock), Settings, Store, Dialogs, Loc,
+        new IdentityService(Path.Combine(SettingsDir, "profiles.json"), new PlainSecretProtector(), _domain));
 
     /// <summary>Closes the window state and reopens it from disk (simulates an app restart).</summary>
     public void Restart()
