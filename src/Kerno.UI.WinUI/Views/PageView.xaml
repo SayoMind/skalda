@@ -113,6 +113,9 @@
                                 <ToggleMenuFlyoutItem h:Loc.Text="page.fullWidth" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}" />
                                 <ToggleMenuFlyoutItem h:Loc.Text="page.lock" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}" />
                                 <MenuFlyoutSeparator />
+                                <MenuFlyoutItem h:Loc.Text="md.export" AutomationProperties.AutomationId="PageExportMarkdown" Command="{x:Bind Tab.ExportMarkdownCommand, Mode=OneWay}">
+                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                                 <MenuFlyoutSubItem h:Loc.Text="page.export">
                                     <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="export" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
                                     <MenuFlyoutItem h:Loc.Text="export.markdown" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="markdown" />

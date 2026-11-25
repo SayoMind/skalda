@@ -91,6 +91,29 @@ public sealed class AppSession : IDisposable
     public AutomationElement? TryByName(string name, AutomationElement? scope = null, TimeSpan? timeout = null) =>
         Retry.WhileNull(() => (scope ?? MainWindow).FindFirstDescendant(cf => cf.ByName(name)), timeout ?? TimeSpan.FromSeconds(2)).Result;
 
+    /// <summary>
+    /// Waits until a UI state stops changing: <paramref name="snapshot"/> (bounds, texts…) returns the same value on
+    /// <paramref name="reads"/> reads in a row, 100 ms apart. A deterministic "animations and layout have settled" check instead of a
+    /// fixed sleep: it returns as soon as the state is still, and fails only when it never settles.
+    /// </summary>
+    public static bool WaitUntilStable(Func<string> snapshot, double seconds = 10, int reads = 3)
+    {
+        string? last = null;
+        var same = 0;
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            string now;
+            try { now = snapshot(); }
+            catch (Exception) { now = "<error>"; }
+            same = now == last && now != "<error>" ? same + 1 : 0;
+            if (same >= reads - 1) return true;
+            last = now;
+            Thread.Sleep(100);
+        }
+        return false;
+    }
+
     /// <summary>Waits until <paramref name="condition"/> holds.</summary>
     public static bool WaitUntil(Func<bool> condition, double seconds = 10) =>
         Retry.WhileFalse(condition, TimeSpan.FromSeconds(seconds), TimeSpan.FromMilliseconds(100), throwOnTimeout: false, ignoreException: true).Result;

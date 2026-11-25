@@ -121,14 +121,16 @@ public class AlphaPolishUiTests
         string[] ids = ["ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"];
         var toggle = R(s, "SidebarToggleButton");
         var open = ids.Select(id => R(s, id)).ToArray();
+        var inset = 5 * k; // the plate's 1 DIP stroke + 4 DIP padding
         Assert.True(open.All(r => Math.Abs(r.Top - open[0].Top) <= 1), "open: one row of four");
-        Assert.True(Math.Abs(open[0].Left - toggle.Left) <= 1.5 * k, "open: the row starts on the sidebar button's left line");
+        Assert.True(Math.Abs(R(s, "SidebarFooterCard").Left - toggle.Left) <= 1.5 * k, "open: the plate starts on the sidebar button's left line");
+        Assert.True(Math.Abs(open[0].Left - toggle.Left - inset) <= 1.5 * k, "open: the row starts inside the plate's padding");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => { var c = ids.Select(id => R(s, id)).ToArray(); return c.All(r => Math.Abs(r.Left - c[0].Left) <= 1); }, 5), "closed: one column");
-        Thread.Sleep(700); // the spring settles
+        Assert.True(AppSession.WaitUntilStable(() => string.Join(";", ids.Select(id => R(s, id)))), "the spring settles");
         var closed = ids.Select(id => R(s, id)).ToArray();
-        Assert.All(closed, r => Assert.True(Math.Abs(r.Left - toggle.Left) <= 1.5 * k, $"closed: on the same line ({r.Left} vs {toggle.Left})"));
+        Assert.All(closed, r => Assert.True(Math.Abs(r.Left - toggle.Left - inset) <= 1.5 * k, $"closed: on the same line ({r.Left} vs {toggle.Left})"));
         Assert.True(closed.Zip(closed.Skip(1)).All(p => p.First.Bottom <= p.Second.Top), "closed: top to bottom");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();

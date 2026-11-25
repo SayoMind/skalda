@@ -54,6 +54,7 @@ public sealed partial class PageTabViewModel : ObservableObject
             main.AutoSave.Register("title:" + pageId, () => IsEditingTitle && NormalizeTitle(Title) != Meta.Title, SaveTitleWhileTyping),
         ];
         Editor.PendingChanged += (_, _) => _main.AutoSave.MarkDirty();
+        Editor.FocusedBlockChanged += (_, id) => ReportFocus(id);
     }
 
     private readonly IDisposable[] _saveSources;
@@ -73,6 +74,67 @@ public sealed partial class PageTabViewModel : ObservableObject
     }
 
     public string PageId { get; }
+
+    // ---- view state kept by the session (continue where you left off)
+
+    /// <summary>The page's vertical scroll position (DIP), reported by the view while scrolling.</summary>
+    public double ScrollOffset { get; private set; }
+    /// <summary>The horizontal scroll position (wide tables).</summary>
+    public double HorizontalOffset { get; private set; }
+    /// <summary>The block the caret is in (null when no block has focus).</summary>
+    public string? FocusBlockId { get; private set; }
+    public int FocusCaret { get; private set; } = -1;
+
+    /// <summary>
+    /// A scroll position from the last session that the view applies once the page's content is laid out (then cleared), so lazy
+    /// block loading cannot jump it back to the top.
+    /// </summary>
+    public double? PendingScroll { get; private set; }
+    public double? PendingHorizontalScroll { get; private set; }
+    /// <summary>The block to put the caret back into after a restore (consumed by the view).</summary>
+    public string? PendingFocusBlockId { get; private set; }
+
+    internal void RestoreViewState(double scroll, double horizontal, string? focusBlockId, int caret)
+    {
+        ScrollOffset = Math.Max(0, scroll);
+        HorizontalOffset = Math.Max(0, horizontal);
+        FocusBlockId = focusBlockId;
+        FocusCaret = caret;
+        PendingScroll = ScrollOffset > 0 ? ScrollOffset : null;
+        PendingHorizontalScroll = HorizontalOffset > 0 ? HorizontalOffset : null;
+        PendingFocusBlockId = focusBlockId is not null && _main.Workspace.Blocks.Get(focusBlockId) is not null ? focusBlockId : null;
+    }
+
+    /// <summary>The view applied (or gave up on) the restored scroll position.</summary>
+    public void ScrollRestored()
+    {
+        PendingScroll = null;
+        PendingHorizontalScroll = null;
+    }
+
+    /// <summary>The view put the caret back (or the block is gone).</summary>
+    public void FocusRestored() => PendingFocusBlockId = null;
+
+    /// <summary>The view reports scrolling (many times a second; the session writes once, 600 ms after the last one).</summary>
+    public void ReportScroll(double vertical, double horizontal)
+    {
+        vertical = Math.Max(0, Math.Round(vertical, 1));
+        horizontal = Math.Max(0, Math.Round(horizontal, 1));
+        if (vertical == ScrollOffset && horizontal == HorizontalOffset) return;
+        ScrollOffset = vertical;
+        HorizontalOffset = horizontal;
+        _main.RequestSessionSave();
+    }
+
+    /// <summary>The view reports the block that has the caret (null when focus left the blocks).</summary>
+    public void ReportFocus(string? blockId, int caret = -1)
+    {
+        if (blockId == FocusBlockId && caret == FocusCaret) return;
+        FocusBlockId = blockId;
+        FocusCaret = caret;
+        _main.RequestSessionSave();
+    }
+
 
     /// <summary>Called when the tab closes: drops the subscriptions that would keep it alive.</summary>
     public void Detach()
@@ -426,6 +488,9 @@ public sealed partial class PageTabViewModel : ObservableObject
 
     /// <summary>Exports this page (with subpages) or database; <paramref name="format"/> is a <see cref="MainViewModel.ExportFormats"/> id.</summary>
     [RelayCommand] private Task Export(string format) => _main.ExportPageAsync(PageId, format);
+
+    /// <summary>Page menu → "Export to Markdown (.md)".</summary>
+    [RelayCommand] private Task ExportMarkdown() => _main.ExportPageMarkdownAsync(PageId);
 
     [RelayCommand] private void ToggleFavorite() => _main.ToggleFavorite(PageId);
     [RelayCommand] private void Delete() => _main.DeletePage(PageId);

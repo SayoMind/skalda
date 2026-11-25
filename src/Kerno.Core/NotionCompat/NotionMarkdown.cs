@@ -124,8 +124,30 @@ public static partial class NotionMarkdown
                 return new ImportBlock(BlockTypes.Equation, RichText.Empty, new JsonObject { ["expression"] = expr });
             }
 
+            // collapsible block: <details><summary>Title</summary> … </details> becomes a toggle (a "## " summary a toggle heading)
+            if (line.StartsWith("<details", StringComparison.OrdinalIgnoreCase))
+                return ParseDetails();
+
+            // a lone "&nbsp;" (or <br>) line keeps an empty paragraph (written by the Markdown export)
+            if (line is "&nbsp;" or "<br>" or "<br/>" or "<br />") { _i++; return new ImportBlock(BlockTypes.Paragraph); }
+
+            // Obsidian embeds: ![[picture.png]] is an image or file, ![[Some page]] a link to that page
+            if (EmbedLine().Match(line) is { Success: true } embed)
+            {
+                _i++;
+                var target = embed.Groups[1].Value.Trim();
+                if (Path.HasExtension(target) && !target.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                    return MediaBlock(IsImagePath(target) ? BlockTypes.Image : BlockTypes.File, target, embed.Groups[2].Success ? embed.Groups[2].Value : Path.GetFileName(target));
+                var page = links.PageId(target) ?? links.PageByTitle(target.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetFileNameWithoutExtension(target.Split('#')[0]) : target.Split('#')[0]);
+                return page is not null
+                    ? new ImportBlock(BlockTypes.LinkToPage, null, new JsonObject { ["page"] = page })
+                    : new ImportBlock(BlockTypes.Paragraph, RichText.Plain(target));
+            }
+
             // callout
             if (line.StartsWith("<aside>", StringComparison.OrdinalIgnoreCase))
+
             {
                 var body = new List<string>();
                 var first = line[7..].Trim();
@@ -184,23 +206,32 @@ public static partial class NotionMarkdown
             if (line.StartsWith('>'))
             {
                 var parts = new List<string>();
+                var raw = new List<string>();
                 while (_i < lines.Count && lines[_i].Trim().StartsWith('>') && IndentOf(lines[_i]) == indent)
                 {
-                    parts.Add(lines[_i].Trim()[1..].TrimStart());
+                    var q = lines[_i].Trim()[1..];
+                    raw.Add(q.StartsWith(' ') ? q[1..] : q);
+                    parts.Add(q.TrimStart());
                     _i++;
                 }
+                // GitHub / Obsidian callout: "> [!NOTE] optional title" then the body
+                if (CalloutHeader().Match(parts[0]) is { Success: true } ch)
+                    return ParseCallout(ch.Groups[1].Value, ch.Groups[3].Value.Trim(), raw.Skip(1).ToList());
                 return new ImportBlock(BlockTypes.Quote, Inline(string.Join("\n", parts)));
+
             }
 
             // lone image / link / URL lines
             if (ImageLine().Match(line) is { Success: true } img)
             {
                 _i++;
-                return MediaBlock(BlockTypes.Image, img.Groups[2].Value, img.Groups[1].Value);
+                return MediaBlock(BlockTypes.Image, CleanTarget(img.Groups[2].Value), Unescape(img.Groups[1].Value));
             }
+
             if (LinkLine().Match(line) is { Success: true } link)
             {
-                var target = link.Groups[2].Value;
+                var target = CleanTarget(link.Groups[2].Value);
+
                 var label = Unescape(link.Groups[1].Value);
                 if (!IsWebLink(target))
                 {
@@ -238,10 +269,118 @@ public static partial class NotionMarkdown
 
         private static bool IsPlainContinuation(string l) =>
             !(l.StartsWith('#') || l.StartsWith('>') || l.StartsWith('|') || l.StartsWith("```", StringComparison.Ordinal) || l.StartsWith("$$", StringComparison.Ordinal)
-              || l.StartsWith("<aside", StringComparison.OrdinalIgnoreCase) || l is "---" or "***" or "___"
+              || l.StartsWith("<aside", StringComparison.OrdinalIgnoreCase) || l.StartsWith("<details", StringComparison.OrdinalIgnoreCase)
+              || l.StartsWith("</details", StringComparison.OrdinalIgnoreCase) || l.StartsWith("![[", StringComparison.Ordinal)
+              || l is "---" or "***" or "___" or "&nbsp;"
+
               || BulletPrefix().IsMatch(l) || NumberPrefix().IsMatch(l) || ImageLine().IsMatch(l));
 
+        private ImportBlock ParseDetails()
+        {
+            var baseIndent = IndentOf(lines[_i]);
+            var first = DetailsOpenTag().Replace(lines[_i].Trim(), "", 1).Trim();
+            _i++;
+            // the summary: on the <details> line or on the next non-empty line
+            while (first.Length == 0 && _i < lines.Count && lines[_i].Trim().Length == 0) _i++;
+            if (first.Length == 0 && _i < lines.Count && lines[_i].TrimStart().StartsWith("<summary", StringComparison.OrdinalIgnoreCase))
+            {
+                first = lines[_i].Trim();
+                _i++;
+            }
+            var summary = "";
+            if (SummaryTag().Match(first) is { Success: true } sm)
+            {
+                summary = sm.Groups[1].Value.Trim();
+                first = first[(sm.Index + sm.Length)..].Trim();
+            }
+            var body = new List<string>();
+            var closed = first.StartsWith("</details", StringComparison.OrdinalIgnoreCase);
+            if (first.Length > 0 && !closed) body.Add(first);
+            var depth = 0;
+            while (!closed && _i < lines.Count)
+            {
+                var l = lines[_i];
+                _i++;
+                var t = l.TrimStart();
+                if (t.StartsWith("<details", StringComparison.OrdinalIgnoreCase)) depth++;
+                var close = t.IndexOf("</details>", StringComparison.OrdinalIgnoreCase);
+                if (close >= 0)
+                {
+                    if (depth == 0)
+                    {
+                        var before = t[..close];
+                        if (before.Trim().Length > 0) body.Add(Dedent(l[..(l.Length - t.Length)] + before, baseIndent));
+                        closed = true;
+                        break;
+                    }
+                    depth--;
+                }
+                body.Add(Dedent(l, baseIndent));
+            }
+            var text = HtmlTag().Replace(summary, "").Trim();
+            var type = BlockTypes.Toggle;
+            if (HeadingPrefix().Match(text) is { Success: true } h)
+            {
+                type = h.Groups[1].Length switch { 1 => BlockTypes.ToggleHeading1, 2 => BlockTypes.ToggleHeading2, _ => BlockTypes.ToggleHeading3 };
+                text = text[h.Length..];
+            }
+            var toggle = new ImportBlock(type, Inline(System.Net.WebUtility.HtmlDecode(text)));
+            toggle.Children.AddRange(new Parser(body, 0, links).ParseAll());
+            return toggle;
+        }
+
+        private static string Dedent(string line, int indent)
+        {
+            var n = 0;
+            while (n < line.Length && n < indent && line[n] == ' ') n++;
+            return line[n..];
+        }
+
+        private static readonly Dictionary<string, string> CalloutIcons = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["note"] = "ℹ️", ["info"] = "ℹ️", ["tip"] = "💡", ["hint"] = "💡", ["important"] = "❗", ["warning"] = "⚠️", ["caution"] = "🛑",
+            ["danger"] = "⛔", ["error"] = "⛔", ["success"] = "✅", ["check"] = "✅", ["done"] = "✅", ["question"] = "❓", ["help"] = "❓",
+            ["faq"] = "❓", ["bug"] = "🐞", ["example"] = "📋", ["quote"] = "💬", ["cite"] = "💬", ["abstract"] = "📝", ["summary"] = "📝",
+            ["tldr"] = "📝", ["todo"] = "☑️", ["failure"] = "❌", ["fail"] = "❌", ["missing"] = "❌", ["attention"] = "⚠️",
+        };
+
+        /// <summary>
+        /// A callout block: the icon follows the type (an emoji written after the marker overrides it); the title, or else the first
+        /// paragraph of the body, is the text of the callout, and the rest of the body becomes its children.
+        /// </summary>
+        private ImportBlock ParseCallout(string kind, string header, List<string> body)
+        {
+            var icon = CalloutIcons.GetValueOrDefault(kind, "💡");
+            if (header.Length > 0 && LeadingEmoji().Match(header) is { Success: true } em && em.Length == header.Length)
+            {
+                icon = em.Value.Trim();
+                header = "";
+            }
+            var callout = new ImportBlock(BlockTypes.Callout, null, new JsonObject { ["icon"] = icon });
+            var rest = body;
+            if (header.Length > 0) callout.Content = Inline(header);
+            else
+            {
+                var end = rest.FindIndex(l => l.Trim().Length == 0);
+                var para = end < 0 ? rest : rest.Take(end).ToList();
+                callout.Content = Inline(string.Join("\n", para.Select(l => l.Trim())));
+                rest = end < 0 ? [] : rest.Skip(end + 1).ToList();
+            }
+            if (rest.Any(l => l.Trim().Length > 0)) callout.Children.AddRange(new Parser(rest, 0, links).ParseAll());
+            return callout;
+        }
+
+        /// <summary>A link target without angle brackets or a title part: (my file.png "Logo") gives my file.png.</summary>
+        private static string CleanTarget(string target)
+        {
+            var t = target.Trim();
+            if (t.StartsWith('<') && t.IndexOf('>') is var close and > 0) return t[1..close];
+            var m = TitledTarget().Match(t);
+            return m.Success ? m.Groups[1].Value : t;
+        }
+
         private ImportBlock ParseTable()
+
         {
             var rows = new List<List<string>>();
             rows.Add(Cells(lines[_i]));
@@ -278,11 +417,31 @@ public static partial class NotionMarkdown
             return new ImportBlock(type, null, new JsonObject { ["src"] = asset, ["name"] = name, ["caption"] = label == name ? "" : label });
         }
 
-        /// <summary>Inline Markdown → rich text; links to exported pages become mentions; $x$ becomes an equation.</summary>
+        /// <summary>
+        /// Inline Markdown → rich text; links to exported pages become mentions; $x$ becomes an equation; wiki links
+        /// (<c>[[Title]]</c>, <c>[[Title|label]]</c>) become mentions of the page with that title (plain text if there is none).
+        /// </summary>
         private RichText Inline(string raw)
         {
             // escaped characters (\$, \*…) become private-use placeholders first, so they never start any syntax
             var text = EscapedChar().Replace(raw, m => ((char)(0xE000 + m.Groups[1].Value[0])).ToString());
+            var spans = new List<TextSpan>();
+            var at = 0;
+            foreach (Match w in WikiLink().Matches(text))
+            {
+                if (w.Index > at) spans.AddRange(InlinePart(text[at..w.Index]));
+                var title = Restore(w.Groups[1].Value).Trim();
+                var label = w.Groups[3].Success ? Restore(w.Groups[3].Value).Trim() : title;
+                var page = links.PageByTitle(title);
+                spans.Add(page is not null ? new TextSpan(label, Mention: page) : new TextSpan(label));
+                at = w.Index + w.Length;
+            }
+            if (at < text.Length) spans.AddRange(InlinePart(text[at..]));
+            return RichText.From(spans);
+        }
+
+        private List<TextSpan> InlinePart(string text)
+        {
             var spans = new List<TextSpan>();
             var pos = 0;
             foreach (Match m in InlineEquation().Matches(text))
@@ -293,7 +452,7 @@ public static partial class NotionMarkdown
                 pos = m.Index + m.Length;
             }
             if (pos < text.Length) spans.AddRange(Markdown(text[pos..]));
-            return RichText.From(spans);
+            return spans;
         }
 
         /// <param name="text">Already protected by <see cref="Inline"/>.</param>
@@ -317,6 +476,15 @@ public static partial class NotionMarkdown
     }
 
     public static string Unescape(string s) => EscapedChar().Replace(s, m => m.Groups[1].Value);
+
+    /// <summary>The callout type written for an icon by the Markdown export (the reverse of the import table).</summary>
+    public static string CalloutKindFor(string? icon) => icon switch
+    {
+        "ℹ️" => "NOTE", "💡" => "TIP", "❗" => "IMPORTANT", "⚠️" => "WARNING", "🛑" => "CAUTION", "⛔" => "DANGER", "✅" => "SUCCESS",
+        "❓" => "QUESTION", "🐞" => "BUG", "📋" => "EXAMPLE", "💬" => "QUOTE", "📝" => "SUMMARY", "☑️" => "TODO", "❌" => "FAILURE",
+        _ => "",
+    };
+
 
     private static string StripInline(string s) => MarkdownShortcuts.ParseInline(s).PlainText;
 
@@ -347,8 +515,16 @@ public static partial class NotionMarkdown
     [GeneratedRegex(@"^\d{1,4}[.)]\s+")] private static partial Regex NumberPrefix();
     [GeneratedRegex(@"^!\[([^\]]*)\]\(([^)]+)\)$")] private static partial Regex ImageLine();
     [GeneratedRegex(@"^\[([^\]]*)\]\(([^)]+)\)$")] private static partial Regex LinkLine();
-    [GeneratedRegex(@"^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$")] private static partial Regex TableSeparator();
+    [GeneratedRegex(@"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$")] private static partial Regex TableSeparator();
     [GeneratedRegex(@"(?<!\$)\$([^$\n]+?)\$(?!\$)")] private static partial Regex InlineEquation();
     [GeneratedRegex(@"\\([\\`*_{}\[\]()#+\-.!|~<>$])")] private static partial Regex EscapedChar();
     [GeneratedRegex(@"^(\p{Cs}\p{Cs}|[☀-➿])(️|‍(\p{Cs}\p{Cs}|[☀-➿]))*\s*")] private static partial Regex LeadingEmoji();
+    [GeneratedRegex(@"^<details\b[^>]*>", RegexOptions.IgnoreCase)] private static partial Regex DetailsOpenTag();
+    [GeneratedRegex(@"<summary\b[^>]*>(.*?)</summary>", RegexOptions.IgnoreCase)] private static partial Regex SummaryTag();
+    [GeneratedRegex(@"<[^>]+>")] private static partial Regex HtmlTag();
+    [GeneratedRegex(@"^\[!([A-Za-z]+)\]([+-])?\s*(.*)$")] private static partial Regex CalloutHeader();
+    [GeneratedRegex(@"^!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]$")] private static partial Regex EmbedLine();
+    [GeneratedRegex(@"\[\[([^\[\]|#]+)(#[^\[\]|]*)?(?:\|([^\[\]]+))?\]\]")] private static partial Regex WikiLink();
+    [GeneratedRegex(@"^(\S+)\s+""[^""]*""$")] private static partial Regex TitledTarget();
+
 }

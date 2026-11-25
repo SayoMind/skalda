@@ -134,6 +134,16 @@
                                     <MenuFlyoutItem h:Loc.Text="new.fromTemplate" AutomationProperties.AutomationId="NewMenu_Template" Command="{x:Bind ViewModel.NewFromTemplateCommand}">
                                         <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="templates" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutSubItem h:Loc.Text="md.importMenu" AutomationProperties.AutomationId="NewMenu_ImportMarkdown">
+                                        <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="export" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
+                                        <MenuFlyoutItem h:Loc.Text="md.importFiles" AutomationProperties.AutomationId="NewMenu_ImportMarkdownFiles" Command="{x:Bind ViewModel.ImportMarkdownFilesCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem h:Loc.Text="md.importFolder" AutomationProperties.AutomationId="NewMenu_ImportMarkdownFolder" Command="{x:Bind ViewModel.ImportMarkdownFolderCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="folder" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyoutSubItem>
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
@@ -144,7 +154,9 @@
                         </Button>
                     </StackPanel>
                 </Grid>
-                <TreeView Grid.Row="2" x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}"
+                <!-- -4 DIP: the list inside the TreeView insets its items by 4 DIP; the branch plates then start on the sidebar's left line
+                     (the X of the sidebar button, the search field and the footer plate) -->
+                <TreeView Grid.Row="2" x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}" Margin="-4,0,0,0"
                           SelectionMode="None" CanDragItems="True" CanReorderItems="False" AllowDrop="True"
                           ItemInvoked="PagesTree_ItemInvoked" DragItemsStarting="PagesTree_DragItemsStarting">
                     <TreeView.ItemTemplate>
@@ -177,6 +189,16 @@
                                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="link" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
                                         <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem h:Loc.Text="md.export" AutomationProperties.AutomationId="TreeExportMarkdown" Command="{x:Bind ExportMarkdownCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem h:Loc.Text="md.exportSection" AutomationProperties.AutomationId="TreeExportSectionMarkdown" Command="{x:Bind ExportSectionMarkdownCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="export" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem h:Loc.Text="md.importHere" AutomationProperties.AutomationId="TreeImportMarkdownHere" Command="{x:Bind ImportMarkdownHereCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="folder" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
                                         <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind DeleteCommand}">
                                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="trash" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
@@ -206,7 +228,13 @@
             <!-- Footer: four equal 36×36 buttons — the avatar (account switcher), Templates, Trash, Settings — in one row that starts on
                  the left line of the sidebar button and of the search field; a column on the same line in the rail. Rows / columns are
                  assigned in code (MainWindow.Sidebar.cs) and the row ↔ column move is a spring on a XAML transform (clicks follow). -->
-            <Grid x:Name="FooterIcons" Grid.Row="2" Margin="0,8,0,0" AutomationProperties.AutomationId="SidebarFooterIcons" HorizontalAlignment="Left"
+            <!-- One plate behind the four buttons, with the tokens of the tree's branch plates (CornerRadius 8, the card fill and its 1 DIP
+                 stroke, theme / palette / no-transparency aware through the same theme brushes). Its left edge is the line of the search
+                 field and of the plates above; it morphs from a row-wide plate into the rail's column on the same spring as the buttons. -->
+            <h:CardGrid x:Name="FooterCard" Grid.Row="2" Margin="0,8,4,0" Padding="4" CornerRadius="8" BorderThickness="1" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        AutomationProperties.AutomationId="SidebarFooterCard" h:Loc.AutomationName="shell.footer">
+            <Grid x:Name="FooterIcons" AutomationProperties.AutomationId="SidebarFooterIcons" HorizontalAlignment="Left"
                   ColumnSpacing="4" RowSpacing="4">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -240,6 +268,7 @@
                     <PathIcon h:Icons.Name="settings" Width="16" Height="16" />
                 </Button>
             </Grid>
+            </h:CardGrid>
         </Grid>
 
         <!-- Resize: an invisible 8 DIP band in the gap along the sheet's left edge (no divider line); double-click resets the width -->

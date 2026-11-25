@@ -20,6 +20,10 @@ public sealed partial class PageView : UserControl
         Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
         Loaded += (_, _) => FocusTitleIfNew();
         Loaded += (_, _) => Helpers.Motion.Enter(Scroller);
+        // continue where you left off: the scroll position comes back once the blocks are laid out, and is reported while scrolling
+        Loaded += (_, _) => BeginScrollRestore();
+        Unloaded += (_, _) => StopScrollRestore();
+        Scroller.ViewChanged += Scroller_ViewChanged;
         _colorFlyout = PageColorPicker.Create(() => Tab);
         // the cover drifts up while scrolling: it must stay inside the body and never draw over the top bar
         PageBody.SizeChanged += (_, e) => PageBody.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
@@ -142,6 +146,88 @@ public sealed partial class PageView : UserControl
         BuildQuickStart();
         BuildRowProperties();
         FocusTitleIfNew();
+        if (IsLoaded) BeginScrollRestore();
+    }
+
+    // ------------------------------------------------------------------ scroll position (session restore)
+
+    private double? _restoreY;
+    private int _restoreTries;
+    private bool _restoring;
+
+    /// <summary>The most layout passes a restore waits for lazily loaded blocks before it settles for the furthest reachable point.</summary>
+    private const int MaxRestorePasses = 240;
+
+    /// <summary>
+    /// Applies the tab's remembered scroll position (from the last session, or from before the tab was switched away) once the page's
+    /// content is tall enough to reach it. The block list is virtualized, so its extent grows as blocks are realized: the restore waits
+    /// for layout passes (stepping to the end of the current extent now and then so more blocks load) instead of scrolling once and being
+    /// thrown back to the top. Scroll reports are ignored meanwhile, so the remembered position is never overwritten with 0.
+    /// </summary>
+    private void BeginScrollRestore()
+    {
+        if (Tab is null) return;
+        StopScrollRestore();
+        _restoreY = Tab.PendingScroll ?? (Tab.ScrollOffset > 0.5 && Scroller.VerticalOffset < 0.5 ? Tab.ScrollOffset : null);
+        if (_restoreY is null)
+        {
+            Tab.ScrollRestored();
+            RestoreFocus();
+            return;
+        }
+        _restoring = true;
+        _restoreTries = 0;
+        Scroller.LayoutUpdated += Scroller_LayoutUpdated;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, TryRestoreScroll);
+    }
+
+    private void StopScrollRestore()
+    {
+        Scroller.LayoutUpdated -= Scroller_LayoutUpdated;
+        _restoring = false;
+    }
+
+    private void Scroller_LayoutUpdated(object? sender, object e) => TryRestoreScroll();
+
+    private void TryRestoreScroll()
+    {
+        if (!_restoring || _restoreY is not { } y || Tab is null || Scroller.ActualHeight <= 0) return;
+        _restoreTries++;
+        if (Scroller.ScrollableHeight >= y - 0.5 || _restoreTries > MaxRestorePasses)
+        {
+            var target = Math.Min(y, Scroller.ScrollableHeight);
+            if (Math.Abs(Scroller.VerticalOffset - target) <= 0.5)
+            {
+                StopScrollRestore();
+                Tab.ScrollRestored();
+                Tab.ReportScroll(Scroller.VerticalOffset, Scroller.HorizontalOffset);
+                RestoreFocus();
+                return;
+            }
+            Scroller.ChangeView(null, target, null, disableAnimation: true);
+        }
+        else if (_restoreTries % 6 == 0 && Scroller.VerticalOffset < Scroller.ScrollableHeight - 0.5)
+        {
+            Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true); // realize more blocks
+        }
+    }
+
+    private void Scroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        if (_restoring || Tab is null || !IsLoaded) return;
+        Tab.ReportScroll(Scroller.VerticalOffset, Scroller.HorizontalOffset);
+    }
+
+    /// <summary>Puts the caret back into the block it was in when the session ended (only on the active tab).</summary>
+    private void RestoreFocus()
+    {
+        if (Tab?.PendingFocusBlockId is not { } id || !ReferenceEquals(Tab.Main.SelectedTab, Tab)) return;
+        Tab.FocusRestored();
+        var caret = Tab.FocusCaret;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (Tab?.Editor.Find(id) is not null) Tab.Editor.Focus(id, caret);
+        });
     }
 
     private void Tab_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

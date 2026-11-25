@@ -27,11 +27,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly ILocalizationService _loc;
     private SqliteCapabilities _caps;
 
+    // where the person left off (tabs, scroll, focus, database views, window): its own file next to their settings
+    private Kerno.Core.Session.SessionStateStore _sessionStore;
+    private readonly Kerno.Core.Session.SessionState _session;
+    private readonly Kerno.Core.Session.Debouncer _sessionSaver;
+    /// <summary>The session is written this long after the last change (scroll, tab switch, view switch…).</summary>
+    public static readonly TimeSpan SessionSaveDelay = TimeSpan.FromMilliseconds(600);
+
     public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null, IIdentityService? identity = null,
         Kerno.Core.Saving.ISaveScheduler? saveScheduler = null)
     {
         _loc = loc ?? L.Service;
-        AutoSave = new Kerno.Core.Saving.AutoSaveCoordinator(saveScheduler ?? SyncContextSaveScheduler.ForCurrentThread());
+        var scheduler = saveScheduler ?? SyncContextSaveScheduler.ForCurrentThread();
+        AutoSave = new Kerno.Core.Saving.AutoSaveCoordinator(scheduler);
+        _sessionStore = Kerno.Core.Session.SessionStateStore.NextTo(store.Path);
+        _session = _sessionStore.Load();
+        _sessionSaver = new Kerno.Core.Session.Debouncer(scheduler, SessionSaveDelay, SaveSessionNow);
         Workspace = workspace;
         _settings = settings;
         _store = store;
@@ -60,13 +71,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Editor.HistoryChanged += (_, _) => { UndoCommand.NotifyCanExecuteChanged(); RedoCommand.NotifyCanExecuteChanged(); };
         Sidebar.Refresh();
 
-        foreach (var id in _state.OpenTabs.Where(id => Workspace.Blocks.Get(id) is { IsPageLike: true }))
-            Tabs.Add(new PageTabViewModel(this, id));
-        SelectedTab = Tabs.FirstOrDefault(t => t.PageId == _state.ActiveTab) ?? Tabs.FirstOrDefault();
+        if (settings.RestoreSession) RestoreSession();
         if (Tabs.Count == 0 && Workspace.Blocks.GetChildren(null).FirstOrDefault(b => b.IsPageLike) is { } first)
             OpenPage(first.Id);
         _initializing = false;
         SaveSettings();
+        SaveSessionNow();
     }
 
     public const double MinSidebarWidth = 210, DefaultSidebarWidth = 270, MaxSidebarWidth = 420;
@@ -130,6 +140,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AutoSave.FlushNow("user switch");
         FlushAllEditors();
         SaveSettings();
+        SaveSessionNow();
         UserSwitchRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -137,10 +148,98 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void UseSettingsStore(SettingsStore store)
     {
         _store = store;
+        _sessionStore = Kerno.Core.Session.SessionStateStore.NextTo(store.Path);
         SaveSettings();
+        SaveSessionNow();
     }
 
     public string SettingsPath => _store.Path;
+
+    // ------------------------------------------------------------------ session (continue where you left off)
+
+    private Kerno.Core.Session.VaultSession VaultSession => _session.For(Workspace.Vault.Info.Id);
+
+    /// <summary>The session file of the signed-in person.</summary>
+    public string SessionPath => _sessionStore.Path;
+
+    /// <summary>Settings → General → "Continue where you left off" (on by default).</summary>
+    public bool RestoreSessionEnabled => _settings.RestoreSession;
+
+    /// <summary>
+    /// Reopens the tabs of the last session in their order, with the active one selected and each tab's scroll position and caret
+    /// block waiting for its view. Pages that were moved to the trash or purged since are skipped. A vault that has never had a
+    /// session file falls back to the tab list kept in settings.json by older versions.
+    /// </summary>
+    private void RestoreSession()
+    {
+        var vs = VaultSession;
+        var known = _sessionStore.Exists && vs.Tabs.Count > 0;
+        var tabs = known ? vs.Tabs : [.. _state.OpenTabs.Select(id => new Kerno.Core.Session.TabSession { PageId = id })];
+        foreach (var t in tabs)
+        {
+            if (Tabs.Any(x => x.PageId == t.PageId)) continue;
+            if (Workspace.Blocks.Get(t.PageId) is not { IsPageLike: true }) continue; // trashed, purged or never existed
+            var tab = new PageTabViewModel(this, t.PageId);
+            tab.RestoreViewState(t.ScrollOffset, t.HorizontalOffset, t.FocusBlockId, t.Caret);
+            Tabs.Add(tab);
+        }
+        var active = known ? vs.ActiveTab : _state.ActiveTab;
+        SelectedTab = Tabs.FirstOrDefault(t => t.PageId == active) ?? Tabs.FirstOrDefault();
+        if (SelectedTab is not null) Sidebar.Reveal(SelectedTab.PageId);
+    }
+
+    /// <summary>The window's last size and place (null the first time); the window fits it to the monitors it finds.</summary>
+    public Kerno.Core.Session.WindowGeometry? SavedWindowGeometry => _settings.RestoreSession ? _session.Window : null;
+
+    /// <summary>The window reports its size, place and maximized state (debounced like every session change).</summary>
+    public void ReportWindowGeometry(Kerno.Core.Session.WindowGeometry geometry)
+    {
+        if (geometry.Width <= 0 || geometry.Height <= 0 || geometry == _session.Window) return;
+        _session.Window = geometry;
+        RequestSessionSave();
+    }
+
+    /// <summary>The view a database (or a linked view block) showed last, or null.</summary>
+    public string? SavedDatabaseView(string key) =>
+        _settings.RestoreSession && VaultSession.DatabaseViews.TryGetValue(key, out var id) ? id : null;
+
+    public void ReportDatabaseView(string key, string viewId)
+    {
+        if (VaultSession.DatabaseViews.TryGetValue(key, out var old) && old == viewId) return;
+        VaultSession.DatabaseViews[key] = viewId;
+        RequestSessionSave();
+    }
+
+    /// <summary>Something that belongs to the session changed: it is written <see cref="SessionSaveDelay"/> after the last change.</summary>
+    public void RequestSessionSave()
+    {
+        if (_initializing || _disposed) return;
+        _sessionSaver.Request();
+    }
+
+    /// <summary>Writes a pending session change at once (closing, switching person or vault).</summary>
+    public void FlushSession() => _sessionSaver.FlushNow();
+
+    private void SaveSessionNow()
+    {
+        if (_initializing) return;
+        var vs = VaultSession;
+        vs.Tabs = [.. Tabs.Select(t => new Kerno.Core.Session.TabSession
+        {
+            PageId = t.PageId, ScrollOffset = t.ScrollOffset, HorizontalOffset = t.HorizontalOffset, FocusBlockId = t.FocusBlockId, Caret = t.FocusCaret,
+        })];
+        vs.ActiveTab = SelectedTab?.PageId;
+        vs.Expanded = [.. Sidebar.ExpandedIds];
+        vs.SidebarWidth = SidebarWidth;
+        vs.SidebarCollapsed = !IsSidebarOpen;
+        // forget the views of databases that no longer exist
+        foreach (var key in vs.DatabaseViews.Keys.Where(k => Workspace.Blocks.Get(k) is null).ToList()) vs.DatabaseViews.Remove(key);
+        try { _sessionStore.Save(_session); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Kerno.Core.Diagnostics.Log.Warning("The session could not be saved", ex);
+        }
+    }
 
     // ------------------------------------------------------------------ emoji picker state (per person)
 
@@ -170,6 +269,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (value is not null) Touch(value.PageId);
         Sidebar.UpdateActive();
+        RequestSessionSave();
     }
 
     partial void OnThemeChanged(string value) { _settings.Theme = value; SaveSettings(); }
@@ -178,6 +278,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!Metrics.SidebarOverlay) _settings.SidebarCollapsed = !value;
         SaveSettings();
+        RequestSessionSave();
     }
 
     partial void OnMetricsChanged(LayoutMetrics oldValue, LayoutMetrics newValue)
@@ -192,6 +293,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var clamped = Math.Clamp(value, MinSidebarWidth, MaxSidebarWidth);
         if (clamped != value) { SidebarWidth = clamped; return; }
         _settings.SidebarWidth = value;
+        RequestSessionSave();
     }
 
     // ------------------------------------------------------------------ pages
@@ -490,7 +592,148 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         catch (InvalidDataException) { return false; }
     }
 
+    // ------------------------------------------------------------------ Markdown (.md) import and export
+
+    public static readonly string[] MarkdownExtensions = [".md", ".markdown"];
+
+    /// <summary>Asks for one or more .md files and imports them into the workspace root.</summary>
+    [RelayCommand]
+    private async Task ImportMarkdownFiles()
+    {
+        var files = await Dialogs.PickFilesAsync(L.T("md.pickFiles"), MarkdownExtensions);
+        if (files.Count > 0) ImportMarkdown(files);
+    }
+
+    /// <summary>Asks for a folder of Markdown notes and imports it with its sub-folders (the hierarchy is kept).</summary>
+    [RelayCommand]
+    private async Task ImportMarkdownFolder()
+    {
+        var folder = await Dialogs.PickFolderAsync(L.T("md.pickFolder"));
+        if (folder is not null) ImportMarkdown([folder]);
+    }
+
+    /// <summary>True when a drop holds something the Markdown import takes (an .md file or a folder).</summary>
+    public static bool CanImportMarkdown(IEnumerable<string> paths) =>
+        paths.Any(p => Directory.Exists(p) || File.Exists(p) && Kerno.Core.Markdown.MarkdownImportService.IsMarkdownFile(p));
+
+    /// <summary>
+    /// Imports .md files and folders (picked, or dropped from Explorer) as one undoable step, under <paramref name="parentId"/>
+    /// (the workspace root when null), then opens the first imported page and reports what was imported.
+    /// </summary>
+    public Kerno.Core.NotionCompat.ImportResult? ImportMarkdown(IReadOnlyList<string> paths, string? parentId = null)
+    {
+        FlushAllEditors();
+        try
+        {
+            var result = new Kerno.Core.Markdown.MarkdownImportService(Workspace, Editor).ImportPaths(paths, parentId);
+            Sidebar.Refresh();
+            if (parentId is not null) Sidebar.Reveal(result.RootIds[0]);
+            OpenPage(result.RootIds[0]);
+            var summary = L.T("md.imported", L.Plural("count.pages", result.Pages), L.Plural("count.files", result.Files));
+            if (result.Warnings.Count > 0) summary += " " + L.T("md.warnings", result.Warnings.Count, string.Join("; ", result.Warnings.Take(3)));
+            ShowInfo(summary);
+            return result;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            Kerno.Core.Diagnostics.Log.Warning("Markdown import failed", ex);
+            ShowError(L.T("error.importFailed", ex.Message));
+            return null;
+        }
+    }
+
+    private string SuggestedName(string pageId) =>
+        Kerno.Core.Markdown.MarkdownExportService.SafeFileName(Workspace.Blocks.GetTitle(pageId) is { Length: > 0 } t ? t : L.T("common.untitled"));
+
+    /// <summary>
+    /// "Export to Markdown (.md)" of one page: a page without pictures or files is saved as one .md file; for a page with some the
+    /// user picks a .zip or a folder (the .md plus <c>assets/</c>), or a single .md without them.
+    /// </summary>
+    public async Task<string?> ExportPageMarkdownAsync(string pageId)
+    {
+        if (Workspace.Blocks.Get(pageId) is not { IsPageLike: true }) return null;
+        FlushAllEditors();
+        var name = SuggestedName(pageId);
+        if (!new Kerno.Core.Markdown.MarkdownExportService(Workspace).UsesAssets(pageId, includeSubpages: false))
+        {
+            var file = await Dialogs.PickSaveFileAsync(L.T("md.exportTitle"), name, ".md");
+            return file is null ? null : ExportMarkdown(pageId, file, includeSubpages: false);
+        }
+        var choice = await Dialogs.ChooseAsync(L.T("md.exportChooseAssets"),
+            [("zip", L.T("md.asZip")), ("folder", L.T("md.asFolder")), ("md", L.T("md.asTextOnly"))]);
+        switch (choice)
+        {
+            case "zip":
+                var zip = await Dialogs.PickSaveFileAsync(L.T("md.exportTitle"), name, ".zip");
+                return zip is null ? null : ExportMarkdown(pageId, zip, includeSubpages: false);
+            case "folder":
+                var folder = await Dialogs.PickFolderAsync(L.T("md.exportFolder"));
+                return folder is null ? null : ExportMarkdown(pageId, Path.Combine(folder, name), includeSubpages: false);
+            case "md":
+                var md = await Dialogs.PickSaveFileAsync(L.T("md.exportTitle"), name, ".md");
+                return md is null ? null : ExportMarkdown(pageId, md, includeSubpages: false, textOnly: true);
+            default: return null;
+        }
+    }
+
+    /// <summary>A page with all its subpages ("export section"): a .zip or a folder of .md files with <c>assets/</c>.</summary>
+    public async Task<string?> ExportSectionMarkdownAsync(string pageId)
+    {
+        if (Workspace.Blocks.Get(pageId) is not { IsPageLike: true }) return null;
+        FlushAllEditors();
+        var output = await AskMarkdownTarget(SuggestedName(pageId));
+        return output is null ? null : ExportMarkdown(pageId, output, includeSubpages: true);
+    }
+
+    /// <summary>Every page of the workspace as a tree of .md files (Settings → Storage).</summary>
+    [RelayCommand]
+    public async Task<string?> ExportWorkspaceMarkdown()
+    {
+        FlushAllEditors();
+        var output = await AskMarkdownTarget(Kerno.Core.Markdown.MarkdownExportService.SafeFileName(VaultName.Length > 0 ? VaultName : "Kerno"));
+        if (output is null) return null;
+        try
+        {
+            var r = new Kerno.Core.Markdown.MarkdownExportService(Workspace).ExportWorkspace(output);
+            ShowInfo(L.T("md.exported", r.Path, L.Plural("count.pages", r.Pages + r.Databases), L.Plural("count.files", r.Files)));
+            return r.Path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            Kerno.Core.Diagnostics.Log.Warning("Markdown export failed", ex);
+            ShowError(L.T("error.exportFailed", ex.Message));
+            return null;
+        }
+    }
+
+    private async Task<string?> AskMarkdownTarget(string name)
+    {
+        var choice = await Dialogs.ChooseAsync(L.T("md.exportChoose"), [("zip", L.T("md.asZip")), ("folder", L.T("md.asFolder"))]);
+        if (choice == "zip") return await Dialogs.PickSaveFileAsync(L.T("md.exportTitle"), name, ".zip");
+        if (choice != "folder") return null;
+        var folder = await Dialogs.PickFolderAsync(L.T("md.exportFolder"));
+        return folder is null ? null : Path.Combine(folder, name);
+    }
+
+    /// <summary>Writes the Markdown export of a page (a .md file, a folder or a .zip) and reports where it went.</summary>
+    public string? ExportMarkdown(string pageId, string output, bool includeSubpages, bool textOnly = false)
+    {
+        try
+        {
+            var r = new Kerno.Core.Markdown.MarkdownExportService(Workspace).ExportPage(pageId, output, includeSubpages, textOnly);
+            ShowInfo(L.T("md.exported", r.Path, L.Plural("count.pages", r.Pages + r.Databases), L.Plural("count.files", r.Files)));
+            return r.Path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            Kerno.Core.Diagnostics.Log.Warning("Markdown export failed", ex);
+            ShowError(L.T("error.exportFailed", ex.Message));
+            return null;
+        }
+    }
+
     public static IReadOnlyList<(string Id, string Label, string Extension)> ExportFormats =>
+
     [
         ("markdown", L.T("export.markdown"), ".zip"),
         ("html", L.T("export.html"), ".zip"),
@@ -556,6 +799,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (string.Equals(Path.GetFullPath(path), VaultPath, StringComparison.OrdinalIgnoreCase)) return;
         SaveSettings();
+        SaveSessionNow();
         VaultSwitchRequested?.Invoke(this, path);
     }
 
@@ -598,6 +842,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _state.ActiveTab = SelectedTab?.PageId;
         _state.Expanded = Sidebar.ExpandedIds.ToList();
         _state.RecentPages = [.. _recent];
+        RequestSessionSave();
         try { _store.Save(_settings); }
         catch (IOException) { /* settings are a convenience; never fail the UI over them */ }
         catch (UnauthorizedAccessException) { }
@@ -661,12 +906,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return BackupNow() is not null;
     }
 
+    private bool _disposed;
+
     public void Dispose()
     {
+        if (_disposed) return;
         _loc.LanguageChanged -= OnLanguageChanged;
         AutoSave.FlushNow("close");
         FlushAllEditors();
         SaveSettings();
+        _sessionSaver.Dispose();
+        SaveSessionNow();
+        _disposed = true;
+
         Workspace.Changed -= OnWorkspaceChanged;
         Workspace.Dispose();
     }

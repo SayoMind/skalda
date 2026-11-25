@@ -21,6 +21,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 13. Visual polish: floating work area, cover layering, paper texture, page colours and tabs, sidebar plates, no-transparency mode | ✅ Done (2026-11-24) |
 | 14. One title strip, seamless tab, rail sidebar, runnable code blocks, one icon set, pointer/hit-test fix (`v0.4.2-pre-alpha.7`) | ✅ Done (2026-11-24) |
 | 15. Alpha polish: active tab = page brush, right grid, page links and backlinks, heading spacing, springs (`v0.4.0-alpha.1`) | ✅ Done (2026-11-25) |
+| 16. Covers on tabs, session restore, Markdown import/export, sidebar footer plate, stable settings tests (`v0.5.0-alpha.1`) | ✅ Done (2026-11-25) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -61,6 +62,72 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 16 — Covers on tabs, session restore, Markdown, footer plate (`v0.5.0-alpha.1`) ✅ (2026-11-25)
+
+**Version.** The task named the release `v0.4.3-alpha.1` in its title and `v0.5.0-alpha.1` for the tag, the installer and the link;
+asked, the owner chose **`0.5.0-alpha.1`** (above 0.4.0-alpha.1, 0.4.1-pre-alpha.6 and 0.4.2-pre-alpha.7 in SemVer 2.0).
+
+**1. Cover on the tab** (`MainWindow.TabCover.cs`, `Core/Theming/CoverTone.cs`). A layer (`Grid`, not hit-testable) is inserted at the
+bottom of each tab's `TabContainer`, under icon / title / ×, with negative margins equal to the container's padding (the first try sat
+inside the padding and a pixel test caught it) and the container's corner radius: fill (`Bind.CoverBrush` for gradients / colours, an
+own `ImageBrush` UniformToFill for patterns and pictures, moved by `Transform` from the cover offset and the picture's overflow), veil
+(`TabCoverStyles.InactiveVeil` 0.30 / hover 0.18 in `VeilColor(theme)`, 0 on the active tab) and scrim (vertical gradient, full
+strength over the text band). `CoverToneAnalyzer`: tone of `gradient:` / `color:` / `pattern:` values (patterns rendered at 320×80
+once), pictures decoded by the UI to ≤ 128 px (`BitmapDecoder`) and measured once per SHA-256 (mean, 10th / 90th percentile, the band
+always contains the mean). `TabCoverStyles.Compute` picks white or #1B1B1B by contrast with the veiled mean, then the smallest scrim
+(≥ 0.12 on textured covers) that lifts the contrast against the worst percentile to 4.5:1, compositing in sRGB like the compositor.
+Text colour: per-tab foreground resources + a theme flip (visual states re-read them; without it the selected title stayed light —
+seen on a screenshot) + direct `Foreground` on the header texts and the close button. Paper over the active tab is off while it has a
+cover. Hooks: `Cover` / `CoverImagePath` / `CoverOffset` changes, selection (`ApplySheetColour` → `RefreshTabCovers`), pointer
+enter / exit. The tab's automation help text says `cover=…;state=…;contrast=…;text=…` (tests and screen readers).
+
+**2. Session restore** (`Core/Session/SessionState.cs`, `MainViewModel` "session" region, `PageTabViewModel` view state, `PageView`
+scroll restore, `MainWindow` geometry). `session.json` lives next to the person's `settings.json` (so `UserVaultResolver`'s per-user
+folders isolate it); `SessionStateStore.Save` writes a temp file with `WriteThrough` + `Flush(true)` and renames it. `Debouncer`
+(600 ms, on the auto-save scheduler) is asked on tab open / close / select, scroll, caret block, database view, tree expand, sidebar
+width / collapse and window move / resize; `Dispose`, user switch, vault switch and `UseSettingsStore` flush it. Restore (when
+`AppSettings.RestoreSession`, default true): tabs in order (missing / trashed pages skipped), active tab, `PendingScroll` /
+`PendingFocusBlockId` per tab; a vault without a session falls back to the old `settings.json` tab list. `PageView` applies the scroll
+once `ScrollableHeight` reaches it (waiting through `LayoutUpdated`, stepping to the end of the current extent every 6 passes so the
+virtualized list realizes more blocks, at most 240 passes), ignores scroll reports meanwhile, then puts the caret back (active tab
+only). `DatabaseViewModel` starts on `SavedDatabaseView(owner ?? database)` and reports view switches. Window: `AppWindow.Changed`
+reports the normal bounds (maximized keeps the last normal bounds); start: `WindowGeometry.FitInto(DisplayArea.FindAll())` (title
+bar must be reachable on some monitor, else centred on the primary; shrunk to fit), `Maximize()` after the root is loaded. Settings →
+General: `RestoreSessionSwitch`.
+
+**3. Markdown** (`Core/Markdown/`). `NotionMarkdown` gained GitHub / Obsidian callouts (`> [!TYPE] title` + body → icon by type, an
+emoji after the marker overrides), `<details>` / `<summary>` (nested, `## ` summary → toggle heading), `![[file]]` embeds (picture /
+file / link-to-page), `[[Title|label]]` wiki links (via the new default `IImportLinks.PageByTitle`), `&nbsp;` empty paragraphs,
+`<path>` and `"title"` in link targets, one-dash GFM table separators. `Frontmatter` reads the simple YAML these tools write.
+`MarkdownImportService`: files, folders (recursive; `.obsidian`, `.git` etc. skipped; folder notes `X.md` beside `X/`, `X/X.md`,
+`index.md`, `README.md`; a top-level `X.md` takes its sibling `X/`), titles from front matter > first `# ` > file name, tags in the page
+block's props, cover from front matter, aliases for wiki links, pictures by relative path or by name anywhere under the import root,
+lone links to the page's own notes place them (others become link-to-page blocks); one `Editor.Group`. `MarkdownExportService`: clean
+names (`SafeFileName`), `X.md` + `X/` for subpages, `assets/` once per hash, link-to-page as `![[path|Title]]` (tells it apart from the
+line that places a subpage), toggles `<details>`, callouts `> [!KIND]` (an icon without a kind: `> [!NOTE] 🔥`), databases as a GFM
+table + card files with properties in front matter, `textOnly` single files. UI: `+`/`▾` menu, page ⋯, tree menu (page / section /
+import here), Settings → Storage (files, folder, whole workspace), Explorer drag and drop on the sidebar and work area (the page
+editor's own drop sends .md / folders to the import and attaches other files), `IDialogService.PickFilesAsync` (multi-select).
+
+**4. Footer plate** (`Helpers/CardGrid` — a `Grid` with an automation peer, `FooterCard` in `MainWindow.xaml`). Same theme brushes as
+`Bind.GroupBrush/GroupStroke` (`CardBackgroundFillColorDefaultBrush`, `CardStrokeColorDefaultBrush`), corner 8, stroke 1, padding 4.
+Open: stretches with the panel (right margin 4 like the search field); rail: 46 DIP column (`RailWidth` 52 → 54). `Motion.SpringSize`
+morphs Width / Height on the spring (dependent key frames sampled like `SpringFrom`) next to the buttons' glide, then clears to the
+resting layout. Row / column spacing switches with the shape (empty rows added 12 DIP). The tree got `Margin="-4,0,0,0"`: its plates
+were 4 DIP right of the search field (found by the new test).
+
+**5. Tests and build.** Flaky settings tests: the three that failed once in the 0.4.0 run (and the appearance tests sharing the steps)
+use `SettingsHub` (selection pattern for categories, `ValuePattern.SetValue` for the language query, stable-list and stable-bounds
+waits) and `AppSession.WaitUntilStable` (same snapshot 3× at 100 ms) instead of clicks on elements that may still move; the subset
+passed three runs in a row. New: Core `MarkdownRoundTripTests` (11), `TabCoverRenderingTests` (38); ViewModels `SessionRestoreTests`
+(8); UI `SidebarFooterCardUiTests` (2), `TabCoverRenderingUiTests` (1 + an opt-in screenshot probe), `SessionRestoreUiTests` (1);
+updated footer / rail geometry tests. Totals are in the release notes of the run below.
+
+**Not done / to watch.** Horizontal scroll inside wide tables is not part of the session (the page scroller's horizontal offset is
+stored, tables keep their own). The cover tone of a picture is cached per run (memory, by SHA-256), not on disk. Underline is still not
+written to Markdown (no standard syntax). Importing a database exported as Markdown gives a page with a table and card subpages, not
+a database (use the Kerno backup format for a lossless round trip).
 
 ## Stage 15 — Alpha polish, page links, springs (`v0.4.0-alpha.1`) ✅ (2026-11-25)
 

@@ -39,21 +39,14 @@ public class SettingsFlowTests
     public void TheHub_ListsAllEightCategories_AndEachOpensItsPage()
     {
         using var s = new AppSession();
-        s.ById("SettingsButton").AsButton().Invoke();
-        var nav = s.ById("SettingsNav");
+        SettingsHub.Open(s);
         var expected = new[]
         {
             ("General & Language", "LanguageSearch"), ("Appearance & Themes", "ThemeCombo"), ("Accounts & Domain", "CreateProfileButton"),
             ("Storage & Backups", "BackupNowButton"), ("LAN Collaboration", "CollabSwitch"), ("Calendars & Notifications", "WeekStartCombo"),
             ("AI Assistant", "AiSwitch"), ("About & Licenses", "VersionText"),
         };
-        foreach (var (name, marker) in expected)
-        {
-            var item = Flaui.Retry(() => nav.FindFirstDescendant(cf => cf.ByName(name)));
-            Assert.True(item is not null, $"category '{name}' is in the menu");
-            item!.Click();
-            Assert.True(AppSession.WaitUntil(() => s.Find(marker) is not null), $"'{name}' shows its page ({marker})");
-        }
+        foreach (var (name, marker) in expected) SettingsHub.Category(s, name, marker); // each waits for its page's marker to settle
     }
 
     [Fact]
@@ -64,10 +57,7 @@ public class SettingsFlowTests
         Assert.True(tabsBefore >= 1);
         Assert.NotNull(s.TryByName("Workspace"));
 
-        s.ById("SettingsButton").AsButton().Invoke();
-        s.ById("LanguageSearch").AsTextBox().Enter("Рус");
-        var russian = Flaui.Retry(() => s.ById("LanguageList").FindFirstDescendant(cf => cf.ByName("Русский")))!;
-        russian.Click();
+        SettingsHub.PickLanguage(s, "Рус", "Русский");
 
         Assert.True(AppSession.WaitUntil(() => s.TryByName("Рабочее пространство", timeout: TimeSpan.FromMilliseconds(300)) is not null), "the sidebar is in Russian at once");
         Assert.NotNull(s.TryByName("Настройки"));
@@ -88,10 +78,9 @@ public class SettingsFlowTests
         var before = s.Tree().BoundingRectangle;
         Assert.True(before.Left - window.Left < window.Width / 4, "the sidebar starts on the left");
 
-        s.ById("SettingsButton").AsButton().Invoke();
-        s.ById("LanguageSearch").AsTextBox().Enter("Arab");
-        Flaui.Retry(() => s.ById("LanguageList").FindFirstDescendant(cf => cf.ByName("العربية")))!.Click();
-        s.ById("SettingsClose").AsButton().Invoke();
+        SettingsHub.PickLanguage(s, "Arab", "العربية");
+        Assert.True(AppSession.WaitUntil(() => s.Find("LanguageList") is not null && s.TryByName("الإعدادات", timeout: TimeSpan.FromMilliseconds(200)) is not null), "the hub is in Arabic");
+        SettingsHub.Close(s);
 
         Assert.True(AppSession.WaitUntil(() =>
         {
@@ -104,8 +93,7 @@ public class SettingsFlowTests
     public void Theme_AndCompactDensity_AreSavedAtOnce()
     {
         using var s = new AppSession();
-        s.ById("SettingsButton").AsButton().Invoke();
-        Flaui.Retry(() => s.ById("SettingsNav").FindFirstDescendant(cf => cf.ByName("Appearance & Themes")))!.Click();
+        SettingsHub.Category(s, "Appearance & Themes", "ThemeCombo");
         var theme = s.ById("ThemeCombo").AsComboBox();
         theme.Select("Dark");
         var settingsFile = Path.Combine(s.SettingsDir, "settings.json");
@@ -146,8 +134,7 @@ public class SettingsFlowTests
         {
             using (var s = new AppSession(root))
             {
-                s.ById("SettingsButton").AsButton().Invoke();
-                Flaui.Retry(() => s.ById("SettingsNav").FindFirstDescendant(cf => cf.ByName("Storage & Backups")))!.Click();
+                SettingsHub.Category(s, "Storage & Backups", "BackupNowButton");
                 s.ById("BackupNowButton").AsButton().Invoke();
                 Assert.True(AppSession.WaitUntil(() => Directory.Exists(backups) && Directory.GetFiles(backups, "*.zip").Length == 1, 20), "a backup archive is written");
             }

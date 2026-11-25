@@ -11,6 +11,8 @@ public interface IDialogService
     Task<string?> PickFolderAsync(string title);
     /// <summary>Picks one file; <paramref name="extensions"/> like ".png" (empty = any file).</summary>
     Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions);
+    /// <summary>Picks one or more files; empty when cancelled.</summary>
+    Task<IReadOnlyList<string>> PickFilesAsync(string title, IReadOnlyList<string> extensions);
     /// <summary>Asks where to save a file; <paramref name="extension"/> like ".zip". Null when cancelled.</summary>
     Task<string?> PickSaveFileAsync(string title, string suggestedName, string extension);
     /// <summary>Lets the user choose one item (id, label); null when cancelled.</summary>

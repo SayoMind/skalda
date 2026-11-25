@@ -16,6 +16,12 @@ public sealed class AppSettings
     [JsonPropertyName("sidebarCollapsed")] public bool SidebarCollapsed { get; set; }
     /// <summary>Interface language: <c>auto</c> (follow the system, detected at every start) or a tag such as <c>ru-RU</c>.</summary>
     [JsonPropertyName("language")] public string Language { get; set; } = "auto";
+    /// <summary>
+    /// "Continue where you left off": reopen the last session's tabs (order, active tab, scroll positions, caret block, database
+    /// views) and the window's size and place at the next start. Off = start on the first page only.
+    /// </summary>
+    [JsonPropertyName("restoreSession")] public bool RestoreSession { get; set; } = true;
+
     [JsonPropertyName("appearance")] public AppearanceSettings Appearance { get; set; } = new();
     [JsonPropertyName("account")] public AccountSettings Account { get; set; } = new();
     [JsonPropertyName("backup")] public BackupSettings Backup { get; set; } = new();

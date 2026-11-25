@@ -5,6 +5,54 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.5.0-alpha.1] - 2026-11-25
+
+Covers on tabs, "continue where you left off", full Markdown import and export, and one plate under the sidebar's footer buttons.
+(The task named this release 0.4.3-alpha.1 in one place and 0.5.0-alpha.1 in another; it is published as 0.5.0-alpha.1, which sorts
+above every earlier tag — 0.4.0-alpha.1, 0.4.1-pre-alpha.6, 0.4.2-pre-alpha.7 — in SemVer 2.0.)
+
+### Added
+- **The cover on the page's tab.** A page's cover — gradient, colour, procedural pattern or uploaded picture — continues on its tab,
+  clipped to the tab's rounded corners: gradients and colours as the same brush, patterns and pictures as a picture that fills the tab
+  and follows the cover's vertical position. The active tab shows it at full strength (raised with the sheet); inactive tabs keep it
+  visible under a soft veil in the chrome's tone (30 %, 18 % under the pointer). The title and × always read at WCAG AA (4.5:1) or
+  better: the cover's brightness is measured (a picture once per SHA-256), white or near-black text is chosen and a gentle scrim is
+  added under the text where needed. Removing, changing or moving a cover updates the tab at once.
+- **Continue where you left off** (Settings → General & Language, on by default): the open tabs in their order, the active tab, each
+  page's scroll position, the block the caret was in, each database's view, the sidebar (expanded branches, width, collapsed) and the
+  window (size, place, maximized — fitted to the monitors connected now) come back at the next start. The session is written 600 ms
+  after every change (atomically, to `session.json` in each person's own settings folder), so a crash, a reboot or a forgotten window
+  loses nothing; tabs of pages trashed since are skipped; the scroll position is applied only once the page is laid out (no jump back
+  to the top). Off: the app starts on the first page only.
+- **Markdown import** (`+`/`▾` next to "Workspace" → Import from Markdown, Settings → Storage, the page tree's "Import Markdown here…",
+  or drag .md files and folders from Explorer onto the sidebar or the page): one or more `.md` files or a whole folder tree (sub-folders
+  become pages, a note named like its folder or `index.md` / `README.md` is the folder's page). Reads YAML front matter (title, icon /
+  emoji, tags, aliases, cover), headings, inline bold / italic / strikethrough / code / links, nested lists, to-dos, quotes, GitHub /
+  Obsidian callouts (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]` …), code blocks with their language, dividers, GFM tables, `<details>`
+  toggles (a `## ` summary becomes a toggle heading), equations, local pictures (`![](./img.png)` and `![[img.png]]`, copied into the
+  vault once per SHA-256) and links between the notes (`[text](other.md)` and `[[Title]]` / `[[Title|label]]`), which become live
+  page links. One undo step; rolled back if anything fails.
+- **Markdown export**: "Export to Markdown (.md)" in the page's ⋯ menu and the tree menu — a single `.md`, or for a page with pictures
+  or files a `.zip` / folder with the `.md` and an `assets/` folder (or a text-only `.md`); "Export section to Markdown…" (tree menu)
+  and "Export workspace to Markdown…" (Settings → Storage) write a clean tree of folders and `.md` files: front matter, relative links
+  between the files, every picture once in `assets/`, file names safe on Windows (no `<>:"/\|?*`, no CON/NUL/COM1…, no trailing
+  dots). Callouts are written as GitHub callouts, toggles as `<details>`, tables as GFM tables, databases as a table with one card file
+  per row (properties in its front matter).
+- New strings in all 12 languages.
+
+### Changed
+- **Sidebar footer plate.** The avatar, Templates, Trash and Settings sit on one rounded plate with the same tokens as the tree's branch
+  plates (8 DIP corners, card fill, 1 DIP stroke; follows light / dark, the palette and "no transparency"), 4 DIP padding. Its left
+  edge is the line of the sidebar button, the search field and — now aligned to it too — the tree's plates. Collapsing the sidebar
+  morphs it on the same spring as the buttons from a wide row plate into the rail's column plate (the rail is 54 DIP wide).
+
+### Fixed
+- The three timing-sensitive Settings UI tests (and the appearance tests that share their steps) now wait for a settled state instead
+  of clicking an element as soon as it exists: categories are opened through the list's selection pattern, the language query is set
+  in one step and the filtered list must read the same three times in a row, and the "Experimental" section and other markers must
+  stop moving before they are used (`AppSession.WaitUntilStable`).
+- The page tree's plates were 4 DIP right of the search field and the sidebar button.
+
 ## [0.4.0-alpha.1] - 2026-11-25
 
 The first alpha: links between pages, a calmer and more precise shell, and springy motion everywhere. It also contains all of

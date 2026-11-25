@@ -21,10 +21,13 @@ public sealed class FakeDialogs : IDialogService
     public Task<string?> PickFolderAsync(string title) => Task.FromResult(FolderResult);
     public string? FileResult { get; set; }
     public Task<string?> PickFileAsync(string title, IReadOnlyList<string> extensions) => Task.FromResult(FileResult);
+    public List<string> FilesResult { get; set; } = [];
+    public Task<IReadOnlyList<string>> PickFilesAsync(string title, IReadOnlyList<string> extensions) => Task.FromResult<IReadOnlyList<string>>(FilesResult);
+    public List<string> ChooseTitles { get; } = [];
     public string? SaveResult { get; set; }
     public Task<string?> PickSaveFileAsync(string title, string suggestedName, string extension) => Task.FromResult(SaveResult);
     public string? ChooseResult { get; set; }
-    public Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items) => Task.FromResult(ChooseResult ?? (items.Count > 0 ? items[0].Id : null));
+    public Task<string?> ChooseAsync(string title, IReadOnlyList<(string Id, string Label)> items) { ChooseTitles.Add(title); return Task.FromResult(ChooseResult ?? (items.Count > 0 ? items[0].Id : null)); }
     public ProfileForm? ProfileFormResult { get; set; }
     public int ProfileFormShown { get; private set; }
     public Task<ProfileForm?> ShowProfileFormAsync(IReadOnlyList<string> avatars) { ProfileFormShown++; return Task.FromResult(ProfileFormResult); }
@@ -55,18 +58,21 @@ public sealed class Harness : IDisposable
     /// <summary>This harness's own language service (the global one is shared by parallel tests).</summary>
     public ILocalizationService Loc { get; } = new LocalizationService("en-US");
 
-    public Harness(IDomainProvider? domain = null)
+    public Harness(IDomainProvider? domain = null, Kerno.Core.Saving.ISaveScheduler? scheduler = null, string? root = null)
     {
         _domain = domain;
+        _scheduler = scheduler;
+        if (root is not null) Root = root;
         Store = SettingsStore.InDirectory(SettingsDir);
         Settings = Store.Load();
         Main = Create();
     }
 
     private readonly IDomainProvider? _domain;
+    private readonly Kerno.Core.Saving.ISaveScheduler? _scheduler;
 
     private MainViewModel Create() => new(VaultLauncher.Open(VaultDir, Settings, Clock), Settings, Store, Dialogs, Loc,
-        new IdentityService(Path.Combine(SettingsDir, "profiles.json"), new PlainSecretProtector(), _domain));
+        new IdentityService(Path.Combine(SettingsDir, "profiles.json"), new PlainSecretProtector(), _domain), _scheduler);
 
     /// <summary>Closes the window state and reopens it from disk (simulates an app restart).</summary>
     public void Restart()

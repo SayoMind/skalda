@@ -62,7 +62,14 @@ public sealed partial class MainWindow : Window
         UpdateProfileAvatar();
         Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
         ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
-        Closed += (_, _) => { L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
+        Closed += (_, _) => { AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
+        // Markdown notes and folders dragged in from Explorer (onto the sidebar or the work area) are imported as pages
+        foreach (var target in new UIElement[] { Sidebar, WorkArea })
+        {
+            target.AllowDrop = true;
+            target.DragOver += MarkdownDrop_DragOver;
+            target.Drop += MarkdownDrop_Drop;
+        }
         // minimized, or another window took the focus: write everything now (a crash or shutdown can follow)
         Activated += (_, e) =>
         {
@@ -78,6 +85,8 @@ public sealed partial class MainWindow : Window
                 var title = Descendants(PageTabs).OfType<TextBox>().FirstOrDefault(t => t.Name == "TitleBox" && t.ActualWidth > 0);
                 title?.Focus(FocusState.Programmatic);
             });
+            if (_maximizeOnShow && AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.Maximize();
+            _maximizeOnShow = false;
             ApplyViewport();
             ApplyAppearance();
             ApplyTreeMotion();
@@ -90,6 +99,34 @@ public sealed partial class MainWindow : Window
             timer.Start();
             if (_options.AuditOut is not null) _ = new LayoutAuditRunner(this, ViewModel, _options.AuditOut, _simulated).RunAsync();
         };
+    }
+
+    private void MarkdownDrop_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Handled || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = L.T("md.dropHint");
+        e.DragUIOverride.IsCaptionVisible = true;
+        e.Handled = true;
+    }
+
+    private async void MarkdownDrop_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Handled || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.Handled = true;
+        var deferral = e.GetDeferral();
+        try
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            var paths = items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
+            if (MainViewModel.CanImportMarkdown(paths))
+                ViewModel.ImportMarkdown([.. paths.Where(p => Directory.Exists(p) || Kerno.Core.Markdown.MarkdownImportService.IsMarkdownFile(p))]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            Kerno.Core.Diagnostics.Log.Warning("A dropped item could not be read", ex);
+        }
+        finally { deferral.Complete(); }
     }
 
     private readonly LaunchOptions _options;
@@ -258,8 +295,50 @@ public sealed partial class MainWindow : Window
     /// 1440×900 DIPs (so the sidebar is docked) scaled to the display, but never larger than 95% of the work area:
     /// small screens get the compact layout instead of a window that does not fit.
     /// </summary>
+    private bool _maximizeOnShow;
+
+    /// <summary>
+    /// "Continue where you left off": the window comes back with its last size, place and maximized state, fitted to the monitors that
+    /// are connected now (a window left on an unplugged monitor comes back centred on the primary one, a too big one is shrunk).
+    /// </summary>
+    private bool RestoreWindowGeometry()
+    {
+        if (_simulated is not null || ViewModel.SavedWindowGeometry is not { } saved) return false;
+        try
+        {
+            var areas = Microsoft.UI.Windowing.DisplayArea.FindAll()
+                .Select(a => new Kerno.Core.Session.WindowGeometry.Area(a.WorkArea.X, a.WorkArea.Y, a.WorkArea.Width, a.WorkArea.Height))
+                .OrderByDescending(a => a.X == 0 && a.Y == 0) // the primary monitor first
+                .ToList();
+            if (saved.FitInto(areas) is not { } g) return false;
+            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(g.X, g.Y, g.Width, g.Height));
+            _maximizeOnShow = g.Maximized;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Kerno.Core.Diagnostics.Log.Info($"The window position was not restored: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Reports the window's normal bounds and maximized state to the session (written 600 ms after the last change).</summary>
+    private void AppWindow_Changed(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
+    {
+        if (_simulated is not null || _windowClosed || !(args.DidPositionChange || args.DidSizeChange || args.DidPresenterChange)) return;
+        if (sender.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter p || p.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized) return;
+        var maximized = p.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized;
+        var last = ViewModel.SavedWindowGeometry;
+        var geometry = maximized && last is not null
+            ? last with { Maximized = true } // keep the normal bounds to come back to
+            : new Kerno.Core.Session.WindowGeometry { X = sender.Position.X, Y = sender.Position.Y, Width = sender.Size.Width, Height = sender.Size.Height, Maximized = maximized };
+        ViewModel.ReportWindowGeometry(geometry);
+    }
+
     private void SetInitialSize()
     {
+        AppWindow.Changed += AppWindow_Changed;
+        if (RestoreWindowGeometry()) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var scale = Math.Max(1.0, GetDpiForWindow(hwnd) / 96.0);
         var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;

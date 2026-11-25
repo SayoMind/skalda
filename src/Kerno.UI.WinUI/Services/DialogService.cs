@@ -242,6 +242,19 @@ internal sealed class DialogService : IDialogService
         return result?.Path;
     }
 
+    public async Task<IReadOnlyList<string>> PickFilesAsync(string title, IReadOnlyList<string> extensions)
+    {
+        if (_window is null) return [];
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(_window.AppWindow.Id)
+        {
+            SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+        };
+        if (extensions.Count == 0) picker.FileTypeFilter.Add("*");
+        else foreach (var ext in extensions) picker.FileTypeFilter.Add(ext);
+        var result = await picker.PickMultipleFilesAsync();
+        return result is null ? [] : [.. result.Select(f => f.Path)];
+    }
+
     public async Task<string?> PickFolderAsync(string title)
     {
         if (_window is null) return null;

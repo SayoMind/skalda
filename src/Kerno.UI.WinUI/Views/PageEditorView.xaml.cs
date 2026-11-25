@@ -287,12 +287,15 @@ public sealed partial class PageEditorView : UserControl
 
     private void Root_DragOver(object sender, DragEventArgs e)
     {
-        if (e.DataView.Contains(StandardDataFormats.StorageItems)) e.AcceptedOperation = DataPackageOperation.Copy;
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.Handled = true; // the window's own Markdown drop target must not take it a second time
     }
 
     private async void Root_Drop(object sender, DragEventArgs e)
     {
         if (Editor is null || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.Handled = true;
         var items = await e.DataView.GetStorageItemsAsync();
         Editor.DropFiles(null, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
     }

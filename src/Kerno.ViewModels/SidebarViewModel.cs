@@ -48,6 +48,17 @@ public sealed partial class PageNodeViewModel : ObservableObject
     [RelayCommand] private Task Rename() => _sidebar.Main.RenamePageAsync(Id);
     [RelayCommand] private void Delete() => _sidebar.Main.DeletePage(Id);
     [RelayCommand] private void CopyLink() => _sidebar.Main.CopyPageLink(Id);
+    /// <summary>Tree menu → "Export to Markdown (.md)": this page only.</summary>
+    [RelayCommand] private Task ExportMarkdown() => _sidebar.Main.ExportPageMarkdownAsync(Id);
+    /// <summary>Tree menu → "Export section to Markdown": the page with all its subpages.</summary>
+    [RelayCommand] private Task ExportSectionMarkdown() => _sidebar.Main.ExportSectionMarkdownAsync(Id);
+    /// <summary>Tree menu → "Import Markdown here…": .md files become subpages of this page.</summary>
+    [RelayCommand]
+    private async Task ImportMarkdownHere()
+    {
+        var files = await _sidebar.Main.Dialogs.PickFilesAsync(Kerno.Core.Localization.L.T("md.pickFiles"), MainViewModel.MarkdownExtensions);
+        if (files.Count > 0) _sidebar.Main.ImportMarkdown(files, Id);
+    }
 }
 
 /// <summary>Favorites and the page tree. Rebuilt from the store after every change, reconciling in place.</summary>
@@ -78,7 +89,7 @@ public sealed partial class SidebarViewModel : ObservableObject
     internal void SetExpanded(string id, bool expanded)
     {
         if (_refreshing) return;
-        if (expanded) _expanded.Add(id); else _expanded.Remove(id);
+        if (expanded ? _expanded.Add(id) : _expanded.Remove(id)) Main.RequestSessionSave();
     }
 
     /// <summary>Expands every ancestor of <paramref name="id"/> so it is visible.</summary>

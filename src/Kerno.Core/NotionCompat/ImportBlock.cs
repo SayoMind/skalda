@@ -35,4 +35,8 @@ public interface IImportLinks
 
     /// <summary>Imports a linked local file into the vault and returns "asset:&lt;hash&gt;" (null if missing).</summary>
     string? Asset(string link);
+
+    /// <summary>Kerno id of the page a wiki link (<c>[[Title]]</c>) names, or null.</summary>
+    string? PageByTitle(string title) => null;
 }
+

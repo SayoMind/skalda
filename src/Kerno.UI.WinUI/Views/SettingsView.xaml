@@ -109,6 +109,11 @@
                                 <TextBlock h:Loc.Text="gen.noLanguages" Visibility="{x:Bind h:Bind.Visible(Vm.HasNoLanguages), Mode=OneWay}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
+                                <!-- Continue where you left off (on by default): tabs, scroll positions, database views and the window come back -->
+                                <ToggleSwitch AutomationProperties.AutomationId="RestoreSessionSwitch" h:Loc.Header="gen.restoreSession" h:Loc.AutomationName="gen.restoreSession"
+                                              IsOn="{x:Bind Vm.RestoreSession, Mode=TwoWay}" Margin="0,8,0,0" />
+                                <TextBlock h:Loc.Text="gen.restoreSessionDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-10,0,0" />
+
                                 <TextBlock h:Loc.Text="gen.formats" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
                                 <Grid ColumnSpacing="16" RowSpacing="6">
                                     <Grid.ColumnDefinitions>
@@ -409,6 +414,24 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button AutomationProperties.AutomationId="SettingsImport" h:Loc.Content="shell.import" Command="{x:Bind Vm.Main.ImportCommand}" />
                                     <Button AutomationProperties.AutomationId="SettingsImportFolder" h:Loc.Content="shell.importFolder" Command="{x:Bind Vm.Main.ImportFolderCommand}" />
+                                </StackPanel>
+                                <!-- Markdown: import notes (files or a folder tree) and export the whole workspace as .md files -->
+                                <TextBlock h:Loc.Text="sto.markdown" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
+                                <TextBlock h:Loc.Text="sto.markdownDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <!-- one button per line, each as wide as its own text (a wrap grid gives every cell the first one's size and clips) -->
+                                <StackPanel Spacing="8" HorizontalAlignment="Left">
+                                    <Button AutomationProperties.AutomationId="SettingsImportMarkdownFiles" h:Loc.AutomationName="md.importFiles" Command="{x:Bind Vm.Main.ImportMarkdownFilesCommand}" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <PathIcon h:Icons.Name="page" Width="16" Height="16" VerticalAlignment="Center" /><TextBlock Grid.Column="1" h:Loc.Text="md.importFiles" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+                                    </Button>
+                                    <Button AutomationProperties.AutomationId="SettingsImportMarkdownFolder" h:Loc.AutomationName="md.importFolder" Command="{x:Bind Vm.Main.ImportMarkdownFolderCommand}" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" /><TextBlock Grid.Column="1" h:Loc.Text="md.importFolder" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+                                    </Button>
+                                    <Button AutomationProperties.AutomationId="SettingsExportMarkdown" h:Loc.AutomationName="md.exportWorkspace" Command="{x:Bind Vm.Main.ExportWorkspaceMarkdownCommand}" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <PathIcon h:Icons.Name="export" Width="16" Height="16" VerticalAlignment="Center" /><TextBlock Grid.Column="1" h:Loc.Text="md.exportWorkspace" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+                                    </Button>
                                 </StackPanel>
                                 <MenuFlyoutSeparator />
                                 <ToggleSwitch AutomationProperties.AutomationId="AutoBackupSwitch" h:Loc.Header="sto.autoBackup" IsOn="{x:Bind Vm.AutoBackup, Mode=TwoWay}" />

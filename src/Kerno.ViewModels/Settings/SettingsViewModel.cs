@@ -194,7 +194,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         set => Set(LimitTextWidth, value, v => _s.Appearance.LimitTextWidth = v, ApplyAppearance);
     }
 
+    /// <summary>"Continue where you left off": the next start reopens the tabs, scroll positions and window of this session.</summary>
+    public bool RestoreSession
+    {
+        get => _s.RestoreSession;
+        set => Set(RestoreSession, value, v => _s.RestoreSession = v, () => _main.RequestSessionSave());
+    }
+
     public bool StartSidebarCollapsed
+
     {
         get => _s.SidebarCollapsed;
         set => Set(StartSidebarCollapsed, value, v => _s.SidebarCollapsed = v);

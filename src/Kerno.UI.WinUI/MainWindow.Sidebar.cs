@@ -21,7 +21,8 @@ namespace Kerno.UI.WinUI;
 /// </summary>
 public sealed partial class MainWindow
 {
-    public const double RailWidth = 52;
+    /// <summary>The rail: the 8 DIP left line + the footer plate (36 DIP buttons, 4 DIP padding, 1 DIP stroke = 46 DIP).</summary>
+    public const double RailWidth = 54;
     private bool? _railShown;
 
     /// <summary>True when the docked column shows the rail (sidebar closed, or the compact layout where the open sidebar floats).</summary>
@@ -38,6 +39,7 @@ public sealed partial class MainWindow
         _railShown = rail;
 
         var before = animate ? FooterIconPositions() : null;
+        var cardBefore = new Windows.Foundation.Size(FooterCard.ActualWidth, FooterCard.ActualHeight);
 
         SidebarTreeArea.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         SidebarSearchLabel.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
@@ -49,7 +51,10 @@ public sealed partial class MainWindow
         SidebarSearchButton.Padding = rail ? new Thickness(0) : new Thickness(10, 0, 10, 0);
         SidebarSearchButton.Margin = rail ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 4);
 
-        // row of four ↔ column of four, both on the sidebar button's left line
+        // row of four ↔ column of four, both on the sidebar button's left line; the empty rows (or columns) of the other shape must not
+        // add their spacing, or the plate would be 12 DIP too tall (or too wide for the rail)
+        FooterIcons.RowSpacing = rail ? 4 : 0;
+        FooterIcons.ColumnSpacing = rail ? 0 : 4;
         var buttons = FooterButtons();
         for (var i = 0; i < buttons.Length; i++)
         {
@@ -59,8 +64,41 @@ public sealed partial class MainWindow
 
         ToolTipService.SetToolTip(SidebarSearchButton, Kerno.Core.Localization.L.T("shell.searchTip"));
         // the floating sidebar of the compact layout slides in as a whole: its buttons simply take their places
-        if (before is not null && !ViewModel.Metrics.SidebarOverlay) GlideFooterIcons(before);
-        else ResetFooterGlide();
+        if (before is not null && !ViewModel.Metrics.SidebarOverlay)
+        {
+            GlideFooterIcons(before);
+            MorphFooterCard(cardBefore, rail);
+        }
+        else
+        {
+            ResetFooterGlide();
+            ShapeFooterCard(rail);
+        }
+    }
+
+    /// <summary>The plate's resting shape: as wide as the panel (like the branch plates above) when open, the rail's column when closed.</summary>
+    private void ShapeFooterCard(bool rail)
+    {
+        Helpers.Motion.Stop(FooterCard);
+        FooterCard.Width = double.NaN;
+        FooterCard.Height = double.NaN;
+        FooterCard.HorizontalAlignment = rail ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        FooterCard.Margin = rail ? new Thickness(0, 8, 0, 0) : new Thickness(0, 8, 4, 0);
+    }
+
+    /// <summary>
+    /// The plate changes shape with inertia: it is held at its old size, the new layout is measured, and a spring carries its width and
+    /// height to the new size (from a horizontal plate under the row to a vertical one around the column, and back), together with the
+    /// buttons' glide; then it returns to its resting layout (stretching with the panel again when open).
+    /// </summary>
+    private void MorphFooterCard(Windows.Foundation.Size from, bool rail)
+    {
+        ShapeFooterCard(rail);
+        if (!AnimationConfigService.IsEnabled || from.Width <= 0 || from.Height <= 0) return;
+        Sidebar.UpdateLayout();
+        var to = new Windows.Foundation.Size(FooterCard.ActualWidth, FooterCard.ActualHeight);
+        FooterCard.HorizontalAlignment = HorizontalAlignment.Left; // an explicit width must not be centred in a stretched slot
+        Helpers.Motion.SpringSize(FooterCard, from, to, () => ShapeFooterCard(RailMode && !(ViewModel.Metrics.SidebarOverlay && ViewModel.IsSidebarOpen)));
     }
 
     /// <summary>Stops any glide and puts every footer button exactly at its layout place.</summary>
@@ -114,6 +152,10 @@ public sealed partial class MainWindow
             timer.Start();
         }
     }
+
+    /// <summary>For the audit and tests: the footer plate's bounds in window DIPs.</summary>
+    internal Windows.Foundation.Rect FooterCardBounds() =>
+        FooterCard.TransformToVisual(RootGrid).TransformBounds(new Windows.Foundation.Rect(0, 0, FooterCard.ActualWidth, FooterCard.ActualHeight));
 
     /// <summary>For the UI tests: the left edge (window DIPs) of the sidebar button and of each footer button.</summary>
     internal (double Toggle, double[] Footer)? SidebarLeftLine()

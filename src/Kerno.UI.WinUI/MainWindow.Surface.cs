@@ -177,7 +177,14 @@ public sealed partial class MainWindow
         PropertyChangedEventHandler onChange = (_, e) =>
         {
             if (e.PropertyName is nameof(PageTabViewModel.Palette) or nameof(PageTabViewModel.Background)) ApplyTabColour(item, tab);
+            // a new, replaced, moved or removed cover shows on the tab at once
+            else if (e.PropertyName is nameof(PageTabViewModel.Cover) or nameof(PageTabViewModel.CoverImagePath) or nameof(PageTabViewModel.CoverOffset))
+            {
+                ApplyTabCover(item, tab);
+                QueueSheetShadow();
+            }
         };
+        HookTabCover(item);
         tab.PropertyChanged += onChange;
         item.Unloaded += (_, _) => { tab.PropertyChanged -= onChange; _tabItems.Remove(item); };
         // The template's visual states set the selected fill from a theme resource: put the shared surface brush back each time.
@@ -243,6 +250,7 @@ public sealed partial class MainWindow
         item.RequestedTheme = ElementTheme.Default;
         if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } path) KeepSelectedFill(path);
         if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
+        ApplyTabCover(item, tab);
         if (ReferenceEquals(tab, ViewModel.SelectedTab)) ApplySheetColour();
     }
 
@@ -274,6 +282,7 @@ public sealed partial class MainWindow
         EmptyPageSurface.Background = PageSurface.Active;
         foreach (var (item, _) in _tabItems)
             if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
+        RefreshTabCovers(); // the active tab shows its cover at full strength, the others under the veil
         QueueSheetShadow();
         QueueTabGeometry();
         if (_sheet is null) return;
@@ -373,7 +382,8 @@ public sealed partial class MainWindow
     /// </summary>
     private void PlaceTabPaper(Windows.Foundation.Rect tab, Windows.Foundation.Rect sheet)
     {
-        var on = ViewModel.Settings.PaperTexture && !tab.IsEmpty && tab.Width > 0 && sheet.Y > tab.Y;
+        // a cover on the active tab replaces the paper there (it comes back with the usual look when the cover is removed)
+        var on = ViewModel.Settings.PaperTexture && !tab.IsEmpty && tab.Width > 0 && sheet.Y > tab.Y && ViewModel.SelectedTab is not { HasCover: true };
         TabPaper.IsOn = on;
         if (!on) return;
         TabPaper.Margin = new Thickness(tab.X, tab.Y, 0, 0);

@@ -100,14 +100,16 @@ public class WorkspaceGeometrySymmetryUiTests
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => { var c = Icons(); return Math.Abs(c[0].Left - c[2].Left) <= 1 && c[0].Bottom <= c[1].Top; }, 5), "closed: one column");
-        Thread.Sleep(600); // let the glide finish
+        Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Icons().Append(R(s, "SidebarFooterCard")))), "the glide settles");
         var closed = Icons();
         var toggle = R(s, "SidebarToggleButton");
-        // the rail is 52 DIP: the sheet starts 52 + 8 DIP from the window's left edge
+        var card = R(s, "SidebarFooterCard");
+        // the rail is 54 DIP (the footer plate: 36 DIP buttons + 4 DIP padding + 1 DIP stroke, on the 8 DIP line): the sheet starts 54 + 8 DIP from the window's left edge
         var railAndGap = (R(s, "PageScroller").Left - Math.Round(k) - ClientRect(s.Hwnd).Left) / k;
-        Assert.True(Math.Abs(railAndGap - 60) <= 1.5, $"rail 52 DIP + gap 8 DIP ({railAndGap:0.#})");
+        Assert.True(Math.Abs(railAndGap - 62) <= 1.5, $"rail 54 DIP + gap 8 DIP ({railAndGap:0.#})");
+        Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, $"the plate starts on the sidebar button's left line ({card.Left} vs {toggle.Left})");
         foreach (var r in closed)
-            Assert.True(Math.Abs((r.Left + r.Width / 2.0) - (toggle.Left + toggle.Width / 2.0)) <= 1.5 * k, "each icon is centred under the sidebar button");
+            Assert.True(Math.Abs((r.Left + r.Width / 2.0) - (card.Left + card.Width / 2.0)) <= 1.5 * k, "each icon is centred in the plate");
         Assert.True(Math.Abs((R(s, "SidebarSearchButton").Left + R(s, "SidebarSearchButton").Width / 2.0) - (toggle.Left + toggle.Width / 2.0)) <= 1.5 * k, "the magnifier too");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();

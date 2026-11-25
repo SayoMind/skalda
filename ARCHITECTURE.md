@@ -458,6 +458,22 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
   `ShrinkOut`, `Enter`); decorative elements use composition `SpringVector3NaturalMotionAnimation` (`Pop`, `SlideFromX`); fades
   stay on the composition thread (`FadeIn`, `FadeTo`, `FadeOutThen`); overlays use `Motion.Overlay` (visibility managed in code).
 
+## Covers on tabs, session, Markdown (stage 16)
+
+- **Tab cover** — `MainWindow.TabCover.cs` puts a layer (fill / veil / scrim) at the bottom of each tab's `TabContainer`; the tone and the
+  legible text colour come from `Core/Theming/CoverTone.cs` (`CoverToneAnalyzer`, `TabCoverStyles`, AA 4.5:1 against the worst
+  percentile after the veil). Pictures are measured once per SHA-256.
+- **Session** — `Core/Session`: `SessionState` (per vault: tabs with scroll / caret block, active tab, expanded, sidebar, database
+  views; the window), `SessionStateStore` (`session.json` next to the person's `settings.json`, atomic write-through), `Debouncer`
+  (600 ms). `MainViewModel.RequestSessionSave()` is called by everything that belongs to the session; restore is gated by
+  `AppSettings.RestoreSession`. `PageView` restores the scroll after layout; `MainWindow` restores the window with
+  `WindowGeometry.FitInto`.
+- **Markdown** — `Core/Markdown`: `Frontmatter`, `MarkdownImportService` (files / folder trees → pages, links and wiki links → mentions,
+  pictures → assets), `MarkdownExportService` (clean `.md` tree + `assets/`). Both reuse `NotionMarkdown` (parser) and the operation
+  pipeline (one undo step per import).
+- **Footer plate** — `Helpers/CardGrid` (a `Grid` with an automation peer) around the four footer buttons, morphed by
+  `Motion.SpringSize`.
+
 ## Performance and safety rules
 
 - **Big content is virtualized or paged** (measured in Stage 7 on a vault with a 2,000-block page, a

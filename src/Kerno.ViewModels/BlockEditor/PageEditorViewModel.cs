@@ -999,7 +999,11 @@ public sealed partial class PageEditorViewModel : ObservableObject
     {
         foreach (var x in AllBlocks()) x.IsFocused = ReferenceEquals(x, b);
         if (!_selected.Contains(b.Id)) ClearSelection();
+        FocusedBlockChanged?.Invoke(this, b.Id);
     }
+
+    /// <summary>The caret moved into another block (the session remembers it, to put the caret back after a restart).</summary>
+    public event EventHandler<string>? FocusedBlockChanged;
 
     // ================================================================== tables
 
@@ -1071,6 +1075,13 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Files dropped on a block: images become image blocks, others file blocks, inserted after it.</summary>
     public void DropFiles(BlockViewModel? after, IReadOnlyList<string> paths)
     {
+        // Markdown notes and folders dropped from Explorer become pages (the Markdown import); other files are attached here
+        var markdown = paths.Where(p => Directory.Exists(p) || Kerno.Core.Markdown.MarkdownImportService.IsMarkdownFile(p)).ToList();
+        if (markdown.Count > 0)
+        {
+            _main.ImportMarkdown(markdown);
+            paths = [.. paths.Except(markdown)];
+        }
         if (IsReadOnly || paths.Count == 0) return;
         FlushPending();
         var parent = after is null ? PageId : Ws.Blocks.Get(after.Id)?.ParentId ?? PageId;

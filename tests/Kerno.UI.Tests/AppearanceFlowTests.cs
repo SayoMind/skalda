@@ -17,15 +17,10 @@ public class AppearanceFlowTests
 
     private static void OpenAppearance(AppSession s)
     {
-        s.ById("SettingsButton").AsButton().Invoke();
-        var nav = s.ById("SettingsNav");
-        var item = Flaui.Retry(() => nav.FindFirstDescendant(cf => cf.ByName("Appearance & Themes")));
-        Assert.NotNull(item);
-        item!.Click();
-        Assert.True(AppSession.WaitUntil(() => s.Find("ResetAppearanceButton") is not null), "the appearance page is shown");
+        SettingsHub.Category(s, "Appearance & Themes", "ResetAppearanceButton");
         // materials, transparency, intensity and grain live in the collapsed "Experimental" section
-        s.ById("ExperimentalExpander").Patterns.ExpandCollapse.Pattern.Expand();
-        Assert.True(AppSession.WaitUntil(() => s.Find("BackdropCombo") is not null), "the experimental section opens");
+        SettingsHub.Settled(s, "ExperimentalExpander").Patterns.ExpandCollapse.Pattern.Expand();
+        SettingsHub.Settled(s, "BackdropCombo"); // the section has opened and stopped moving
     }
 
     [Fact]

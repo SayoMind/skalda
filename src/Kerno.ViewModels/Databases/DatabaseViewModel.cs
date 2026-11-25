@@ -89,6 +89,8 @@ public sealed partial class DatabaseViewModel : ObservableObject
         DatabaseId = databaseId;
         OwnerBlock = ownerBlock;
         Cells = new CellEditor(main);
+        _selectedViewId = main.SavedDatabaseView(ownerBlock ?? databaseId); // the view shown in the last session
+
         var today = Db.ToLocalNow().Date;
         CalendarMonth = new DateTime(today.Year, today.Month, 1);
         TimelineStart = today.AddDays(-7);
@@ -151,6 +153,8 @@ public sealed partial class DatabaseViewModel : ObservableObject
             RowLimit = RowPageSize;
             Refresh();
         }
+        if (value is not null) _main.ReportDatabaseView(OwnerBlock ?? DatabaseId, value.Id);
+
     }
 
     partial void OnSearchChanged(string value) { RowLimit = RowPageSize; Refresh(); }

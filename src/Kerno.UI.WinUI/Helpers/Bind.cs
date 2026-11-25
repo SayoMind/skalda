@@ -87,24 +87,7 @@ public static class Bind
     public static string ChevronName(bool expanded) => expanded ? "chevron-down" : "chevron-right";
 
     private static readonly (Color A, Color B)[] Gradients =
-    [
-        (Color.FromArgb(255, 255, 154, 139), Color.FromArgb(255, 255, 106, 136)),
-        (Color.FromArgb(255, 132, 250, 176), Color.FromArgb(255, 143, 211, 244)),
-        (Color.FromArgb(255, 161, 140, 209), Color.FromArgb(255, 251, 194, 235)),
-        (Color.FromArgb(255, 246, 211, 101), Color.FromArgb(255, 253, 160, 133)),
-        (Color.FromArgb(255, 102, 126, 234), Color.FromArgb(255, 118, 75, 162)),
-        (Color.FromArgb(255, 67, 233, 123), Color.FromArgb(255, 56, 249, 215)),
-        (Color.FromArgb(255, 48, 207, 208), Color.FromArgb(255, 51, 8, 103)),
-        (Color.FromArgb(255, 224, 195, 252), Color.FromArgb(255, 142, 197, 252)),
-        (Color.FromArgb(255, 255, 236, 210), Color.FromArgb(255, 252, 182, 159)),
-        (Color.FromArgb(255, 168, 237, 234), Color.FromArgb(255, 254, 214, 227)),
-        (Color.FromArgb(255, 210, 153, 194), Color.FromArgb(255, 254, 249, 215)),
-        (Color.FromArgb(255, 137, 247, 254), Color.FromArgb(255, 102, 166, 255)),
-        (Color.FromArgb(255, 253, 251, 251), Color.FromArgb(255, 235, 237, 238)),
-        (Color.FromArgb(255, 245, 87, 108), Color.FromArgb(255, 240, 147, 251)),
-        (Color.FromArgb(255, 79, 172, 254), Color.FromArgb(255, 0, 242, 254)),
-        (Color.FromArgb(255, 43, 88, 118), Color.FromArgb(255, 78, 67, 118)),
-    ];
+        [.. Kerno.Core.Theming.CoverGradients.All.Select(g => (Color.FromArgb(255, g.A.R, g.A.G, g.A.B), Color.FromArgb(255, g.B.R, g.B.G, g.B.B)))];
 
     /// <summary>The two colors of cover gradient <paramref name="n"/> (for the picker swatches).</summary>
     public static (Color A, Color B) CoverGradientColors(int n) => Gradients[((n % Gradients.Length) + Gradients.Length) % Gradients.Length];

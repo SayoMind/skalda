@@ -145,6 +145,36 @@ public static class Motion
     }
 
     /// <summary>
+    /// Morphs an element's size from <paramref name="from"/> to <paramref name="to"/> on the spring (a layout animation of Width and
+    /// Height, so whatever the element holds and its hit area follow on every frame). <paramref name="completed"/> runs when it has
+    /// settled (not when it is replaced by a newer morph); at 0× speed the element simply takes its new size.
+    /// </summary>
+    public static void SpringSize(FrameworkElement element, Windows.Foundation.Size from, Windows.Foundation.Size to, Action? completed = null)
+    {
+        if (!AnimationConfigService.IsEnabled || Math.Abs(from.Width - to.Width) < 0.5 && Math.Abs(from.Height - to.Height) < 0.5)
+        {
+            completed?.Invoke();
+            return;
+        }
+        var sb = new Storyboard();
+        foreach (var (property, a, b) in new[] { ("Width", from.Width, to.Width), ("Height", from.Height, to.Height) })
+        {
+            var frames = SpringKeyFrames(a, b);
+            frames.EnableDependentAnimation = true; // Width / Height are layout properties
+            Storyboard.SetTarget(frames, element);
+            Storyboard.SetTargetProperty(frames, property);
+            sb.Children.Add(frames);
+        }
+        sb.Completed += (_, _) =>
+        {
+            if (!Running.TryGetValue(element, out var current) || !ReferenceEquals(current, sb)) return;
+            sb.Stop();
+            completed?.Invoke();
+        };
+        Run(element, sb);
+    }
+
+    /// <summary>
     /// Grows an interactive element from <paramref name="fromScaleX"/> × <paramref name="fromScaleY"/> to its full size on a spring
     /// (a XAML scale transform around <paramref name="origin"/>, so clicks follow), fading in at the same time (a new tab, a menu).
     /// </summary>
