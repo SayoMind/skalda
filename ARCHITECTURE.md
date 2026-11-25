@@ -458,6 +458,18 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
   `ShrinkOut`, `Enter`); decorative elements use composition `SpringVector3NaturalMotionAnimation` (`Pop`, `SlideFromX`); fades
   stay on the composition thread (`FadeIn`, `FadeTo`, `FadeOutThen`); overlays use `Motion.Overlay` (visibility managed in code).
 
+## Light, cover continuity, motion tempo (stage 17)
+
+- **Plates and light** — theme tokens `KernoPlateFill` / `KernoPlateFillHover` / `KernoPlateStroke` (App.xaml) for every sidebar plate and
+  `Toolbar.Kind="Plate"` buttons; `Toolbar.CalmFocus` gives buttons and tabs a 1.5 DIP focus line (`SystemControlFocusVisual*` overridden).
+  Tabs: no outline, `KernoTabHighlight` (top highlight) and `TabShadowSpecs` (contact shadow) in `MainWindow.Surface.cs`.
+- **Cover continuity** — `Core/Theming/CoverGeometry` (one layout over the cover box extended up by the tab's height) used by
+  `Helpers/CoverPaint` for the page (`PageView.UpdateCover` / `LayoutCover`) and the tab (`MainWindow.TabCover.PlaceTabCover`, including
+  the template's selected fill). `HeaderPlates` holds the top bar plates' scrim (AA over any cover).
+- **Sheet corner** — `MainWindow.SheetCorners` (0, 8, 8, 8) with a per-corner `RectangleClip`.
+- **Tab scroll** — `MainWindow.TabScroll.cs` replaces WinUI's two end buttons with one ◂ ▸ pair before +.
+- **Motion** — `Core/Theming/MotionTokens` (presets, one base time, the decelerate curve) → `AnimationConfigService` presets →
+  `Helpers/Motion` (`Present`, `Overlay` on the composition thread with a scoped-batch exit, `Prewarm` for the overlays).
 ## Covers on tabs, session, Markdown (stage 16)
 
 - **Tab cover** — `MainWindow.TabCover.cs` puts a layer (fill / veil / scrim) at the bottom of each tab's `TabContainer`; the tone and the

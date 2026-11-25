@@ -17,13 +17,7 @@ public class PointerHitTestAccuracyUiTests
     private static readonly string[] HoverControls =
         ["SidebarToggleButton", "UndoButton", "RedoButton", "AddTabButton", "NewPageButton", "NewMenuButton", "TemplatesButton", "TrashButton", "SettingsButton"];
 
-    private static Bitmap Grab(System.Drawing.Rectangle r)
-    {
-        var bmp = new Bitmap(r.Width, r.Height);
-        using var g = Graphics.FromImage(bmp);
-        g.CopyFromScreen(r.Left, r.Top, 0, 0, r.Size);
-        return bmp;
-    }
+    private static Bitmap Grab(System.Drawing.Rectangle r) => AppSession.Current?.GrabRect(r) ?? new Bitmap(r.Width, r.Height);
 
     /// <summary>The bounding box of the pixels that changed noticeably between the two pictures (null: nothing changed).</summary>
     private static System.Drawing.Rectangle? ChangedBox(Bitmap a, Bitmap b)
@@ -54,9 +48,9 @@ public class PointerHitTestAccuracyUiTests
             const int pad = 14;
             var area = System.Drawing.Rectangle.FromLTRB(r.Left - pad, r.Top - pad, r.Right + pad, r.Bottom + pad);
             Mouse.MoveTo(park); Thread.Sleep(350);
-            using var before = Grab(area);
+            using var before = s.GrabRect(area);
             Mouse.MoveTo(new Point(r.Left + r.Width / 2, r.Top + r.Height / 2)); Thread.Sleep(450);
-            using var after = Grab(area);
+            using var after = s.GrabRect(area);
             var box = ChangedBox(before, after);
             if (box is null) continue; // no hover chrome on this control: nothing drawn to compare
             // a hover highlight overlaps the control it belongs to; a change elsewhere in the padding is someone else's pixels

@@ -48,6 +48,28 @@ public static class PageSurface
 
     public static SolidColorBrush Active { get; } = new(LightPage);
 
+    /// <summary>Tracks the window's effective theme so code-behind helpers resolve brushes for the live theme rather than startup OS theme.</summary>
+    public static bool IsDark { get; private set; }
+
+    public static void SetTheme(bool dark) => IsDark = dark;
+
+    /// <summary>Resolves a theme brush from the <c>Light</c> or <c>Dark</c> theme dictionary (searching merged dictionaries such as XamlControlsResources).</summary>
+    public static Brush ThemeBrush(string key, bool dark)
+    {
+        if (Application.Current?.Resources is { } root && FindInDictionary(root, key, dark ? "Dark" : "Light") is Brush b) return b;
+        return Application.Current?.Resources.TryGetValue(key, out var fallback) == true && fallback is Brush fb
+            ? fb : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    }
+
+    private static object? FindInDictionary(ResourceDictionary dict, string key, string theme)
+    {
+        if (dict.ThemeDictionaries.TryGetValue(theme, out var themed) && themed is ResourceDictionary td && td.TryGetValue(key, out var found))
+            return found;
+        foreach (var merged in dict.MergedDictionaries)
+            if (FindInDictionary(merged, key, theme) is { } m) return m;
+        return null;
+    }
+
     public static Color DefaultColor(bool dark) => dark ? DarkPage : LightPage;
 
     /// <summary>The surface colour of a page with <paramref name="palette"/> (null = the theme's page colour).</summary>

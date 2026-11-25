@@ -1085,5 +1085,18 @@
   "md.dropHint": "أفلت ملفات ‎.md أو المجلدات هنا لاستيرادها",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "استورد الملاحظات من Obsidian أو GitHub أو أي محرر Markdown، أو احفظ الصفحات كملفات ‎.md عادية.",
-  "shell.footer": "الحساب والأدوات"
+  "shell.footer": "الحساب والأدوات",
+  "tabs.scrollLeft": "تمرير علامات التبويب إلى اليسار",
+  "tabs.scrollRight": "تمرير علامات التبويب إلى اليمين",
+  "save.button": "حفظ",
+  "save.savedAt": "تم الحفظ في {0}",
+  "save.allSaved": "تم حفظ كل التغييرات",
+  "save.pendingTip": "تغييرات غير محفوظة — سيتم الحفظ بعد لحظة",
+  "save.failedTip": "تعذّر الحفظ — انقر للمحاولة مرة أخرى",
+  "save.forceTip": "انقر للحفظ الآن",
+  "cover.repositionTip": "تغيير موضع الصورة",
+  "shell.sidebarPlate": "زر الشريط الجانبي",
+  "page.breadcrumbs": "المسار إلى هذه الصفحة",
+  "page.actions": "إجراءات الصفحة",
+  "cover.actions": "إجراءات الغلاف"
 }

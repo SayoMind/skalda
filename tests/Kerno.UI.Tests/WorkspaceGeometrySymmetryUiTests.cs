@@ -104,10 +104,10 @@ public class WorkspaceGeometrySymmetryUiTests
         var closed = Icons();
         var toggle = R(s, "SidebarToggleButton");
         var card = R(s, "SidebarFooterCard");
-        // the rail is 54 DIP (the footer plate: 36 DIP buttons + 4 DIP padding + 1 DIP stroke, on the 8 DIP line): the sheet starts 54 + 8 DIP from the window's left edge
+        // the rail is 56 DIP (44 DIP plates centred, 6 DIP each side): the sheet starts 56 + 8 DIP from the window's left edge
         var railAndGap = (R(s, "PageScroller").Left - Math.Round(k) - ClientRect(s.Hwnd).Left) / k;
-        Assert.True(Math.Abs(railAndGap - 62) <= 1.5, $"rail 54 DIP + gap 8 DIP ({railAndGap:0.#})");
-        Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, $"the plate starts on the sidebar button's left line ({card.Left} vs {toggle.Left})");
+        Assert.True(Math.Abs(railAndGap - 64) <= 1.5, $"rail 56 DIP + gap 8 DIP ({railAndGap:0.#})");
+        Assert.True(Math.Abs((card.Left + card.Width / 2.0) - (toggle.Left + toggle.Width / 2.0)) <= 1.5 * k, $"the plate is on the sidebar button's axis ({card} vs {toggle})");
         foreach (var r in closed)
             Assert.True(Math.Abs((r.Left + r.Width / 2.0) - (card.Left + card.Width / 2.0)) <= 1.5 * k, "each icon is centred in the plate");
         Assert.True(Math.Abs((R(s, "SidebarSearchButton").Left + R(s, "SidebarSearchButton").Width / 2.0) - (toggle.Left + toggle.Width / 2.0)) <= 1.5 * k, "the magnifier too");

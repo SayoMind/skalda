@@ -31,13 +31,7 @@ public class AlphaPolishUiTests
         return new Rectangle(p.X, p.Y, r.R - r.L, r.B - r.T);
     }
 
-    private static Bitmap Grab(Rectangle r)
-    {
-        var bmp = new Bitmap(r.Width, r.Height);
-        using var g = Graphics.FromImage(bmp);
-        g.CopyFromScreen(r.Left, r.Top, 0, 0, r.Size);
-        return bmp;
-    }
+    private static Bitmap Grab(AppSession s, Rectangle r) => s.GrabRect(r);
 
     /// <summary>The mean colour of a small square around a screen point.</summary>
     private static Color Sample(Bitmap shot, Rectangle area, int x, int y, int radius = 2)
@@ -79,7 +73,7 @@ public class AlphaPolishUiTests
         Assert.True(Math.Abs(t.Left - pageLeft) <= 1, $"first tab {t.Left} vs sheet {pageLeft}");
 
         var area = ClientRect(s.Hwnd);
-        using var shot = Grab(area);
+        using var shot = Grab(s, area);
         // inside the active tab, below its text, and on the empty top bar of the page (a root page has no breadcrumbs)
         var inTab = Sample(shot, area, t.Left + (int)(10 * k), t.Bottom - (int)(4 * k));
         var onPage = Sample(shot, area, sheet.Left + (int)(40 * k), t.Bottom + (int)(20 * k));
@@ -101,14 +95,17 @@ public class AlphaPolishUiTests
         Assert.True(slot / Scale(s) is > 40 and < 52, $"Undo and Redo are one caption button apart ({slot / Scale(s):0.#} DIP)");
         // Redo's slot ends where the caption buttons begin: Redo's centre is 3.5 slots from the window's right edge
         Assert.True(Math.Abs(client.Right - redo - 3.5 * slot) <= 2, $"Redo on the grid ({client.Right - redo:0.#} px from the edge)");
-        // the page actions below sit on the same columns: Palette under Undo, Comments under Redo, History under Minimize, ⋯ under Maximize
+        // the page actions below sit on the same columns: Palette one column left of Undo, Comments under Undo, History under Redo,
+        // Save under Minimize, ⋯ under Maximize
         var palette = CentreX(R(s, "PageColorButton"));
         var comments = CentreX(R(s, "PageCommentsButton"));
         var history = CentreX(R(s, "PageHistoryButton"));
+        var save = CentreX(R(s, "SaveButton"));
         var more = CentreX(R(s, "PageMenuButton"));
-        Assert.True(Math.Abs(palette - undo) <= 2, $"Palette {palette} under Undo {undo}");
-        Assert.True(Math.Abs(comments - redo) <= 2, $"Comments {comments} under Redo {redo}");
-        Assert.True(Math.Abs(history - (redo + slot)) <= 2, $"History {history} on the next column");
+        Assert.True(Math.Abs(palette - (undo - slot)) <= 2, $"Palette {palette} one column left of Undo {undo}");
+        Assert.True(Math.Abs(comments - undo) <= 2, $"Comments {comments} under Undo {undo}");
+        Assert.True(Math.Abs(history - redo) <= 2, $"History {history} under Redo {redo}");
+        Assert.True(Math.Abs(save - (redo + slot)) <= 2, $"Save {save} between History and ⋯");
         Assert.True(Math.Abs(more - (redo + 2 * slot)) <= 2, $"⋯ {more} on the next column");
     }
 
@@ -119,18 +116,19 @@ public class AlphaPolishUiTests
         Thread.Sleep(800);
         var k = Scale(s);
         string[] ids = ["ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"];
-        var toggle = R(s, "SidebarToggleButton");
+        var toggle = R(s, "SidebarTogglePlate");
         var open = ids.Select(id => R(s, id)).ToArray();
-        var inset = 5 * k; // the plate's 1 DIP stroke + 4 DIP padding
+        var inset = 4 * k; // the plate's 1 DIP stroke + 3 DIP padding
         Assert.True(open.All(r => Math.Abs(r.Top - open[0].Top) <= 1), "open: one row of four");
-        Assert.True(Math.Abs(R(s, "SidebarFooterCard").Left - toggle.Left) <= 1.5 * k, "open: the plate starts on the sidebar button's left line");
+        Assert.True(Math.Abs(R(s, "SidebarFooterCard").Left - toggle.Left) <= 1.5 * k, "open: the plate starts on the sidebar button plate's left line");
         Assert.True(Math.Abs(open[0].Left - toggle.Left - inset) <= 1.5 * k, "open: the row starts inside the plate's padding");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => { var c = ids.Select(id => R(s, id)).ToArray(); return c.All(r => Math.Abs(r.Left - c[0].Left) <= 1); }, 5), "closed: one column");
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", ids.Select(id => R(s, id)))), "the spring settles");
         var closed = ids.Select(id => R(s, id)).ToArray();
-        Assert.All(closed, r => Assert.True(Math.Abs(r.Left - toggle.Left - inset) <= 1.5 * k, $"closed: on the same line ({r.Left} vs {toggle.Left})"));
+        toggle = R(s, "SidebarTogglePlate");
+        Assert.All(closed, r => Assert.True(Math.Abs(r.Left - toggle.Left - inset) <= 1.5 * k, $"closed: on the rail's axis with the sidebar button ({r.Left} vs {toggle.Left})"));
         Assert.True(closed.Zip(closed.Skip(1)).All(p => p.First.Bottom <= p.Second.Top), "closed: top to bottom");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();

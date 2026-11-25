@@ -1041,5 +1041,18 @@
   "md.dropHint": "Déposez ici des fichiers .md ou des dossiers pour les importer",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "Importez des notes d’Obsidian, de GitHub ou de tout éditeur Markdown, ou enregistrez des pages en fichiers .md simples.",
-  "shell.footer": "Compte et outils"
+  "shell.footer": "Compte et outils",
+  "tabs.scrollLeft": "Faire défiler les onglets vers la gauche",
+  "tabs.scrollRight": "Faire défiler les onglets vers la droite",
+  "save.button": "Enregistrer",
+  "save.savedAt": "Enregistré à {0}",
+  "save.allSaved": "Toutes les modifications sont enregistrées",
+  "save.pendingTip": "Modifications non enregistrées — enregistrement imminent",
+  "save.failedTip": "Échec de l’enregistrement — cliquez pour réessayer",
+  "save.forceTip": "Cliquez pour enregistrer maintenant",
+  "cover.repositionTip": "Repositionner l’image",
+  "shell.sidebarPlate": "Bouton du panneau latéral",
+  "page.breadcrumbs": "Chemin de cette page",
+  "page.actions": "Actions de la page",
+  "cover.actions": "Actions de la couverture"
 }

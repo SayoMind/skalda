@@ -32,6 +32,13 @@ public sealed partial class SettingsView : UserControl
     /// </summary>
     public void SetNavBackground(Microsoft.UI.Xaml.Media.Brush brush) => NavPane.Background = brush;
 
+    /// <summary>
+    /// The dialog panel inside the scrim: <see cref="Helpers.Motion.Overlay"/> plays the overlay preset on it (the same 160 ms GPU
+    /// entrance as every other overlay). It used to get its own spring pop from a Visibility callback, started before the first layout
+    /// of the cold tree — the scale centre was 0,0 and the frame stalled — which is what made Settings feel slow.
+    /// </summary>
+    public FrameworkElement PanelElement => Panel;
+
     private void Preset_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: Kerno.Core.Theming.ThemeSpec spec }) Vm.ApplyPresetCommand.Execute(spec);
@@ -52,7 +59,7 @@ public sealed partial class SettingsView : UserControl
             if (e.PropertyName is nameof(SettingsViewModel.SelectedTitle) or nameof(SettingsViewModel.SelectedCategory) or "") SyncSelection();
             if (e.PropertyName == nameof(SettingsViewModel.SelectedCategory)) Helpers.Motion.Enter(CategoryContent, 6);
         };
-        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => { if (Visibility == Visibility.Visible) Helpers.Motion.Pop(Panel); });
+
         SyncSelection();
     }
 

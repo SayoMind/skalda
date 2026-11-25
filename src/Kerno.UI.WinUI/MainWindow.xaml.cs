@@ -43,12 +43,20 @@ public sealed partial class MainWindow : Window
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Search.PropertyChanged += Search_PropertyChanged;
         // overlays open with a fade + spring pop and fade out before they collapse
-        ViewModel.Settings.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModel.Settings.IsOpen)) Helpers.Motion.Overlay(SettingsOverlay, null, ViewModel.Settings.IsOpen); };
+        ViewModel.Settings.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModel.Settings.IsOpen)) Helpers.Motion.Overlay(SettingsOverlay, SettingsOverlay.PanelElement, ViewModel.Settings.IsOpen); };
         ViewModel.Trash.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModel.Trash.IsOpen)) Helpers.Motion.Overlay(TrashOverlay, TrashPanelBorder, ViewModel.Trash.IsOpen); };
         SettingsOverlay.Visibility = ViewModel.Settings.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         TrashOverlay.Visibility = ViewModel.Trash.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         SearchOverlay.Visibility = ViewModel.Search.IsOpen ? Visibility.Visible : Visibility.Collapsed;
-        RootGrid.ActualThemeChanged += (_, _) => { UpdateCaptionButtons(); ApplyAppearance(); RefreshAllTabColours(); QueueSheetShadow(); };
+        RootGrid.ActualThemeChanged += (_, _) =>
+        {
+            Helpers.PageSurface.SetTheme(RootGrid.ActualTheme == ElementTheme.Dark);
+            UpdateCaptionButtons();
+            ApplyAppearance();
+            RefreshAllTabColours();
+            RefreshTreePlates();
+            QueueSheetShadow();
+        };
         ViewModel.AppearanceChanged += (_, _) => ApplyAppearance();
         L.Service.LanguageChanged += OnLanguageChanged;
         ApplyFlowDirection();
@@ -62,7 +70,9 @@ public sealed partial class MainWindow : Window
         UpdateProfileAvatar();
         Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
         ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
-        Closed += (_, _) => { AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
+        Views.PageView.CoverLayoutChanged += PageView_CoverLayoutChanged;
+        Sidebar.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
+        Closed += (_, _) => { Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged; AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
         // Markdown notes and folders dragged in from Explorer (onto the sidebar or the work area) are imported as pages
         foreach (var target in new UIElement[] { Sidebar, WorkArea })
         {
@@ -73,7 +83,8 @@ public sealed partial class MainWindow : Window
         // minimized, or another window took the focus: write everything now (a crash or shutdown can follow)
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated) ViewModel.AutoSave.FlushNow("window deactivated");
+            // (not after closing: the vault is closed by then and the flush would only log failures)
+            if (e.WindowActivationState == WindowActivationState.Deactivated && !_windowClosed) ViewModel.AutoSave.FlushNow("window deactivated");
         };
         RootGrid.Loaded += (_, _) =>
         {
@@ -97,8 +108,26 @@ public sealed partial class MainWindow : Window
             timer.IsRepeating = false;
             timer.Tick += (_, _) => ViewModel.RunAutoBackupIfDue();
             timer.Start();
+            // build the overlays' visual trees while the app is idle, so their first opening animates at once (no cold layout on frame 1)
+            var warm = DispatcherQueue.CreateTimer();
+            warm.Interval = TimeSpan.FromMilliseconds(1200);
+            warm.IsRepeating = false;
+            warm.Tick += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PrewarmOverlays);
+            warm.Start();
             if (_options.AuditOut is not null) _ = new LayoutAuditRunner(this, ViewModel, _options.AuditOut, _simulated).RunAsync();
         };
+    }
+
+    private bool _overlaysWarm;
+
+    /// <summary>Settings, Trash and Search are laid out once, invisibly, while nothing else happens (see <see cref="Helpers.Motion.Prewarm"/>).</summary>
+    private void PrewarmOverlays()
+    {
+        if (_overlaysWarm || _windowClosed) return;
+        _overlaysWarm = true;
+        if (!ViewModel.Settings.IsOpen) Helpers.Motion.Prewarm(SettingsOverlay);
+        if (!ViewModel.Trash.IsOpen) Helpers.Motion.Prewarm(TrashOverlay);
+        if (!ViewModel.Search.IsOpen) Helpers.Motion.Prewarm(SearchOverlay);
     }
 
     private void MarkdownDrop_DragOver(object sender, DragEventArgs e)
@@ -363,8 +392,10 @@ public sealed partial class MainWindow : Window
             AppSettings.ThemeDark => ElementTheme.Dark,
             _ => ElementTheme.Default,
         };
+        Helpers.PageSurface.SetTheme(RootGrid.ActualTheme == ElementTheme.Dark);
         UpdateCaptionButtons();
         ApplyAppearance();
+        RefreshTreePlates();
     }
 
     private void UpdateCaptionButtons()
@@ -435,9 +466,21 @@ public sealed partial class MainWindow : Window
 
     private void PageTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // the view model first: the covers and colours below read ViewModel.SelectedTab (applied the other way round, a tab picked
+        // with the mouse kept the inactive veil over its cover and the previous tab lost it)
+        if (!_syncingTabs && PageTabs.SelectedItem is PageTabViewModel tab) ViewModel.SelectedTab = tab;
         ApplySheetColour();
-        if (_syncingTabs) return;
-        if (PageTabs.SelectedItem is PageTabViewModel tab) ViewModel.SelectedTab = tab;
+        if (ViewModel.SelectedTab is { } active && !_windowClosed)
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (_windowClosed || !ReferenceEquals(ViewModel.SelectedTab, active)) return;
+                if (PageTabs.ContainerFromItem(active) is TabViewItem item)
+                {
+                    EnsureSelectedPathHooked(item);
+                    if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
+                    ApplyTabCover(item, active);
+                }
+            });
     }
 
     private void PageTabs_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args) => CloseTabAnimated(args.Item as PageTabViewModel);

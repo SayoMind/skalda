@@ -332,6 +332,12 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         _search.IsOpen = true;
         _applied = "";
         Apply(_available);
+        if (!Services.AnimationConfigService.IsEnabled)
+        {
+            _searchBox.Width = SearchWidth;
+            DispatcherQueue.TryEnqueue(() => _searchBox.Focus(FocusState.Programmatic));
+            return;
+        }
         // The field grows out of the magnifier instead of popping in.
         var grow = new DoubleAnimation { From = Toolbar.Height, To = SearchWidth, Duration = Services.AnimationConfigService.Duration(160), EnableDependentAnimation = true, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         Storyboard.SetTarget(grow, _searchBox);

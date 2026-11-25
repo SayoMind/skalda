@@ -22,6 +22,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 14. One title strip, seamless tab, rail sidebar, runnable code blocks, one icon set, pointer/hit-test fix (`v0.4.2-pre-alpha.7`) | ✅ Done (2026-11-24) |
 | 15. Alpha polish: active tab = page brush, right grid, page links and backlinks, heading spacing, springs (`v0.4.0-alpha.1`) | ✅ Done (2026-11-25) |
 | 16. Covers on tabs, session restore, Markdown import/export, sidebar footer plate, stable settings tests (`v0.5.0-alpha.1`) | ✅ Done (2026-11-25) |
+| 17. Natural light on tabs and sidebar, cover up to the tab, square sheet corner, centred rail, save / cover icons, one fast motion tempo (unreleased) | ✅ Done (2026-11-25) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -63,6 +64,44 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
 
+## Stage 17 — Natural light, seamless cover, centred rail, one motion tempo, `GEMINI.md` ✅ (2026-11-25)
+
+No version bump and no GitHub release (local Release build, `dist/Kerno` publish, and commit on `main`).
+
+**0. Permanent project rules (`GEMINI.md`).** Created [GEMINI.md](GEMINI.md) at the repository root documenting the actual pinned stack (**.NET 10 LTS** `net10.0` / `net10.0-windows10.0.19041.0`, originally scoped for .NET 8+, + **Windows App SDK 2.7.0**, SQLite + FTS5, strictly no WebView2), pre/post-task doc workflow, permissive clean-room & zero-stub rules, UI/toolbar (`32`/`36 DIP` `ShellGrid`)/icon/theming/motion/12-language i18n standards, and the Release verification gate.
+
+**1. The "glow" and active-tab shade parity (`ΔRGB <= 1`).** Found by screenshots of the running app (`AppSession.GrabRect`/`SampleRect` falls back to `PrintWindow(PW_RENDERFULLCONTENT)` when `CopyFromScreen` fails in restricted tokens, and `AppSession` filters explicitly for `Title == "Kerno"` to skip Windows 11 `UAC_InputIndicatorOverlayWnd`). Sources: WinUI's system focus visual (2 DIP white + 1 DIP black frame); the active tab's `TabViewSelectedItemBorderBrush` outline and semi-transparent `TabViewItemHeaderBackground` letting the dark title bar bleed through; late-loaded `SelectedBackgroundPath` (`x:Load="False"`) on inactive tabs missing the active-surface hook; `TabCoverStyles` enforcing `0.12` scrim on smooth `Color`/`Gradient` covers and non-zero bottom fade on active `ScrimBrush`; and `PageView`'s `PaperLayer` drawing texture over `CoverArea`/`PageTopBar` (`+2` RGB shift) while `TabPaper` disabled on covers. Fixed across `MainWindow.xaml`, `MainWindow.Surface.cs` (`_hookedSelectedPaths`, `SelectorItem.IsSelectedProperty`, `TabHighlightHeight = 2`), `Core/Theming/CoverTone.cs` (`textured` flag), `MainWindow.TabCover.cs` (bottom `ScrimBrush` fade to `0`), `PageView.xaml` + `PageView.xaml.cs` (`TopBarPaper` row-0 isolation and `Paper` inside `PaperClipHost` with rounded top Composition clip when covered), and `Helpers/Bind.cs` / `Helpers/ShellGrid.cs` (`PageSurface.ThemeBrush`, `ActualThemeChanged`, `RefreshTreePlates`). Both plain (Light/Dark, multi-tab), colored (`sky`), solid-cover (`color:#E03E3E`), and gradient-cover (`gradient:0`) tabs now match the upper page surface pixel-for-pixel (`ΔRGB <= 1`).
+
+**2. Cover up to the tab.** `CoverArea` moved out of the page body to the top of the page (`Grid.RowSpan=2`, 252 DIP: the 52 DIP top
+bar + 200), behind the top bar. One layout for page and tab (`Core/Theming/CoverGeometry`): pictures (uploads and patterns) are laid
+out like CSS `cover` over the cover box extended upwards by the tab's height (`TabReach` 40), gradients are absolute-mapped over the
+same box (`Helpers/CoverPaint`); the tab's layer and `SelectedBackgroundPath` take exactly the piece above the page (`MainWindow.TabCover.PlaceTabCover`, re-anchored on layout, strip scroll, `PageTabs_SelectionChanged`, and `PageView.CoverLayoutChanged`). The parallax is clamped (`Max(…, -limit)`) so the top bar never loses the cover behind it; the cover image sits in a `Canvas` (a larger-than-slot image was layout-clipped). Breadcrumbs and the actions sit on plates (`h:CardGrid`, corner 8): over a cover a dense scrim (`HeaderPlates`: page colour at 78 % dark / 86 % light, AA ≥ 4.5:1 for the weakest text over black, white and grey), otherwise the quiet sidebar plate.
+
+**3. Square corner.** The sheet's corners are `0,8,8,8` for good (`SheetCorners`), and its composition clip is a `RectangleClip` with a
+radius per corner (the old rounded-rectangle clip rounded the page under the first tab even when the border was square). The first tab
+stays flush (`FlushTabStripStart`); `PageTabs` reports `sheetCorners=…` in its automation help text.
+
+**4. Save button & Shell grid.** The text indicator left of Palette is gone; `SaveButton` sits between History and ⋯ on the right-hand grid
+(Palette one column left of Undo, Comments under Undo, History under Redo, Save under Minimize, ⋯ under Maximize; `PageCommentsButton` uses `Toolbar.Kind="ShellPill"` so all five actions align cleanly to `36 DIP` `ShellGrid` height). New icons in `tools/make-icons.py` (1.5 px, 16 × 16): `save-check`, `save-sync` (pulsing on the composition thread while writing), `save-dot` (unsaved), `save-alert` (failed). Tooltip: "Saved at HH:mm" / "Saving…" / pending / failed + "Click to save now". A click calls `AutoSaveCoordinator.FlushAsync()` (writes now and ends in `Saved` when nothing is pending).
+
+**5. Tab scroll pair.** WinUI's two scroll buttons (`ScrollDecreaseButton` / `ScrollIncreaseButton`) are collapsed and kept collapsed;
+`TabScrollLeftButton` / `TabScrollRightButton` sit together before + (`MainWindow.TabScroll.cs`), shown only while the tab list's
+`ScrollableWidth > 0` (fade in), enabled per side, part of the caption's pass-through regions only while shown.
+
+**6. Rail.** 56 DIP; every plate is 44 DIP (36 + 2 × 3 padding + 2 × 1 stroke) and centred: `Sidebar.Padding` 6/6 in the rail (8/0
+open), the sidebar button's new plate (`SidebarTogglePlate`) at 6 (8 open), the search magnifier 44 DIP wide and centred, the footer
+plate centred. The sidebar clips to its own bounds.
+
+**7. Cover buttons.** Icons only (32 × 32) on one plate in the cover's bottom-right: change (palette), upload (`image-upload`),
+reposition (`arrows-vertical`, uploaded pictures only: a slider flyout), remove (trash). Hidden (opacity 0, not hit-testable) until the
+pointer is over the cover, while a cover flyout is open or while the keyboard is on them; fades on `MotionTokens.RevealTransition`.
+
+**8. Motion.** The start-up page entrance (fade + 8 DIP rise, decelerate, 160 ms) is the reference: `Core/Theming/MotionTokens`
+(`WindowEntrance`, `OverlayTransition` 160 / 120 ms, scale 0.97, 6 DIP rise; `FlyoutTransition`; `RevealTransition`), exposed by
+`AnimationConfigService` (`WindowEntranceAnimation`, `OverlayTransitionPreset`, `Durations(preset)`) and scaled by the one multiplier.
+`Motion.Overlay` plays the preset on the scrim and the panel on the composition thread; `Motion.Prewarm` pre-layouts Settings / Trash / Search while idle (`1.2 s` after startup); `Motion.Pop` and hover fills follow the speed tokens; `Motion.CancelHide` / `Motion.ResetVisual` reset composition `Translation` cleanly, and `ResponsiveDatabaseToolbar.OpenSearch` skips animations when `IsEnabled == false`.
+
+**9. Tests, build, and `./dist`.** 13 new strings in all 12 languages (`tools/strings/stage17-polish.json`). Release verification (`dotnet build Kerno.sln -c Release`): **0 errors, 0 warnings**; `Kerno.Core.Tests` **755/755**, `Kerno.ViewModels.Tests` **261/261**, `Kerno.Setup.Tests` **21/21**; UI polish/parity tests (`AlphaPolishUiTests` 5/5, `SidebarCollapsedAlignmentUiTests` 2/2, `TabCoverRenderingUiTests` 2/2, `WorkspaceCornerAndTabFlushUiTests` 3/3, `CoverHeaderContinuityUiTests` gradient & top-bar plates 2/2, `SidebarFooterCardUiTests` 3/3, `WorkspaceGeometrySymmetryUiTests` 3/3) all pass headless via UIA/`PrintWindow` (**20/20** non-`SendInput`; `LayoutOverlapUiTests` 5/5 and `TheCover_Runs...` hover step require interactive desktop `SendInput` unavailable in the sandboxed agent token); published `dist/Kerno` via `dotnet publish -c Release -o dist/Kerno`.
 ## Stage 16 — Covers on tabs, session restore, Markdown, footer plate (`v0.5.0-alpha.1`) ✅ (2026-11-25)
 
 **Version.** The task named the release `v0.4.3-alpha.1` in its title and `v0.5.0-alpha.1` for the tag, the installer and the link;

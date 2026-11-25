@@ -27,19 +27,30 @@ namespace Kerno.UI.WinUI.Helpers;
 /// </summary>
 public static class Motion
 {
-    public const double EnterMs = 140, PopMs = 160, SlideMs = 180, OffsetMs = 160, FadeMs = 120;
+    /// <summary>
+    /// Base times at 1× (Core <see cref="Kerno.Core.Theming.MotionTokens"/>): every entrance — the start-up page, settings, overlays,
+    /// menus, tabs — takes the same 160 ms on the same Fluent "decelerate" curve; small fades take 120 ms.
+    /// </summary>
+    public const double EnterMs = Kerno.Core.Theming.MotionTokens.BaseMs, PopMs = Kerno.Core.Theming.MotionTokens.BaseMs,
+        SlideMs = Kerno.Core.Theming.MotionTokens.BaseMs, OffsetMs = Kerno.Core.Theming.MotionTokens.BaseMs, FadeMs = Kerno.Core.Theming.MotionTokens.FadeMs;
 
     /// <summary>Damping of every spring: 0.78–0.85 reads as alive but not jelly. 0.8 overshoots by about 1.5 %.</summary>
-    public const float DampingRatio = 0.8f;
+    public const float DampingRatio = (float)Kerno.Core.Theming.MotionTokens.SpringDamping;
 
     /// <summary>
     /// The spring's undamped period at 1× speed: ω = 2π / 0.25 s ≈ 25 rad/s, so with <see cref="DampingRatio"/> 0.8 a move settles
     /// within 0.5 % in about 265 ms and is visually done well before that.
     /// </summary>
-    public const double SpringPeriodMs = 250;
+    public const double SpringPeriodMs = Kerno.Core.Theming.MotionTokens.SpringPeriodMs;
 
-    private static CompositionEasingFunction Ease(Compositor c) =>
-        c.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1f)); // Fluent "decelerate"
+    private static CompositionEasingFunction Ease(Compositor c)
+    {
+        var (x1, y1, x2, y2) = Kerno.Core.Theming.MotionTokens.Decelerate; // Fluent "decelerate"
+        return c.CreateCubicBezierEasingFunction(new Vector2((float)x1, (float)y1), new Vector2((float)x2, (float)y2));
+    }
+
+    private static CompositionEasingFunction EaseIn(Compositor c) =>
+        c.CreateCubicBezierEasingFunction(new Vector2(0.7f, 0f), new Vector2(1f, 0.5f)); // Fluent "accelerate"
 
     private static TimeSpan Period => TimeSpan.FromMilliseconds(SpringPeriodMs * AnimationConfigService.AnimationSpeedMultiplier);
 
@@ -335,32 +346,56 @@ public static class Motion
     public static void SlideInX(UIElement element, float fromDx, double baseMs = SlideMs) => SpringFrom(element, new Vector2(fromDx, 0));
 
     /// <summary>
-    /// Springs from 0.96 to full size and fades in, around the element's centre (menus, flyouts, dialogs, the emoji picker). The
-    /// content of a flyout is not hit-tested until it is shown, and the scale differs from 1 by under 4 % for a few frames.
+    /// Grows from 0.97 to full size and fades in around the element's centre (menus, flyouts, dialogs, the emoji picker): the flyout
+    /// preset, on the composition thread. The content of a flyout is not hit-tested until it is shown, and the scale differs from 1 by
+    /// under 3 % for a few frames.
     /// </summary>
-    public static void Pop(FrameworkElement element, double baseMs = PopMs)
+    public static void Pop(FrameworkElement element, double baseMs = PopMs) =>
+        Present(element, Kerno.Core.Theming.MotionTokens.FlyoutTransition with { EnterMs = baseMs });
+
+    /// <summary>
+    /// Plays a preset's entrance on an element's composition visual: opacity 0 → 1, scale from the preset's value and a rise, all with
+    /// the decelerate curve over the preset's time (× the speed multiplier). Nothing here touches layout, so the first frame is never held
+    /// up and the input thread stays free. The centre of the scale follows the element's size (an expression), so it is right even on
+    /// the very first frame, before XAML reports a width.
+    /// </summary>
+    public static void Present(UIElement element, Kerno.Core.Theming.MotionPreset preset)
     {
-        if (!AnimationConfigService.IsEnabled) return;
+        var (enter, _) = AnimationConfigService.Durations(preset);
+        if (enter == TimeSpan.Zero) return;
         try
         {
             var visual = ElementCompositionPreview.GetElementVisual(element);
             var c = visual.Compositor;
-            visual.CenterPoint = new Vector3((float)element.ActualWidth / 2, (float)element.ActualHeight / 2, 0);
-            var scale = c.CreateSpringVector3Animation();
-            scale.InitialValue = new Vector3(0.96f, 0.96f, 1);
-            scale.FinalValue = Vector3.One;
-            scale.DampingRatio = DampingRatio;
-            scale.Period = Period;
-            visual.StartAnimation("Scale", scale);
+            var ease = Ease(c);
             var fade = c.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 0f);
-            fade.InsertKeyFrame(1f, 1f, Ease(c));
-            fade.Duration = AnimationConfigService.Duration(baseMs);
+            fade.InsertKeyFrame(1f, 1f, ease);
+            fade.Duration = enter;
             visual.StartAnimation("Opacity", fade);
+            if (preset.FromScale < 0.999)
+            {
+                var centre = c.CreateExpressionAnimation("Vector3(this.Target.Size.X * 0.5, this.Target.Size.Y * 0.5, 0)");
+                visual.StartAnimation("CenterPoint", centre);
+                var s = (float)preset.FromScale;
+                var scale = c.CreateVector3KeyFrameAnimation();
+                scale.InsertKeyFrame(0f, new Vector3(s, s, 1));
+                scale.InsertKeyFrame(1f, Vector3.One, ease);
+                scale.Duration = enter;
+                visual.StartAnimation("Scale", scale);
+            }
+            if (preset.RiseDip >= 0.5)
+            {
+                ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+                var rise = c.CreateVector3KeyFrameAnimation();
+                rise.InsertKeyFrame(0f, new Vector3(0, (float)preset.RiseDip, 0));
+                rise.InsertKeyFrame(1f, Vector3.Zero, ease);
+                rise.Duration = enter;
+                visual.StartAnimation("Translation", rise);
+            }
         }
-        catch (Exception) { }
+        catch (Exception) { /* no composition visual yet: shown without animation */ }
     }
-
     /// <summary>
     /// Slides a purely decorative element (the selected-view pill, which never takes clicks) horizontally from
     /// <paramref name="fromDx"/> DIPs away on a composition spring. Interactive elements use <see cref="SpringFrom"/>.
@@ -406,39 +441,119 @@ public static class Motion
         catch (Exception) { }
     }
 
+    private static readonly Dictionary<UIElement, CompositionScopedBatch> Hiding = [];
+
     /// <summary>
-    /// Shows an overlay (settings, search, trash): the scrim fades in and the panel springs up from 0.97. Hiding fades both out and
-    /// collapses the overlay afterwards. Instant with animations off.
+    /// Shows an overlay (Settings, Templates, Trash, Search): the scrim fades in and the panel plays the overlay preset (opacity + scale
+    /// 0.97 → 1 + a 6 DIP rise, 160 ms, decelerate) — the same tempo as the start-up entrance, entirely on the composition thread.
+    /// Hiding fades the whole overlay out in 120 ms (ease-in, the panel settling to 0.98) and collapses it afterwards; it stops taking
+    /// clicks at once. Instant with animations off.
     /// </summary>
     public static void Overlay(FrameworkElement overlay, FrameworkElement? panel, bool show)
     {
+        var preset = Kerno.Core.Theming.MotionTokens.OverlayTransition;
+        var (enter, exit) = AnimationConfigService.Durations(preset);
         if (show)
         {
             if (overlay.Visibility == Visibility.Visible && overlay.IsHitTestVisible) return;
             if (Running.Remove(overlay, out var pending)) pending.Stop();
+            CancelHide(overlay, panel);
             overlay.Opacity = 1;
             overlay.IsHitTestVisible = true;
             overlay.Visibility = Visibility.Visible;
-            FadeIn(overlay, 120);
-            if (panel is not null) panel.DispatcherQueue.TryEnqueue(() => Pop(panel));
+            if (enter == TimeSpan.Zero) { ResetVisual(overlay); if (panel is not null) ResetVisual(panel); return; }
+            Present(overlay, Kerno.Core.Theming.MotionTokens.RevealTransition with { EnterMs = preset.EnterMs });
+            if (panel is not null) Present(panel, preset);
             return;
         }
         if (overlay.Visibility == Visibility.Collapsed) return;
-        var duration = AnimationConfigService.Duration(110);
-        if (duration == TimeSpan.Zero) { overlay.Visibility = Visibility.Collapsed; return; }
         overlay.IsHitTestVisible = false;
-        var fade = new DoubleAnimation { From = 1, To = 0, Duration = duration, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-        Storyboard.SetTarget(fade, overlay);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        var sb = new Storyboard();
-        sb.Children.Add(fade);
-        sb.Completed += (_, _) =>
+        if (exit == TimeSpan.Zero) { overlay.Visibility = Visibility.Collapsed; overlay.IsHitTestVisible = true; return; }
+        try
         {
-            if (overlay.IsHitTestVisible) return; // shown again meanwhile
+            var visual = ElementCompositionPreview.GetElementVisual(overlay);
+            var c = visual.Compositor;
+            CancelHide(overlay);
+            var batch = c.CreateScopedBatch(CompositionBatchTypes.Animation);
+            var fade = c.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(1f, 0f, EaseIn(c));
+            fade.Duration = exit;
+            visual.StartAnimation("Opacity", fade);
+            if (panel is not null)
+            {
+                var pv = ElementCompositionPreview.GetElementVisual(panel);
+                pv.StartAnimation("CenterPoint", c.CreateExpressionAnimation("Vector3(this.Target.Size.X * 0.5, this.Target.Size.Y * 0.5, 0)"));
+                var settle = c.CreateVector3KeyFrameAnimation();
+                settle.InsertKeyFrame(1f, new Vector3(0.98f, 0.98f, 1), EaseIn(c));
+                settle.Duration = exit;
+                pv.StartAnimation("Scale", settle);
+            }
+            batch.End();
+            Hiding[overlay] = batch;
+            batch.Completed += (_, _) => overlay.DispatcherQueue?.TryEnqueue(() =>
+            {
+                if (!Hiding.TryGetValue(overlay, out var current) || !ReferenceEquals(current, batch)) return;
+                Hiding.Remove(overlay);
+                if (overlay.IsHitTestVisible) return; // shown again meanwhile
+                overlay.Visibility = Visibility.Collapsed;
+                overlay.IsHitTestVisible = true;
+                ResetVisual(overlay);
+                if (panel is not null) ResetVisual(panel);
+            });
+        }
+        catch (Exception)
+        {
             overlay.Visibility = Visibility.Collapsed;
-            overlay.Opacity = 1;
             overlay.IsHitTestVisible = true;
-        };
-        Run(overlay, sb);
+        }
+    }
+
+    private static void CancelHide(UIElement overlay, UIElement? panel = null)
+    {
+        if (!Hiding.Remove(overlay)) return;
+        ResetVisual(overlay);
+        if (panel is not null) ResetVisual(panel);
+    }
+
+    /// <summary>Back to rest: full opacity, no scale, no rise.</summary>
+    private static void ResetVisual(UIElement element)
+    {
+        try
+        {
+            var v = ElementCompositionPreview.GetElementVisual(element);
+            v.StopAnimation("Opacity");
+            v.StopAnimation("Scale");
+            v.StopAnimation("Translation");
+            v.Opacity = 1;
+            v.Scale = Vector3.One;
+            v.Properties.InsertVector3("Translation", Vector3.Zero);
+        }
+        catch (Exception) { }
+    }
+
+    /// <summary>
+    /// Builds an overlay's visual tree before it is first needed: shown for one synchronous layout pass (fully transparent, not
+    /// hit-testable, no frame is rendered in between) and collapsed again. Templates are applied and the panel is measured once, so the
+    /// first opening starts animating on the very next frame instead of stalling on a cold layout of hundreds of controls.
+    /// </summary>
+    public static void Prewarm(FrameworkElement overlay)
+    {
+        if (overlay.Visibility == Visibility.Visible) return;
+        var opacity = overlay.Opacity;
+        var hit = overlay.IsHitTestVisible;
+        try
+        {
+            overlay.Opacity = 0;
+            overlay.IsHitTestVisible = false;
+            overlay.Visibility = Visibility.Visible;
+            overlay.UpdateLayout();
+        }
+        catch (Exception) { }
+        finally
+        {
+            overlay.Visibility = Visibility.Collapsed;
+            overlay.Opacity = opacity;
+            overlay.IsHitTestVisible = hit;
+        }
     }
 }

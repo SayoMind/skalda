@@ -20,20 +20,35 @@
         <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-            <!-- Top bar, fixed above the page. Left: the path to the ancestors of a nested page ("Parent /"), nothing for a root page
-                 (its name is already on the tab and in the title). Right: the page actions, one per column of the window's right-hand
-                 grid (h:ShellGrid): ⋯ under Maximize, History under Minimize, Comments under Redo, Palette under Undo. -->
-            <Grid x:Name="PageTopBar" Padding="16,8,37,8" MinHeight="52" SizeChanged="PageTopBar_SizeChanged">
+    <!-- Cover layer: from the very top of the sheet (y = 0, right under the active tab) down behind the top bar and the first 176 DIPs of
+         the body, so the tab, the top bar and the cover read as one surface. Gradients and pictures are laid out over the cover box
+         extended upwards by the tab's height (Core CoverGeometry), and the tab shows exactly the piece above: no seam. It drifts up at
+         0.35x the scroll speed (composition), never far enough to uncover the top bar. -->
+    <Grid x:Name="CoverArea" Grid.RowSpan="2" AutomationProperties.AutomationId="CoverArea" Height="252" VerticalAlignment="Top"
+          Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
+        <!-- a Canvas: the picture is larger than the box (it reaches up under the tab and past the sides) and must not be layout-clipped -->
+        <Canvas><Image x:Name="CoverImage" Stretch="Fill" ImageOpened="CoverImage_ImageOpened" /></Canvas>
+    </Grid>
+
+    <!-- Paper over the fixed top bar (only when the page has no cover; a cover replaces the paper on the top area) -->
+    <local:PaperLayer x:Name="TopBarPaper" Grid.Row="0" IsHitTestVisible="False" />
+
+            <!-- Top bar, fixed above the page. Left: the path to the ancestors of a nested page ("Parent /") on a plate, nothing for a root
+                 page. Right: the page actions on one plate, one per column of the window's right-hand grid (h:ShellGrid): ⋯ under Maximize,
+                 Save under Minimize, History under Redo, Comments under Undo, Palette one column further left. Over a cover the plates are a
+                 dense neutral scrim (AA on any picture); without one they are the sidebar's quiet plates. -->
+            <Grid x:Name="PageTopBar" Padding="12,4,37,4" Height="52" SizeChanged="PageTopBar_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="46" />
                     <ColumnDefinition Width="46" />
                     <ColumnDefinition Width="46" />
                     <ColumnDefinition Width="46" />
                     <ColumnDefinition Width="46" />
                 </Grid.ColumnDefinitions>
-                <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}"
-                               Visibility="{x:Bind h:Bind.Visible(Tab.HasBreadcrumbs), Mode=OneWay}">
+                <h:CardGrid x:Name="BreadcrumbPlate" AutomationProperties.AutomationId="BreadcrumbPlate" h:Loc.AutomationName="page.breadcrumbs" HorizontalAlignment="Left" VerticalAlignment="Stretch" CornerRadius="8" Padding="3,0" BorderThickness="1"
+                        Visibility="{x:Bind h:Bind.Visible(Tab.HasBreadcrumbs), Mode=OneWay}" Margin="0,0,12,0">
+                <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <StackLayout Orientation="Horizontal" Spacing="2" />
                         </ItemsRepeater.Layout>
@@ -54,32 +69,34 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
-                    <!-- Auto-save indicator: "Saving…" → "Saved", then it fades away. A fixed width, so nothing moves. -->
-                    <StackPanel x:Name="SaveIndicator" Grid.Column="1" AutomationProperties.AutomationId="SaveIndicator" Orientation="Horizontal" Spacing="6"
-                                Width="132" VerticalAlignment="Center" HorizontalAlignment="Right" Opacity="0" IsHitTestVisible="False">
-                        <PathIcon x:Name="SaveIndicatorIcon" h:Icons.Name="save" Width="16" Height="16" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                        <TextBlock x:Name="SaveIndicatorText" AutomationProperties.AutomationId="SaveIndicatorText" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                </h:CardGrid>
+                    <!-- one plate behind the five actions; the buttons stay on the grid's columns (the plate reaches 1 DIP past them for its edge) -->
+                    <h:CardGrid x:Name="PageActionsPlate" Grid.Column="1" Grid.ColumnSpan="5" AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
+                                CornerRadius="8" BorderThickness="1" Margin="-1,0" IsHitTestVisible="False" />
                     <!-- page background: presets, any colour, reset -->
-                    <Button x:Name="PageColorButton" Grid.Column="2" AutomationProperties.AutomationId="PageColorButton" h:Loc.AutomationName="pagecolor.title" h:Loc.Tooltip="pagecolor.title"
+                    <Button x:Name="PageColorButton" Grid.Column="1" AutomationProperties.AutomationId="PageColorButton" h:Loc.AutomationName="pagecolor.title" h:Loc.Tooltip="pagecolor.title"
                             h:Toolbar.Kind="Shell" HorizontalAlignment="Center">
                         <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
                     </Button>
-                    <Button Grid.Column="3" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
-                            Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle" HorizontalAlignment="Center" MinWidth="36" Padding="10,0">
+                    <Button Grid.Column="2" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
+                            Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="ShellPill" HorizontalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
                             <PathIcon h:Icons.Name="comment" Width="16" Height="16" />
                             <TextBlock x:Name="CommentCountText" AutomationProperties.AutomationId="CommentCountText" FontSize="12" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Grid.Column="4" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
+                    <Button Grid.Column="3" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
                             Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center">
                         <PathIcon h:Icons.Name="history" Width="16" Height="16" />
                     </Button>
+                    <!-- Save: an icon only (a floppy with a check when everything is on disk, three dots while writing, a dot for unsaved changes,
+                         an exclamation mark when writing failed); the tooltip says when it was saved; a click writes everything now -->
+                    <Button x:Name="SaveButton" Grid.Column="4" AutomationProperties.AutomationId="SaveButton" h:Loc.AutomationName="save.button"
+                            Click="SaveButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center">
+                        <PathIcon x:Name="SaveIcon" h:Icons.Name="save-check" Width="16" Height="16" />
+                    </Button>
                     <Button x:Name="PageMenuButton" Grid.Column="5" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
-                            h:Toolbar.Kind="Shell" HorizontalAlignment="Center">
-                        <PathIcon h:Icons.Name="more" Width="16" Height="16" />
+                            h:Toolbar.Kind="Shell" HorizontalAlignment="Center">                        <PathIcon h:Icons.Name="more" Width="16" Height="16" />
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}">
@@ -134,12 +151,6 @@
 
     <!-- Body: the cover is the bottom layer; the sheet with the title, text and tables scrolls over it and covers it -->
     <Grid x:Name="PageBody" Grid.Row="1">
-            <!-- Cover layer: stays behind (a soft 0.35× parallax, driven on the composition thread by the scroll offset) -->
-            <Grid x:Name="CoverArea" AutomationProperties.AutomationId="CoverArea" Height="200" VerticalAlignment="Top"
-                  Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}"
-                  Background="{x:Bind h:Bind.CoverBackground(Tab.Cover, Tab.CoverImagePath), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
-                <Image x:Name="CoverImage" Stretch="Fill" VerticalAlignment="Top" HorizontalAlignment="Stretch" ImageOpened="CoverImage_ImageOpened" />
-            </Grid>
 
     <ScrollViewer x:Name="Scroller" AutomationProperties.AutomationId="PageScroller" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid x:Name="SheetHost">
@@ -150,12 +161,31 @@
 
             <!-- Over the cover: a window onto the cover layer (176 of its 200 DIPs: the sheet's top edge overlaps the last 24),
                  with the cover actions. Transparent, so the wheel still scrolls the page here. -->
-            <Grid x:Name="CoverSpacer" Height="176" Background="Transparent" Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}">
-                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12">
-                    <Button h:Loc.Content="cover.change" AutomationProperties.AutomationId="ChangeCoverButton" Click="ChangeCover_Click" Height="32" CornerRadius="6" Padding="12,0" VerticalContentAlignment="Center" />
-                    <Button h:Loc.Content="page.uploadImage" AutomationProperties.AutomationId="UploadCoverButton" Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" Height="32" CornerRadius="6" Padding="12,0" VerticalContentAlignment="Center" />
-                    <Button h:Loc.Content="cover.remove" AutomationProperties.AutomationId="RemoveCoverButton" Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" Height="32" CornerRadius="6" Padding="12,0" VerticalContentAlignment="Center" />
-                </StackPanel>
+            <Grid x:Name="CoverSpacer" AutomationProperties.AutomationId="CoverSpacer" Height="176" Background="Transparent" Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}">
+                <!-- The cover's actions: icons only, on one plate in the bottom-right corner. Hidden (transparent, not clickable) until the
+                     pointer is over the cover, while the cover picker is open or while the keyboard is on one of them; fade in and out. -->
+                <h:CardGrid x:Name="CoverActionsPlate" AutomationProperties.AutomationId="CoverActions" h:Loc.AutomationName="cover.actions" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12"
+                        CornerRadius="8" Padding="3" BorderThickness="1" Opacity="0" IsHitTestVisible="False">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button x:Name="ChangeCoverButton" AutomationProperties.AutomationId="ChangeCoverButton" h:Loc.AutomationName="cover.change" h:Loc.Tooltip="cover.change"
+                                Click="ChangeCover_Click" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                            <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
+                        </Button>
+                        <Button AutomationProperties.AutomationId="UploadCoverButton" h:Loc.AutomationName="page.uploadImage" h:Loc.Tooltip="page.uploadImage"
+                                Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                            <PathIcon h:Icons.Name="image-upload" Width="16" Height="16" />
+                        </Button>
+                        <Button x:Name="RepositionCoverButton" AutomationProperties.AutomationId="RepositionCoverButton" h:Loc.AutomationName="cover.reposition" h:Loc.Tooltip="cover.repositionTip"
+                                Click="RepositionCover_Click" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0"
+                                Visibility="{x:Bind h:Bind.Visible(Tab.HasImageCover), Mode=OneWay}">
+                            <PathIcon h:Icons.Name="arrows-vertical" Width="16" Height="16" />
+                        </Button>
+                        <Button AutomationProperties.AutomationId="RemoveCoverButton" h:Loc.AutomationName="cover.remove" h:Loc.Tooltip="cover.remove"
+                                Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                            <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
+                        </Button>
+                    </StackPanel>
+                </h:CardGrid>
                 <!-- the sheet's soft shadow, cast upwards onto the cover -->
                 <Rectangle Height="18" VerticalAlignment="Bottom" Margin="0,0,0,-6" IsHitTestVisible="False">
                     <Rectangle.Fill>
@@ -168,10 +198,14 @@
             </Grid>
 
             <!-- The content sheet: above the cover, rounded top corners, the page colour; it slides over the cover as you scroll -->
-            <Grid x:Name="ContentSheet" Grid.Row="1" AutomationProperties.AutomationId="ContentSheet">
+            <Grid x:Name="ContentSheet" Grid.Row="1" AutomationProperties.AutomationId="ContentSheet" SizeChanged="ContentSheet_SizeChanged">
                 <!-- the sheet's surface is its own layer, so the rounded corners never clip the icon that rises onto the cover -->
                 <Border x:Name="SheetSurface" Background="{StaticResource ActivePageSurfaceBrush}"
                         CornerRadius="{x:Bind h:Bind.SheetCorners(Tab.HasCover), Mode=OneWay}" IsHitTestVisible="False" />
+                <!-- Paper: a faint procedural texture over the content sheet (never over the cover); Settings → Appearance turns it off -->
+                <Grid x:Name="PaperClipHost" IsHitTestVisible="False">
+                    <local:PaperLayer x:Name="Paper" IsHitTestVisible="False" />
+                </Grid>
             <StackPanel Padding="{x:Bind h:Bind.PagePadding(Tab.Main.Metrics), Mode=OneWay}" HorizontalAlignment="Stretch"
                         MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.Main.Metrics), Mode=OneWay}">
 
@@ -283,9 +317,6 @@
         </Grid>
     </ScrollViewer>
     </Grid>
-
-    <!-- Paper: a faint procedural texture over the page (never takes clicks); Settings → Appearance turns it off -->
-    <local:PaperLayer x:Name="Paper" Grid.RowSpan="2" IsHitTestVisible="False" />
 
     <!-- Side panel: comments or version history (built in code) -->
     <Border x:Name="SidePanelHost" Grid.Column="1" Grid.RowSpan="2" Width="380" BorderThickness="1,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"

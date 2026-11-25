@@ -35,9 +35,19 @@ public sealed partial class MainWindow
         public double ImageHeight { get; set; }
         public double ImageWidth { get; set; }
         public Color? Text { get; set; }
+        public string? CoverValue { get; set; }
+        /// <summary>The template's selected fill (it reaches 1 DIP below the tab, into the seam with the sheet) and its cover brush.</summary>
+        public Microsoft.UI.Xaml.Shapes.Path? SelectedPath { get; set; }
+        public Brush? PathFill { get; set; }
     }
 
+    /// <summary>Selected fills painted with their page's cover instead of the page surface.</summary>
+    private readonly Dictionary<Microsoft.UI.Xaml.Shapes.Path, Brush> _coverPathFills = [];
+
     private readonly Dictionary<TabViewItem, TabCoverParts> _tabCovers = [];
+
+    /// <summary>How far the active tab's cover reaches below the tab (over the seam between the tab and the sheet).</summary>
+    internal const double ActiveTabCoverOverlap = 2;
 
     private static readonly string[] CoverForegroundKeys =
     [
@@ -53,7 +63,7 @@ public sealed partial class MainWindow
         item.PointerEntered += (_, _) => SetCoverHover(item, true);
         item.PointerExited += (_, _) => SetCoverHover(item, false);
         item.PointerCanceled += (_, _) => SetCoverHover(item, false);
-        item.SizeChanged += (_, _) => { if (_tabCovers.TryGetValue(item, out var p)) PositionCoverImage(item, p); };
+        item.SizeChanged += (_, _) => { if (_tabCovers.TryGetValue(item, out var p)) PlaceTabCover(item, p); };
         item.Unloaded += (_, _) => _tabCovers.Remove(item);
     }
 
@@ -85,46 +95,55 @@ public sealed partial class MainWindow
 
         var selected = ReferenceEquals(tab, ViewModel.SelectedTab);
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var kind = Helpers.CoverPaint.KindOf(cover, imagePath);
 
-        // the picture or brush
+        // the picture or brush: the same layout as the page's cover (Core CoverGeometry), so the tab shows the piece of the cover that
+        // lies right above the page — the active tab and the cover under it are one surface
         var source = imagePath ?? cover;
         if (parts.Source != source)
         {
             parts.Source = source;
-            if (imagePath is not null)
+            parts.CoverValue = cover;
+            parts.PathFill = null;
+            parts.ImageWidth = parts.ImageHeight = 0;
+            switch (kind)
             {
-                var bmp = new BitmapImage { DecodePixelWidth = 480, DecodePixelType = DecodePixelType.Logical };
-                var brush = new ImageBrush { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Top, ImageSource = bmp };
-                bmp.ImageOpened += (_, _) =>
-                {
-                    parts.ImageWidth = bmp.PixelWidth;
-                    parts.ImageHeight = bmp.PixelHeight;
-                    PositionCoverImage(item, parts);
-                };
-                bmp.UriSource = new Uri(imagePath);
-                parts.Fill.Background = brush;
-                MeasureImageTone(cover, imagePath, item, tab);
-            }
-            else
-            {
-                var brush = Helpers.Bind.CoverBrush(cover);
-                // a pattern is shared between covers: give the tab its own brush so its position never moves the page's cover
-                if (brush is ImageBrush shared) brush = new ImageBrush { ImageSource = shared.ImageSource, Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top };
-                parts.Fill.Background = brush;
-                if (brush is ImageBrush { ImageSource: WriteableBitmap wb }) { parts.ImageWidth = wb.PixelWidth; parts.ImageHeight = wb.PixelHeight; }
+                case Helpers.CoverPaint.Kind.Picture:
+                    var src = Helpers.CoverPaint.PictureSource(cover, imagePath, decodeWidth: 960);
+                    var brush = new ImageBrush { Stretch = Stretch.Fill, ImageSource = src };
+                    if (src is BitmapImage bmp)
+                        bmp.ImageOpened += (_, _) => { parts.ImageWidth = bmp.PixelWidth; parts.ImageHeight = bmp.PixelHeight; PlaceTabCover(item, parts); };
+                    else (parts.ImageWidth, parts.ImageHeight) = Helpers.CoverPaint.PixelSize(src);
+                    parts.Fill.Background = brush;
+                    if (imagePath is not null) MeasureImageTone(cover, imagePath, item, tab);
+                    break;
+                case Helpers.CoverPaint.Kind.Gradient:
+                    parts.Fill.Background = Helpers.CoverPaint.Gradient(cover, 1000, Views.PageView.CoverHeight, (0, 0));
+                    break;
+                default:
+                    parts.Fill.Background = Helpers.Bind.CoverBrush(cover);
+                    break;
             }
         }
-        PositionCoverImage(item, parts);
+        // the active tab's cover reaches 2 DIP below the tab, over the hairline where the selected fill meets the sheet, so the tab runs
+        // straight into the cover with no light line between them
+        var pad = container.Padding;
+        var bottom = selected ? -pad.Bottom - ActiveTabCoverOverlap : -pad.Bottom;
+        if (Math.Abs(parts.Layer.Margin.Bottom - bottom) > 0.01) parts.Layer.Margin = new Thickness(-pad.Left, -pad.Top, -pad.Right, bottom);
+        CoverSelectedFill(item, parts, selected);
+        PlaceTabCover(item, parts);
 
         // the veil: none on the active tab, the chrome's tone on inactive ones (lighter under the pointer)
         var veilOpacity = selected ? 0 : parts.PointerOver ? TabCoverStyles.InactiveVeilHover : TabCoverStyles.InactiveVeil;
         var veilColor = TabCoverStyles.VeilColor(dark);
         parts.Veil.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * veilOpacity), veilColor.R, veilColor.G, veilColor.B));
 
-        // legibility: text colour and scrim from the cover's measured tone (a picture not measured yet counts as mid-grey, the safe case)
+        // legibility: text colour and scrim from the cover's measured tone (a picture not measured yet counts as mid-grey, the safe case).
+        // Smooth gradients and solid colours on the active tab are not textured, so they avoid unnecessary scrim tinting unless AA requires it.
         var tone = CoverToneOf(cover) ?? CoverTone.Uniform(0.18);
-        var style = TabCoverStyles.Compute(tone, veilOpacity, veilColor);
-        parts.Scrim.Background = ScrimBrush(style);
+        bool? textured = selected && kind is Helpers.CoverPaint.Kind.Color or Helpers.CoverPaint.Kind.Gradient ? false : null;
+        var style = TabCoverStyles.Compute(tone, veilOpacity, veilColor, textured: textured);
+        parts.Scrim.Background = ScrimBrush(style, selected);
         AutomationHelpText(item, tab, style, selected);
 
         var color = Color.FromArgb(255, style.Text.R, style.Text.G, style.Text.B);
@@ -169,12 +188,21 @@ public sealed partial class MainWindow
     private static CoverTone? CoverToneOf(string cover) =>
         cover.StartsWith("asset:", StringComparison.Ordinal) ? CoverToneAnalyzer.Cached(cover[6..]) : CoverToneAnalyzer.ForValue(cover);
 
-    /// <summary>A soft band under the text: full strength over the middle of the tab, fading towards its top and bottom.</summary>
-    private static Brush ScrimBrush(TabCoverStyle style)
+    /// <summary>A soft band under the text: full strength over the middle text band, fading cleanly to zero at the seam when active.</summary>
+    private static Brush ScrimBrush(TabCoverStyle style, bool active)
     {
         if (style.ScrimOpacity <= 0) return new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Color C(double a) => Color.FromArgb((byte)Math.Round(255 * Math.Clamp(a, 0, 1)), style.Scrim.R, style.Scrim.G, style.Scrim.B);
         var b = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1) };
+        if (active)
+        {
+            b.GradientStops.Add(new GradientStop { Offset = 0, Color = C(0) });
+            b.GradientStops.Add(new GradientStop { Offset = 0.22, Color = C(style.ScrimOpacity) });
+            b.GradientStops.Add(new GradientStop { Offset = 0.72, Color = C(style.ScrimOpacity) });
+            b.GradientStops.Add(new GradientStop { Offset = 0.86, Color = C(0) });
+            b.GradientStops.Add(new GradientStop { Offset = 1, Color = C(0) });
+            return b;
+        }
         b.GradientStops.Add(new GradientStop { Offset = 0, Color = C(style.ScrimOpacity * 0.55) });
         b.GradientStops.Add(new GradientStop { Offset = 0.25, Color = C(style.ScrimOpacity) });
         b.GradientStops.Add(new GradientStop { Offset = 0.8, Color = C(style.ScrimOpacity) });
@@ -195,6 +223,7 @@ public sealed partial class MainWindow
         var pad = container.Padding;
         var layer = new Grid
         {
+            Name = "KernoTabCover",
             IsHitTestVisible = false,
             CornerRadius = container.CornerRadius == default ? new CornerRadius(8, 8, 0, 0) : container.CornerRadius,
             // the container pads its icon, title and close button: the cover reaches past that padding, to the tab's own edges
@@ -210,23 +239,111 @@ public sealed partial class MainWindow
         return new TabCoverParts { Layer = layer, Fill = fill, Veil = veil, Scrim = scrim };
     }
 
-    /// <summary>
-    /// The picture fills the tab (UniformToFill) and is moved like the page's cover: offset 0 shows its top, 1 its bottom, 0.5 its
-    /// middle. The overflow is computed from the picture's size and the tab's.
-    /// </summary>
-    private void PositionCoverImage(TabViewItem item, TabCoverParts parts)
+    private readonly Dictionary<PageTabViewModel, WeakReference<Views.PageView>> _coverPages = [];
+
+    /// <summary>A page laid its cover out again (size, picture, position): its tab follows.</summary>
+    private void PageView_CoverLayoutChanged(object? sender, PageTabViewModel tab)
     {
-        if (parts.Fill.Background is not ImageBrush brush || parts.ImageWidth <= 0 || parts.ImageHeight <= 0) return;
-        var w = Math.Max(1, parts.Layer.ActualWidth > 0 ? parts.Layer.ActualWidth : item.ActualWidth);
-        var h = Math.Max(1, parts.Layer.ActualHeight > 0 ? parts.Layer.ActualHeight : item.ActualHeight);
-        var scale = Math.Max(w / parts.ImageWidth, h / parts.ImageHeight);
-        var overflow = Math.Max(0, parts.ImageHeight * scale - h);
-        var offset = _tabItems.TryGetValue(item, out var tab) && tab.HasImageCover ? tab.CoverOffset : 0.5;
-        brush.Transform = new TranslateTransform { Y = -overflow * Math.Clamp(offset, 0, 1) };
+        if (sender is not Views.PageView page || _windowClosed) return;
+        _coverPages[tab] = new WeakReference<Views.PageView>(page);
+        foreach (var (item, parts) in _tabCovers.ToList())
+            if (_tabItems.TryGetValue(item, out var t) && ReferenceEquals(t, tab)) PlaceTabCover(item, parts);
+    }
+
+    /// <summary>
+    /// The cover box the tab continues (width and height in page coordinates) and the tab's top-left in those coordinates. The page's own
+    /// box when it is on screen; otherwise the sheet's (every page is as wide as the sheet unless a side panel is open).
+    /// </summary>
+    private (double W, double H, (double X, double Y) Origin)? TabCoverFrame(TabViewItem item, TabCoverParts parts)
+    {
+        if (_sheet is null || !_tabItems.TryGetValue(item, out var tab)) return null;
+        try
+        {
+            if (_coverPages.TryGetValue(tab, out var weak) && weak.TryGetTarget(out var page) && page.IsLoaded && page.XamlRoot is not null)
+            {
+                var (w, h) = page.CoverBox;
+                var o = parts.Layer.TransformToVisual(page.CoverOrigin).TransformPoint(new Windows.Foundation.Point(0, 0));
+                if (w > 0) return (w, h, (o.X, o.Y));
+            }
+            var s = parts.Layer.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0));
+            return (Math.Max(1, _sheet.ActualWidth - 2), Views.PageView.CoverHeight, (s.X - 1, s.Y));
+        }
+        catch (ArgumentException) { return null; }
+    }
+
+    /// <summary>Anchors the tab's piece of the cover: the gradient's line or the picture's rectangle, moved into the tab's coordinates.</summary>
+    private void PlaceTabCover(TabViewItem item, TabCoverParts parts)
+    {
+        if (TabCoverFrame(item, parts) is not { } f) return;
+        var lw = parts.Layer.ActualWidth > 0 ? parts.Layer.ActualWidth : item.ActualWidth;
+        var lh = parts.Layer.ActualHeight > 0 ? parts.Layer.ActualHeight : item.ActualHeight;
+        switch (parts.Fill.Background)
+        {
+            case LinearGradientBrush g when g.MappingMode == BrushMappingMode.Absolute:
+                Helpers.CoverPaint.MoveGradient(g, f.W, f.H, f.Origin);
+                break;
+            case ImageBrush b when parts.ImageWidth > 0 && parts.ImageHeight > 0:
+                Helpers.CoverPaint.PlacePicture(b, Helpers.CoverPaint.PictureRect(f.W, f.H, (parts.ImageWidth, parts.ImageHeight), CoverOffsetOf(item), f.Origin), lw, lh);
+                break;
+        }
+        // the selected fill: the same piece, in the path's own coordinates (its geometry's bounds)
+        if (_tabItems.TryGetValue(item, out var tab) && ReferenceEquals(tab, ViewModel.SelectedTab) && parts.SelectedPath is null)
+            CoverSelectedFill(item, parts, selected: true);
+        if (parts.PathFill is null || parts.SelectedPath is not { Data: { } data } path || path.ActualWidth <= 0) return;
+        try
+        {
+            var d = path.TransformToVisual(parts.Layer).TransformPoint(new Windows.Foundation.Point(0, 0));
+            var bounds = data.Bounds;
+            var origin = (f.Origin.X + d.X + bounds.X, f.Origin.Y + d.Y + bounds.Y);
+            switch (parts.PathFill)
+            {
+                case LinearGradientBrush g:
+                    Helpers.CoverPaint.MoveGradient(g, f.W, f.H, origin);
+                    break;
+                case ImageBrush b when parts.ImageWidth > 0 && parts.ImageHeight > 0:
+                    Helpers.CoverPaint.PlacePicture(b, Helpers.CoverPaint.PictureRect(f.W, f.H, (parts.ImageWidth, parts.ImageHeight), CoverOffsetOf(item), origin), bounds.Width, bounds.Height);
+                    break;
+            }
+        }
+        catch (ArgumentException) { }
+    }
+
+    private double CoverOffsetOf(TabViewItem item) => _tabItems.TryGetValue(item, out var tab) && tab.HasImageCover ? tab.CoverOffset : 0;
+
+    /// <summary>Re-anchors every tab's cover (the strip moved, scrolled or resized).</summary>
+    private void PlaceTabCovers()
+    {
+        foreach (var (item, parts) in _tabCovers) PlaceTabCover(item, parts);
+    }
+
+    /// <summary>
+    /// The active tab's selected fill (WinUI's path under the tab, which also fills the 1 DIP seam where the tab meets the sheet) takes
+    /// the same cover piece, so no light or dark hairline separates the tab from the cover; inactive or uncovered, it is the page surface.
+    /// </summary>
+    private void CoverSelectedFill(TabViewItem item, TabCoverParts parts, bool selected)
+    {
+        parts.SelectedPath ??= EnsureSelectedPathHooked(item);
+        if (parts.SelectedPath is not { } path) return;
+        if (!selected)
+        {
+            if (_coverPathFills.Remove(path)) KeepSelectedFill(path);
+            return;
+        }
+        parts.PathFill ??= parts.Fill.Background switch
+        {
+            LinearGradientBrush when parts.CoverValue is { } c => Helpers.CoverPaint.Gradient(c, 1000, Views.PageView.CoverHeight, (0, 0)),
+            ImageBrush b => new ImageBrush { ImageSource = b.ImageSource, Stretch = Stretch.Fill },
+            SolidColorBrush s => new SolidColorBrush(s.Color),
+            _ => null,
+        };
+        if (parts.PathFill is null) return;
+        _coverPathFills[path] = parts.PathFill;
+        KeepSelectedFill(path);
     }
 
     private void RemoveTabCover(TabViewItem item)
     {
+        if (_tabCovers.TryGetValue(item, out var old) && old.SelectedPath is { } oldPath && _coverPathFills.Remove(oldPath)) KeepSelectedFill(oldPath);
         var had = _tabCovers.Remove(item, out var parts);
         if (had && parts!.Layer.Parent is Panel panel) panel.Children.Remove(parts.Layer);
         foreach (var key in CoverForegroundKeys) item.Resources.Remove(key);

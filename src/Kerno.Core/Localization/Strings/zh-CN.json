@@ -1030,5 +1030,18 @@
   "md.dropHint": "将 .md 文件或文件夹拖放到此处即可导入",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "从 Obsidian、GitHub 或任意 Markdown 编辑器导入笔记，或将页面保存为普通 .md 文件。",
-  "shell.footer": "账户和工具"
+  "shell.footer": "账户和工具",
+  "tabs.scrollLeft": "向左滚动标签页",
+  "tabs.scrollRight": "向右滚动标签页",
+  "save.button": "保存",
+  "save.savedAt": "已于 {0} 保存",
+  "save.allSaved": "所有更改均已保存",
+  "save.pendingTip": "有未保存的更改——即将保存",
+  "save.failedTip": "无法保存——点击重试",
+  "save.forceTip": "点击立即保存",
+  "cover.repositionTip": "调整图片位置",
+  "shell.sidebarPlate": "侧边栏按钮",
+  "page.breadcrumbs": "此页面的路径",
+  "page.actions": "页面操作",
+  "cover.actions": "封面操作"
 }

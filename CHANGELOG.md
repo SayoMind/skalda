@@ -5,6 +5,33 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [Unreleased]
+
+### Added
+- **Project rules (`GEMINI.md`).** Added root `GEMINI.md` documenting the `.NET 10 LTS` + `Windows App SDK 2.7.0` stack, strict layering, clean-room licensing, UI/icon/motion/localization standards, and Release verification gate.
+
+### Changed
+- **Natural light & pixel-identical active-tab/page seam (`ΔRGB <= 1`).** Tabs and the sidebar lost their chalky outline and active-tab darkening: the keyboard focus ring is one quiet 1.5 DIP line; tabs have no outline — a subtle 1 DIP highlight (2 DIP `TabHighlightHeight`) along their top and, for the active one, a soft dark contact shadow; `TabViewItemHeaderBackground` is transparent and `SelectedBackgroundPath` (`x:Load="False"`) is hooked lazily so inactive-born tabs adopt the active surface and cover seamlessly; smooth active `Color`/`Gradient` covers skip forced scrims (`textured: false`) and fade `ScrimBrush` to zero at top/bottom seams; `PageView` isolates `TopBarPaper` from `CoverArea` and clips sheet paper to `PaperClipHost` (`12 px` top corners) when covered; and every sidebar plate is a matte surface (white 4.5 % dark / black 3.5 % light) with dynamic runtime Light/Dark theme synchronization (`PageSurface.ThemeBrush`).
+- **The cover runs up to the tab.** A page's cover starts at the very top of the sheet, behind the top bar, and the active tab shows
+  exactly the piece of it that lies above the page (same gradient line, same picture at the same scale and position): tab, top bar
+  and cover are one surface with no band and no seam. The breadcrumbs and the page actions sit on rounded plates — a dense neutral
+  scrim over a cover (AA on any picture), the sidebar's quiet plate otherwise.
+- **Square top-left corner.** The sheet's top-left corner is square whichever tab is active, so the first tab and the sheet share one
+  straight left edge (the page inside follows: no rounded notch).
+- **Save button & Shell grid.** The "✓ Saved" text is gone: a floppy icon sits between History and ⋯ (a check when everything is saved, three pulsing dots while saving, a dot for unsaved changes, an exclamation mark when saving failed), with `PageCommentsButton` using `Toolbar.Kind="ShellPill"` so all five actions align cleanly to `36 DIP` `ShellGrid` height.
+- **Tab scrolling.** One ◂ ▸ pair right of the tabs, before +, shown only while the tabs overflow (the left arrow no longer sits over
+  the sidebar button or keeps the first tab off the sheet's edge).
+- **The collapsed sidebar is centred.** The rail is 56 DIP and the sidebar button (now on its own plate), the search magnifier and the
+  footer column are centred on one axis, 6 DIP from each side; nothing of the tree shows in the rail.
+- **Cover buttons are icons.** Change, upload, reposition (for uploaded pictures) and remove are 32 × 32 icons on one plate in the
+  cover's corner, shown only while the pointer is over the cover (or a cover menu is open, or the keyboard is on them).
+- **One fast tempo.** Settings, Trash, Search, dialogs, menus and pickers open with the start-up animation's curve and time (160 ms,
+  fade + scale 0.97 → 1, on the GPU) and close in 120 ms (`Motion.ResetVisual` clears `Translation` cleanly); Settings is laid out in advance, so its first opening no longer stalls. Every transition follows the one animation speed setting (0× = instant).
+- New tooltips and names in all 12 languages.
+
+### Fixed
+- Picking a tab with the mouse left the inactive veil on its cover (and took it off the previous tab).
+- Live Light/Dark theme switching now updates sidebar group plates, `PageBackground`/`PageText`, and `_sheet.BorderBrush`.
 ## [0.5.0-alpha.1] - 2026-11-25
 
 Covers on tabs, "continue where you left off", full Markdown import and export, and one plate under the sidebar's footer buttons.

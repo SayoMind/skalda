@@ -1041,5 +1041,18 @@
   "md.dropHint": "İçe aktarmak için .md dosyalarını veya klasörleri buraya bırakın",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "Obsidian, GitHub veya herhangi bir Markdown düzenleyicisinden not içe aktarın ya da sayfaları düz .md dosyaları olarak kaydedin.",
-  "shell.footer": "Hesap ve araçlar"
+  "shell.footer": "Hesap ve araçlar",
+  "tabs.scrollLeft": "Sekmeleri sola kaydır",
+  "tabs.scrollRight": "Sekmeleri sağa kaydır",
+  "save.button": "Kaydet",
+  "save.savedAt": "{0} itibarıyla kaydedildi",
+  "save.allSaved": "Tüm değişiklikler kaydedildi",
+  "save.pendingTip": "Kaydedilmemiş değişiklikler var — birazdan kaydedilecek",
+  "save.failedTip": "Kaydedilemedi — yeniden denemek için tıklayın",
+  "save.forceTip": "Şimdi kaydetmek için tıklayın",
+  "cover.repositionTip": "Resmi yeniden konumlandır",
+  "shell.sidebarPlate": "Kenar çubuğu düğmesi",
+  "page.breadcrumbs": "Bu sayfanın yolu",
+  "page.actions": "Sayfa işlemleri",
+  "cover.actions": "Kapak işlemleri"
 }

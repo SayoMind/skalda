@@ -1041,5 +1041,18 @@
   "md.dropHint": "Solte aqui arquivos .md ou pastas para importá-los",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "Importe notas do Obsidian, do GitHub ou de qualquer editor Markdown, ou salve páginas como arquivos .md simples.",
-  "shell.footer": "Conta e ferramentas"
+  "shell.footer": "Conta e ferramentas",
+  "tabs.scrollLeft": "Rolar abas para a esquerda",
+  "tabs.scrollRight": "Rolar abas para a direita",
+  "save.button": "Salvar",
+  "save.savedAt": "Salvo às {0}",
+  "save.allSaved": "Todas as alterações estão salvas",
+  "save.pendingTip": "Alterações não salvas — serão salvas em instantes",
+  "save.failedTip": "Não foi possível salvar — clique para tentar de novo",
+  "save.forceTip": "Clique para salvar agora",
+  "cover.repositionTip": "Reposicionar a imagem",
+  "shell.sidebarPlate": "Botão da barra lateral",
+  "page.breadcrumbs": "Caminho até esta página",
+  "page.actions": "Ações da página",
+  "cover.actions": "Ações da capa"
 }

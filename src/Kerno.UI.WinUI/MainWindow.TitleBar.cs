@@ -65,6 +65,12 @@ public sealed partial class MainWindow
         yield return SidebarToggleButton;
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
         if (_tabList is not null) yield return _tabList;
+        // the ◂ ▸ pair (only while the tabs overflow; a collapsed pair has no bounds) and +
+        if (_tabScrollShown)
+        {
+            yield return TabScrollLeftButton;
+            yield return TabScrollRightButton;
+        }
         yield return AddTabButton;
         yield return UndoButton;
         yield return RedoButton;

@@ -17,8 +17,16 @@
                     <SolidColorBrush x:Key="KernoInactiveTabBackground" Color="#59FFFFFF" />
                     <SolidColorBrush x:Key="KernoInactiveTabBackgroundPointerOver" Color="#99FFFFFF" />
                     <SolidColorBrush x:Key="KernoSettingsContentBackground" Color="#FFF9F9F9" />
-                    <!-- the rim of the raised sheet and of its active tab: a soft contour in the light theme -->
-                    <SolidColorBrush x:Key="KernoSheetRimBrush" Color="#17000000" />
+                    <!-- the rim of the raised sheet (sides and bottom; the tabs have none): a soft contour in the light theme -->
+                    <SolidColorBrush x:Key="KernoSheetRimBrush" Color="#12000000" />
+                    <!-- Plates of the sidebar and of the page's top bar (Fluent 2, matte): 3.5 % dark fill, a 6 % hairline, no glow, no shadow;
+                         hover only shifts the fill's tone -->
+                    <SolidColorBrush x:Key="KernoPlateFill" Color="#09000000" />
+                    <SolidColorBrush x:Key="KernoPlateFillHover" Color="#12000000" />
+                    <SolidColorBrush x:Key="KernoPlateStroke" Color="#0F000000" />
+                    <!-- the keyboard focus ring: a calm 1.5 DIP line instead of the stark white / black double frame -->
+                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#B3000000" />
+                    <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#00FFFFFF" />
                     <!-- the row under the pointer in the editor (as in Notion): ~3.5 % dark -->
                     <SolidColorBrush x:Key="KernoBlockHoverBrush" Color="#09000000" />
                 </ResourceDictionary>
@@ -27,8 +35,13 @@
                     <SolidColorBrush x:Key="KernoInactiveTabBackground" Color="#1FFFFFFF" />
                     <SolidColorBrush x:Key="KernoInactiveTabBackgroundPointerOver" Color="#33FFFFFF" />
                     <SolidColorBrush x:Key="KernoSettingsContentBackground" Color="#FF242424" />
-                    <!-- a hair of light on the edge of the floating sheet in the dark theme -->
-                    <SolidColorBrush x:Key="KernoSheetRimBrush" Color="#12FFFFFF" />
+                    <!-- a hair of light on the edge of the floating sheet in the dark theme (sides and bottom; the tabs have none) -->
+                    <SolidColorBrush x:Key="KernoSheetRimBrush" Color="#0AFFFFFF" />
+                    <SolidColorBrush x:Key="KernoPlateFill" Color="#0BFFFFFF" />
+                    <SolidColorBrush x:Key="KernoPlateFillHover" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="KernoPlateStroke" Color="#0FFFFFFF" />
+                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#A6FFFFFF" />
+                    <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#00000000" />
                     <SolidColorBrush x:Key="KernoBlockHoverBrush" Color="#0AFFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>

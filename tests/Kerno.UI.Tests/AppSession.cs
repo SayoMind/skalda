@@ -73,8 +73,17 @@ public sealed class AppSession : IDisposable
         if (!(extraArgs ?? []).Contains("--demo")) psi.ArgumentList.Add("--no-demo");
         foreach (var a in (extraArgs ?? []).Where(a => a != "--demo")) psi.ArgumentList.Add(a);
         App = Application.Launch(psi);
-        MainWindow = App.GetMainWindow(Automation, TimeSpan.FromSeconds(30))
-            ?? throw new InvalidOperationException("Kerno main window did not appear within 30s");
+        Window? main = null;
+        WaitUntil(() =>
+        {
+            main = App.GetAllTopLevelWindows(Automation).FirstOrDefault(w =>
+            {
+                try { return w.Title == "Kerno"; }
+                catch (Exception) { return false; }
+            });
+            return main is not null;
+        }, 30);
+        MainWindow = main ?? throw new InvalidOperationException("Kerno main window did not appear within 30s");
         Hwnd = MainWindow.Properties.NativeWindowHandle.Value;
         MainWindow.SetForeground();
     }
@@ -157,8 +166,74 @@ public sealed class AppSession : IDisposable
             try { PrintWindow(MainWindow.Properties.NativeWindowHandle.Value, hdc, 2); }
             finally { g.ReleaseHdc(hdc); }
         }
+        // PrintWindow can return an empty (black) frame for composition content: then take the screen pixels of the window instead
+        if (IsBlank(bmp))
+        {
+            try { MainWindow.SetForeground(); Thread.Sleep(150); } catch (Exception) { }
+            using var g = System.Drawing.Graphics.FromImage(bmp);
+            g.CopyFromScreen(r.Left, r.Top, 0, 0, new System.Drawing.Size(bmp.Width, bmp.Height));
+        }
         bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
         return file;
+    }
+
+    /// <summary>
+    /// Grabs a rectangle in screen coordinates. Prefers CopyFromScreen on an unlocked desktop, falling back to cropping a
+    /// PrintWindow(PW_RENDERFULLCONTENT) capture when CopyFromScreen is unavailable (for example in restricted or headless sessions).
+    /// </summary>
+    public System.Drawing.Bitmap GrabRect(System.Drawing.Rectangle screenRect)
+    {
+        var bmp = new System.Drawing.Bitmap(Math.Max(1, screenRect.Width), Math.Max(1, screenRect.Height));
+        try
+        {
+            using var g = System.Drawing.Graphics.FromImage(bmp);
+            g.CopyFromScreen(screenRect.Left, screenRect.Top, 0, 0, bmp.Size);
+            return bmp;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            var win = MainWindow.BoundingRectangle;
+            using var full = new System.Drawing.Bitmap(Math.Max(1, win.Width), Math.Max(1, win.Height));
+            using (var g = System.Drawing.Graphics.FromImage(full))
+            {
+                var hdc = g.GetHdc();
+                try { PrintWindow(Hwnd, hdc, 2); }
+                finally { g.ReleaseHdc(hdc); }
+            }
+            var src = new System.Drawing.Rectangle(
+                Math.Clamp(screenRect.Left - win.Left, 0, full.Width - 1),
+                Math.Clamp(screenRect.Top - win.Top, 0, full.Height - 1),
+                Math.Max(1, Math.Min(screenRect.Width, full.Width - Math.Max(0, screenRect.Left - win.Left))),
+                Math.Max(1, Math.Min(screenRect.Height, full.Height - Math.Max(0, screenRect.Top - win.Top))));
+            using var cg = System.Drawing.Graphics.FromImage(bmp);
+            cg.DrawImage(full, new System.Drawing.Rectangle(0, 0, bmp.Width, bmp.Height), src, System.Drawing.GraphicsUnit.Pixel);
+            return bmp;
+        }
+    }
+
+    /// <summary>Mean RGB colour of a screen rectangle (for pixel-level continuity and contrast checks).</summary>
+    public System.Drawing.Color SampleRect(System.Drawing.Rectangle screenRect)
+    {
+        using var bmp = GrabRect(screenRect);
+        int r = 0, g = 0, b = 0, n = 0;
+        for (var y = 0; y < bmp.Height; y++)
+            for (var x = 0; x < bmp.Width; x++)
+            {
+                var c = bmp.GetPixel(x, y);
+                r += c.R; g += c.G; b += c.B; n++;
+            }
+        return System.Drawing.Color.FromArgb(r / n, g / n, b / n);
+    }
+
+    private static bool IsBlank(System.Drawing.Bitmap bmp)
+    {
+        for (var y = bmp.Height / 8; y < bmp.Height; y += Math.Max(1, bmp.Height / 8))
+            for (var x = bmp.Width / 8; x < bmp.Width; x += Math.Max(1, bmp.Width / 8))
+            {
+                var c = bmp.GetPixel(x, y);
+                if (c.R + c.G + c.B > 12) return false;
+            }
+        return true;
     }
 
     /// <summary>
@@ -193,7 +268,8 @@ public sealed class AppSession : IDisposable
     {
         try
         {
-            App.Close();
+            try { MainWindow.Close(); }
+            catch (Exception) { App.Close(); }
             var deadline = DateTime.UtcNow.AddSeconds(10);
             while (!App.HasExited && DateTime.UtcNow < deadline) Thread.Sleep(100);
         }

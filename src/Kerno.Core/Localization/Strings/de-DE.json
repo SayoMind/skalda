@@ -1041,5 +1041,18 @@
   "md.dropHint": ".md-Dateien oder Ordner hier ablegen, um sie zu importieren",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "Notizen aus Obsidian, GitHub oder jedem Markdown-Editor importieren oder Seiten als einfache .md-Dateien speichern.",
-  "shell.footer": "Konto und Werkzeuge"
+  "shell.footer": "Konto und Werkzeuge",
+  "tabs.scrollLeft": "Tabs nach links scrollen",
+  "tabs.scrollRight": "Tabs nach rechts scrollen",
+  "save.button": "Speichern",
+  "save.savedAt": "Gespeichert um {0}",
+  "save.allSaved": "Alle Änderungen sind gespeichert",
+  "save.pendingTip": "Ungespeicherte Änderungen – werden gleich gespeichert",
+  "save.failedTip": "Speichern fehlgeschlagen – zum Wiederholen klicken",
+  "save.forceTip": "Klicken, um jetzt zu speichern",
+  "cover.repositionTip": "Bild verschieben",
+  "shell.sidebarPlate": "Seitenleisten-Schaltfläche",
+  "page.breadcrumbs": "Pfad zu dieser Seite",
+  "page.actions": "Seitenaktionen",
+  "cover.actions": "Titelbild-Aktionen"
 }

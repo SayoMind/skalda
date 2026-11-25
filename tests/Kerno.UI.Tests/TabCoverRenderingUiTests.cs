@@ -22,15 +22,7 @@ public class TabCoverRenderingUiTests
         (tab.Properties.HelpText.ValueOrDefault ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1]);
 
-    private static Color Sample(Rectangle area)
-    {
-        using var bmp = new Bitmap(area.Width, area.Height);
-        using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(area.Left, area.Top, 0, 0, area.Size);
-        int r = 0, gg = 0, b = 0, n = 0;
-        for (var y = 0; y < bmp.Height; y++)
-            for (var x = 0; x < bmp.Width; x++) { var c = bmp.GetPixel(x, y); r += c.R; gg += c.G; b += c.B; n++; }
-        return Color.FromArgb(r / n, gg / n, b / n);
-    }
+    private static Color Sample(AppSession s, Rectangle area) => s.SampleRect(area);
 
     /// <summary>A small square near the tab's left edge, below the colour strip and away from the title text.</summary>
     private static Rectangle Swatch(AppSession s, AutomationElement tab)
@@ -91,7 +83,7 @@ public class TabCoverRenderingUiTests
         var active = State(Tabs(s)[0]);
         Assert.Equal("active", active["state"]);
         Assert.True(double.Parse(active["contrast"], CultureInfo.InvariantCulture) >= 4.5, $"active contrast {active["contrast"]}");
-        var onActive = Sample(Swatch(s, Tabs(s)[0]));
+        var onActive = Sample(s, Swatch(s, Tabs(s)[0]));
         Assert.True(onActive.R > 170 && onActive.G < 110 && onActive.B < 110, $"the active tab is the cover's red ({onActive})");
 
         // another page becomes active: the first tab keeps its cover, quietened by the veil, and stays readable
@@ -101,7 +93,7 @@ public class TabCoverRenderingUiTests
         var inactive = State(Tabs(s)[0]);
         Assert.Equal("color", inactive["cover"]);
         Assert.True(double.Parse(inactive["contrast"], CultureInfo.InvariantCulture) >= 4.5, $"inactive contrast {inactive["contrast"]}");
-        var onInactive = Sample(Swatch(s, Tabs(s)[0]));
+        var onInactive = Sample(s, Swatch(s, Tabs(s)[0]));
         Assert.True(onInactive.R > onInactive.G + 40 && onInactive.R > onInactive.B + 40, $"the inactive tab still shows the red cover ({onInactive})");
         Assert.True(Math.Abs(onInactive.R - onActive.R) + Math.Abs(onInactive.G - onActive.G) + Math.Abs(onInactive.B - onActive.B) > 12,
             $"the inactive tab is quieter than the active one ({onInactive} vs {onActive})");

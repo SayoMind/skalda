@@ -135,7 +135,7 @@ public static class TabCoverStyles
     /// Picks the text colour with the better contrast against the cover's mean (after the veil), then the smallest scrim that lifts
     /// the contrast against the cover's worst percentile to <see cref="Wcag.AaNormalText"/>.
     /// </summary>
-    public static TabCoverStyle Compute(CoverTone tone, double veilOpacity = 0, Rgb? veilColor = null, double minRatio = Wcag.AaNormalText)
+    public static TabCoverStyle Compute(CoverTone tone, double veilOpacity = 0, Rgb? veilColor = null, double minRatio = Wcag.AaNormalText, bool? textured = null)
     {
         var veil = veilColor ?? new Rgb(0, 0, 0);
         veilOpacity = Math.Clamp(veilOpacity, 0, 1);
@@ -150,8 +150,8 @@ public static class TabCoverStyles
         var textL = Wcag.RelativeLuminance(text);
         var scrimL = Wcag.RelativeLuminance(scrim);
         var worst = light ? high : low; // light text suffers on the brightest part, dark text on the darkest
-        var textured = tone.High - tone.Low > 0.02;
-        var start = textured ? MinTexturedScrim : 0;
+        var isTextured = textured ?? (tone.High - tone.Low > 0.02);
+        var start = isTextured ? MinTexturedScrim : 0;
         for (var a = start; a <= 1.0001; a += 0.01)
         {
             var c = Contrast(textL, Composite(worst, scrimL, a));

@@ -1041,5 +1041,18 @@
   "md.dropHint": "Drop .md files or folders here to import them",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "Import notes from Obsidian, GitHub or any Markdown editor, or save pages as plain .md files.",
-  "shell.footer": "Account and tools"
+  "shell.footer": "Account and tools",
+  "tabs.scrollLeft": "Scroll tabs left",
+  "tabs.scrollRight": "Scroll tabs right",
+  "save.button": "Save",
+  "save.savedAt": "Saved at {0}",
+  "save.allSaved": "All changes are saved",
+  "save.pendingTip": "Unsaved changes — saving in a moment",
+  "save.failedTip": "Could not save — click to try again",
+  "save.forceTip": "Click to save now",
+  "cover.repositionTip": "Reposition the picture",
+  "shell.sidebarPlate": "Sidebar button",
+  "page.breadcrumbs": "Path to this page",
+  "page.actions": "Page actions",
+  "cover.actions": "Cover actions"
 }

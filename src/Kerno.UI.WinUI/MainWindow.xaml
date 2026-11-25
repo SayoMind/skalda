@@ -51,13 +51,18 @@
         <!-- The whole strip is the window's caption (drag, double-click to maximize); the controls on it are cut out of the
              caption as pass-through regions (MainWindow.TitleBar.cs). -->
         <Grid x:Name="AppTitleBar" Grid.Row="0" Grid.ColumnSpan="3" Background="Transparent" />
-        <Button x:Name="SidebarToggleButton" Grid.Row="0" Grid.Column="0" AutomationProperties.AutomationId="SidebarToggleButton" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
-                h:Toolbar.Kind="Shell"
-                Margin="{StaticResource KernoRailInset}" HorizontalAlignment="Left" VerticalAlignment="Center">
+        <!-- The sidebar button sits on its own plate (the tokens of the footer plate and the tree's plates: 8 DIP corners, the matte
+             plate fill, a hairline, 3 DIP padding = 44 × 44 DIP). Open: on the sidebar's left line; rail: centred on the rail's axis. -->
+        <h:CardGrid x:Name="SidebarTogglePlate" Grid.Row="0" Grid.Column="0" AutomationProperties.AutomationId="SidebarTogglePlate" h:Loc.AutomationName="shell.sidebarPlate"
+                    Margin="{StaticResource KernoRailInset}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Padding="3" CornerRadius="8" BorderThickness="1" Background="{ThemeResource KernoPlateFill}" BorderBrush="{ThemeResource KernoPlateStroke}">
+        <Button x:Name="SidebarToggleButton" AutomationProperties.AutomationId="SidebarToggleButton" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
+                h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
             <!-- a window outline with the side panel on the left: filled while the sidebar is open, outlined when it is closed -->
             <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
                       Data="{x:Bind h:Bind.SidebarIcon(ViewModel.IsSidebarOpen), Mode=OneWay}" />
         </Button>
+        </h:CardGrid>
 
         <!-- Compact layout: the sidebar floats over the page; this dims the page and closes it when tapped -->
         <Rectangle x:Name="SidebarScrim" Grid.Row="1" Grid.ColumnSpan="3" Fill="{ThemeResource SmokeFillColorDefaultBrush}" Visibility="Collapsed" Tapped="SidebarScrim_Tapped" />
@@ -72,9 +77,10 @@
             </Grid.RowDefinitions>
 
             <!-- Search (Ctrl+P): right under the sidebar button and on its left line, above "Workspace"; a magnifier only in the rail -->
+            <!-- a plate, not a default button: no elevation border (its lighter bottom edge was part of the chalky outline) -->
             <Button x:Name="SidebarSearchButton" AutomationProperties.AutomationId="SidebarSearchButton" Click="Search_Click" Height="{StaticResource KernoIconButtonSize}"
-                    Padding="10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" CornerRadius="6"
-                    Margin="0,0,4,4" h:Loc.Tooltip="shell.searchTip" h:Loc.AutomationName="common.search">
+                    Padding="10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" CornerRadius="8"
+                    Margin="0,0,4,4" h:Loc.Tooltip="shell.searchTip" h:Loc.AutomationName="common.search" h:Toolbar.Kind="Plate">
                 <Grid x:Name="SidebarSearchContent" ColumnSpacing="8">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <PathIcon h:Icons.Name="search" Width="16" Height="16" VerticalAlignment="Center" />
@@ -231,8 +237,8 @@
             <!-- One plate behind the four buttons, with the tokens of the tree's branch plates (CornerRadius 8, the card fill and its 1 DIP
                  stroke, theme / palette / no-transparency aware through the same theme brushes). Its left edge is the line of the search
                  field and of the plates above; it morphs from a row-wide plate into the rail's column on the same spring as the buttons. -->
-            <h:CardGrid x:Name="FooterCard" Grid.Row="2" Margin="0,8,4,0" Padding="4" CornerRadius="8" BorderThickness="1" HorizontalAlignment="Stretch" VerticalAlignment="Top"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            <h:CardGrid x:Name="FooterCard" Grid.Row="2" Margin="0,8,4,0" Padding="3" CornerRadius="8" BorderThickness="1" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                        Background="{ThemeResource KernoPlateFill}" BorderBrush="{ThemeResource KernoPlateStroke}"
                         AutomationProperties.AutomationId="SidebarFooterCard" h:Loc.AutomationName="shell.footer">
             <Grid x:Name="FooterIcons" AutomationProperties.AutomationId="SidebarFooterIcons" HorizontalAlignment="Left"
                   ColumnSpacing="4" RowSpacing="4">
@@ -242,7 +248,7 @@
                 <Button x:Name="ProfileButton" AutomationProperties.AutomationId="ProfileButton" AutomationProperties.Name="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}"
                         ToolTipService.ToolTip="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}" h:Toolbar.Kind="Shell">
                     <Grid Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Border x:Name="ProfileAvatarCircle" CornerRadius="13" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <Border x:Name="ProfileAvatarCircle" CornerRadius="13" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{ThemeResource KernoPlateStroke}" BorderThickness="1">
                             <TextBlock x:Name="ProfileAvatarText" Text="{x:Bind ViewModel.Identity.Avatar, Mode=OneWay}" FontFamily="{StaticResource KernoEmojiFont}" FontSize="13"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
@@ -297,8 +303,8 @@
                         <x:Double x:Key="TabViewItemMinHeight">40</x:Double>
                         <ResourceDictionary.ThemeDictionaries>
                             <ResourceDictionary x:Key="Light">
-                                <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="KernoPageBackground" />
-                                <StaticResource x:Key="TabViewItemHeaderBackground" ResourceKey="KernoInactiveTabBackground" />
+                                <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="ActivePageSurfaceBrush" />
+                                <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
                                 <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
                                 <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
                                 <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
@@ -306,11 +312,12 @@
                                 <SolidColorBrush x:Key="TabViewItemSeparator" Color="Transparent" />
                                 <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FF5C5C5C" />
                                 <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#E4000000" />
-                                <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="KernoSheetRimBrush" />
+                                <!-- no outline around the active tab: it is lit by a 1 DIP inner highlight at its top and grounded by a contact shadow -->
+                                <SolidColorBrush x:Key="TabViewSelectedItemBorderBrush" Color="Transparent" />
                             </ResourceDictionary>
                             <ResourceDictionary x:Key="Dark">
-                                <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="KernoPageBackground" />
-                                <StaticResource x:Key="TabViewItemHeaderBackground" ResourceKey="KernoInactiveTabBackground" />
+                                <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="ActivePageSurfaceBrush" />
+                                <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
                                 <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
                                 <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="KernoInactiveTabBackgroundPointerOver" />
                                 <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
@@ -318,7 +325,8 @@
                                 <SolidColorBrush x:Key="TabViewItemSeparator" Color="Transparent" />
                                 <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FFC5C5C5" />
                                 <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FFFFFFFF" />
-                                <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="KernoSheetRimBrush" />
+                                <!-- no outline around the active tab: it is lit by a 1 DIP inner highlight at its top and grounded by a contact shadow -->
+                                <SolidColorBrush x:Key="TabViewSelectedItemBorderBrush" Color="Transparent" />
                             </ResourceDictionary>
                         </ResourceDictionary.ThemeDictionaries>
                     </ResourceDictionary>
@@ -336,11 +344,25 @@
                             <ColumnDefinition x:Name="RedoSlotColumn" Width="46" />
                             <ColumnDefinition x:Name="CaptionButtonsColumn" Width="138" />
                         </Grid.ColumnDefinitions>
-                        <!-- Our own add button: the built-in one is 32x24, smaller than the minimum click target -->
-                        <Button x:Name="AddTabButton" AutomationProperties.AutomationId="AddTabButton" h:Loc.AutomationName="shell.newPage" h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
-                                h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0" Margin="4,0,0,4" VerticalAlignment="Bottom">
-                            <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
-                        </Button>
+                        <StackPanel x:Name="TabStripActions" Orientation="Horizontal" Spacing="2" Margin="4,0,0,4" VerticalAlignment="Bottom">
+                            <!-- ◂ ▸ scroll the tabs: one pair right of the last tab (WinUI's own buttons sat at both ends; the left one covered the
+                                 sidebar button and kept the first tab off the sheet's left edge). Shown only while the tabs overflow. -->
+                            <StackPanel x:Name="TabScrollButtons" Orientation="Horizontal" Spacing="2" Visibility="Collapsed">
+                                <Button x:Name="TabScrollLeftButton" AutomationProperties.AutomationId="TabScrollLeftButton" h:Loc.AutomationName="tabs.scrollLeft" h:Loc.Tooltip="tabs.scrollLeft"
+                                        Click="TabScrollLeft_Click" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                                    <PathIcon h:Icons.Name="chevron-left" Width="16" Height="16" />
+                                </Button>
+                                <Button x:Name="TabScrollRightButton" AutomationProperties.AutomationId="TabScrollRightButton" h:Loc.AutomationName="tabs.scrollRight" h:Loc.Tooltip="tabs.scrollRight"
+                                        Click="TabScrollRight_Click" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                                    <PathIcon h:Icons.Name="chevron-right" Width="16" Height="16" />
+                                </Button>
+                            </StackPanel>
+                            <!-- Our own add button: the built-in one is 32x24, smaller than the minimum click target -->
+                            <Button x:Name="AddTabButton" AutomationProperties.AutomationId="AddTabButton" h:Loc.AutomationName="shell.newPage" h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
+                                    h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                                <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
+                            </Button>
+                        </StackPanel>
                         <Grid x:Name="TitleDragArea" Grid.Column="1" Background="Transparent" />
                         <Button x:Name="UndoButton" Grid.Column="2" AutomationProperties.AutomationId="UndoButton" h:Loc.AutomationName="shell.undo" VerticalAlignment="Center" HorizontalAlignment="Center"
                                 h:Loc.Tooltip="shell.undoTip" Command="{x:Bind ViewModel.UndoCommand}" h:Toolbar.Kind="Shell">

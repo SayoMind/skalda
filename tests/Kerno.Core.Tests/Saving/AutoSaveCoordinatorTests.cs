@@ -86,4 +86,27 @@ public class AutoSaveCoordinatorTests
         reg.Dispose();
         Assert.False(saver.FlushNow("after close"));
     }
+    [Fact]
+    public async Task TheSaveButton_WritesPendingEditsAtOnce_AndAlwaysConfirms()
+    {
+        var (saver, clock, writes) = Create();
+        _edit();
+        _edit();
+        Assert.Equal(SaveState.Pending, saver.State);
+        Assert.True(await saver.FlushAsync()); // no waiting for the 350 ms pause
+        Assert.Equal([2], writes);
+        Assert.Equal(SaveState.Saved, saver.State);
+        Assert.Equal(_now, saver.LastSavedUtc);
+        Advance(1000); clock.RunDue();
+        Assert.Equal([2], writes); // the cancelled debounce does not write again
+
+        // nothing pending: the click still answers "saved"
+        var fresh = new AutoSaveCoordinator(new ManualSaveScheduler(() => _now), () => _now);
+        var states = new List<SaveState>();
+        fresh.StateChanged += (_, s) => states.Add(s);
+        Assert.False(await fresh.FlushAsync());
+        Assert.Equal(SaveState.Saved, fresh.State);
+        Assert.Equal([SaveState.Saved], states);
+        Assert.NotNull(fresh.LastSavedUtc);
+    }
 }

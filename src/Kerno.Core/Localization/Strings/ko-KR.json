@@ -1030,5 +1030,18 @@
   "md.dropHint": ".md 파일이나 폴더를 여기에 놓아 가져오기",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "Obsidian, GitHub 또는 Markdown 편집기의 노트를 가져오거나 페이지를 일반 .md 파일로 저장합니다.",
-  "shell.footer": "계정 및 도구"
+  "shell.footer": "계정 및 도구",
+  "tabs.scrollLeft": "탭을 왼쪽으로 스크롤",
+  "tabs.scrollRight": "탭을 오른쪽으로 스크롤",
+  "save.button": "저장",
+  "save.savedAt": "{0}에 저장됨",
+  "save.allSaved": "모든 변경 사항이 저장됨",
+  "save.pendingTip": "저장되지 않은 변경 사항 — 곧 저장됩니다",
+  "save.failedTip": "저장하지 못했습니다 — 클릭하여 다시 시도",
+  "save.forceTip": "클릭하여 지금 저장",
+  "cover.repositionTip": "이미지 위치 조정",
+  "shell.sidebarPlate": "사이드바 단추",
+  "page.breadcrumbs": "이 페이지의 경로",
+  "page.actions": "페이지 작업",
+  "cover.actions": "표지 작업"
 }

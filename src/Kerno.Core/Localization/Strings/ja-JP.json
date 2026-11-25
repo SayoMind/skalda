@@ -1030,5 +1030,18 @@
   "md.dropHint": ".md ファイルやフォルダーをここにドロップしてインポート",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "Obsidian、GitHub、その他の Markdown エディターからノートをインポートしたり、ページを通常の .md ファイルとして保存したりします。",
-  "shell.footer": "アカウントとツール"
+  "shell.footer": "アカウントとツール",
+  "tabs.scrollLeft": "タブを左へスクロール",
+  "tabs.scrollRight": "タブを右へスクロール",
+  "save.button": "保存",
+  "save.savedAt": "{0} に保存しました",
+  "save.allSaved": "すべての変更が保存されています",
+  "save.pendingTip": "未保存の変更があります — まもなく保存します",
+  "save.failedTip": "保存できませんでした — クリックして再試行",
+  "save.forceTip": "クリックして今すぐ保存",
+  "cover.repositionTip": "画像の位置を調整",
+  "shell.sidebarPlate": "サイドバーのボタン",
+  "page.breadcrumbs": "このページへのパス",
+  "page.actions": "ページの操作",
+  "cover.actions": "カバーの操作"
 }

@@ -95,11 +95,11 @@ public static class Bind
     /// <summary>The page icon overlaps the lower edge of the cover by half its height (Notion layout).</summary>
     /// <summary>The page surface: the page colour adapted to the theme, or the theme's own page colour.</summary>
     public static Brush PageBackground(Kerno.Core.Theming.PagePalette? palette) =>
-        palette is null ? (Brush)Application.Current.Resources["KernoPageBackground"] : new SolidColorBrush(ToColor(palette.Background));
+        palette is null ? PageSurface.ThemeBrush("KernoPageBackground", PageSurface.IsDark) : new SolidColorBrush(ToColor(palette.Background));
 
     /// <summary>Text on a coloured page (null: the theme's text colour).</summary>
     public static Brush PageText(Kerno.Core.Theming.PagePalette? palette) =>
-        palette is null ? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] : new SolidColorBrush(ToColor(palette.Text));
+        palette is null ? PageSurface.ThemeBrush("TextFillColorPrimaryBrush", PageSurface.IsDark) : new SolidColorBrush(ToColor(palette.Text));
 
     /// <summary>The thin accent strip of a coloured page's tab (transparent without a colour).</summary>
     public static Brush TabStrip(Kerno.Core.Theming.PagePalette? palette) =>
@@ -110,10 +110,10 @@ public static class Bind
     // ---- sidebar: one plate per expanded branch (TreeGroupPosition: None, Top, Middle, Bottom)
 
     public static Brush GroupBrush(TreeGroupPosition p) =>
-        p == TreeGroupPosition.None ? (Brush)Application.Current.Resources["TreeViewItemBackground"] : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+        p == TreeGroupPosition.None ? PageSurface.ThemeBrush("TreeViewItemBackground", PageSurface.IsDark) : PageSurface.ThemeBrush("KernoPlateFill", PageSurface.IsDark);
 
     public static Brush GroupStroke(TreeGroupPosition p) =>
-        p == TreeGroupPosition.None ? new SolidColorBrush(Colors.Transparent) : (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        p == TreeGroupPosition.None ? new SolidColorBrush(Colors.Transparent) : PageSurface.ThemeBrush("KernoPlateStroke", PageSurface.IsDark);
 
     /// <summary>The plate's 1 DIP border: sides on every row, the top edge on the first row, the bottom edge on the last.</summary>
     public static Thickness GroupBorder(TreeGroupPosition p) => p switch

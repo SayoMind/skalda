@@ -247,12 +247,12 @@ public class LayoutOverlapUiTests
             Assert.True(icons.All(r => Math.Abs(r.Top - icons[0].Top) <= 1 && Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5), "one row of 36×36 DIP buttons");
             var steps = icons.Zip(icons.Skip(1), (a, b) => b.Left - a.Left).ToList();
             Assert.True(steps.Max() - steps.Min() <= 1, $"one step between the buttons ({string.Join(", ", steps)})");
-            // the plate under the row starts on the left line of the sidebar button (and of the search field); the row sits inside its
-            // 1 DIP stroke and 4 DIP padding
-            var toggle = s.ById("SidebarToggleButton").BoundingRectangle;
+            // the plate under the row starts on the left line of the sidebar button's plate (and of the search field); the row sits inside
+            // its 1 DIP stroke and 3 DIP padding
+            var toggle = s.ById("SidebarTogglePlate").BoundingRectangle;
             var card = s.ById("SidebarFooterCard").BoundingRectangle;
-            Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, $"the plate starts under the sidebar button ({card.Left} vs {toggle.Left})");
-            Assert.True(Math.Abs(icons[0].Left - card.Left - 5 * k) <= 1.5 * k, $"the avatar starts inside the plate's padding ({icons[0].Left} vs {card.Left})");
+            Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, $"the plate starts under the sidebar button's plate ({card.Left} vs {toggle.Left})");
+            Assert.True(Math.Abs(icons[0].Left - card.Left - 4 * k) <= 1.5 * k, $"the avatar starts inside the plate's padding ({icons[0].Left} vs {card.Left})");
             Assert.True(Math.Abs(s.ById("SidebarSearchButton").BoundingRectangle.Left - toggle.Left) <= 1.5 * k, "the search field starts on the same line");
             // no separate "Not signed in / click to sign in" line: the status is the avatar's name and lives in the account switcher
             Assert.Null(s.Find("SidebarProfileName"));

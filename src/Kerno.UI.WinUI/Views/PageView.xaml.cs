@@ -30,8 +30,11 @@ public sealed partial class PageView : UserControl
         PageColorButton.Flyout = _colorFlyout;
         Loaded += (_, _) => { StartCoverParallax(); ApplyPaper(); if (Tab is not null) { Tab.Main.AppearanceChanged -= Main_AppearanceChanged; Tab.Main.AppearanceChanged += Main_AppearanceChanged; } };
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AppearanceChanged -= Main_AppearanceChanged; };
-        Loaded += (_, _) => { if (Tab is not null) { Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged; } };
-        Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; _saveFade?.Stop(); };
+        Loaded += (_, _) => { if (Tab is not null) { Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged; ShowSaveState(Tab.Main.AutoSave.State); } };
+        Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; StopSavePulse(); };
+        Loaded += (_, _) => { ApplyHeaderPlates(); UpdateCover(); };
+        ActualThemeChanged += (_, _) => ApplyHeaderPlates();
+        HookCoverActionsReveal();
         Loaded += (_, _) => { Helpers.ShellGrid.Changed -= ShellGrid_Changed; Helpers.ShellGrid.Changed += ShellGrid_Changed; AlignToShellGrid(); };
         Unloaded += (_, _) => Helpers.ShellGrid.Changed -= ShellGrid_Changed;
         HookHeaderReveal();
@@ -51,7 +54,7 @@ public sealed partial class PageView : UserControl
     {
         if (XamlRoot is null || PageTopBar.ActualWidth <= 0) return;
         var slot = Helpers.ShellGrid.Slot;
-        for (var c = 2; c <= 5; c++)
+        for (var c = 1; c <= 5; c++)
             if (Math.Abs(PageTopBar.ColumnDefinitions[c].Width.Value - slot) > 0.25) PageTopBar.ColumnDefinitions[c].Width = new GridLength(slot);
         try
         {
@@ -92,7 +95,8 @@ public sealed partial class PageView : UserControl
         var show = _headerHot || _headerFocus;
         if (show == _headerShown) return;
         _headerShown = show;
-        Helpers.Motion.FadeTo(HeaderActions, show, show ? 140 : 180, show ? 4 : 0);
+        var preset = Kerno.Core.Theming.MotionTokens.RevealTransition;
+        Helpers.Motion.FadeTo(HeaderActions, show, show ? preset.EnterMs : preset.ExitMs, show ? 4 : 0);
     }
 
     /// <summary>For the UI tests: whether the add-icon / add-cover buttons are revealed.</summary>
@@ -142,7 +146,9 @@ public sealed partial class PageView : UserControl
         Bindings.Update();
         BuildSidePanel();
         UpdateCommentCount();
-        UpdateCoverImage();
+        UpdateCover();
+        ApplyPaper();
+        ApplyHeaderPlates();
         BuildQuickStart();
         BuildRowProperties();
         FocusTitleIfNew();
@@ -235,58 +241,201 @@ public sealed partial class PageView : UserControl
         switch (e.PropertyName)
         {
             case nameof(PageTabViewModel.SidePanel): BuildSidePanel(); break;
-            case nameof(PageTabViewModel.CoverImagePath): UpdateCoverImage(); break;
-            case nameof(PageTabViewModel.CoverOffset): LayoutCoverImage(); break;
+            case nameof(PageTabViewModel.Cover):
+            case nameof(PageTabViewModel.CoverImagePath): UpdateCover(); ApplyPaper(); ApplyHeaderPlates(); break;
+            case nameof(PageTabViewModel.CoverOffset): LayoutCover(); break;
             case nameof(PageTabViewModel.BacklinksExpanded): UpdateBacklinksChevron(); break;
         }
     }
 
     // ------------------------------------------------------------------ cover
 
-    private void AddCover_Click(object sender, RoutedEventArgs e) { if (Tab is not null) CoverPicker.Build(Tab).ShowAt((FrameworkElement)sender); }
-    private void ChangeCover_Click(object sender, RoutedEventArgs e) { if (Tab is not null) CoverPicker.Build(Tab).ShowAt((FrameworkElement)sender); }
+    private void AddCover_Click(object sender, RoutedEventArgs e) { if (Tab is not null) ShowCoverPicker((FrameworkElement)sender); }
+    private void ChangeCover_Click(object sender, RoutedEventArgs e) { if (Tab is not null) ShowCoverPicker((FrameworkElement)sender); }
+
+    /// <summary>The cover picker; the cover's buttons stay visible while it is open.</summary>
+    private void ShowCoverPicker(FrameworkElement anchor)
+    {
+        if (Tab is null) return;
+        var flyout = CoverPicker.Build(Tab);
+        TrackCoverFlyout(flyout);
+        flyout.ShowAt(anchor);
+    }
+
+    /// <summary>"Reposition": a slider that moves an uploaded picture up and down (0 = its top, 100 = its bottom).</summary>
+    private void RepositionCover_Click(object sender, RoutedEventArgs e)
+    {
+        if (Tab is not { HasImageCover: true } tab) return;
+        var slider = new Slider
+        {
+            Header = L.T("cover.reposition"), Minimum = 0, Maximum = 100, StepFrequency = 1, Width = 260, Value = Math.Round(tab.CoverOffset * 100),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(slider, "CoverOffsetSlider");
+        slider.ValueChanged += (_, a) => tab.SetCoverOffset(a.NewValue / 100, commit: false);
+        slider.PointerCaptureLost += (_, _) => tab.SetCoverOffset(slider.Value / 100, commit: true);
+        slider.KeyUp += (_, _) => tab.SetCoverOffset(slider.Value / 100, commit: true);
+        var flyout = new Flyout
+        {
+            Content = new StackPanel
+            {
+                Spacing = 8,
+                Children = { slider, new TextBlock { Text = L.T("cover.repositionDesc"), TextWrapping = TextWrapping.Wrap, MaxWidth = 260, FontSize = 12, Foreground = Database.DbUi.Secondary } },
+            },
+        };
+        flyout.Opened += (_, _) => { if (flyout.Content is FrameworkElement fe) Helpers.Motion.Pop(fe); };
+        flyout.Closed += (_, _) => tab.SetCoverOffset(slider.Value / 100, commit: true);
+        TrackCoverFlyout(flyout);
+        flyout.ShowAt((FrameworkElement)sender);
+    }
+
+    // ------------------------------------------------------------------ the cover's buttons: shown on hover over the cover
+
+    private bool _coverHot, _coverFocus, _coverActionsShown;
+    private int _coverFlyouts;
+
+    private void HookCoverActionsReveal()
+    {
+        CoverSpacer.AddHandler(PointerEnteredEvent, new PointerEventHandler((_, _) => { _coverHot = true; UpdateCoverActions(); }), true);
+        CoverSpacer.AddHandler(PointerExitedEvent, new PointerEventHandler((_, _) => { _coverHot = false; UpdateCoverActions(); }), true);
+        CoverSpacer.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => { _coverHot = false; UpdateCoverActions(); }), true);
+        CoverActionsPlate.GotFocus += (_, _) => { _coverFocus = true; UpdateCoverActions(); };
+        CoverActionsPlate.LostFocus += (_, _) => { _coverFocus = false; UpdateCoverActions(); };
+    }
+
+    private void TrackCoverFlyout(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout)
+    {
+        flyout.Opened += (_, _) => { _coverFlyouts++; UpdateCoverActions(); };
+        flyout.Closed += (_, _) => { _coverFlyouts = Math.Max(0, _coverFlyouts - 1); UpdateCoverActions(); };
+    }
+
+    /// <summary>
+    /// The cover's plate of buttons is hidden (transparent, not clickable) until the pointer is over the cover, and stays while a cover
+    /// flyout is open or the keyboard is on one of its buttons; it fades in and out on the app's reveal preset.
+    /// </summary>
+    private void UpdateCoverActions()
+    {
+        var show = _coverHot || _coverFocus || _coverFlyouts > 0;
+        if (show == _coverActionsShown) return;
+        _coverActionsShown = show;
+        var preset = Kerno.Core.Theming.MotionTokens.RevealTransition;
+        Helpers.Motion.FadeTo(CoverActionsPlate, show, show ? preset.EnterMs : preset.ExitMs);
+    }
+
+    /// <summary>For the UI tests: whether the cover's buttons are revealed.</summary>
+    internal bool CoverActionsShown => _coverActionsShown;
+
+    // ------------------------------------------------------------------ cover painting
+
+    /// <summary>The cover area's height: the 52 DIP top bar plus the 200 DIP cover below it.</summary>
+    public const double CoverHeight = 252;
+
+    /// <summary>The cover box: the page's width and the cover area's height (page coordinates; the tab above uses the same layout).</summary>
+    internal (double Width, double Height) CoverBox => (CoverArea.ActualWidth > 0 ? CoverArea.ActualWidth : PageRoot.ActualWidth, CoverArea.Height);
+
+    /// <summary>The page's top-left (the cover's origin), for the tab that continues the cover.</summary>
+    internal FrameworkElement CoverOrigin => PageRoot;
+
+    /// <summary>Raised when the cover's layout changes (size, picture, position), so the tab above can follow.</summary>
+    internal static event EventHandler<PageTabViewModel>? CoverLayoutChanged;
 
     private string? _coverSource;
 
-    /// <summary>An image cover is an Image (not a brush) so it can be moved up and down (<see cref="PageTabViewModel.CoverOffset"/>).</summary>
-    private void UpdateCoverImage()
+    /// <summary>
+    /// Paints the cover: a colour as a plain brush, a gradient as an absolute brush over the virtual cover box, a picture (uploaded or a
+    /// procedural pattern) as an Image laid out like CSS "cover" over that box (Core <see cref="Kerno.Core.Theming.CoverGeometry"/>).
+    /// </summary>
+    private void UpdateCover()
     {
-        var path = Tab?.CoverImagePath;
-        if (path is null || !File.Exists(path))
+        var kind = Helpers.CoverPaint.KindOf(Tab?.Cover, Tab?.CoverImagePath);
+        if (kind == Helpers.CoverPaint.Kind.Picture)
+        {
+            var key = Tab!.CoverImagePath ?? Tab.Cover;
+            if (_coverSource != key)
+            {
+                CoverImage.Source = Helpers.CoverPaint.PictureSource(Tab.Cover, Tab.CoverImagePath);
+                _coverSource = key;
+            }
+            CoverImage.Visibility = Visibility.Visible;
+            CoverArea.Background = null;
+        }
+        else
         {
             CoverImage.Source = null;
             CoverImage.Visibility = Visibility.Collapsed;
             _coverSource = null;
-            return;
+            CoverArea.Background = kind switch
+            {
+                Helpers.CoverPaint.Kind.Gradient => Helpers.CoverPaint.Gradient(Tab!.Cover!, CoverBox.Width, CoverBox.Height, (0, 0)),
+                Helpers.CoverPaint.Kind.Color => Helpers.Bind.CoverBrush(Tab!.Cover),
+                _ => null,
+            };
         }
-        if (_coverSource != path)
-        {
-            CoverImage.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path));
-            _coverSource = path;
-        }
-        CoverImage.Visibility = Visibility.Visible;
-        LayoutCoverImage();
+        LayoutCover();
     }
 
-    private void CoverArea_SizeChanged(object sender, SizeChangedEventArgs e) => LayoutCoverImage();
-    private void CoverImage_ImageOpened(object sender, RoutedEventArgs e) => LayoutCoverImage();
+    private void CoverArea_SizeChanged(object sender, SizeChangedEventArgs e) => LayoutCover();
+    private void CoverImage_ImageOpened(object sender, RoutedEventArgs e) => LayoutCover();
 
-    private void LayoutCoverImage()
+    private void LayoutCover()
     {
-        var w = CoverArea.ActualWidth;
-        var boxH = CoverArea.Height;
+        var (w, h) = CoverBox;
         if (w <= 0) return;
-        CoverArea.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, w, boxH) };
-        if (CoverImage.Source is not Microsoft.UI.Xaml.Media.Imaging.BitmapImage bmp || bmp.PixelWidth == 0 || bmp.PixelHeight == 0) return;
-        // cover the box (like UniformToFill), then slide the overflow by the offset
-        var scale = Math.Max(w / bmp.PixelWidth, boxH / bmp.PixelHeight);
-        CoverImage.Width = bmp.PixelWidth * scale;
-        CoverImage.Height = bmp.PixelHeight * scale;
-        CoverImage.HorizontalAlignment = HorizontalAlignment.Center;
-        var overflow = Math.Max(0, CoverImage.Height - boxH);
-        CoverImage.RenderTransform = new Microsoft.UI.Xaml.Media.TranslateTransform { Y = -overflow * (Tab?.CoverOffset ?? 0.5) };
+        CoverArea.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, w, h) };
+        if (CoverArea.Background is Microsoft.UI.Xaml.Media.LinearGradientBrush g && g.MappingMode == Microsoft.UI.Xaml.Media.BrushMappingMode.Absolute)
+            Helpers.CoverPaint.MoveGradient(g, w, h, (0, 0));
+        if (CoverImage.Source is { } src && Helpers.CoverPaint.PixelSize(src) is { W: > 0, H: > 0 } px && Tab is not null)
+        {
+            var rect = Helpers.CoverPaint.PictureRect(w, h, px, Tab.HasImageCover ? Tab.CoverOffset : 0, (0, 0));
+            CoverImage.Width = rect.Width;
+            CoverImage.Height = rect.Height;
+            Canvas.SetLeft(CoverImage, rect.X);
+            Canvas.SetTop(CoverImage, rect.Y);
+        }
+        if (Tab is not null) CoverLayoutChanged?.Invoke(this, Tab);
     }
 
+    // ------------------------------------------------------------------ the top bar's plates
+
+    /// <summary>
+    /// Over a cover the plates are the theme's page colour at 78 % (dark) / 86 % (light) with a hairline (Core <see cref="Kerno.Core.Theming.HeaderPlates"/>:
+    /// the weakest text on them reads at AA over black, white or grey pictures); without a cover they are the sidebar's quiet plates.
+    /// </summary>
+    private void ApplyHeaderPlates()
+    {
+        var dark = ActualTheme == ElementTheme.Dark;
+        Microsoft.UI.Xaml.Media.Brush fill, stroke;
+        if (Tab?.HasCover == true)
+        {
+            var c = Kerno.Core.Theming.HeaderPlates.ScrimColor(dark);
+            fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * Kerno.Core.Theming.HeaderPlates.ScrimOpacity(dark)), c.R, c.G, c.B));
+            stroke = new Microsoft.UI.Xaml.Media.SolidColorBrush(dark ? Windows.UI.Color.FromArgb(0x14, 255, 255, 255) : Windows.UI.Color.FromArgb(0x14, 0, 0, 0));
+        }
+        else
+        {
+            fill = PlateBrush("KernoPlateFill", dark);
+            stroke = PlateBrush("KernoPlateStroke", dark);
+        }
+        foreach (var plate in new[] { BreadcrumbPlate, PageActionsPlate, CoverActionsPlate })
+        {
+            plate.Background = plate == CoverActionsPlate ? CoverPlateFill(dark) : fill;
+            plate.BorderBrush = plate == CoverActionsPlate ? CoverPlateStroke(dark) : stroke;
+        }
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PageActionsPlate, Tab?.HasCover == true ? "plate=cover" : "plate=quiet");
+    }
+
+    private static Microsoft.UI.Xaml.Media.Brush PlateBrush(string key, bool dark) =>
+        Application.Current.Resources.ThemeDictionaries.TryGetValue(dark ? "Dark" : "Light", out var d) && d is ResourceDictionary rd && rd.TryGetValue(key, out var b)
+            ? (Microsoft.UI.Xaml.Media.Brush)b : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+    /// <summary>The cover's own button plate always sits on the cover: the same dense scrim as the top bar's plates there.</summary>
+    private static Microsoft.UI.Xaml.Media.Brush CoverPlateFill(bool dark)
+    {
+        var c = Kerno.Core.Theming.HeaderPlates.ScrimColor(dark);
+        return new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * Kerno.Core.Theming.HeaderPlates.ScrimOpacity(dark)), c.R, c.G, c.B));
+    }
+
+    private static Microsoft.UI.Xaml.Media.Brush CoverPlateStroke(bool dark) =>
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(dark ? Windows.UI.Color.FromArgb(0x14, 255, 255, 255) : Windows.UI.Color.FromArgb(0x14, 0, 0, 0));
     // ------------------------------------------------------------------ empty page: database or template in one click
 
     private void BuildQuickStart()
@@ -400,72 +549,117 @@ public sealed partial class PageView : UserControl
 
     private void IconAction_Click(object sender, RoutedEventArgs e) => IconFlyout.Hide();
 
-    // ------------------------------------------------------------------ auto-save indicator
+    // ------------------------------------------------------------------ the save button
 
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _saveFade;
-
-    /// <summary>
-    /// "Saving…" while edits wait or are written, "Saved" when done, then it fades out after 1.5 s. Only the opacity changes
-    /// (the indicator has a fixed width), so the top bar never shifts.
-    /// </summary>
+    /// <summary>The save button follows the auto-save state (icon and tooltip); it never moves anything around it.</summary>
     private void AutoSave_StateChanged(object? sender, Kerno.Core.Saving.SaveState state)
     {
         if (!DispatcherQueue.HasThreadAccess) { DispatcherQueue.TryEnqueue(() => AutoSave_StateChanged(sender, state)); return; }
-        _saveFade?.Stop();
-        switch (state)
+        ShowSaveState(state);
+    }
+
+    private Kerno.Core.Saving.SaveState _shownSave = (Kerno.Core.Saving.SaveState)(-1);
+
+    /// <summary>
+    /// Saved (or nothing to save): a floppy with a check, "Saved at 08:59". Saving: the floppy with three dots, pulsing softly. Unsaved
+    /// changes waiting for the pause: the floppy with a dot. Failed: the floppy with an exclamation mark. A click always writes at once.
+    /// </summary>
+    private void ShowSaveState(Kerno.Core.Saving.SaveState state)
+    {
+        if (Tab is null) return;
+        var save = Tab.Main.AutoSave;
+        var (icon, tip, status) = state switch
         {
-            case Kerno.Core.Saving.SaveState.Pending or Kerno.Core.Saving.SaveState.Saving:
-                SaveIndicatorText.Text = L.T("save.saving");
-                SaveIndicatorIcon.Data = Helpers.Icons.Geometry("refresh");
-                break;
-            case Kerno.Core.Saving.SaveState.Saved:
-                SaveIndicatorText.Text = L.T("save.saved");
-                SaveIndicatorIcon.Data = Helpers.Icons.Geometry("check");
-                break;
-            case Kerno.Core.Saving.SaveState.Failed:
-                SaveIndicatorText.Text = L.T("save.failed");
-                SaveIndicatorIcon.Data = Helpers.Icons.Geometry("alert");
-                break;
-            default: return;
+            Kerno.Core.Saving.SaveState.Saving => ("save-sync", L.T("save.saving"), "saving"),
+            Kerno.Core.Saving.SaveState.Pending => ("save-dot", L.T("save.pendingTip"), "pending"),
+            Kerno.Core.Saving.SaveState.Failed => ("save-alert", L.T("save.failedTip"), "failed"),
+            _ => ("save-check", save.LastSavedUtc is { } at ? L.T("save.savedAt", at.ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture)) : L.T("save.allSaved"), "saved"),
+        };
+        var full = state is Kerno.Core.Saving.SaveState.Saving ? tip : tip + "\n" + L.T("save.forceTip");
+        ToolTipService.SetToolTip(SaveButton, full);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(SaveButton, $"state={status};" + tip);
+        if (state == _shownSave) return;
+        _shownSave = state;
+        SaveIcon.Data = Helpers.Icons.Geometry(icon);
+        if (state == Kerno.Core.Saving.SaveState.Saving) StartSavePulse(); else StopSavePulse();
+    }
+
+    private async void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Tab is null) return;
+        try { await Tab.Main.AutoSave.FlushAsync("save button"); }
+        catch (Exception ex) { Kerno.Core.Diagnostics.Log.Warning("Saving from the save button failed", ex); }
+        ShowSaveState(Tab.Main.AutoSave.State);
+    }
+
+    /// <summary>While writing, the icon breathes (opacity 1 ↔ 0.45, composition thread); static with animations off.</summary>
+    private void StartSavePulse()
+    {
+        if (!Services.AnimationConfigService.IsEnabled) return;
+        try
+        {
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(SaveIcon);
+            var pulse = visual.Compositor.CreateScalarKeyFrameAnimation();
+            pulse.InsertKeyFrame(0f, 1f);
+            pulse.InsertKeyFrame(0.5f, 0.45f);
+            pulse.InsertKeyFrame(1f, 1f);
+            pulse.Duration = Services.AnimationConfigService.Duration(900);
+            pulse.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
+            visual.StartAnimation("Opacity", pulse);
         }
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SaveIndicator, SaveIndicatorText.Text);
-        FadeIndicator(1);
-        if (state != Kerno.Core.Saving.SaveState.Saved) return;
-        _saveFade ??= DispatcherQueue.CreateTimer();
-        _saveFade.Interval = TimeSpan.FromSeconds(1.5);
-        _saveFade.IsRepeating = false;
-        _saveFade.Tick += SaveFade_Tick;
-        _saveFade.Start();
+        catch (Exception) { }
     }
 
-    private void SaveFade_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    private void StopSavePulse()
     {
-        sender.Tick -= SaveFade_Tick;
-        FadeIndicator(0);
+        try
+        {
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(SaveIcon);
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 1;
+        }
+        catch (Exception) { }
     }
-
-    private void FadeIndicator(double to)
-    {
-        var duration = Services.AnimationConfigService.Duration(to > 0 ? 120 : 320);
-        if (duration == TimeSpan.Zero) { SaveIndicator.Opacity = to; return; }
-        var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { To = to, Duration = duration };
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, SaveIndicator);
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, "Opacity");
-        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-        sb.Children.Add(anim);
-        sb.Begin();
-    }
-
     // ------------------------------------------------------------------ paper texture and cover layering
 
     private void Main_AppearanceChanged(object? sender, EventArgs e) => ApplyPaper();
 
-    /// <summary>The paper layer follows Settings → Appearance → "Paper effect on the page".</summary>
-    private void ApplyPaper() => Paper.IsOn = Tab?.Main.Settings.PaperTexture ?? true;
+    /// <summary>
+    /// The paper layer follows Settings → Appearance → "Paper effect on the page". When a page has a cover, paper stays on the
+    /// content sheet only (clipped to its rounded top corners) so the cover itself remains untouched and matches the active tab.
+    /// </summary>
+    private void ApplyPaper()
+    {
+        var on = Tab?.Main.Settings.PaperTexture ?? true;
+        var hasCover = Tab is { HasCover: true };
+        TopBarPaper.IsOn = on && !hasCover;
+        Paper.IsOn = on;
+        Paper.SetPhase(0, hasCover ? 0 : PageTopBar.Height);
+        ClipSheetPaper();
+    }
+
+    private void ContentSheet_SizeChanged(object sender, SizeChangedEventArgs e) => ClipSheetPaper();
+
+    private void ClipSheetPaper()
+    {
+        if (ContentSheet.ActualWidth <= 0 || ContentSheet.ActualHeight <= 0) return;
+        try
+        {
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(PaperClipHost);
+            if (Tab is { HasCover: true })
+            {
+                var r = new System.Numerics.Vector2(12f);
+                visual.Clip = visual.Compositor.CreateRectangleClip(0, 0, (float)ContentSheet.ActualWidth, (float)ContentSheet.ActualHeight,
+                    r, r, System.Numerics.Vector2.Zero, System.Numerics.Vector2.Zero);
+            }
+            else visual.Clip = null;
+        }
+        catch (Exception) { }
+    }
 
     /// <summary>
     /// The cover layer drifts up at 0.35× the scroll speed while the sheet moves at full speed, so the sheet slides over
-    /// the cover and hides it (as in Notion). An expression animation on the composition thread reads the scroll offset:
+    /// the cover and hides it (as in Notion); the drift stops before the top bar would lose the cover behind it. An expression animation on the composition thread reads the scroll offset:
     /// no work on the UI thread while scrolling. With animations off the cover simply stays where it is.
     /// </summary>
     private void StartCoverParallax()
@@ -476,9 +670,11 @@ public sealed partial class PageView : UserControl
             var scroll = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetScrollViewerManipulationPropertySet(Scroller);
             var cover = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CoverArea);
             Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(CoverArea, true);
-            var expression = cover.Compositor.CreateExpressionAnimation("Vector3(0, scroll.Translation.Y * factor, 0)");
+            // never further up than the cover's height minus the top bar: the top bar always has cover behind it
+            var expression = cover.Compositor.CreateExpressionAnimation("Vector3(0, Max(scroll.Translation.Y * factor, -limit), 0)");
             expression.SetReferenceParameter("scroll", scroll);
             expression.SetScalarParameter("factor", factor);
+            expression.SetScalarParameter("limit", (float)Math.Max(0, CoverArea.Height - PageTopBar.Height));
             cover.StartAnimation("Translation", expression);
         }
         catch (Exception ex) { Kerno.Core.Diagnostics.Log.Info($"Cover parallax not available: {ex.Message}"); }

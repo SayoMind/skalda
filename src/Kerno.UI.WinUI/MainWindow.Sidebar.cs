@@ -9,10 +9,11 @@ namespace Kerno.UI.WinUI;
 /// <summary>
 /// The sidebar's two shapes. Open: search, favorites, the page tree ("Workspace") and, at the bottom, four equal 36×36 buttons in one
 /// row — the avatar (account switcher), Templates, Trash, Settings. Closed (and always in the compact layout, where the open sidebar
-/// floats over the page): a 52 DIP rail with the search magnifier and the same four buttons in a column.
+/// floats over the page): a 56 DIP rail with the search magnifier and the same four buttons in a column.
 /// <para>
-/// Everything starts on one vertical line: the left edge of the sidebar button in the title strip (8 DIP from the window edge). The
-/// search field, the row of four and the rail column share that X, so the buttons never drift to the middle of the sidebar.
+/// Open, everything starts on one vertical line: the left edge of the sidebar button's plate in the title strip (8 DIP from the window
+/// edge); the search field, the tree's plates and the footer plate share that X. In the rail every plate (the sidebar button's, the
+/// search magnifier, the footer column) is 44 DIP wide and centred on the rail's axis, 6 DIP from each side.
 /// </para>
 /// <para>
 /// The four buttons glide between the row and the column on a spring (<see cref="Helpers.Motion.SpringFrom"/>: a XAML render
@@ -21,8 +22,20 @@ namespace Kerno.UI.WinUI;
 /// </summary>
 public sealed partial class MainWindow
 {
-    /// <summary>The rail: the 8 DIP left line + the footer plate (36 DIP buttons, 4 DIP padding, 1 DIP stroke = 46 DIP).</summary>
-    public const double RailWidth = 54;
+    /// <summary>
+    /// The rail: 56 DIP, with every plate (44 DIP: a 36 DIP button, 3 DIP padding, 1 DIP stroke) centred on its axis — 6 DIP on each
+    /// side, to the pixel.
+    /// </summary>
+    public const double RailWidth = 56;
+
+    /// <summary>The width of every sidebar plate around a 36 DIP button: 36 + 2 × 3 padding + 2 × 1 stroke.</summary>
+    public const double PlateWidth = 44;
+
+    /// <summary>The rail's margin on each side of a plate.</summary>
+    public static double RailInset => (RailWidth - PlateWidth) / 2;
+
+    /// <summary>The open sidebar's left line (the sidebar button's plate, the search field, the tree's plates and the footer plate).</summary>
+    public const double OpenInset = 8;
     private bool? _railShown;
 
     /// <summary>True when the docked column shows the rail (sidebar closed, or the compact layout where the open sidebar floats).</summary>
@@ -41,13 +54,17 @@ public sealed partial class MainWindow
         var before = animate ? FooterIconPositions() : null;
         var cardBefore = new Windows.Foundation.Size(FooterCard.ActualWidth, FooterCard.ActualHeight);
 
+        // rail: everything on the rail's vertical axis (equal margins on both sides); open: everything on the 8 DIP left line
+        Sidebar.Padding = rail ? new Thickness(RailInset, 0, RailInset, 8) : new Thickness(OpenInset, 0, 0, 8);
+        SidebarTogglePlate.Margin = new Thickness(rail ? RailInset : OpenInset, 0, 0, 0);
         SidebarTreeArea.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         SidebarSearchLabel.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         SidebarSearchShortcut.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         SidebarSearchContent.ColumnSpacing = rail ? 0 : 8;
-        SidebarSearchButton.HorizontalAlignment = rail ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        SidebarSearchContent.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        SidebarSearchButton.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         SidebarSearchButton.HorizontalContentAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        SidebarSearchButton.Width = rail ? 36 : double.NaN;
+        SidebarSearchButton.Width = rail ? PlateWidth : double.NaN;
         SidebarSearchButton.Padding = rail ? new Thickness(0) : new Thickness(10, 0, 10, 0);
         SidebarSearchButton.Margin = rail ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 4);
 
@@ -82,7 +99,7 @@ public sealed partial class MainWindow
         Helpers.Motion.Stop(FooterCard);
         FooterCard.Width = double.NaN;
         FooterCard.Height = double.NaN;
-        FooterCard.HorizontalAlignment = rail ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        FooterCard.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         FooterCard.Margin = rail ? new Thickness(0, 8, 0, 0) : new Thickness(0, 8, 4, 0);
     }
 
@@ -97,7 +114,9 @@ public sealed partial class MainWindow
         if (!AnimationConfigService.IsEnabled || from.Width <= 0 || from.Height <= 0) return;
         Sidebar.UpdateLayout();
         var to = new Windows.Foundation.Size(FooterCard.ActualWidth, FooterCard.ActualHeight);
-        FooterCard.HorizontalAlignment = HorizontalAlignment.Left; // an explicit width must not be centred in a stretched slot
+
+        // an explicit width in the rail is centred like the resting plate; open, it grows from the left line
+        FooterCard.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         Helpers.Motion.SpringSize(FooterCard, from, to, () => ShapeFooterCard(RailMode && !(ViewModel.Metrics.SidebarOverlay && ViewModel.IsSidebarOpen)));
     }
 
@@ -156,6 +175,35 @@ public sealed partial class MainWindow
     /// <summary>For the audit and tests: the footer plate's bounds in window DIPs.</summary>
     internal Windows.Foundation.Rect FooterCardBounds() =>
         FooterCard.TransformToVisual(RootGrid).TransformBounds(new Windows.Foundation.Rect(0, 0, FooterCard.ActualWidth, FooterCard.ActualHeight));
+
+    /// <summary>
+    /// Nothing of the sidebar shows outside its column: a clip to its own bounds (the tree, its scroll bar and long titles never stick out
+    /// of the rail while it narrows).
+    /// </summary>
+    private void ClipSidebar(Windows.Foundation.Size size) =>
+        Sidebar.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, size.Width), Math.Max(0, size.Height + 1)) };
+
+    /// <summary>For the UI tests: the horizontal centres (window DIPs) of the rail's axis and of its plates.</summary>
+    internal (double Axis, double[] Plates)? RailCentres()
+    {
+        try
+        {
+            double Centre(FrameworkElement e) => e.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(e.ActualWidth / 2, 0)).X;
+            return (Centre(Sidebar), [Centre(SidebarTogglePlate), Centre(SidebarSearchButton), Centre(FooterCard)]);
+        }
+        catch (ArgumentException) { return null; }
+    }
+
+    /// <summary>Refreshes realized tree plates when the window's theme switches at runtime.</summary>
+    private void RefreshTreePlates()
+    {
+        foreach (var tvi in Descendants(PagesTree).OfType<TreeViewItem>())
+        {
+            if (tvi.DataContext is not Kerno.ViewModels.PageNodeViewModel node) continue;
+            tvi.Background = Helpers.Bind.GroupBrush(node.GroupPosition);
+            tvi.BorderBrush = Helpers.Bind.GroupStroke(node.GroupPosition);
+        }
+    }
 
     /// <summary>For the UI tests: the left edge (window DIPs) of the sidebar button and of each footer button.</summary>
     internal (double Toggle, double[] Footer)? SidebarLeftLine()

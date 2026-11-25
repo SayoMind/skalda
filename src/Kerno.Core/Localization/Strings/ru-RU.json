@@ -1063,5 +1063,18 @@
   "md.dropHint": "Перетащите сюда файлы .md или папки, чтобы импортировать их",
   "sto.markdown": "Markdown",
   "sto.markdownDesc": "Импорт заметок из Obsidian, GitHub или любого редактора Markdown, а также сохранение страниц в обычные файлы .md.",
-  "shell.footer": "Аккаунт и инструменты"
+  "shell.footer": "Аккаунт и инструменты",
+  "tabs.scrollLeft": "Прокрутить вкладки влево",
+  "tabs.scrollRight": "Прокрутить вкладки вправо",
+  "save.button": "Сохранение",
+  "save.savedAt": "Сохранено в {0}",
+  "save.allSaved": "Все изменения сохранены",
+  "save.pendingTip": "Есть несохранённые изменения — сохраню через мгновение",
+  "save.failedTip": "Не удалось сохранить — нажмите, чтобы повторить",
+  "save.forceTip": "Нажмите для принудительного сохранения",
+  "cover.repositionTip": "Сдвинуть изображение",
+  "shell.sidebarPlate": "Кнопка боковой панели",
+  "page.breadcrumbs": "Путь к странице",
+  "page.actions": "Действия со страницей",
+  "cover.actions": "Действия с обложкой"
 }

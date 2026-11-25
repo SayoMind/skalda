@@ -24,6 +24,8 @@ public static class Toolbar
                 case "Accent": Accent(c); break;
                 case "Field": Field(c); break;
                 case "Shell": Shell(c); break;
+                case "ShellPill": ShellPill(c); break;
+                case "Plate": Plate(c); break;
             }
         }));
 
@@ -52,12 +54,29 @@ public static class Toolbar
             c.Resources["ButtonBorderBrush" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         c.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         c.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        c.Resources["ButtonBackgroundPointerOver"] = Res("SubtleFillColorSecondaryBrush");
-        c.Resources["ButtonBackgroundPressed"] = Res("SubtleFillColorTertiaryBrush");
-        c.Resources["ButtonForegroundPointerOver"] = Res("TextFillColorPrimaryBrush");
-        c.Resources["ButtonForegroundPressed"] = Res("TextFillColorSecondaryBrush");
+        foreach (var (theme, dark) in new[] { ("Light", false), ("Dark", true) })
+        {
+            var d = c.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd
+                ? rd : (ResourceDictionary)(c.Resources.ThemeDictionaries[theme] = new ResourceDictionary());
+            d["ButtonBackgroundPointerOver"] = PageSurface.ThemeBrush("SubtleFillColorSecondaryBrush", dark);
+            d["ButtonBackgroundPressed"] = PageSurface.ThemeBrush("SubtleFillColorTertiaryBrush", dark);
+            d["ButtonForegroundPointerOver"] = PageSurface.ThemeBrush("TextFillColorPrimaryBrush", dark);
+            d["ButtonForegroundPressed"] = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark);
+        }
+        CalmFocus(c);
         HoverTransition(c);
         return c;
+    }
+
+    /// <summary>
+    /// The keyboard focus ring of toolbar and shell buttons: one 1.5 DIP line in the theme's soft focus colour, hugging the button's own
+    /// corners, instead of WinUI's 2 DIP white + 1 DIP black frame (which read as a chalky glow around the sidebar and tab buttons).
+    /// </summary>
+    public static void CalmFocus(FrameworkElement c)
+    {
+        c.FocusVisualPrimaryThickness = new Thickness(1.5);
+        c.FocusVisualSecondaryThickness = new Thickness(0);
+        c.FocusVisualMargin = new Thickness(0);
     }
 
     /// <summary>The square icon buttons of the shell (sidebar button, Undo / Redo, the rail): subtle, 36×36 DIP.</summary>
@@ -69,6 +88,42 @@ public static class Toolbar
         c.Height = c.MinHeight = c.MaxHeight = ShellSize;
         c.Width = c.MinWidth = ShellSize;
         c.Padding = new Thickness(0);
+        return c;
+    }
+
+    /// <summary>A shell-height (36 DIP) button that widens cleanly for a count badge (e.g. comments).</summary>
+    public static T ShellPill<T>(T c) where T : Control
+    {
+        Subtle(c);
+        c.Height = c.MinHeight = c.MaxHeight = ShellSize;
+        c.MinWidth = ShellSize;
+        c.Padding = new Thickness(10, 0, 10, 0);
+        return c;
+    }
+
+    /// <summary>
+    /// A button that is itself a plate (the sidebar's search field): the matte plate fill and hairline of the sidebar's plates
+    /// (<c>KernoPlateFill</c> / <c>KernoPlateStroke</c>), 8 DIP corners; hover and press only shift the fill's tone — the edge never
+    /// lights up.
+    /// </summary>
+    public static T Plate<T>(T c) where T : Control
+    {
+        c.CornerRadius = new CornerRadius(8);
+        c.BorderThickness = new Thickness(1);
+        // per theme, so the plate follows the theme the window shows (Kerno's own light / dark choice), not only the app's
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            if (!Application.Current.Resources.ThemeDictionaries.TryGetValue(theme, out var o) || o is not ResourceDictionary app) continue;
+            var d = new ResourceDictionary();
+            foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" }) d["ButtonBorderBrush" + state] = app["KernoPlateStroke"];
+            d["ButtonBackground"] = app["KernoPlateFill"];
+            d["ButtonBackgroundDisabled"] = app["KernoPlateFill"];
+            d["ButtonBackgroundPointerOver"] = app["KernoPlateFillHover"];
+            d["ButtonBackgroundPressed"] = app["KernoPlateFillHover"];
+            c.Resources.ThemeDictionaries[theme] = d;
+        }
+        CalmFocus(c);
+        HoverTransition(c);
         return c;
     }
 
@@ -101,7 +156,7 @@ public static class Toolbar
             if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(c) == 0) return;
             if (FindPresenter(c) is { } presenter)
                 presenter.BackgroundTransition = Services.AnimationConfigService.IsEnabled
-                    ? new BrushTransition { Duration = Services.AnimationConfigService.Duration(120) } : null;
+                    ? new BrushTransition { Duration = Services.AnimationConfigService.Duration(Kerno.Core.Theming.MotionTokens.HoverMs) } : null;
         };
     }
 

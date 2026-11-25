@@ -152,6 +152,21 @@ public sealed class AutoSaveCoordinator
         return true;
     }
 
+    /// <summary>
+    /// The save button: writes every pending change now (on the calling thread, like <see cref="FlushNow"/>) and confirms it. With
+    /// nothing pending the state still becomes <see cref="SaveState.Saved"/> (everything is on disk), so the click always answers.
+    /// </summary>
+    public Task<bool> FlushAsync(string reason = "manual")
+    {
+        var wrote = FlushNow(reason);
+        if (!wrote && !_flushing && State != SaveState.Saved)
+        {
+            LastSavedUtc ??= _now();
+            SetState(SaveState.Saved);
+        }
+        return Task.FromResult(wrote);
+    }
+
     /// <summary>An edit was written straight away (not through a buffer): show it as saved.</summary>
     public void ReportSaved()
     {

@@ -89,12 +89,12 @@ public class CodeBlockUiTests
         var area = Rectangle.FromLTRB(row.Left - 40, row.Top - 6, row.Right + 40, row.Bottom + 6);
         var win = s.MainWindow.BoundingRectangle;
         Mouse.MoveTo(new Point(win.Left + 4, win.Bottom - 4)); Thread.Sleep(500);
-        using var before = Grab(area);
+        using var before = s.GrabRect(area);
         // glide in from the left margin in small steps, as a hand does (the text box itself takes the pointer over the words)
         Mouse.MoveTo(new Point(row.Left - 120, row.Top + row.Height / 2)); Thread.Sleep(200);
         for (var i = 0; i < 16; i++) { mouse_event(0x0001, 10, 0, 0, IntPtr.Zero); Thread.Sleep(20); } // relative moves, like a real mouse
         Thread.Sleep(500);
-        using var after = Grab(area);
+        using var after = s.GrabRect(area);
         Mouse.MoveTo(new Point(win.Left + 4, win.Bottom - 4));
         // the tint covers the row: many pixels change, and they reach beyond the text itself
         var changed = 0;
@@ -108,13 +108,7 @@ public class CodeBlockUiTests
         Assert.True(changed > total / 4, $"the hovered row is tinted ({changed} of {total} sampled pixels changed)");
     }
 
-    private static Bitmap Grab(Rectangle r)
-    {
-        var bmp = new Bitmap(r.Width, r.Height);
-        using var g = Graphics.FromImage(bmp);
-        g.CopyFromScreen(r.Left, r.Top, 0, 0, r.Size);
-        return bmp;
-    }
+    private static Bitmap Grab(Rectangle r) => AppSession.Current?.GrabRect(r) ?? new Bitmap(r.Width, r.Height);
 
     [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int dx, int dy, uint data, IntPtr extra);
     [DllImport("user32.dll")] private static extern bool OpenClipboard(IntPtr owner);

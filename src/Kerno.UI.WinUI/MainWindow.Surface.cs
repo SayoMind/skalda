@@ -33,9 +33,11 @@ public sealed partial class MainWindow
         if (_sheet is not null) return;
         _sheet = Descendants(PageTabs).OfType<ContentPresenter>().FirstOrDefault(c => c.Name == "TabContentPresenter");
         if (_sheet is null) return;
-        _sheet.CornerRadius = new CornerRadius(WorkAreaRadius);
+        _sheet.CornerRadius = SheetCorners;
         _sheet.BorderThickness = new Thickness(1, 0, 1, 1);
-        _sheet.BorderBrush = (Brush)Application.Current.Resources["KernoSheetRimBrush"];
+        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        PageSurface.SetTheme(dark);
+        _sheet.BorderBrush = PageSurface.ThemeBrush("KernoSheetRimBrush", dark);
         _sheet.Background = PageSurface.Active;
         _sheet.SizeChanged += (_, e) => { ClipSheet(e.NewSize); QueueSheetShadow(); };
         PageTabs.LayoutUpdated += (_, _) => { QueueSheetShadow(); QueueTabGeometry(); };
@@ -67,10 +69,21 @@ public sealed partial class MainWindow
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _shadowQueued = false; if (!_windowClosed) UpdateSheetShadow(); });
     }
 
-    /// <summary>The (opacity, blur radius, offset Y) of the ambient halo and of the key shadow.</summary>
+    /// <summary>The (opacity, blur radius, offset Y) of the sheet's ambient halo and of its key shadow.</summary>
     internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
         ? [(0.30f, 36f, 0f), (0.58f, 32f, 6f)]
         : [(0.08f, 36f, 0f), (0.17f, 28f, 6f)];
+
+    /// <summary>
+    /// The active tab's shadow: a soft, dark contact shadow close to its sides (rgba(0,0,0,0.30) in the dark theme, 0.10 in the light
+    /// one) and a faint wider skirt — a physical tab resting on the strip, never a light halo.
+    /// </summary>
+    internal static (float Opacity, float Blur, float OffsetY)[] TabShadowSpecs(bool dark) => dark
+        ? [(0.15f, 12f, 0f), (0.30f, 6f, 1f)]
+        : [(0.05f, 12f, 0f), (0.10f, 6f, 1f)];
+
+    /// <summary>The sheet's corners: the top-left one is always square (the first tab's left side and the sheet's left side are one line).</summary>
+    internal static CornerRadius SheetCorners => new(0, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);
 
     /// <summary>
     /// The active tab and the sheet are one raised layer, above the sidebar, the chrome and the inactive tabs: two drop shadows of
@@ -119,14 +132,15 @@ public sealed partial class MainWindow
             }
 
             var specs = ShadowSpecs(dark);
+            var tabSpecs = TabShadowSpecs(dark);
             for (var i = 0; i < _shadowCasters.Count; i++)
             {
                 var l = _shadowCasters[i];
-                foreach (var shadow in new[] { l.SheetShadow, l.TabShadow })
+                foreach (var (shadow, spec) in new[] { (l.SheetShadow, specs[i]), (l.TabShadow, tabSpecs[i]) })
                 {
-                    shadow.Opacity = specs[i].Opacity;
-                    shadow.BlurRadius = specs[i].Blur;
-                    shadow.Offset = new Vector3(0, specs[i].OffsetY, 0);
+                    shadow.Opacity = spec.Opacity;
+                    shadow.BlurRadius = spec.Blur;
+                    shadow.Offset = new Vector3(0, spec.OffsetY, 0);
                 }
                 l.Fill.Color = page;
                 Place(l.Sheet, sheet);
@@ -142,7 +156,10 @@ public sealed partial class MainWindow
         v.Size = new Vector2(Math.Max(0, (float)r.Width - 2 * ShadowInset), Math.Max(0, (float)r.Height - 2 * ShadowInset));
     }
 
-    /// <summary>The page inside follows the rounded corners (a geometric clip on the composition visual).</summary>
+    /// <summary>
+    /// The page inside follows the sheet's corners: a rectangle clip with a radius per corner (square top-left, 8 DIP elsewhere), so
+    /// the page never shows a rounded notch under the first tab.
+    /// </summary>
     private void ClipSheet(Windows.Foundation.Size size)
     {
         if (_sheet is null || size.Width <= 0 || size.Height <= 0) return;
@@ -150,10 +167,10 @@ public sealed partial class MainWindow
         {
             var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(_sheet);
             var c = visual.Compositor;
-            var geometry = c.CreateRoundedRectangleGeometry();
-            geometry.Size = new Vector2((float)size.Width, (float)size.Height);
-            geometry.CornerRadius = new Vector2((float)WorkAreaRadius, (float)WorkAreaRadius);
-            visual.Clip = c.CreateGeometricClip(geometry);
+            var corners = _sheet.CornerRadius;
+            Vector2 R(double v) => v > 0 ? new Vector2((float)v) : Vector2.Zero;
+            visual.Clip = c.CreateRectangleClip(0, 0, (float)size.Width, (float)size.Height,
+                R(corners.TopLeft), R(corners.TopRight), R(corners.BottomRight), R(corners.BottomLeft));
         }
         catch (Exception ex) { Kerno.Core.Diagnostics.Log.Info($"Rounded clip not available: {ex.Message}"); }
     }
@@ -161,7 +178,21 @@ public sealed partial class MainWindow
     // ------------------------------------------------------------------ tab colours
 
     private readonly Dictionary<TabViewItem, PageTabViewModel> _tabItems = [];
+    private readonly HashSet<Path> _hookedSelectedPaths = [];
     private static readonly SolidColorBrush ClearBrush = new(Microsoft.UI.Colors.Transparent);
+
+    /// <summary>
+    /// SelectedBackgroundPath uses <c>x:Load="False"</c> in WinUI's TabViewItem template, so it does not exist until a tab has been
+    /// selected at least once. Hooking it lazily ensures tabs that start inactive still get the live surface fill as soon as they load.
+    /// </summary>
+    private Path? EnsureSelectedPathHooked(TabViewItem item)
+    {
+        if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is not { } path) return null;
+        if (_hookedSelectedPaths.Add(path))
+            path.RegisterPropertyChangedCallback(Shape.FillProperty, (_, _) => KeepSelectedFill(path));
+        KeepSelectedFill(path);
+        return path;
+    }
 
     /// <summary>
     /// Hooks a tab item. The active tab is painted with <see cref="PageSurface.Active"/>, the same brush instance as the sheet and
@@ -186,12 +217,22 @@ public sealed partial class MainWindow
         };
         HookTabCover(item);
         tab.PropertyChanged += onChange;
-        item.Unloaded += (_, _) => { tab.PropertyChanged -= onChange; _tabItems.Remove(item); };
-        // The template's visual states set the selected fill from a theme resource: put the shared surface brush back each time.
-        if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } path)
-            path.RegisterPropertyChangedCallback(Shape.FillProperty, (_, _) => KeepSelectedFill(path));
+        item.Unloaded += (_, _) =>
+        {
+            tab.PropertyChanged -= onChange;
+            _tabItems.Remove(item);
+            if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } p) _hookedSelectedPaths.Remove(p);
+        };
+        EnsureSelectedPathHooked(item);
         if (TabContainerOf(item) is { } container)
+        {
             container.RegisterPropertyChangedCallback(Panel.BackgroundProperty, (_, _) => KeepContainerClear(item, container));
+            item.RegisterPropertyChangedCallback(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem.IsSelectedProperty, (_, _) =>
+            {
+                KeepContainerClear(item, container);
+                EnsureSelectedPathHooked(item);
+            });
+        }
         ApplyTabColour(item, tab);
         QueueTabGeometry();
         // a new tab grows in from the strip (a XAML scale: its close button is clickable at once)
@@ -248,10 +289,57 @@ public sealed partial class MainWindow
         // re-read the theme resources of the visual states (they were resolved when the template loaded)
         item.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
         item.RequestedTheme = ElementTheme.Default;
-        if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } path) KeepSelectedFill(path);
+        EnsureSelectedPathHooked(item);
         if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
+        ApplyTabHighlight(item, dark);
+        Helpers.Toolbar.CalmFocus(item);
         ApplyTabCover(item, tab);
         if (ReferenceEquals(tab, ViewModel.SelectedTab)) ApplySheetColour();
+    }
+
+    /// <summary>
+    /// The tab's light: a 1 DIP inner highlight along its top edge fading downwards (white 9 % → 0 in the dark theme, 45 % → 0 in the
+    /// light one), like light catching the top of a physical tab. It replaces the outline and the light rim around the tab. It sits over
+    /// the cover (so a covered tab is lit the same way) and under the icon, title and ×.
+    /// </summary>
+    private static void ApplyTabHighlight(TabViewItem item, bool dark)
+    {
+        if (TabContainerOf(item) is not { } container) return;
+        var highlight = container.Children.OfType<Border>().FirstOrDefault(b => b.Name == "KernoTabHighlight");
+        if (highlight is null)
+        {
+            var pad = container.Padding;
+            highlight = new Border
+            {
+                Name = "KernoTabHighlight",
+                IsHitTestVisible = false,
+                Height = TabHighlightHeight,
+                VerticalAlignment = VerticalAlignment.Top,
+                CornerRadius = container.CornerRadius == default ? new CornerRadius(8, 8, 0, 0) : new CornerRadius(container.CornerRadius.TopLeft, container.CornerRadius.TopRight, 0, 0),
+                Margin = new Thickness(-pad.Left, -pad.Top, -pad.Right, 0),
+            };
+            Grid.SetColumnSpan(highlight, Math.Max(1, container.ColumnDefinitions.Count));
+            Grid.SetRowSpan(highlight, Math.Max(1, container.RowDefinitions.Count));
+            // above a cover layer (inserted at 0 later or already there), below the tab's own content
+            var coverAt = container.Children.OfType<Grid>().Select((g, i) => (g, i)).FirstOrDefault(x => x.g.Name == "KernoTabCover").g;
+            container.Children.Insert(coverAt is null ? 0 : container.Children.IndexOf(coverAt) + 1, highlight);
+        }
+        highlight.Background = TabHighlightBrush(dark);
+    }
+
+    /// <summary>The highlight's band: a crisp 1 DIP top specular line fading to zero over 2 DIPs so it never shifts the tab body's tone.</summary>
+    internal const double TabHighlightHeight = 2;
+
+    internal static (byte TopAlpha, byte Rgb) TabHighlightSpec(bool dark) => dark ? ((byte)Math.Round(255 * 0.09), (byte)255) : ((byte)Math.Round(255 * 0.45), (byte)255);
+
+    private static Brush TabHighlightBrush(bool dark)
+    {
+        var (a, v) = TabHighlightSpec(dark);
+        var b = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1) };
+        b.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(a, v, v, v) });
+        b.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Color.FromArgb((byte)(a * 0.5), v, v, v) });
+        b.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(0, v, v, v) });
+        return b;
     }
 
     private bool IsFirstTab(PageTabViewModel tab) => ViewModel.Tabs.Count > 0 && ReferenceEquals(ViewModel.Tabs[0], tab);
@@ -260,9 +348,11 @@ public sealed partial class MainWindow
 
     private void KeepSelectedFill(Path path)
     {
-        if (_settingFill || ReferenceEquals(path.Fill, PageSurface.Active)) return;
+        // a covered active tab's fill is its cover piece (MainWindow.TabCover.cs); every other selected fill is the page surface
+        var want = _coverPathFills.TryGetValue(path, out var cover) ? cover : PageSurface.Active;
+        if (_settingFill || ReferenceEquals(path.Fill, want)) return;
         _settingFill = true;
-        try { path.Fill = PageSurface.Active; }
+        try { path.Fill = want; }
         finally { _settingFill = false; }
     }
 
@@ -278,14 +368,20 @@ public sealed partial class MainWindow
     /// <summary>The selected page's colour paints the shared surface brush: the active tab, the sheet, the page, the empty state.</summary>
     private void ApplySheetColour()
     {
-        PageSurface.SetActive(ViewModel.SelectedTab?.Palette, RootGrid.ActualTheme == ElementTheme.Dark);
+        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        PageSurface.SetTheme(dark);
+        PageSurface.SetActive(ViewModel.SelectedTab?.Palette, dark);
         EmptyPageSurface.Background = PageSurface.Active;
         foreach (var (item, _) in _tabItems)
+        {
             if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
+            EnsureSelectedPathHooked(item);
+        }
         RefreshTabCovers(); // the active tab shows its cover at full strength, the others under the veil
         QueueSheetShadow();
         QueueTabGeometry();
         if (_sheet is null) return;
+        _sheet.BorderBrush = PageSurface.ThemeBrush("KernoSheetRimBrush", dark);
         if (!ReferenceEquals(_sheet.Background, PageSurface.Active)) _sheet.Background = PageSurface.Active;
     }
 
@@ -315,10 +411,9 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// The left edge of the first tab (whichever page it shows) is exactly the left edge of the sheet: the tab list is shifted by
-    /// what the template puts before it (a 2 DIP minimum column and padding). While the first tab is the active one, the sheet's
-    /// top-left corner is square, so the tab's left side and the sheet's left side are one straight line; with any other tab
-    /// active that corner is rounded (8 DIP) again. The selected fill's outward bottom-left curve is clipped away on the first tab
-    /// (it would stick out past the sheet).
+    /// what the template puts before it (a 2 DIP minimum column and padding). The sheet's top-left corner is always square, so the
+    /// first tab's left side and the sheet's left side are one straight line whichever tab is active. The selected fill's outward
+    /// bottom-left curve is clipped away on the first tab (it would stick out past the sheet).
     /// </summary>
     private void UpdateTabGeometry()
     {
@@ -337,14 +432,22 @@ public sealed partial class MainWindow
         FlushTabStripStart();
         foreach (var item in _tabItems.Keys)
         {
-            if (Descendants(item).OfType<Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is not { } path) continue;
+            if (EnsureSelectedPathHooked(item) is not { } path) continue;
             var isFirst = ReferenceEquals(item, firstItem);
             if (isFirst && path.Clip is null) path.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(4, -1000, 100000, 100000) };
             else if (!isFirst && path.Clip is not null) path.Clip = null;
         }
-        var flush = first is not null && ReferenceEquals(ViewModel.SelectedTab, first) && RootGrid.FlowDirection == FlowDirection.LeftToRight;
-        var corners = new CornerRadius(flush ? 0 : WorkAreaRadius, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);
-        if (_sheet.CornerRadius != corners) _sheet.CornerRadius = corners;
+        // the top-left corner is square for good, whichever tab is active (no notch between the first tab and the sheet)
+        if (_sheet.CornerRadius != SheetCorners)
+        {
+            _sheet.CornerRadius = SheetCorners;
+            ClipSheet(new Windows.Foundation.Size(_sheet.ActualWidth, _sheet.ActualHeight));
+        }
+        // for tests and diagnostics: the sheet's corners (top-left, top-right, bottom-right, bottom-left)
+        var c = _sheet.CornerRadius;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PageTabs, FormattableString.Invariant($"sheetCorners={c.TopLeft},{c.TopRight},{c.BottomRight},{c.BottomLeft}"));
+        SetUpTabScroll();
+        PlaceTabCovers();
         _tabsReady = true;
     }
 

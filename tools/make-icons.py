@@ -244,6 +244,18 @@ icon('upload', line((2.5, 10), (2.5, 13.5), (13.5, 13.5), (13.5, 10)), line((8, 
 icon('download', line((2.5, 10), (2.5, 13.5), (13.5, 13.5), (13.5, 10)), line((8, 2.5), (8, 10.2)), line((5, 7.2), (8, 10.2), (11, 7.2)))
 icon('save', path(('M', 3.2, 2.5), ('L', 11.4, 2.5), ('L', 13.5, 4.6), ('L', 13.5, 12.8), ('Q', 13.5, 13.5, 12.8, 13.5), ('L', 3.2, 13.5), ('Q', 2.5, 13.5, 2.5, 12.8), ('L', 2.5, 3.2), ('Q', 2.5, 2.5, 3.2, 2.5)),
      line((5, 2.5), (5, 6), (10, 6), (10, 2.5)), line((5, 13.5), (5, 9.5), (11, 9.5), (11, 13.5)))
+# the save button's states: the floppy outline with its shutter, and a check (saved), three dots (saving), a dot (unsaved changes)
+# or an exclamation mark (failed) on the label
+FLOPPY = [path(('M', 3.2, 2.5), ('L', 11.4, 2.5), ('L', 13.5, 4.6), ('L', 13.5, 12.8), ('Q', 13.5, 13.5, 12.8, 13.5), ('L', 3.2, 13.5), ('Q', 2.5, 13.5, 2.5, 12.8), ('L', 2.5, 3.2), ('Q', 2.5, 2.5, 3.2, 2.5)),
+          line((5, 2.5), (5, 5.5), (10, 5.5), (10, 2.5))]
+icon('save-check', *FLOPPY, line((5.4, 10.1), (7.3, 11.9), (10.7, 8.4)))
+icon('save-sync', *FLOPPY, dot(5.5, 10.3, 0.85), dot(8, 10.3, 0.85), dot(10.5, 10.3, 0.85))
+icon('save-dot', *FLOPPY, dot(8, 10.2, 1.6))
+icon('save-alert', *FLOPPY, line((8, 8), (8, 9.9)), dot(8, 11.8, 0.8))
+# the cover's buttons: upload a picture (a frame with an arrow out of it) and move the picture up / down
+icon('image-upload', path(('M', 9, 4.2), ('L', 3.6, 4.2), ('Q', 2, 4.2, 2, 5.8), ('L', 2, 12.2), ('Q', 2, 13.8, 3.6, 13.8), ('L', 10.6, 13.8), ('Q', 12.2, 13.8, 12.2, 12.2), ('L', 12.2, 9.5)),
+     line((2.6, 12.9), (5.4, 10), (7.4, 12), (8.6, 10.9), (11.6, 13.4)), circle(5.4, 7, 0.9), line((12.5, 7), (12.5, 1.9)), line((10.4, 4), (12.5, 1.9), (14.6, 4)))
+icon('arrows-vertical', line((8, 2.5), (8, 13.5)), line((5.2, 5.3), (8, 2.5), (10.8, 5.3)), line((5.2, 10.7), (8, 13.5), (10.8, 10.7)))
 icon('info', circle(8, 8, 6), line((8, 7.3), (8, 11)), dot(8, 5, 0.8))
 icon('alert', circle(8, 8, 6), line((8, 4.8), (8, 8.8)), dot(8, 11.1, 0.8))
 icon('globe', circle(8, 8, 6), line((2, 8), (14, 8)), path(('M', 8, 2), ('Q', 4.4, 8, 8, 14)), path(('M', 8, 2), ('Q', 11.6, 8, 8, 14)))
