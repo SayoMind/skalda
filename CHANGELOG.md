@@ -5,7 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
-## [Unreleased]
+## [0.5.1-alpha.1] - 2026-11-25
+
+Visual craft polish: natural Fluent 2 lighting, pixel-identical active-tab/page seam (`ΔRGB <= 1`), full-height covers with scrim plates, square left sheet corner, centred rail, floppy Save & icon cover buttons, unified 160 ms GPU overlay motion, and root `GEMINI.md`.
 
 ### Added
 - **Project rules (`GEMINI.md`).** Added root `GEMINI.md` documenting the `.NET 10 LTS` + `Windows App SDK 2.7.0` stack, strict layering, clean-room licensing, UI/icon/motion/localization standards, and Release verification gate.

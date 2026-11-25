@@ -22,7 +22,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 14. One title strip, seamless tab, rail sidebar, runnable code blocks, one icon set, pointer/hit-test fix (`v0.4.2-pre-alpha.7`) | ✅ Done (2026-11-24) |
 | 15. Alpha polish: active tab = page brush, right grid, page links and backlinks, heading spacing, springs (`v0.4.0-alpha.1`) | ✅ Done (2026-11-25) |
 | 16. Covers on tabs, session restore, Markdown import/export, sidebar footer plate, stable settings tests (`v0.5.0-alpha.1`) | ✅ Done (2026-11-25) |
-| 17. Natural light on tabs and sidebar, cover up to the tab, square sheet corner, centred rail, save / cover icons, one fast motion tempo (unreleased) | ✅ Done (2026-11-25) |
+| 17. Natural light on tabs and sidebar, cover up to the tab, square sheet corner, centred rail, save / cover icons, one fast motion tempo (`v0.5.1-alpha.1`) | ✅ Done (2026-11-25) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -64,9 +64,9 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
 
-## Stage 17 — Natural light, seamless cover, centred rail, one motion tempo, `GEMINI.md` ✅ (2026-11-25)
+## Stage 17 — Natural light, seamless cover, centred rail, one motion tempo, `GEMINI.md` (`v0.5.1-alpha.1`) ✅ (2026-11-25)
 
-No version bump and no GitHub release (local Release build, `dist/Kerno` publish, and commit on `main`).
+Published via `scripts/release-milestone.ps1` as pre-release `v0.5.1-alpha.1` on `SayoMind/kerno` (`main` pushed + `Kerno.Setup-v0.5.1-alpha.1-win-x64.exe`, `Kerno-v0.5.1-alpha.1-win-x64.zip`, `SHA256SUMS.txt`, and `Kerno.Setup.exe`).
 
 **0. Permanent project rules (`GEMINI.md`).** Created [GEMINI.md](GEMINI.md) at the repository root documenting the actual pinned stack (**.NET 10 LTS** `net10.0` / `net10.0-windows10.0.19041.0`, originally scoped for .NET 8+, + **Windows App SDK 2.7.0**, SQLite + FTS5, strictly no WebView2), pre/post-task doc workflow, permissive clean-room & zero-stub rules, UI/toolbar (`32`/`36 DIP` `ShellGrid`)/icon/theming/motion/12-language i18n standards, and the Release verification gate.
 
