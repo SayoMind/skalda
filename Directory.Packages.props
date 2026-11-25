@@ -4,6 +4,8 @@
   <ItemGroup Label="Core">
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageVersion Include="System.DirectoryServices.AccountManagement" Version="11.0.0" />
+    <PackageVersion Include="ClosedXML" Version="0.105.0" />
+    <PackageVersion Include="SixLabors.Fonts" Version="1.0.1" />
   </ItemGroup>
   <ItemGroup Label="UI">
     <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.0" />

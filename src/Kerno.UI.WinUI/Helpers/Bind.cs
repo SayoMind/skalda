@@ -12,6 +12,24 @@ namespace Kerno.UI.WinUI.Helpers;
 /// <summary>Pure functions used from x:Bind (instead of value converters).</summary>
 public static class Bind
 {
+    public static Brush ThemeBrush(string key, bool dark)
+    {
+        var theme = dark ? "Dark" : "Light";
+        var res = Application.Current.Resources;
+        if (TryThemeBrush(res, key, theme) is { } b) return b;
+        if (res.TryGetValue(key, out var fallback) && fallback is Brush fb) return fb;
+        return new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    }
+
+    private static Brush? TryThemeBrush(ResourceDictionary dict, string key, string theme)
+    {
+        if (dict.ThemeDictionaries.TryGetValue(theme, out var tdObj) && tdObj is ResourceDictionary td && td.TryGetValue(key, out var val) && val is Brush b)
+            return b;
+        for (var i = dict.MergedDictionaries.Count - 1; i >= 0; i--)
+            if (TryThemeBrush(dict.MergedDictionaries[i], key, theme) is { } mb) return mb;
+        return null;
+    }
+
     public static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Collapsed(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility VisibleIfText(string? value) => string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;

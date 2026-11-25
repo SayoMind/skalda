@@ -46,30 +46,46 @@
                     <ColumnDefinition Width="46" />
                     <ColumnDefinition Width="46" />
                 </Grid.ColumnDefinitions>
-                <h:CardGrid x:Name="BreadcrumbPlate" AutomationProperties.AutomationId="BreadcrumbPlate" h:Loc.AutomationName="page.breadcrumbs" HorizontalAlignment="Left" VerticalAlignment="Stretch" CornerRadius="8" Padding="3,0" BorderThickness="1"
-                        Visibility="{x:Bind h:Bind.Visible(Tab.HasBreadcrumbs), Mode=OneWay}" Margin="0,0,12,0">
-                <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
-                        <ItemsRepeater.Layout>
-                            <StackLayout Orientation="Horizontal" Spacing="2" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:BreadcrumbItem">
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Click="Breadcrumb_Click" Tag="{x:Bind PageId}" h:Toolbar.Kind="Subtle" MaxWidth="240"
-                                            AutomationProperties.Name="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}">
-                                        <!-- A Grid, not a StackPanel: only a constrained column lets a long title end in an ellipsis -->
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                            <TextBlock Text="{x:Bind Icon}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind Title}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
-                                        </Grid>
-                                    </Button>
-                                    <TextBlock Text="/" VerticalAlignment="Center" Margin="2,0" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind h:Bind.Visible(ShowSeparator)}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                </h:CardGrid>
+                <Grid Grid.Column="0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <h:CardGrid x:Name="BreadcrumbPlate" AutomationProperties.AutomationId="BreadcrumbPlate" h:Loc.AutomationName="page.breadcrumbs" HorizontalAlignment="Left" VerticalAlignment="Stretch" CornerRadius="8" Padding="3,0" BorderThickness="1"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.HasBreadcrumbs), Mode=OneWay}" Margin="0,0,12,0">
+                    <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Horizontal" Spacing="2" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BreadcrumbItem">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Click="Breadcrumb_Click" Tag="{x:Bind PageId}" h:Toolbar.Kind="Subtle" MaxWidth="240"
+                                                AutomationProperties.Name="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}">
+                                            <!-- A Grid, not a StackPanel: only a constrained column lets a long title end in an ellipsis -->
+                                            <Grid ColumnSpacing="6">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{x:Bind Icon}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Title}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                        <TextBlock Text="/" VerticalAlignment="Center" Margin="2,0" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind h:Bind.Visible(ShowSeparator)}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </h:CardGrid>
+                    <Button x:Name="SmbStatusBadge" Grid.Column="1" AutomationProperties.AutomationId="SmbStatusBadge"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.Main.IsSmbVault), Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind Tab.Main.StorageIndicatorTooltip, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind Tab.Main.StorageIndicatorText, Mode=OneWay}"
+                            Click="SmbStatusBadge_Click" h:Toolbar.Kind="Subtle" VerticalAlignment="Center" Padding="10,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind Tab.Main.StorageIndicatorText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
                     <!-- one plate behind the five actions; the buttons stay on the grid's columns (the plate reaches 1 DIP past them for its edge) -->
                     <h:CardGrid x:Name="PageActionsPlate" Grid.Column="1" Grid.ColumnSpan="5" AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
                                 CornerRadius="8" BorderThickness="1" Margin="-1,0" IsHitTestVisible="False" />
@@ -132,6 +148,10 @@
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem h:Loc.Text="md.export" AutomationProperties.AutomationId="PageExportMarkdown" Command="{x:Bind Tab.ExportMarkdownCommand, Mode=OneWay}">
                                     <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem h:Loc.Text="dbx.exportMenu" AutomationProperties.AutomationId="PageExportDatabase" Command="{x:Bind Tab.ExportDatabaseCommand, Mode=OneWay}"
+                                                Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}">
+                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="table" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutSubItem h:Loc.Text="page.export">
                                     <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="export" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>

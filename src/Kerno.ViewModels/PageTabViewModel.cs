@@ -492,6 +492,9 @@ public sealed partial class PageTabViewModel : ObservableObject
     /// <summary>Page menu → "Export to Markdown (.md)".</summary>
     [RelayCommand] private Task ExportMarkdown() => _main.ExportPageMarkdownAsync(PageId);
 
+    /// <summary>Database page menu → "Export database…".</summary>
+    [RelayCommand] private Task ExportDatabase() => IsDatabase ? _main.ExportDatabaseAsync(PageId) : Task.CompletedTask;
+
     [RelayCommand] private void ToggleFavorite() => _main.ToggleFavorite(PageId);
     [RelayCommand] private void Delete() => _main.DeletePage(PageId);
     [RelayCommand] private void OpenBreadcrumb(string pageId) => _main.OpenPage(pageId);

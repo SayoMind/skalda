@@ -42,6 +42,24 @@ public sealed class FakeDialogs : IDialogService
     public Task ShowProfileEditorAsync(Kerno.ViewModels.Identity.ProfileEditorViewModel editor) { ProfileEditorShown++; LastProfileEditor = editor; return Task.CompletedTask; }
     public string? PinResult { get; set; }
     public Task<string?> PromptPinAsync(string title) => Task.FromResult(PinResult);
+
+    public Kerno.Core.Databases.Transfer.DatabaseExportOptions? DatabaseExportResult { get; set; }
+    public Task<Kerno.Core.Databases.Transfer.DatabaseExportOptions?> ShowDatabaseExportAsync(string databaseTitle, bool canIncludeAttachments) =>
+        Task.FromResult(DatabaseExportResult);
+
+    public Kerno.Core.Databases.Transfer.DatabaseImportOptions? DatabaseImportMappingResult { get; set; }
+    public bool CancelDatabaseImport { get; set; }
+    public Kerno.ViewModels.Databases.DatabaseImportMappingViewModel? LastImportMappingVm { get; private set; }
+    public Task<Kerno.Core.Databases.Transfer.DatabaseImportOptions?> ShowDatabaseImportMappingAsync(Kerno.ViewModels.Databases.DatabaseImportMappingViewModel vm)
+    {
+        LastImportMappingVm = vm;
+        return Task.FromResult<Kerno.Core.Databases.Transfer.DatabaseImportOptions?>(
+            CancelDatabaseImport ? null : (DatabaseImportMappingResult ?? vm.BuildOptions()));
+    }
+
+    public Kerno.ViewModels.Storage.StorageWizardResult? StorageWizardResult { get; set; }
+    public Task<Kerno.ViewModels.Storage.StorageWizardResult?> ShowStorageWizardAsync(Kerno.ViewModels.Storage.StorageWizardViewModel vm) =>
+        Task.FromResult(StorageWizardResult);
 }
 
 /// <summary>A main view model over a fresh temp vault and settings folder.</summary>

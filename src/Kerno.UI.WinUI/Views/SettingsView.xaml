@@ -376,17 +376,36 @@
                             <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsStorage), Mode=OneWay}">
                                 <StackPanel Spacing="4">
                                     <TextBlock h:Loc.Text="sto.vault" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock AutomationProperties.AutomationId="StorageKindText" Text="{x:Bind Vm.StorageKindLabel, Mode=OneWay}"
+                                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <TextBlock AutomationProperties.AutomationId="VaultPathText" Text="{x:Bind Vm.VaultPath, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <StackPanel Spacing="2" Margin="0,4,0,0" Visibility="{x:Bind h:Bind.Visible(Vm.HasStorageCachePath), Mode=OneWay}">
+                                        <TextBlock h:Loc.Text="sto.cachePath" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock AutomationProperties.AutomationId="StorageCachePathText" Text="{x:Bind Vm.StorageCachePath, Mode=OneWay}"
+                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button AutomationProperties.AutomationId="OpenVaultFolderButton" Command="{x:Bind Vm.OpenVaultFolderCommand}" h:Loc.AutomationName="sto.openFolder">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" />
-                                            <TextBlock h:Loc.Text="sto.openFolder" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button AutomationProperties.AutomationId="SettingsOpenVault" h:Loc.Content="sto.openVault" Command="{x:Bind Vm.Main.OpenVaultCommand}" />
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button AutomationProperties.AutomationId="OpenVaultFolderButton" Command="{x:Bind Vm.OpenVaultFolderCommand}" h:Loc.AutomationName="sto.openFolder">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" />
+                                                <TextBlock h:Loc.Text="sto.openFolder" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button AutomationProperties.AutomationId="SettingsOpenVault" h:Loc.Content="sto.openVault" Command="{x:Bind Vm.Main.OpenVaultCommand}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button AutomationProperties.AutomationId="StorageWizardButton" Command="{x:Bind Vm.OpenStorageWizardCommand}" h:Loc.AutomationName="smb.wiz.open">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
+                                                <TextBlock h:Loc.Text="smb.wiz.open" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button AutomationProperties.AutomationId="SyncSmbNowButton" h:Loc.Content="smb.syncNow" Command="{x:Bind Vm.SyncSmbNowCommand}"
+                                                Visibility="{x:Bind h:Bind.Visible(Vm.IsSmbVault), Mode=OneWay}" />
+                                    </StackPanel>
                                 </StackPanel>
                                 <TextBlock AutomationProperties.AutomationId="StorageNoticeText" Text="{x:Bind Vm.StorageNotice, Mode=OneWay}" TextWrapping="Wrap"
                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind h:Bind.VisibleIfText(Vm.StorageNotice), Mode=OneWay}" />
@@ -396,6 +415,8 @@
                                         <TextBlock h:Loc.Text="sto.status" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                         <TextBlock x:Name="StorageStatusText" AutomationProperties.AutomationId="StorageStatusText" Text="{x:Bind Vm.StorageStatus, Mode=OneWay}"
                                                    TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock AutomationProperties.AutomationId="StorageChunkSummary" Text="{x:Bind Vm.StorageChunkSummary, Mode=OneWay}"
+                                                   TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                 </Border>
                                 <StackPanel Spacing="2" Visibility="{x:Bind h:Bind.Visible(Vm.HasRecentVaults), Mode=OneWay}">
@@ -414,6 +435,23 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button AutomationProperties.AutomationId="SettingsImport" h:Loc.Content="shell.import" Command="{x:Bind Vm.Main.ImportCommand}" />
                                     <Button AutomationProperties.AutomationId="SettingsImportFolder" h:Loc.Content="shell.importFolder" Command="{x:Bind Vm.Main.ImportFolderCommand}" />
+                                </StackPanel>
+                                <!-- Standalone databases: import / export single tables (.kernodb.zip, Notion .zip, CSV, JSON, Excel) -->
+                                <TextBlock h:Loc.Text="dbx.settingsTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
+                                <TextBlock h:Loc.Text="dbx.settingsDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button AutomationProperties.AutomationId="SettingsImportDatabaseButton" Command="{x:Bind Vm.ImportDatabaseCommand}" h:Loc.AutomationName="dbx.importMenu">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <PathIcon h:Icons.Name="upload" Width="16" Height="16" VerticalAlignment="Center" />
+                                            <TextBlock h:Loc.Text="dbx.importMenu" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button AutomationProperties.AutomationId="SettingsExportDatabaseButton" Command="{x:Bind Vm.ExportDatabaseCommand}" h:Loc.AutomationName="dbx.exportMenu">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <PathIcon h:Icons.Name="export" Width="16" Height="16" VerticalAlignment="Center" />
+                                            <TextBlock h:Loc.Text="dbx.exportMenu" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                                 <!-- Markdown: import notes (files or a folder tree) and export the whole workspace as .md files -->
                                 <TextBlock h:Loc.Text="sto.markdown" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />

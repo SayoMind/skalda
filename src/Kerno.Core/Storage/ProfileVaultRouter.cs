@@ -41,7 +41,7 @@ public sealed class ProfileVaultRouter
         _registryPath = registryPath;
         _registry = Load();
         // the legacy vault is fixed the first time: later "last vault" changes must not move it
-        _registry.LegacyVault ??= Path.GetFullPath(legacyVault);
+        _registry.LegacyVault ??= StoragePathHelper.Normalize(legacyVault);
         LegacyVault = _registry.LegacyVault;
     }
 
@@ -104,12 +104,13 @@ public sealed class ProfileVaultRouter
         return path;
     }
 
-    /// <summary>Remembers a folder the person opened by hand as their vault.</summary>
+    /// <summary>Remembers a folder (or SMB share path) the person opened by hand as their vault.</summary>
     public void Bind(UserProfile? profile, string vaultPath)
     {
         var key = KeyFor(profile);
-        _registry.Vaults[key] = Path.GetFullPath(vaultPath);
-        if (key != GuestKey && _registry.LegacyOwner is null && string.Equals(Path.GetFullPath(vaultPath), LegacyVault, StringComparison.OrdinalIgnoreCase))
+        var normalized = StoragePathHelper.Normalize(vaultPath);
+        _registry.Vaults[key] = normalized;
+        if (key != GuestKey && _registry.LegacyOwner is null && string.Equals(normalized, LegacyVault, StringComparison.OrdinalIgnoreCase))
             _registry.LegacyOwner = key;
         Save();
     }

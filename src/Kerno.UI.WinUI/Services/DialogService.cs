@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using Kerno.Core.Databases.Transfer;
 using Kerno.Core.Diagnostics;
 using Kerno.Core.Localization;
 using Kerno.ViewModels;
+using Kerno.ViewModels.Databases;
+using Kerno.ViewModels.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -286,5 +289,80 @@ internal sealed class DialogService : IDialogService
         package.SetText(text);
         Clipboard.SetContent(package);
         Clipboard.Flush();
+    }
+
+    public async Task<DatabaseExportOptions?> ShowDatabaseExportAsync(string databaseTitle, bool canIncludeAttachments)
+    {
+        var view = new Views.DatabaseExportDialogView(databaseTitle, canIncludeAttachments);
+        var dialog = Dialog(L.T("dbx.exportTitle"), view, L.T("dbx.exportBtn"));
+        var result = await Show(dialog);
+        return result == ContentDialogResult.Primary ? view.BuildOptions() : null;
+    }
+
+    public async Task<DatabaseImportOptions?> ShowDatabaseImportMappingAsync(DatabaseImportMappingViewModel vm)
+    {
+        var view = new Views.DatabaseImportMappingView(vm);
+        var dialog = Dialog(L.T("dbx.importTitle"), view, L.T("dbx.importBtn"));
+        dialog.Resources["ContentDialogMaxWidth"] = 760.0;
+        dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(vm.DatabaseTitle);
+        void OnChanged(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(DatabaseImportMappingViewModel.DatabaseTitle) or "")
+                dialog.DispatcherQueue.TryEnqueue(() => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(vm.DatabaseTitle));
+        }
+        vm.PropertyChanged += OnChanged;
+        try
+        {
+            var result = await Show(dialog);
+            return result == ContentDialogResult.Primary ? vm.BuildOptions() : null;
+        }
+        finally
+        {
+            vm.PropertyChanged -= OnChanged;
+        }
+    }
+
+    public async Task<StorageWizardResult?> ShowStorageWizardAsync(StorageWizardViewModel vm)
+    {
+        var view = new Views.StorageWizardView(vm);
+        var dialog = Dialog(L.T("smb.wiz.title"), view, vm.ActionLabel);
+        dialog.Resources["ContentDialogMaxWidth"] = 600.0;
+        dialog.IsPrimaryButtonEnabled = vm.CanRun;
+        void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            dialog.DispatcherQueue.TryEnqueue(() =>
+            {
+                dialog.PrimaryButtonText = vm.ActionLabel;
+                dialog.IsPrimaryButtonEnabled = vm.CanRun;
+            });
+        }
+        vm.PropertyChanged += OnChanged;
+        dialog.Closing += (_, e) =>
+        {
+            if (vm.IsBusy && e.Result != ContentDialogResult.Primary)
+                e.Cancel = true;
+        };
+        dialog.PrimaryButtonClick += async (_, e) =>
+        {
+            var def = e.GetDeferral();
+            try
+            {
+                if (!await vm.ExecuteAsync())
+                    e.Cancel = true;
+            }
+            finally
+            {
+                def.Complete();
+            }
+        };
+        try
+        {
+            var result = await Show(dialog);
+            return result == ContentDialogResult.Primary ? vm.CompletedResult : null;
+        }
+        finally
+        {
+            vm.PropertyChanged -= OnChanged;
+        }
     }
 }

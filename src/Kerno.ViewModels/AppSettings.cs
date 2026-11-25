@@ -34,17 +34,36 @@ public sealed class AppSettings
     [JsonPropertyName("emojiSkinTone")] public int EmojiSkinTone { get; set; }
     /// <summary>Per-vault UI state, keyed by vault id.</summary>
     [JsonPropertyName("vaults")] public Dictionary<string, VaultUiState> Vaults { get; set; } = [];
+    /// <summary>Known SMB / network share vaults and their saved credential mode (passwords stay in Windows Credential Manager).</summary>
+    [JsonPropertyName("smbVaults")] public List<SmbVaultBinding> SmbVaults { get; set; } = [];
 
     public const int MaxRecentVaults = 10;
 
     public void RememberVault(string path)
     {
-        path = Path.GetFullPath(path);
+        path = Kerno.Core.Storage.StoragePathHelper.Normalize(path);
         RecentVaults.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
         RecentVaults.Insert(0, path);
         if (RecentVaults.Count > MaxRecentVaults) RecentVaults.RemoveRange(MaxRecentVaults, RecentVaults.Count - MaxRecentVaults);
         LastVault = path;
     }
+
+    public void RememberSmbVault(string path, Kerno.Core.Storage.SmbCredentialMode credentialMode, string? username)
+    {
+        path = Kerno.Core.Storage.StoragePathHelper.Normalize(path);
+        SmbVaults.RemoveAll(s => string.Equals(s.Path, path, StringComparison.OrdinalIgnoreCase));
+        SmbVaults.Insert(0, new SmbVaultBinding
+        {
+            Path = path,
+            CredentialMode = credentialMode,
+            Username = string.IsNullOrWhiteSpace(username) ? null : username.Trim(),
+        });
+    }
+
+    public SmbVaultBinding? FindSmbVault(string? path) =>
+        string.IsNullOrWhiteSpace(path)
+            ? null
+            : SmbVaults.FirstOrDefault(s => string.Equals(s.Path, Kerno.Core.Storage.StoragePathHelper.Normalize(path), StringComparison.OrdinalIgnoreCase));
 
     public VaultUiState StateFor(string vaultId)
     {
@@ -142,6 +161,13 @@ public sealed class AiSettings
     [JsonPropertyName("endpoint")] public string Endpoint { get; set; } = "";
     [JsonPropertyName("model")] public string Model { get; set; } = "";
     [JsonPropertyName("sendContent")] public bool SendContent { get; set; }
+}
+
+public sealed class SmbVaultBinding
+{
+    [JsonPropertyName("path")] public string Path { get; set; } = "";
+    [JsonPropertyName("credentialMode")] public Kerno.Core.Storage.SmbCredentialMode CredentialMode { get; set; } = Kerno.Core.Storage.SmbCredentialMode.CurrentSession;
+    [JsonPropertyName("username")] public string? Username { get; set; }
 }
 
 public sealed class VaultUiState

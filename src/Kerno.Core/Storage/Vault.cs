@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kerno.Core.Storage.Smb;
 using Microsoft.Data.Sqlite;
 
 namespace Kerno.Core.Storage;
@@ -12,7 +13,8 @@ public sealed record VaultInfo(
 
 /// <summary>
 /// An open vault folder: <c>kerno.db</c> (WAL, foreign keys on), <c>vault.json</c> and <c>assets/</c>.
-/// Holds one SQLite connection. Not thread-safe: use it from one thread (the UI thread).
+/// Holds one SQLite connection over <see cref="IWorkspaceStorageProvider.LocalWorkingRoot"/>.
+/// Not thread-safe: use it from one thread (the UI thread).
 /// </summary>
 public sealed class Vault : IDisposable
 {
@@ -21,20 +23,23 @@ public sealed class Vault : IDisposable
     public const string AssetsDirName = "assets";
     public const int CurrentFormatVersion = 1;
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private int _txDepth;
     private bool _txFailed;
 
-    public string Root { get; }
+    public IWorkspaceStorageProvider StorageProvider { get; }
+    /// <summary>Local directory where SQLite <c>kerno.db</c> and working assets live.</summary>
+    public string Root => StorageProvider.LocalWorkingRoot;
+    /// <summary>Logical vault location (local folder or SMB network share path).</summary>
+    public string Location => StorageProvider.VaultRoot;
     public VaultInfo Info { get; }
     public string DbPath => Path.Combine(Root, DbFileName);
     public string AssetsDir => Path.Combine(Root, AssetsDirName);
     public IClock Clock { get; }
     internal SqliteConnection Connection { get; }
 
-    private Vault(string root, VaultInfo info, IClock clock)
+    private Vault(IWorkspaceStorageProvider storageProvider, VaultInfo info, IClock clock)
     {
-        Root = root;
+        StorageProvider = storageProvider;
         Info = info;
         Clock = clock;
         Directory.CreateDirectory(AssetsDir);
@@ -66,37 +71,63 @@ public sealed class Vault : IDisposable
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Kerno", "Default");
 
-    public static bool Exists(string root) => File.Exists(Path.Combine(root, InfoFileName));
-
-    /// <summary>Creates a new vault in an empty (or missing) folder.</summary>
-    public static Vault Create(string root, string name, IClock? clock = null)
+    public static bool Exists(string root)
     {
-        root = Path.GetFullPath(root);
-        if (Exists(root)) throw new IOException($"A vault already exists at '{root}'.");
-        if (Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any())
-            throw new IOException($"The folder '{root}' is not empty.");
-        Directory.CreateDirectory(root);
-        var info = new VaultInfo(CurrentFormatVersion, name, Ids.New());
-        File.WriteAllText(Path.Combine(root, InfoFileName), JsonSerializer.Serialize(info, JsonOptions));
-        return new Vault(root, info, clock ?? SystemClock.Instance);
+        if (string.IsNullOrWhiteSpace(root)) return false;
+        if (File.Exists(Path.Combine(root, InfoFileName))) return true;
+        if (StoragePathHelper.IsNetworkOrUncPath(root))
+        {
+            var cache = SmbCacheLayout.GetCacheDirectory(root);
+            return File.Exists(Path.Combine(cache, InfoFileName)) && File.Exists(Path.Combine(cache, DbFileName));
+        }
+        return false;
     }
 
-    public static Vault Open(string root, IClock? clock = null)
+    /// <summary>Creates a new local vault in an empty (or missing) folder.</summary>
+    public static Vault Create(string root, string name, IClock? clock = null) =>
+        Create(new LocalDiskStorageProvider(root, clock), name, clock);
+
+    /// <summary>Creates a new vault using the supplied <see cref="IWorkspaceStorageProvider"/>.</summary>
+    public static Vault Create(IWorkspaceStorageProvider provider, string name, IClock? clock = null)
     {
-        root = Path.GetFullPath(root);
-        var infoPath = Path.Combine(root, InfoFileName);
-        if (!File.Exists(infoPath)) throw new VaultFormatException($"'{root}' is not a Kerno vault (no {InfoFileName}).");
-        VaultInfo? info;
-        try { info = JsonSerializer.Deserialize<VaultInfo>(File.ReadAllText(infoPath)); }
-        catch (JsonException ex) { throw new VaultFormatException($"{InfoFileName} is corrupt.", ex); }
-        if (info is null || string.IsNullOrEmpty(info.Id)) throw new VaultFormatException($"{InfoFileName} is corrupt.");
-        if (info.FormatVersion > CurrentFormatVersion)
-            throw new VaultFormatException($"Vault format {info.FormatVersion} is newer than this version of Kerno supports.");
-        return new Vault(root, info, clock ?? SystemClock.Instance);
+        var info = provider.PrepareOpen(createIfMissing: true, newVaultName: name);
+        try
+        {
+            var vault = new Vault(provider, info, clock ?? SystemClock.Instance);
+            // Push initial migrated schema to remote providers (e.g. SMB) on creation.
+            if (provider.Kind == StorageLocationKind.SmbNetwork)
+                provider.FlushAndSync(vault.Connection, releaseLock: false);
+            return vault;
+        }
+        catch
+        {
+            provider.Dispose();
+            throw;
+        }
+    }
+
+    public static Vault Open(string root, IClock? clock = null) =>
+        Open(new LocalDiskStorageProvider(root, clock), clock);
+
+    public static Vault Open(IWorkspaceStorageProvider provider, IClock? clock = null)
+    {
+        var info = provider.PrepareOpen(createIfMissing: false);
+        try
+        {
+            return new Vault(provider, info, clock ?? SystemClock.Instance);
+        }
+        catch
+        {
+            provider.Dispose();
+            throw;
+        }
     }
 
     public static Vault OpenOrCreate(string root, string name, IClock? clock = null) =>
-        Exists(root) ? Open(root, clock) : Create(root, name, clock);
+        OpenOrCreate(new LocalDiskStorageProvider(root, clock), name, clock);
+
+    public static Vault OpenOrCreate(IWorkspaceStorageProvider provider, string name, IClock? clock = null) =>
+        provider.VaultExists() ? Open(provider, clock) : Create(provider, name, clock);
 
     public int SchemaVersion => Convert.ToInt32(Connection.Scalar("PRAGMA user_version"));
 
@@ -133,9 +164,16 @@ public sealed class Vault : IDisposable
 
     public void InTransaction(Action work) => InTransaction(() => { work(); return 0; });
 
+    /// <summary>Takes a fast local snapshot on the owning thread and syncs off-thread with the active storage provider.</summary>
+    public Task<StorageSyncState> SyncAsync(CancellationToken ct = default) =>
+        StorageProvider.SyncAsync(stage => SmbNetworkStorageProvider.CaptureDatabaseSnapshot(Connection, stage), ct);
+
     public void Dispose()
     {
-        try { Connection.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); } catch (SqliteException) { }
+        try { StorageProvider.FlushAndSync(Connection, releaseLock: true); }
+        catch (SqliteException) { }
+        catch (IOException) { }
         Connection.Dispose();
+        StorageProvider.Dispose();
     }
 }

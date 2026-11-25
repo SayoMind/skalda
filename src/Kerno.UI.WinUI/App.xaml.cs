@@ -102,6 +102,7 @@ public partial class App : Application
     }
 
     private UserVaultResolver _resolver = null!;
+    private readonly Services.WindowsSmbConnector _smbConnector = new();
 
     private Kerno.Core.Identity.IdentityService NewIdentity() => new(
         Path.Combine(Path.GetDirectoryName(_resolver.GlobalStore.Path)!, "profiles.json"), new DpapiSecretProtector(), new WindowsDomainProvider());
@@ -129,19 +130,19 @@ public partial class App : Application
         Workspace ws;
         try
         {
-            ws = VaultLauncher.Open(vaultPath, _settings, seedDemo: !_options.NoDemo);
+            ws = VaultLauncher.Open(vaultPath, _settings, seedDemo: !_options.NoDemo, smbConnector: _smbConnector);
         }
         catch (Exception ex) when (ex is VaultFormatException or IOException or UnauthorizedAccessException or SqliteException)
         {
             Log.Error($"Could not open the vault {vaultPath}", ex);
             var fallback = _resolver.Router.ResolveKey(userKey);
-            if (string.Equals(Path.GetFullPath(vaultPath), Path.GetFullPath(fallback), StringComparison.OrdinalIgnoreCase)) throw;
+            if (string.Equals(Kerno.Core.Storage.StoragePathHelper.Normalize(vaultPath), Kerno.Core.Storage.StoragePathHelper.Normalize(fallback), StringComparison.OrdinalIgnoreCase)) throw;
             error = L.T("error.openVault", vaultPath, ex.Message);
-            ws = VaultLauncher.Open(fallback, _settings, seedDemo: !_options.NoDemo);
+            ws = VaultLauncher.Open(fallback, _settings, seedDemo: !_options.NoDemo, smbConnector: _smbConnector);
         }
 
         var dialogs = new DialogService();
-        var vm = new MainViewModel(ws, _settings, _store, dialogs, _loc, identity);
+        var vm = new MainViewModel(ws, _settings, _store, dialogs, _loc, identity, smbConnector: _smbConnector);
         if (error is not null) vm.ShowError(error);
         vm.VaultSwitchRequested += (_, path) =>
         {
@@ -164,7 +165,7 @@ public partial class App : Application
     {
         var target = _resolver.For(identity.Current);
         Log.Info($"Signed-in user changed to {target.Key}");
-        if (string.Equals(Path.GetFullPath(target.VaultPath), Path.GetFullPath(vm.VaultPath), StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Kerno.Core.Storage.StoragePathHelper.Normalize(target.VaultPath), Kerno.Core.Storage.StoragePathHelper.Normalize(vm.VaultPath), StringComparison.OrdinalIgnoreCase))
         {
             _store = target.Store;
             vm.UseSettingsStore(target.Store);

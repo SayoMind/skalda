@@ -232,6 +232,35 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The storage diagnostics (moved here from the sidebar): "Local storage ready · SQLite x · FTS5 on".</summary>
     public string StorageStatus => _main.StorageStatus;
 
+    public bool IsSmbVault => _main.IsSmbVault;
+    public bool IsOfflineCache => _main.IsOfflineCache;
+    public string StorageKindLabel => _main.IsSmbVault ? _loc["sto.kindSmb"] : _loc["sto.kindLocal"];
+    public string StorageCachePath => _main.StorageCachePath;
+    public bool HasStorageCachePath => _main.IsSmbVault && !string.IsNullOrWhiteSpace(_main.StorageCachePath);
+    public string StorageSyncBadge => _main.StorageIndicatorText;
+    public string StorageChunkSummary
+    {
+        get
+        {
+            var assets = _main.Workspace.Assets.List();
+            var indexed = assets.Count(a => _main.Workspace.Assets.GetChunkManifest(a.Hash) is not null);
+            return _loc.Get("sto.chunkSummary", indexed, assets.Count);
+        }
+    }
+
+    internal void NotifyStorageChanged()
+    {
+        OnPropertyChanged(nameof(VaultPath));
+        OnPropertyChanged(nameof(StorageStatus));
+        OnPropertyChanged(nameof(IsSmbVault));
+        OnPropertyChanged(nameof(IsOfflineCache));
+        OnPropertyChanged(nameof(StorageKindLabel));
+        OnPropertyChanged(nameof(StorageCachePath));
+        OnPropertyChanged(nameof(HasStorageCachePath));
+        OnPropertyChanged(nameof(StorageSyncBadge));
+        OnPropertyChanged(nameof(StorageChunkSummary));
+    }
+
     /// <summary>Result of "Open database folder" when it could not open (the folder is gone, or Explorer failed).</summary>
     [ObservableProperty] public partial string? StorageNotice { get; set; }
 
@@ -244,6 +273,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         try { _main.Dialogs.OpenFolder(path); StorageNotice = null; }
         catch (InvalidOperationException ex) { StorageNotice = ex.Message; }
     }
+
+    [RelayCommand]
+    private Task OpenStorageWizard() => _main.OpenStorageWizardAsync();
+
+    [RelayCommand]
+    private Task SyncSmbNow() => _main.SyncSmbNowAsync();
+
+    [RelayCommand]
+    private Task ImportDatabase() => _main.ImportDatabaseAsync();
+
+    [RelayCommand]
+    private Task ExportDatabase() => _main.ExportAnyDatabaseAsync();
 
     public IReadOnlyList<string> RecentVaults => _main.RecentVaults;
     public bool HasRecentVaults => _main.RecentVaults.Count > 1;

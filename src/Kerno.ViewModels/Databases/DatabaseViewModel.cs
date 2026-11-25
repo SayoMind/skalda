@@ -755,6 +755,12 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     public void OpenRow(string rowId) => _main.OpenPage(rowId);
 
+    [RelayCommand]
+    public Task ExportDatabase() => _main.ExportDatabaseAsync(DatabaseId);
+
+    [RelayCommand]
+    public Task ImportDatabase() => _main.ImportDatabaseAsync();
+
     public void DeleteRows(IEnumerable<string> rowIds)
     {
         var ops = rowIds.Where(id => _main.Workspace.Blocks.Get(id) is not null).Select(id => (Operation)new DeleteBlock(id)).ToList();

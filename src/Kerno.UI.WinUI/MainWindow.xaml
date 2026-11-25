@@ -136,6 +136,10 @@
                                         <MenuFlyoutItem h:Loc.Text="db.view.gallery" AutomationProperties.AutomationId="NewMenu_gallery" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="gallery" />
                                         <MenuFlyoutItem h:Loc.Text="db.view.list" AutomationProperties.AutomationId="NewMenu_list" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="list" />
                                         <MenuFlyoutItem h:Loc.Text="db.view.timeline" AutomationProperties.AutomationId="NewMenu_timeline" Command="{x:Bind ViewModel.NewDatabaseCommand}" CommandParameter="timeline" />
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem h:Loc.Text="dbx.importMenu" AutomationProperties.AutomationId="NewMenu_ImportDatabase" Command="{x:Bind ViewModel.ImportDatabaseCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="upload" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
                                     </MenuFlyoutSubItem>
                                     <MenuFlyoutItem h:Loc.Text="new.fromTemplate" AutomationProperties.AutomationId="NewMenu_Template" Command="{x:Bind ViewModel.NewFromTemplateCommand}">
                                         <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="templates" Width="16" Height="16" /></MenuFlyoutItem.Icon>

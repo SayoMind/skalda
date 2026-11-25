@@ -3,14 +3,17 @@ using Kerno.Core.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kerno.Core;
+using Kerno.Core.Databases.Transfer;
 using Kerno.Core.Editing;
 using Kerno.Core.Identity;
+using Kerno.ViewModels.Databases;
 using Kerno.ViewModels.Identity;
 using Kerno.Core.Model;
 using Kerno.Core.Ordering;
 using Kerno.Core.Storage;
 using Kerno.ViewModels.Layout;
 using Kerno.ViewModels.Settings;
+using Kerno.ViewModels.Storage;
 
 namespace Kerno.ViewModels;
 
@@ -22,6 +25,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private SettingsStore _store;
     private readonly VaultUiState _state;
     private readonly List<string> _recent;
+    private readonly ISmbSessionConnector _smbConnector;
+    private readonly SynchronizationContext? _uiSyncContext;
+    private System.Threading.Timer? _smbHeartbeatTimer;
+    private int _smbSyncInFlight;
+    private int _smbSyncPending;
     private bool _initializing = true; // property setters in the constructor must not save half-built state
 
     private readonly ILocalizationService _loc;
@@ -35,9 +43,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public static readonly TimeSpan SessionSaveDelay = TimeSpan.FromMilliseconds(600);
 
     public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null, IIdentityService? identity = null,
-        Kerno.Core.Saving.ISaveScheduler? saveScheduler = null)
+        Kerno.Core.Saving.ISaveScheduler? saveScheduler = null, ISmbSessionConnector? smbConnector = null)
     {
         _loc = loc ?? L.Service;
+        _smbConnector = smbConnector ?? NullSmbSessionConnector.Instance;
+        _uiSyncContext = SynchronizationContext.Current;
         var scheduler = saveScheduler ?? SyncContextSaveScheduler.ForCurrentThread();
         AutoSave = new Kerno.Core.Saving.AutoSaveCoordinator(scheduler);
         _sessionStore = Kerno.Core.Session.SessionStateStore.NextTo(store.Path);
@@ -65,6 +75,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsSidebarOpen = !settings.SidebarCollapsed;
         _caps = SqliteCapabilities.Probe();
         StorageStatus = StorageStatusText();
+        Workspace.Vault.StorageProvider.StatusChanged += OnStorageProviderStatusChanged;
+        if (IsSmbVault)
+        {
+            _smbHeartbeatTimer = new System.Threading.Timer(_ => RunSmbHeartbeat(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+        }
         _loc.LanguageChanged += OnLanguageChanged;
 
         Workspace.Changed += OnWorkspaceChanged;
@@ -95,9 +110,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<string> RecentVaults => _settings.RecentVaults;
     public IReadOnlyList<string> RecentPages => _recent;
     public string VaultName => Workspace.Vault.Info.Name;
-    public string VaultPath => Workspace.Vault.Root;
+    public string VaultPath => Workspace.Vault.Location;
     public SettingsViewModel Settings { get; }
     public AdaptiveLayoutManager Layout { get; } = new();
+
+    public StorageStatusSnapshot StorageSnapshot => Workspace.Vault.StorageProvider.Status;
+    public bool IsSmbVault => StorageSnapshot.Kind == StorageLocationKind.SmbNetwork;
+    public bool IsOfflineCache => StorageSnapshot.SyncState == StorageSyncState.OfflineCache;
+    public bool IsSyncConflict => StorageSnapshot.SyncState == StorageSyncState.Conflict;
+    public bool CanTransferTableAttachments => Workspace.Vault.StorageProvider.SupportsTableAttachmentTransfer;
+    public string StorageCachePath => IsSmbVault ? Workspace.Vault.Root : "";
+
+    public string StorageIndicatorText => StorageSnapshot.SyncState switch
+    {
+        StorageSyncState.OfflineCache => L.T("smb.badge.offline"),
+        StorageSyncState.Syncing => L.T("smb.badge.syncing"),
+        StorageSyncState.Conflict => L.T("smb.badge.conflict"),
+        StorageSyncState.Error => L.T("smb.badge.error"),
+        StorageSyncState.Synced => L.T("smb.badge.synced"),
+        _ => "",
+    };
+
+    public string StorageIndicatorTooltip
+    {
+        get
+        {
+            if (!IsSmbVault) return StorageStatus;
+            var s = StorageSnapshot;
+            var synced = s.LastSyncedUtc is { } t ? L.T("smb.lastSynced", _loc.FormatDate(t.ToLocalTime().DateTime, DateStyle.DateTime)) : L.T("smb.notSyncedYet");
+            var detail = string.IsNullOrWhiteSpace(s.Detail) ? "" : $"\n{s.Detail}";
+            return $"{StorageIndicatorText}\n{s.DisplayLocation}\n{synced}{detail}";
+        }
+    }
 
     /// <summary>The current layout (bound by views so they adapt to the window).</summary>
     [ObservableProperty] public partial LayoutMetrics Metrics { get; set; } = new AdaptiveLayoutManager().Current;
@@ -112,9 +156,102 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (var t in Tabs) t.NotifyThemeChanged();
     }
 
-    private string StorageStatusText() => _caps.IsSupported
-        ? L.T("status.storageReady", _caps.SqliteVersion, _caps.HasFts5 ? L.T("common.on") : L.T("common.off"))
-        : L.T("status.storageUnavailable", _caps.Error);
+    private string StorageStatusText()
+    {
+        if (!_caps.IsSupported) return L.T("status.storageUnavailable", _caps.Error);
+        var baseText = L.T("status.storageReady", _caps.SqliteVersion, _caps.HasFts5 ? L.T("common.on") : L.T("common.off"));
+        if (IsSmbVault) return $"{baseText} · {StorageIndicatorText}";
+        return baseText;
+    }
+
+    private void OnStorageProviderStatusChanged(object? sender, StorageStatusSnapshot snapshot)
+    {
+        void Notify()
+        {
+            if (_disposed) return;
+            StorageStatus = StorageStatusText();
+            OnPropertyChanged(nameof(StorageSnapshot));
+            OnPropertyChanged(nameof(IsSmbVault));
+            OnPropertyChanged(nameof(IsOfflineCache));
+            OnPropertyChanged(nameof(IsSyncConflict));
+            OnPropertyChanged(nameof(CanTransferTableAttachments));
+            OnPropertyChanged(nameof(StorageIndicatorText));
+            OnPropertyChanged(nameof(StorageIndicatorTooltip));
+            Settings.NotifyStorageChanged();
+        }
+
+        if (_uiSyncContext is not null && SynchronizationContext.Current != _uiSyncContext)
+            _uiSyncContext.Post(_ => Notify(), null);
+        else
+            Notify();
+    }
+
+    private void RunSmbHeartbeat()
+    {
+        if (_disposed || !IsSmbVault) return;
+        try { Workspace.Vault.StorageProvider.Heartbeat(); }
+        catch (Exception ex) { Kerno.Core.Diagnostics.Log.Warning("SMB heartbeat error", ex); }
+    }
+
+    private void QueueBackgroundSmbSync()
+    {
+        if (_disposed || !IsSmbVault) return;
+        if (Interlocked.Exchange(ref _smbSyncInFlight, 1) == 1)
+        {
+            Interlocked.Exchange(ref _smbSyncPending, 1);
+            return;
+        }
+        _ = RunQueuedSmbSyncAsync();
+    }
+
+    private async Task RunQueuedSmbSyncAsync()
+    {
+        try
+        {
+            while (!_disposed)
+            {
+                Interlocked.Exchange(ref _smbSyncPending, 0);
+                await Workspace.Vault.SyncAsync();
+                if (Interlocked.Exchange(ref _smbSyncPending, 0) == 0) break;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Kerno.Core.Diagnostics.Log.Warning("Background SMB sync error", ex);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _smbSyncInFlight, 0);
+            if (!_disposed && Interlocked.Exchange(ref _smbSyncPending, 0) == 1)
+                QueueBackgroundSmbSync();
+        }
+    }
+
+    [RelayCommand]
+    public async Task SyncSmbNowAsync()
+    {
+        if (_disposed || !IsSmbVault) return;
+        AutoSave.FlushNow("manual smb sync");
+        FlushAllEditors();
+        await Workspace.Vault.SyncAsync();
+        OnStorageProviderStatusChanged(this, StorageSnapshot);
+    }
+
+    [RelayCommand]
+    public async Task OpenStorageWizardAsync()
+    {
+        var wiz = new StorageWizardViewModel(this, _smbConnector);
+        var result = await Dialogs.ShowStorageWizardAsync(wiz);
+        if (result is null) return;
+
+        AutoSave.FlushNow("storage wizard");
+        FlushAllEditors();
+        if (result.TargetKind == StorageLocationKind.SmbNetwork)
+            _settings.RememberSmbVault(result.TargetPath, result.CredentialMode, result.Username);
+        SaveSettings();
+        SaveSessionNow();
+        VaultSwitchRequested?.Invoke(this, result.TargetPath);
+    }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNoTabs))] public partial PageTabViewModel? SelectedTab { get; set; }
     [ObservableProperty] public partial string Theme { get; set; }
@@ -781,6 +918,142 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    public static readonly string[] DatabaseImportExtensions = [".zip", ".csv", ".json", ".xlsx"];
+
+    /// <summary>Imports a standalone database (.kernodb.zip, Notion .zip, CSV, JSON, .xlsx) with an interactive column mapping dialog.</summary>
+    [RelayCommand]
+    public async Task<string?> ImportDatabaseAsync(string? parentId = null)
+    {
+        var path = await Dialogs.PickFileAsync(L.T("dbx.pickImportTitle"), DatabaseImportExtensions);
+        if (path is null) return null;
+        return await ImportDatabaseFromFileAsync(path, parentId);
+    }
+
+    public async Task<string?> ImportDatabaseFromFileAsync(string path, string? parentId = null)
+    {
+        FlushAllEditors();
+        DatabaseImportPreview preview;
+        try
+        {
+            preview = DatabaseTransferService.InspectImport(path);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException)
+        {
+            ShowError(L.T("error.importFailed", ex.Message));
+            return null;
+        }
+
+        var existingDbs = AllDatabases();
+        var mappingVm = new DatabaseImportMappingViewModel(preview, existingDbs, CanTransferTableAttachments);
+        var options = await Dialogs.ShowDatabaseImportMappingAsync(mappingVm);
+        if (options is null) return null;
+
+        var res = ExecuteDatabaseImport(preview, options, parentId);
+        return res?.DatabaseId;
+    }
+
+    public DatabaseImportResult? ExecuteDatabaseImport(DatabaseImportPreview preview, DatabaseImportOptions options, string? parentId = null)
+    {
+        FlushAllEditors();
+        try
+        {
+            var result = DatabaseTransferService.ExecuteImport(Workspace, Editor, preview, options, parentId);
+            Sidebar.Refresh();
+            if (parentId is not null) Sidebar.Reveal(result.DatabaseId);
+            OpenPage(result.DatabaseId);
+            var summary = L.T("dbx.imported", result.DatabaseTitle, L.Plural("count.rows", result.Rows), L.Plural("count.files", result.Files));
+            if (result.Warnings.Count > 0) summary += $" ({string.Join("; ", result.Warnings.Take(2))})";
+            ShowInfo(summary);
+            return result;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            ShowError(L.T("error.importFailed", ex.Message));
+            return null;
+        }
+    }
+
+    /// <summary>Exports one database (structure, rows and optionally attached table files) via the export options dialog.</summary>
+    public async Task<string?> ExportDatabaseAsync(string databaseId)
+    {
+        if (Workspace.Blocks.Get(databaseId) is not { Type: BlockTypes.Database }) return null;
+        FlushAllEditors();
+        var title = Workspace.Blocks.GetTitle(databaseId);
+        var displayTitle = title.Length == 0 ? L.T("common.untitled") : title;
+
+        var options = await Dialogs.ShowDatabaseExportAsync(displayTitle, CanTransferTableAttachments);
+        if (options is null) return null;
+
+        var safeTitle = Kerno.Core.Markdown.MarkdownExportService.SafeFileName(displayTitle);
+        var (suggested, ext) = options.Format switch
+        {
+            DatabaseExportFormat.KernoPackage => (safeTitle + ".kernodb", ".zip"),
+            DatabaseExportFormat.NotionZip => (safeTitle + "-notion", ".zip"),
+            DatabaseExportFormat.Csv => (safeTitle, ".csv"),
+            DatabaseExportFormat.Json => (safeTitle, ".json"),
+            DatabaseExportFormat.Excel => (safeTitle, ".xlsx"),
+            _ => (safeTitle, ".zip"),
+        };
+
+        var savePath = await Dialogs.PickSaveFileAsync(L.T("dbx.exportTitle"), suggested, ext);
+        if (savePath is null) return null;
+        if (options.Format == DatabaseExportFormat.KernoPackage && !savePath.EndsWith(".kernodb.zip", StringComparison.OrdinalIgnoreCase))
+        {
+            savePath = savePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                ? savePath[..^4] + ".kernodb.zip"
+                : savePath + ".kernodb.zip";
+        }
+        return ExportDatabase(databaseId, savePath, options)?.Path;
+    }
+
+    public DatabaseExportResult? ExportDatabase(string databaseId, string path, DatabaseExportOptions options)
+    {
+        FlushAllEditors();
+        try
+        {
+            var res = DatabaseTransferService.Export(Workspace, databaseId, path, options);
+            ShowInfo(L.T("dbx.exported", res.Path, L.Plural("count.rows", res.Rows), L.Plural("count.files", res.Files)));
+            return res;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            ShowError(L.T("error.exportFailed", ex.Message));
+            return null;
+        }
+    }
+
+    /// <summary>Settings → Storage: lets the user choose a database to export and opens the export dialog.</summary>
+    [RelayCommand]
+    public async Task ExportAnyDatabaseAsync()
+    {
+        var dbs = AllDatabases();
+        if (dbs.Count == 0) { ShowInfo(L.T("dbx.noDatabases")); return; }
+        var id = dbs.Count == 1 ? dbs[0].Id : await Dialogs.ChooseAsync(L.T("dbx.chooseDatabase"), dbs);
+        if (id is not null) await ExportDatabaseAsync(id);
+    }
+
+    public IReadOnlyList<(string Id, string Label)> AllDatabases()
+    {
+        var list = new List<(string Id, string Label)>();
+        void Walk(string? parentId)
+        {
+            foreach (var b in Workspace.Blocks.GetChildren(parentId))
+            {
+                if (b.Type == BlockTypes.Database)
+                {
+                    var t = Workspace.Blocks.GetTitle(b.Id);
+                    list.Add((b.Id, t.Length == 0 ? L.T("common.untitled") : t));
+                }
+                else if (b.Type == BlockTypes.Page)
+                {
+                    Walk(b.Id);
+                }
+            }
+        }
+        Walk(null);
+        return list;
+    }
+
     [RelayCommand]
     private async Task OpenVault()
     {
@@ -797,7 +1070,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SwitchVault(string path)
     {
-        if (string.Equals(Path.GetFullPath(path), VaultPath, StringComparison.OrdinalIgnoreCase)) return;
+        if (string.Equals(StoragePathHelper.Normalize(path), StoragePathHelper.Normalize(VaultPath), StringComparison.OrdinalIgnoreCase)) return;
         SaveSettings();
         SaveSessionNow();
         VaultSwitchRequested?.Invoke(this, path);
@@ -819,7 +1092,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             if (Trash.IsOpen) Trash.Refresh();
         }
-        finally { CurrentChange = null; }
+        finally
+        {
+            CurrentChange = null;
+            if (IsSmbVault) QueueBackgroundSmbSync();
+        }
     }
 
     /// <summary>The appearance preferences (window material, gradient theme); the window re-applies them on <see cref="AppearanceChanged"/>.</summary>
@@ -864,6 +1141,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_initializing) return;
         FlushAllEditors();
         StorageStatus = StorageStatusText();
+        OnPropertyChanged(nameof(StorageIndicatorText));
+        OnPropertyChanged(nameof(StorageIndicatorTooltip));
+        Settings.NotifyStorageChanged();
         Identity.Reload();
         Sidebar.Refresh();
         foreach (var tab in Tabs.ToList()) tab.RefreshLocalization();
@@ -911,6 +1191,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        _smbHeartbeatTimer?.Dispose();
+        _smbHeartbeatTimer = null;
+        Workspace.Vault.StorageProvider.StatusChanged -= OnStorageProviderStatusChanged;
         _loc.LanguageChanged -= OnLanguageChanged;
         AutoSave.FlushNow("close");
         FlushAllEditors();

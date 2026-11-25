@@ -164,7 +164,45 @@ public sealed partial class DatabaseView : UserControl
         }
         var search = new SearchSpec(Vm.Search, () => _searchOpen, open => _searchOpen = open, q => { if (q != Vm.Search) Vm.Search = q; });
         _toolbar = new ResponsiveDatabaseToolbar(views, add, search, tools, newRow, motionKey: Vm);
-        return new Border { BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 4), Child = _toolbar };
+        var moreMenu = new MenuFlyout();
+        var exportItem = new MenuFlyoutItem
+        {
+            Text = L.T("dbx.exportMenu"),
+            Icon = Helpers.Icons.Create("export"),
+        };
+        AutomationProperties.SetAutomationId(exportItem, "DbHeaderExportItem");
+        exportItem.Click += async (_, _) => await Vm.ExportDatabase();
+        moreMenu.Items.Add(exportItem);
+        if (!ReadOnly)
+        {
+            var importItem = new MenuFlyoutItem
+            {
+                Text = L.T("dbx.importMenu"),
+                Icon = Helpers.Icons.Create("upload"),
+            };
+            AutomationProperties.SetAutomationId(importItem, "DbHeaderImportItem");
+            importItem.Click += async (_, _) => await Vm.ImportDatabase();
+            moreMenu.Items.Add(importItem);
+        }
+        var moreBtn = Helpers.Toolbar.Subtle(new Button
+        {
+            Content = Helpers.Icons.Create("more"),
+            Flyout = moreMenu,
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        AutomationProperties.SetAutomationId(moreBtn, "DatabaseHeaderMenuButton");
+        AutomationProperties.SetName(moreBtn, L.T("page.options"));
+        ToolTipService.SetToolTip(moreBtn, L.T("page.options"));
+
+        var barRow = new Grid { ColumnSpacing = 4 };
+        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        barRow.Children.Add(_toolbar);
+        Grid.SetColumn(moreBtn, 1);
+        barRow.Children.Add(moreBtn);
+
+        return new Border { BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 4), Child = barRow };
     }
 
     private bool _searchOpen;

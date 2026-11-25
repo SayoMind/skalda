@@ -1,3 +1,8 @@
+using Kerno.Core.Databases.Transfer;
+using Kerno.Core.Storage;
+using Kerno.ViewModels.Databases;
+using Kerno.ViewModels.Storage;
+
 namespace Kerno.ViewModels;
 
 /// <summary>What the "new local profile" form returns.</summary>
@@ -29,4 +34,13 @@ public interface IDialogService
     Task ShowProfileEditorAsync(Identity.ProfileEditorViewModel editor);
     /// <summary>Asks for the PIN of a profile (a password box); null when cancelled.</summary>
     Task<string?> PromptPinAsync(string title);
+
+    /// <summary>Database export format + attachment checkbox dialog. Returns null when cancelled.</summary>
+    Task<DatabaseExportOptions?> ShowDatabaseExportAsync(string databaseTitle, bool canIncludeAttachments);
+
+    /// <summary>Interactive column mapping dialog for importing CSV/JSON/XLSX/Notion/KernoDB into a new database. Returns null when cancelled.</summary>
+    Task<DatabaseImportOptions?> ShowDatabaseImportMappingAsync(DatabaseImportMappingViewModel vm);
+
+    /// <summary>Storage creation, SMB connection, and migration wizard. Returns completed target vault info or null when cancelled.</summary>
+    Task<StorageWizardResult?> ShowStorageWizardAsync(StorageWizardViewModel vm);
 }

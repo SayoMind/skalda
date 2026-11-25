@@ -49,11 +49,15 @@ public sealed class Workspace : IDisposable
         Revisions = new RevisionService(this);
         Comments = new CommentService(this);
         Databases = new Databases.DatabaseService(this) { FormulaEngine = new Formulas.FormulaEngine() };
+        Assets.EnsureAllChunksIndexed();
     }
 
     public static Workspace Create(string root, string name, IClock? clock = null) => new(Vault.Create(root, name, clock));
     public static Workspace Open(string root, IClock? clock = null) => new(Vault.Open(root, clock));
     public static Workspace OpenOrCreate(string root, string name, IClock? clock = null) => new(Vault.OpenOrCreate(root, name, clock));
+    public static Workspace Create(IWorkspaceStorageProvider provider, string name, IClock? clock = null) => new(Vault.Create(provider, name, clock));
+    public static Workspace Open(IWorkspaceStorageProvider provider, IClock? clock = null) => new(Vault.Open(provider, clock));
+    public static Workspace OpenOrCreate(IWorkspaceStorageProvider provider, string name, IClock? clock = null) => new(Vault.OpenOrCreate(provider, name, clock));
 
     /// <summary>A new editor with its own undo history (one per window).</summary>
     public Editor CreateEditor(int maxUndoDepth = 500)

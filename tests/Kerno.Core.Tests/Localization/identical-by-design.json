@@ -4,7 +4,8 @@
   "ar-SA": [
    "db.valueBool",
    "db.valueDate",
-   "id.serverHint"
+   "id.serverHint",
+   "smb.wiz.targetPlaceholder"
   ],
   "de-DE": [
    "about.os",
@@ -23,6 +24,7 @@
    "db.valueBool",
    "db.valueDate",
    "db.view.board",
+   "dbx.format",
    "emoji.cat.smileys",
    "id.name",
    "id.pin",
@@ -43,7 +45,8 @@
    "ptype.relation",
    "ptype.rollup",
    "ptype.status",
-   "ptype.text"
+   "ptype.text",
+   "smb.wiz.targetPlaceholder"
   ],
   "es-ES": [
    "block.color",
@@ -60,6 +63,7 @@
    "numfmt.yen",
    "numfmt.yuan",
    "prof.zoom",
+   "smb.wiz.targetPlaceholder",
    "thm.colorN",
    "thm.experimental",
    "thm.experimentalBadge",
@@ -82,6 +86,7 @@
    "db.valueBool",
    "db.valueDate",
    "db.via",
+   "dbx.format",
    "demo.w.code",
    "emoji.cat.smileys",
    "gen.sampleDate",
@@ -107,6 +112,8 @@
    "prof.zoom",
    "ptype.date",
    "ptype.relation",
+   "smb.wiz.mode",
+   "smb.wiz.targetPlaceholder",
    "thm.grain",
    "tpl.meeting.notes",
    "tpl.wiki.sections"
@@ -145,16 +152,19 @@
    "prof.zoom",
    "ptype.formula",
    "ptype.rollup",
+   "smb.wiz.targetPlaceholder",
    "thm.experimentalBadge"
   ],
   "ja-JP": [
    "db.valueBool",
-   "id.serverHint"
+   "id.serverHint",
+   "smb.wiz.targetPlaceholder"
   ],
   "ko-KR": [
    "db.valueBool",
    "db.valueDate",
-   "id.serverHint"
+   "id.serverHint",
+   "smb.wiz.targetPlaceholder"
   ],
   "pt-BR": [
    "about.runtime",
@@ -181,13 +191,15 @@
    "prof.zoom",
    "ptype.rollup",
    "ptype.status",
+   "smb.wiz.targetPlaceholder",
    "thm.experimental",
    "thm.experimentalBadge"
   ],
   "ru-RU": [
    "db.valueBool",
    "db.valueDate",
-   "id.serverHint"
+   "id.serverHint",
+   "smb.wiz.targetPlaceholder"
   ],
   "tr-TR": [
    "code.elapsed",
@@ -202,11 +214,13 @@
    "numfmt.won",
    "numfmt.yen",
    "numfmt.yuan",
+   "smb.wiz.targetPlaceholder",
    "thm.experimentalBadge"
   ],
   "zh-CN": [
    "db.valueBool",
-   "id.serverHint"
+   "id.serverHint",
+   "smb.wiz.targetPlaceholder"
   ]
  }
 }

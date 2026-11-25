@@ -13,7 +13,8 @@ public sealed record Asset(string Hash, string Ext, string Mime, long Size, stri
 
 /// <summary>
 /// Content-addressed file store: <c>assets/ab/abcdef…(sha256).ext</c>. Importing the same bytes twice stores
-/// one file. Unreferenced files are removed by <see cref="CollectGarbage"/>.
+/// one file. Every stored asset is indexed in fixed-size SHA-256 chunks (<c>.chunks.json</c>) through the active
+/// <see cref="IWorkspaceStorageProvider"/>. Unreferenced files are removed by <see cref="CollectGarbage"/>.
 /// </summary>
 public sealed partial class AssetStore
 {
@@ -59,11 +60,19 @@ public sealed partial class AssetStore
             }
 
             var existing = Get(hash);
-            if (existing is not null && File.Exists(GetPath(existing))) return existing;
+            if (existing is not null)
+            {
+                var existingPath = RawPath(existing);
+                if (File.Exists(existingPath))
+                {
+                    _vault.StorageProvider.OnAssetWritten(existing, existingPath);
+                    return existing;
+                }
+            }
 
             var asset = existing ?? new Asset(hash, ext, mime ?? MimeByExt.GetValueOrDefault(ext, "application/octet-stream"),
                 size, Path.GetFileName(originalName), _vault.Clock.NowMs);
-            var target = GetPath(asset);
+            var target = RawPath(asset);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Move(tmp, target, overwrite: true);
             if (existing is null)
@@ -72,6 +81,7 @@ public sealed partial class AssetStore
                     "INSERT INTO assets(hash, ext, mime, size, original_name, created_at) VALUES (@h,@e,@m,@s,@n,@t)",
                     ("@h", asset.Hash), ("@e", asset.Ext), ("@m", asset.Mime), ("@s", asset.Size), ("@n", asset.OriginalName), ("@t", asset.CreatedAt));
             }
+            _vault.StorageProvider.OnAssetWritten(asset, target);
             return asset;
         }
         finally
@@ -91,11 +101,54 @@ public sealed partial class AssetStore
     public Asset? Resolve(string? reference) =>
         reference is not null && reference.StartsWith(ReferencePrefix, StringComparison.Ordinal) ? Get(reference[ReferencePrefix.Length..]) : null;
 
-    public string GetPath(Asset a) => Path.Combine(_vault.AssetsDir, a.Hash[..2], a.Ext.Length > 0 ? $"{a.Hash}.{a.Ext}" : a.Hash);
+    /// <summary>Local filesystem path for <paramref name="a"/>; fetches from remote storage on demand if missing locally.</summary>
+    public string GetPath(Asset a)
+    {
+        var p = RawPath(a);
+        if (!File.Exists(p)) _vault.StorageProvider.EnsureAssetAvailable(a, p);
+        return p;
+    }
+
+    private string RawPath(Asset a) =>
+        Path.Combine(_vault.AssetsDir, a.Hash[..2], a.Ext.Length > 0 ? $"{a.Hash}.{a.Ext}" : a.Hash);
 
     public IReadOnlyList<Asset> List() => _vault.Connection.Query(
         "SELECT hash, ext, mime, size, original_name, created_at FROM assets ORDER BY created_at",
         r => new Asset(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetString(4), r.GetInt64(5)));
+
+    /// <summary>Returns the chunk manifest for an indexed asset (or null if missing).</summary>
+    public AssetChunkManifest? GetChunkManifest(string hash) =>
+        AssetChunker.ReadManifest(AssetChunker.GetManifestPath(_vault.AssetsDir, hash));
+
+    /// <summary>Reads and verifies one fixed-size chunk of an asset (for P2P block exchange / integrity checks).</summary>
+    public byte[] ReadChunk(string hash, int chunkIndex, bool verifyHash = true)
+    {
+        var asset = Get(hash) ?? throw new KeyNotFoundException($"Asset {hash} not found.");
+        var path = GetPath(asset);
+        var manifest = GetChunkManifest(hash);
+        if (manifest is null)
+        {
+            _vault.StorageProvider.OnAssetWritten(asset, path);
+            manifest = GetChunkManifest(hash) ?? throw new InvalidOperationException($"Asset {hash} could not be chunk-indexed.");
+        }
+        return AssetChunker.ReadChunk(path, manifest, chunkIndex, verifyHash);
+    }
+
+    /// <summary>Ensures every existing asset file has an up-to-date chunk manifest.</summary>
+    public int EnsureAllChunksIndexed()
+    {
+        var indexed = 0;
+        foreach (var a in List())
+        {
+            var path = RawPath(a);
+            if (!File.Exists(path)) continue;
+            var manifestPath = AssetChunker.GetManifestPath(_vault.AssetsDir, a.Hash);
+            if (AssetChunker.ReadManifest(manifestPath) is { TotalSize: var ts } && ts == a.Size) continue;
+            _vault.StorageProvider.OnAssetWritten(a, path);
+            indexed++;
+        }
+        return indexed;
+    }
 
     /// <summary>
     /// Deletes assets that nothing references: blocks (including trashed ones), page icons/covers,
@@ -129,8 +182,9 @@ public sealed partial class AssetStore
         foreach (var a in List().Where(a => !referenced.Contains(a.Hash)))
         {
             c.Exec("DELETE FROM assets WHERE hash=@h", ("@h", a.Hash));
-            var path = GetPath(a);
+            var path = RawPath(a);
             if (File.Exists(path)) File.Delete(path);
+            _vault.StorageProvider.OnAssetDeleted(a, path);
             removed++;
         }
         return removed;

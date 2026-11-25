@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.6.0-alpha.1] - 2026-11-25
+
+Hybrid storage subsystem (`IWorkspaceStorageProvider`: chunk-indexed local disk + SMB/Samba network share with offline cache) and standalone database import/export with interactive column mapping and table attachment packaging.
+
+### Added
+- **Universal storage abstraction (`IWorkspaceStorageProvider`).** Extracted workspace storage in `Kerno.Core` with full v4+ SQLite and `ProfileVaultRouter` per-profile isolation.
+- **Asset chunk indexing (`AssetChunker`).** Local `/assets` files now generate atomic `<hash>.chunks.json` manifests (256 KiB fixed chunks with per-chunk SHA-256 checksums) and backfill on workspace open, preparing for P2P file block distribution.
+- **SMB / Samba / NAS storage (`SmbNetworkStorageProvider`).** Supports UNC paths (`\\server\share\vault`), mapped drives (`Z:\`), and DFS paths while keeping SQLite WAL strictly inside `%LOCALAPPDATA%\Kerno\SmbCache\<vault_hash>`. Coordinates concurrent access via `.kerno.lock` (30 s TTL + heartbeat), atomic `PRAGMA wal_checkpoint(TRUNCATE)` snapshot transfer, incremental `/assets` synchronization, Win32 Windows session / Credential Manager authentication (`WindowsSmbConnector`), non-blocking `OfflineCache` fallback & auto-reconnect, conflict preservation, and an unobtrusive SMB status indicator (`SmbStatusBadge`).
+- **Storage & Migration Wizard (`StorageWizardView`).** Added to Settings → Storage & Backups to create SMB vaults, connect to existing shares, probe R/W permissions, or migrate workspaces between local disk and SMB with copy progress.
+- **Standalone database transfer (`DatabaseTransferService`).** Export and import individual databases across `.kernodb.zip`, Notion `.zip` (CSV + Markdown cards + files), CSV (UTF-8 with BOM), JSON, and Excel (`.xlsx` via MIT `ClosedXML`), wired into database header `⋯`, database page `⋯`, `New → Database → Import database…`, and Settings → Storage.
+- **Interactive column mapping & table attachment policy.** `DatabaseImportMappingView` auto-detects and lets users remap column names and types (including `Relation` target selection and `Files`), reuses `ZipLimits` zip-bomb caps and `AttachmentSafety` executable attachment protection, packages `/files/<RecordId>_<Title>/...` relative links with SHA-256 `/assets` deduplication, and strictly restricts table attachment transfer to local storage vaults (enforced in Core, ViewModels, and disabled UI checkbox on SMB vaults).
+- **12-language localization & tests.** Translated all 76 new UI strings across all 12 supported languages and added test coverage in `StorageProviderTests`, `DatabaseTransferTests`, `StorageAndTransferTests`, and `StorageAndTransferUiTests`.
+
 ## [0.5.1-alpha.1] - 2026-11-25
 
 Visual craft polish: natural Fluent 2 lighting, pixel-identical active-tab/page seam (`ΔRGB <= 1`), full-height covers with scrim plates, square left sheet corner, centred rail, floppy Save & icon cover buttons, unified 160 ms GPU overlay motion, and root `GEMINI.md`.

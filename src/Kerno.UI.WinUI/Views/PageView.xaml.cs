@@ -684,4 +684,10 @@ public sealed partial class PageView : UserControl
 
     /// <summary>"Page background…" in the page menu opens the same picker under the palette button.</summary>
     private void PageColorMenu_Click(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => _colorFlyout.ShowAt(PageColorButton));
+
+    private async void SmbStatusBadge_Click(object sender, RoutedEventArgs e)
+    {
+        if (Tab is null) return;
+        await Tab.Main.SyncSmbNowAsync();
+    }
 }

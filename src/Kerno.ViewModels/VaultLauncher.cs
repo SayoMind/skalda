@@ -3,28 +3,50 @@ using Kerno.Core.Localization;
 using Kerno.Core.Editing;
 using Kerno.Core.Model;
 using Kerno.Core.Storage;
+using Kerno.Core.Storage.Smb;
 
 namespace Kerno.ViewModels;
 
 /// <summary>Chooses and opens the vault at startup, and seeds a brand-new vault with a welcome page.</summary>
 public static class VaultLauncher
 {
-    /// <summary>--vault, else the last vault (if it still exists), else the default vault in Documents.</summary>
+    /// <summary>--vault, else the last vault (if it still exists or has an SMB offline cache), else the default vault in Documents.</summary>
     public static string ChooseVaultPath(LaunchOptions options, AppSettings settings, string? defaultPath = null)
     {
-        if (!string.IsNullOrWhiteSpace(options.VaultPath)) return Path.GetFullPath(options.VaultPath);
-        if (settings.LastVault is { } last && Vault.Exists(last)) return last;
+        if (!string.IsNullOrWhiteSpace(options.VaultPath)) return StoragePathHelper.Normalize(options.VaultPath);
+        if (settings.LastVault is { } last && (Vault.Exists(last) || HasSmbCache(last, settings))) return last;
         return defaultPath ?? Vault.DefaultPath;
     }
 
-    /// <summary>
-    /// Opens (or creates) the vault and records it in the settings' recent list. A new vault gets the welcome page and, with
-    /// <paramref name="seedDemo"/>, the "Kerno examples" section.
-    /// </summary>
-    public static Workspace Open(string path, AppSettings settings, IClock? clock = null, bool seedDemo = false)
+    private static bool HasSmbCache(string path, AppSettings settings)
     {
-        var isNew = !Vault.Exists(path);
-        var ws = isNew ? Workspace.Create(path, DefaultName(path), clock) : Workspace.Open(path, clock);
+        if (settings.FindSmbVault(path) is null && !StoragePathHelper.IsNetworkOrUncPath(path)) return false;
+        var cache = SmbCacheLayout.GetCacheDirectory(path);
+        return File.Exists(Path.Combine(cache, Vault.InfoFileName)) && File.Exists(Path.Combine(cache, Vault.DbFileName));
+    }
+
+    /// <summary>
+    /// Opens (or creates) the vault (local disk or SMB network share) and records it in settings.
+    /// A new vault gets the welcome page and, with <paramref name="seedDemo"/>, the "Kerno examples" section.
+    /// </summary>
+    public static Workspace Open(string path, AppSettings settings, IClock? clock = null, bool seedDemo = false, ISmbSessionConnector? smbConnector = null)
+    {
+        var binding = settings.FindSmbVault(path);
+        var isSmb = binding is not null || (smbConnector?.IsNetworkPath(path) ?? StoragePathHelper.IsNetworkOrUncPath(path));
+
+        IWorkspaceStorageProvider provider = isSmb
+            ? new SmbNetworkStorageProvider(
+                path,
+                smbConnector,
+                binding?.CredentialMode ?? SmbCredentialMode.CurrentSession,
+                binding?.Username,
+                clock: clock)
+            : new LocalDiskStorageProvider(path, clock);
+
+        var isNew = !provider.VaultExists();
+        var ws = isNew
+            ? Workspace.Create(provider, DefaultName(path), clock)
+            : Workspace.Open(provider, clock);
         if (isNew)
         {
             SeedWelcome(ws);
@@ -41,7 +63,8 @@ public static class VaultLauncher
         return ws;
     }
 
-    private static string DefaultName(string path) => Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path))) is { Length: > 0 } n ? n : "Kerno";
+    private static string DefaultName(string path) =>
+        Path.GetFileName(Path.TrimEndingDirectorySeparator(StoragePathHelper.Normalize(path))) is { Length: > 0 } n ? n : "Kerno";
 
     /// <summary>Adds a "Getting started" page. Not undoable (it is not part of the user's history).</summary>
     public static string SeedWelcome(Workspace ws)

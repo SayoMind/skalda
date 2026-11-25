@@ -23,6 +23,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 15. Alpha polish: active tab = page brush, right grid, page links and backlinks, heading spacing, springs (`v0.4.0-alpha.1`) | ✅ Done (2026-11-25) |
 | 16. Covers on tabs, session restore, Markdown import/export, sidebar footer plate, stable settings tests (`v0.5.0-alpha.1`) | ✅ Done (2026-11-25) |
 | 17. Natural light on tabs and sidebar, cover up to the tab, square sheet corner, centred rail, save / cover icons, one fast motion tempo (`v0.5.1-alpha.1`) | ✅ Done (2026-11-25) |
+| 18. Hybrid storage (`IWorkspaceStorageProvider`: local chunk indexing + SMB/Samba cache/lock) & standalone database transfer (`DatabaseTransferService` + Excel/Files) (`v0.6.0-alpha.1`) | ✅ Done (2026-11-25) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -63,6 +64,28 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 18 — Hybrid storage (Local chunk index + SMB/Samba) & standalone database transfer (`v0.6.0-alpha.1`) ✅ (2026-11-25)
+
+Published via `scripts/release-milestone.ps1` as pre-release `v0.6.0-alpha.1` on `SayoMind/kerno` (following explicit user choice of `v0.6.0-alpha.1` above the existing `v0.5.1-alpha.1` release tag).
+
+**1. Universal storage layer (`IWorkspaceStorageProvider`) & chunk-indexed local storage:**
+- Extracted `IWorkspaceStorageProvider` in `Kerno.Core/Storage/IWorkspaceStorageProvider.cs` with `LocalDiskStorageProvider` and `SmbNetworkStorageProvider`, preserving full SQLite v4+ schema compatibility and `ProfileVaultRouter` (`Users\<profile>\...`) per-profile isolation.
+- Added fixed-size (`256 KiB`) chunk indexing (`AssetChunker`, `<hash>.chunks.json` atomic manifests with per-chunk SHA-256 verification and corruption detection in `Kerno.Core/Assets/AssetChunking.cs`) integrated into `AssetStore` and workspace startup, preparing for Stage 5 direct P2P block exchange.
+
+**2. Network storage over SMB / Samba / NAS (`SmbNetworkStorageProvider`):**
+- Added `SmbNetworkStorageProvider`, `IRemoteVaultChannel` / `FileSystemRemoteVaultChannel`, `DistributedVaultLock`, and `SmbCacheLayout` under `Kerno.Core/Storage/Smb/` supporting UNC (`\\server\share\vault`), mapped drives (`Z:\`), and DFS paths.
+- Keeps SQLite WAL strictly inside `%LOCALAPPDATA%\Kerno\SmbCache\<vault_hash>` (never WAL directly over SMB); synchronizes atomically via `.kerno.lock` (30 s TTL, owner heartbeat, stale TTL recovery), `PRAGMA wal_checkpoint(TRUNCATE)` + `SqliteConnection.BackupDatabase` snapshot staging on background threads, and incremental `/assets` sync.
+- Added Win32 `WindowsSmbConnector` (`WNetAddConnection2W`/`WNetCancelConnection2W`/`WNetGetConnectionW` + `CredWriteW`/`CredReadW`/`CredDeleteW` for Windows Credential Manager and current Windows / Samba AD session fallback), offline-cache fallback (`StorageSyncState.OfflineCache`) with automatic background recovery on reconnect and conflict preservation (`kerno.remote-conflict-*.db`), non-blocking status indicator badge (`SmbStatusBadge`) on `PageView`, and `StorageWizardView` in Settings → Storage (`Create on SMB`, `Connect SMB`, `Migrate workspace` via `StorageMigrationService` with R/W probe and copy progress).
+
+**3. Standalone database transfer (`DatabaseTransferService`) & table attachments:**
+- Added `DatabaseTransferService`, `DatabaseTransferModels`, and `DatabaseTransferExcel` (MIT `ClosedXML 0.105.0` + `DocumentFormat.OpenXml` + `SixLabors.Fonts 1.0.1` Apache-2.0): export and import across `.kernodb.zip`, Notion `.zip` (CSV + Markdown cards + files), CSV (UTF-8 BOM), JSON, and Excel `.xlsx`.
+- Entry points wired into database header `⋯` menu (`DatabaseHeaderMenuButton`), database page `⋯` menu (`PageExportDatabase`), `+ / ▾` → Database menu (`NewMenu_ImportDatabase`), and Settings → Storage (`SettingsImportDatabaseButton`, `SettingsExportDatabaseButton`).
+- Interactive `DatabaseImportMappingView` lets users toggle columns, rename properties, map column types (including `Relation` target selection and `Files`), enforces `ZipLimits` zip-bomb caps and `AttachmentSafety.IsRisky` executable warnings, packages attached `Files & Media` cells into `/files/<RecordId>_<Title>/...` with SHA-256 deduplication on import into `/assets`, and strictly blocks table attachment export/import on `SmbNetworkStorageProvider` (enforced in Core, ViewModels, and disabled UI checkbox with explanatory tooltip).
+
+**4. Localization, build & verification:**
+- Translated 76 new keys + updated `about.third` license notices across all 12 supported languages, passing `LocalizationTests` and `LocalizationCompletenessTests`.
+- Release build (`Kerno.sln -c Release`): 0 warnings, 0 errors. Tests: `Kerno.Core.Tests` 767/767, `Kerno.ViewModels.Tests` 264/264, `Kerno.Setup.Tests` 21/21; `Kerno.UI.Tests` UIA-pattern suites (`StorageAndTransferUiTests` 2/2, `ResolutionAuditTests` 36/36) passed (`SendInput`-based flow tests require an unlocked non-restricted desktop token).
 
 ## Stage 17 — Natural light, seamless cover, centred rail, one motion tempo, `GEMINI.md` (`v0.5.1-alpha.1`) ✅ (2026-11-25)
 
