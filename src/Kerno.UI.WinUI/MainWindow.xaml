@@ -30,10 +30,10 @@
             <KeyboardAccelerator Modifiers="Control" Key="Number0" Invoked="Accel_ToggleSidebar" />
             <KeyboardAccelerator Key="Escape" Invoked="Accel_Escape" />
         </Grid.KeyboardAccelerators>
-        <!-- One title strip (48 DIP, the height of the Windows 11 "tall" caption buttons): the sidebar button over the sidebar,
-             then the page tabs, a free drag area, Undo / Redo and the system caption buttons, all on one line. -->
+        <!-- One title strip (56 DIP: 8 DIP top inset + 44 DIP shell plates + 4 DIP sheet clearance): the sidebar button over the sidebar,
+             then the page tabs, a free drag area, and the unified right-hand pill (Undo / Redo / Min / Max / Close), all on one line. -->
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition Height="56" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
@@ -53,11 +53,11 @@
         <!-- The whole strip is the window's caption (drag, double-click to maximize); the controls on it are cut out of the
              caption as pass-through regions (MainWindow.TitleBar.cs). -->
         <Grid x:Name="AppTitleBar" Grid.Row="0" Grid.ColumnSpan="3" Background="Transparent" />
-        <!-- Unified sidebar toggle + search plate (clean matte surface, zero border glow):
+        <!-- Unified sidebar toggle + search plate (opaque matte surface, zero border glow, symmetric 8 DIP top/left inset):
              horizontal row (8 DIP gap) in Row 0 when expanded; centered vertical column in the 56 DIP rail when collapsed. -->
         <h:CardGrid x:Name="SidebarTogglePlate" Grid.Row="0" Grid.Column="0" AutomationProperties.AutomationId="SidebarTogglePlate" h:Loc.AutomationName="shell.topPlate"
-                    Margin="8,2,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
-                    Padding="4" CornerRadius="8" BorderThickness="0" Background="{ThemeResource KernoPlateFill}">
+                    Margin="8,8,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Padding="4" CornerRadius="8" BorderThickness="0" BorderBrush="Transparent" BackgroundSizing="InnerBorderEdge" Background="{ThemeResource KernoShellPlateBackground}">
             <Grid x:Name="SidebarTopIcons" ColumnSpacing="8" RowSpacing="0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -251,9 +251,10 @@
             <!-- Footer: four equal 36×36 buttons — the avatar (account switcher), Templates, Trash, Settings — in one row that starts on
                  the left line of the sidebar button and of the search field; a column on the same line in the rail. Rows / columns are
                  assigned in code (MainWindow.Sidebar.cs) and the row ↔ column move is a spring on a XAML transform (clicks follow). -->
-            <!-- Footer: four equal 36×36 buttons in a clean matte plate (zero border glow), symmetric in both expanded and collapsed rail. -->
-            <h:CardGrid x:Name="FooterCard" Grid.Row="2" Margin="0,8,0,0" Padding="4" CornerRadius="8" BorderThickness="0" HorizontalAlignment="Stretch" VerticalAlignment="Top"
-                        Background="{ThemeResource KernoPlateFill}"
+            <!-- Footer: four equal 36×36 buttons in an opaque matte plate (zero border glow, zero shadow bleed), symmetric in both expanded and collapsed rail. -->
+            <h:CardGrid x:Name="FooterCard" Grid.Row="2" Margin="0,8,0,0" Padding="4" CornerRadius="8" BorderThickness="0" BorderBrush="Transparent" BackgroundSizing="InnerBorderEdge"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                        Background="{ThemeResource KernoShellPlateBackground}"
                         AutomationProperties.AutomationId="SidebarFooterCard" h:Loc.AutomationName="shell.footer">
             <Grid x:Name="FooterIcons" AutomationProperties.AutomationId="SidebarFooterIcons" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                   ColumnSpacing="4" RowSpacing="0">
@@ -306,7 +307,7 @@
             <!-- Frame zone: the tab strip gets the solid base color; workspace zone: the gradient shows behind it -->
             <Border x:Name="ContentVeil" Height="{StaticResource KernoTitleBarHeight}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
             <!-- Empty state: an opaque page surface under the tab strip -->
-            <Border x:Name="EmptyPageSurface" Margin="0,48,0,0" CornerRadius="8"
+            <Border x:Name="EmptyPageSurface" Margin="0,56,0,0" CornerRadius="8"
                     Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}" />
             <TabView x:Name="PageTabs" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
                      SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
@@ -314,9 +315,9 @@
                      Padding="0,8,0,0" Loaded="PageTabs_Loaded">
                 <TabView.Resources>
                     <!-- Active tab: opaque, the same color as the page it opens (the content presenter uses the same brush).
-                         Inactive tabs: told apart by colour only; 0 bottom border/margin eliminates any 1 px gap under tabs. -->
+                         Inactive tabs: told apart by colour only; 0 border thickness and 0 bottom seam keep Tab 0 flush with CoverArea and ContentSheet. -->
                     <ResourceDictionary>
-                        <x:Double x:Key="TabViewItemMinHeight">40</x:Double>
+                        <x:Double x:Key="TabViewItemMinHeight">48</x:Double>
                         <x:Double x:Key="TabViewItemMinWidth">68</x:Double>
                         <x:Double x:Key="TabViewItemMaxWidth">210</x:Double>
                         <x:Double x:Key="TabViewItemHeaderCloseButtonWidth">24</x:Double>
@@ -324,8 +325,8 @@
                         <Thickness x:Key="TabViewItemHeaderCloseMargin">2,0,0,0</Thickness>
                         <Thickness x:Key="TabViewItemHeaderPaddingWithCloseButton">6,3,4,3</Thickness>
                         <Thickness x:Key="TabViewItemHeaderPaddingWithoutCloseButton">6,3,6,3</Thickness>
-                        <Thickness x:Key="TabViewItemBorderThickness">1,1,1,0</Thickness>
-                        <Thickness x:Key="TabViewSelectedItemBorderThickness">1,1,1,0</Thickness>
+                        <Thickness x:Key="TabViewItemBorderThickness">0</Thickness>
+                        <Thickness x:Key="TabViewSelectedItemBorderThickness">0</Thickness>
                         <Thickness x:Key="TabViewSelectedItemHeaderMargin">-1,0,-1,0</Thickness>
                         <ResourceDictionary.ThemeDictionaries>
                             <ResourceDictionary x:Key="Light">
@@ -355,7 +356,7 @@
                         </ResourceDictionary.ThemeDictionaries>
                     </ResourceDictionary>
                 </TabView.Resources>
-                <!-- Right of the tabs: + (aligned with the tabs), free drag area, Undo / Redo and unified 36×36 PathIcon window buttons -->
+                <!-- Right of the tabs: + (aligned with the shell plates' vertical center), free drag area, and unified 36×36 PathIcon pill -->
                 <TabView.TabStripFooter>
                     <Grid x:Name="TabStripFooterGrid">
                         <Grid.ColumnDefinitions>
@@ -363,7 +364,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel x:Name="TabStripActions" Orientation="Horizontal" Spacing="2" Margin="4,0,0,4" VerticalAlignment="Bottom">
+                        <StackPanel x:Name="TabStripActions" Orientation="Horizontal" Spacing="2" Margin="4,14,0,0" VerticalAlignment="Top">
                             <!-- Our own add button: the built-in one is 32x24, smaller than the minimum click target -->
                             <Button x:Name="AddTabButton" AutomationProperties.AutomationId="AddTabButton" h:Loc.AutomationName="shell.newPage" h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
                                     h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
@@ -371,40 +372,44 @@
                             </Button>
                         </StackPanel>
                         <Grid x:Name="TitleDragArea" Grid.Column="1" MinWidth="36" Background="Transparent" />
-                        <Grid x:Name="TitleRightGrid" Grid.Column="2" ColumnSpacing="4" VerticalAlignment="Center">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition x:Name="UndoSlotColumn" Width="36" />
-                                <ColumnDefinition x:Name="RedoSlotColumn" Width="36" />
-                                <ColumnDefinition Width="36" />
-                                <ColumnDefinition Width="36" />
-                                <ColumnDefinition Width="36" />
-                            </Grid.ColumnDefinitions>
-                            <Button x:Name="UndoButton" Grid.Column="0" AutomationProperties.AutomationId="UndoButton" h:Loc.AutomationName="shell.undo" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                    h:Loc.Tooltip="shell.undoTip" Command="{x:Bind ViewModel.UndoCommand}" h:Toolbar.Kind="Shell">
-                                <PathIcon h:Icons.Name="undo" Width="16" Height="16" />
-                            </Button>
-                            <Button x:Name="RedoButton" Grid.Column="1" AutomationProperties.AutomationId="RedoButton" h:Loc.AutomationName="shell.redo" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                    h:Loc.Tooltip="shell.redoTip" Command="{x:Bind ViewModel.RedoCommand}" h:Toolbar.Kind="Shell">
-                                <PathIcon h:Icons.Name="redo" Width="16" Height="16" />
-                            </Button>
-                            <Button x:Name="WindowMinimizeButton" Grid.Column="2" AutomationProperties.AutomationId="WindowMinimizeButton" h:Loc.AutomationName="win.minimize" h:Loc.Tooltip="win.minimize"
-                                    Click="WindowMinimize_Click" h:Toolbar.Kind="Shell" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <PathIcon h:Icons.Name="win-minimize" Width="16" Height="16" />
-                            </Button>
-                            <Button x:Name="WindowMaximizeButton" Grid.Column="3" AutomationProperties.AutomationId="WindowMaximizeButton" h:Loc.AutomationName="win.maximize" h:Loc.Tooltip="win.maximize"
-                                    Click="WindowMaximize_Click" h:Toolbar.Kind="Shell" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <PathIcon x:Name="WindowMaximizeIcon" h:Icons.Name="win-maximize" Width="16" Height="16" />
-                            </Button>
-                            <Button x:Name="WindowCloseButton" Grid.Column="4" AutomationProperties.AutomationId="WindowCloseButton" h:Loc.AutomationName="win.close" h:Loc.Tooltip="win.close"
-                                    Click="WindowClose_Click" h:Toolbar.Kind="Shell" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <PathIcon h:Icons.Name="win-close" Width="16" Height="16" />
-                            </Button>
-                        </Grid>
+                        <h:CardGrid x:Name="TitleRightPlate" Grid.Column="2" AutomationProperties.AutomationId="TitleRightPlate" h:Loc.AutomationName="shell.rightPlate"
+                                    Margin="0,8,0,0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Padding="4" CornerRadius="8" BorderThickness="0" BorderBrush="Transparent" BackgroundSizing="InnerBorderEdge" Background="{ThemeResource KernoShellPlateBackground}">
+                            <Grid x:Name="TitleRightGrid" ColumnSpacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="UndoSlotColumn" Width="36" />
+                                    <ColumnDefinition x:Name="RedoSlotColumn" Width="36" />
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="36" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="UndoButton" Grid.Column="0" AutomationProperties.AutomationId="UndoButton" h:Loc.AutomationName="shell.undo" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                        h:Loc.Tooltip="shell.undoTip" Command="{x:Bind ViewModel.UndoCommand}" h:Toolbar.Kind="Shell">
+                                    <PathIcon h:Icons.Name="undo" Width="16" Height="16" />
+                                </Button>
+                                <Button x:Name="RedoButton" Grid.Column="1" AutomationProperties.AutomationId="RedoButton" h:Loc.AutomationName="shell.redo" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                        h:Loc.Tooltip="shell.redoTip" Command="{x:Bind ViewModel.RedoCommand}" h:Toolbar.Kind="Shell">
+                                    <PathIcon h:Icons.Name="redo" Width="16" Height="16" />
+                                </Button>
+                                <Button x:Name="WindowMinimizeButton" Grid.Column="2" AutomationProperties.AutomationId="WindowMinimizeButton" h:Loc.AutomationName="win.minimize" h:Loc.Tooltip="win.minimize"
+                                        Click="WindowMinimize_Click" h:Toolbar.Kind="Shell" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <PathIcon h:Icons.Name="win-minimize" Width="16" Height="16" />
+                                </Button>
+                                <Button x:Name="WindowMaximizeButton" Grid.Column="3" AutomationProperties.AutomationId="WindowMaximizeButton" h:Loc.AutomationName="win.maximize" h:Loc.Tooltip="win.maximize"
+                                        Click="WindowMaximize_Click" h:Toolbar.Kind="Shell" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <PathIcon x:Name="WindowMaximizeIcon" h:Icons.Name="win-maximize" Width="16" Height="16" />
+                                </Button>
+                                <Button x:Name="WindowCloseButton" Grid.Column="4" AutomationProperties.AutomationId="WindowCloseButton" h:Loc.AutomationName="win.close" h:Loc.Tooltip="win.close"
+                                        Click="WindowClose_Click" h:Toolbar.Kind="Shell" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <PathIcon h:Icons.Name="win-close" Width="16" Height="16" />
+                                </Button>
+                            </Grid>
+                        </h:CardGrid>
                     </Grid>
                 </TabView.TabStripFooter>
                 <TabView.TabItemTemplate>
                     <DataTemplate x:DataType="vm:PageTabViewModel">
-                        <TabViewItem AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}" Loaded="TabItem_Loaded" MinWidth="68" MaxWidth="210" MinHeight="40"
+                        <TabViewItem AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}" Loaded="TabItem_Loaded" MinWidth="68" MaxWidth="210" MinHeight="48"
                                      ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}">
                             <TabViewItem.Header>
                                 <!-- A Grid with explicit gaps so at 68 DIP compact minimum the title hides cleanly and emoji + × never overlap or clip -->

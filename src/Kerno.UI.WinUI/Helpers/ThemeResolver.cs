@@ -64,6 +64,7 @@ internal static class ThemeResolver
         ["KernoPlateFill"] = Color.FromArgb(0x09, 0x00, 0x00, 0x00),
         ["KernoPlateFillHover"] = Color.FromArgb(0x12, 0x00, 0x00, 0x00),
         ["KernoPlateStroke"] = Color.FromArgb(0x0F, 0x00, 0x00, 0x00),
+        ["KernoShellPlateBackground"] = Color.FromArgb(0xFF, 0xEA, 0xEA, 0xEA),
         ["KernoBlockHoverBrush"] = Color.FromArgb(0x09, 0x00, 0x00, 0x00),
     };
 
@@ -113,6 +114,7 @@ internal static class ThemeResolver
         ["KernoPlateFill"] = Color.FromArgb(0x0B, 0xFF, 0xFF, 0xFF),
         ["KernoPlateFillHover"] = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF),
         ["KernoPlateStroke"] = Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF),
+        ["KernoShellPlateBackground"] = Color.FromArgb(0xFF, 0x2C, 0x2C, 0x2C),
         ["KernoBlockHoverBrush"] = Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF),
     };
 
@@ -188,6 +190,11 @@ internal static class ThemeResolver
         foreach (var (themeName, isDark) in new[] { ("Light", false), ("Dark", true) })
         {
             var dict = EnsureThemeDict(c, themeName);
+            dict["ButtonBackground"] = new SolidColorBrush(Colors.Transparent);
+            dict["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
+            dict["ControlElevationBorderBrush"] = new SolidColorBrush(Colors.Transparent);
+            foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
+                dict["ButtonBorderBrush" + state] = new SolidColorBrush(Colors.Transparent);
             dict["ButtonForeground"] = Brush("TextFillColorPrimaryBrush", isDark);
             dict["ButtonForegroundPointerOver"] = Brush("TextFillColorPrimaryBrush", isDark);
             dict["ButtonForegroundPressed"] = Brush("TextFillColorSecondaryBrush", isDark);
@@ -195,6 +202,9 @@ internal static class ThemeResolver
             dict["ButtonBackgroundPointerOver"] = Brush("SubtleFillColorSecondaryBrush", isDark);
             dict["ButtonBackgroundPressed"] = Brush("SubtleFillColorTertiaryBrush", isDark);
         }
+        c.Background = new SolidColorBrush(Colors.Transparent);
+        c.BorderBrush = new SolidColorBrush(Colors.Transparent);
+        c.BorderThickness = new Thickness(0);
         c.Foreground = Brush("TextFillColorPrimaryBrush", dark);
     }
 

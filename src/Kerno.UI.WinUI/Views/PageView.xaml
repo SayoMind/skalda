@@ -22,11 +22,11 @@
 
     <!-- Cover layer: from the very top of the sheet (y = 0, right under the active tab) down behind the top bar and the cover area,
          so the tab, the top bar and the cover read as one surface. -->
-    <Grid x:Name="CoverArea" Grid.RowSpan="2" AutomationProperties.AutomationId="CoverArea" Height="296" VerticalAlignment="Top"
+    <h:CardGrid x:Name="CoverArea" Grid.RowSpan="2" AutomationProperties.AutomationId="CoverArea" h:Loc.AutomationName="cover.sectionTitle" Height="296" VerticalAlignment="Top"
           Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
         <!-- a Canvas: the picture is larger than the box (it reaches up under the tab and past the sides) and must not be layout-clipped -->
         <Canvas><Image x:Name="CoverImage" Stretch="Fill" ImageOpened="CoverImage_ImageOpened" /></Canvas>
-    </Grid>
+    </h:CardGrid>
 
     <!-- Paper over the fixed top bar (only when the page has no cover; a cover replaces the paper on the top area) -->
     <local:PaperLayer x:Name="TopBarPaper" Grid.Row="0" IsHitTestVisible="False" />
@@ -103,7 +103,7 @@
             </Grid>
 
             <!-- The content sheet: above the cover, rounded top corners, the page colour; it slides over the cover as you scroll -->
-            <Grid x:Name="ContentSheet" Grid.Row="1" AutomationProperties.AutomationId="ContentSheet" SizeChanged="ContentSheet_SizeChanged">
+            <h:CardGrid x:Name="ContentSheet" Grid.Row="1" AutomationProperties.AutomationId="ContentSheet" h:Loc.AutomationName="shell.pages" SizeChanged="ContentSheet_SizeChanged">
                 <!-- the sheet's surface is its own layer, so the rounded corners never clip the icon that rises onto the cover -->
                 <Border x:Name="SheetSurface" Background="{StaticResource ActivePageSurfaceBrush}"
                         CornerRadius="{x:Bind h:Bind.SheetCorners(Tab.HasCover), Mode=OneWay}" IsHitTestVisible="False" />
@@ -218,7 +218,7 @@
                 <db:DatabaseView x:Name="DatabaseHost" Database="{x:Bind Tab.Database, Mode=OneWay}"
                                  Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}" />
             </StackPanel>
-            </Grid>
+            </h:CardGrid>
 
             <!-- Vertical scrollable page actions: centered vertically on the cover (Row 0), or top-right when no cover (Row 1),
                  and horizontally aligned directly beneath the window Maximize (□) button. Scrolls naturally with the page. -->

@@ -439,8 +439,9 @@ public sealed partial class MainWindow : Window
         TrashList.Foreground = primary;
         TrashPanelBorder.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
         ProfileBadge.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(SolidBase(dark));
-        SidebarTogglePlate.Background = Helpers.ThemeResolver.Brush("KernoPlateFill", dark);
-        FooterCard.Background = Helpers.ThemeResolver.Brush("KernoPlateFill", dark);
+        SidebarTogglePlate.Background = Helpers.ThemeResolver.Brush("KernoShellPlateBackground", dark);
+        FooterCard.Background = Helpers.ThemeResolver.Brush("KernoShellPlateBackground", dark);
+        TitleRightPlate.Background = Helpers.ThemeResolver.Brush("KernoShellPlateBackground", dark);
         UpdateProfileAvatar();
         SettingsOverlay.RefreshTheme(dark);
         ApplyAppearance();

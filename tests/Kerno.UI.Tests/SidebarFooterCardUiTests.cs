@@ -81,4 +81,66 @@ public class SidebarFooterCardUiTests
         SettingsHub.Open(s); // the Settings button on the plate still takes the click
         SettingsHub.Close(s);
     }
+
+    private static int MaxDelta(Color a, Color b) =>
+        Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+
+    [Theory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void FooterPlate_HasUniformMatteSurface_WithNoRightEdgeGlareOrShadowBleed(string theme)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "kerno-ui-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "settings"));
+        File.WriteAllText(Path.Combine(root, "settings", "settings.json"), "{ \"theme\": \"" + theme.ToLowerInvariant() + "\" }");
+        try
+        {
+            using var s = new AppSession(root);
+            s.MainWindow.SetForeground();
+            Assert.True(AppSession.WaitUntilStable(() => Snapshot(s)), "expanded footer settled");
+            Thread.Sleep(250);
+            var k = Scale(s);
+
+            var card = R(s, "SidebarFooterCard");
+            var profile = R(s, "ProfileButton");
+            var templates = R(s, "TemplatesButton");
+            var trash = R(s, "TrashButton");
+            var settings = R(s, "SettingsButton");
+            var topY = card.Top + (int)Math.Ceiling(6 * k);
+            var patchH = Math.Max(2, card.Height - (int)Math.Ceiling(12 * k));
+
+            var leftPatch = s.SampleRect(new Rectangle(card.Left + (int)Math.Ceiling(3 * k), topY, Math.Max(2, profile.Left - card.Left - (int)Math.Ceiling(5 * k)), patchH));
+            var centerPatch = s.SampleRect(new Rectangle(templates.Right + (int)Math.Ceiling(4 * k), topY, Math.Max(2, trash.Left - templates.Right - (int)Math.Ceiling(8 * k)), patchH));
+            var nearSettingsPatch = s.SampleRect(new Rectangle(trash.Right + (int)Math.Ceiling(4 * k), topY, Math.Max(2, settings.Left - trash.Right - (int)Math.Ceiling(8 * k)), patchH));
+            var rightEdgePatch = s.SampleRect(new Rectangle(settings.Right + (int)Math.Ceiling(2 * k), topY, Math.Max(2, card.Right - settings.Right - (int)Math.Ceiling(5 * k)), patchH));
+
+            Assert.True(MaxDelta(leftPatch, centerPatch) <= 1, $"{theme} expanded: left {leftPatch} vs center {centerPatch}");
+            Assert.True(MaxDelta(centerPatch, nearSettingsPatch) <= 1, $"{theme} expanded: center {centerPatch} vs nearSettings {nearSettingsPatch}");
+            Assert.True(MaxDelta(centerPatch, rightEdgePatch) <= 1, $"{theme} expanded: center {centerPatch} vs rightEdge {rightEdgePatch}");
+            Assert.True(MaxDelta(leftPatch, rightEdgePatch) <= 1, $"{theme} expanded: left {leftPatch} vs rightEdge {rightEdgePatch}");
+
+            // Verify collapsed rail footer background uniformity around all 4 buttons and right edge next to SettingsButton
+            s.ById("SidebarToggleButton").AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => { var c = Buttons.Select(id => R(s, id)).ToArray(); return c.All(b => Math.Abs(b.Left - c[0].Left) <= 1); }, 5), "collapsed to rail");
+            Assert.True(AppSession.WaitUntilStable(() => Snapshot(s)), "collapsed footer settled");
+            Thread.Sleep(250);
+
+            card = R(s, "SidebarFooterCard");
+            profile = R(s, "ProfileButton");
+            templates = R(s, "TemplatesButton");
+            trash = R(s, "TrashButton");
+            settings = R(s, "SettingsButton");
+            var railX = card.Left + (int)Math.Ceiling(8 * k);
+            var railW = Math.Max(2, card.Width - (int)Math.Ceiling(16 * k));
+            var railGapTop = s.SampleRect(new Rectangle(railX, profile.Bottom + 1, railW, Math.Max(1, templates.Top - profile.Bottom - 2)));
+            var railGapMid = s.SampleRect(new Rectangle(railX, templates.Bottom + 1, railW, Math.Max(1, trash.Top - templates.Bottom - 2)));
+            var railGapBottom = s.SampleRect(new Rectangle(railX, trash.Bottom + 1, railW, Math.Max(1, settings.Top - trash.Bottom - 2)));
+            var railRightEdge = s.SampleRect(new Rectangle(card.Right - (int)Math.Ceiling(2 * k), settings.Top + (int)Math.Ceiling(6 * k), 1, Math.Max(2, settings.Height - (int)Math.Ceiling(12 * k))));
+
+            Assert.True(MaxDelta(railGapTop, railGapMid) <= 1, $"{theme} rail: top gap {railGapTop} vs mid gap {railGapMid}");
+            Assert.True(MaxDelta(railGapMid, railGapBottom) <= 1, $"{theme} rail: mid gap {railGapMid} vs bottom gap {railGapBottom}");
+            Assert.True(MaxDelta(railGapBottom, railRightEdge) <= 1, $"{theme} rail: bottom gap {railGapBottom} vs settings right edge {railRightEdge}");
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
 }

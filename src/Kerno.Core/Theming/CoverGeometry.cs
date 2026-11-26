@@ -19,7 +19,7 @@ public readonly record struct Box(double X, double Y, double Width, double Heigh
 public static class CoverGeometry
 {
     /// <summary>The height of a tab: the virtual cover reaches this far above the page.</summary>
-    public const double TabReach = 40;
+    public const double TabReach = 48;
 
     /// <summary>
     /// A picture (<paramref name="imageWidth"/> × <paramref name="imageHeight"/>) laid out like CSS <c>cover</c> over the virtual box

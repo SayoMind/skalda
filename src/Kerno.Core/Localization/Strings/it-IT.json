@@ -1142,5 +1142,6 @@
   "cover.removeAction": "Rimuovi copertina",
   "id.pinEnter": "PIN o password",
   "id.err.WrongPassword": "Password o PIN non corretto. Riprova.",
-  "shell.topPlate": "Controlli di barra laterale e ricerca"
+  "shell.topPlate": "Controlli di barra laterale e ricerca",
+  "shell.rightPlate": "Cronologia e controlli della finestra"
 }

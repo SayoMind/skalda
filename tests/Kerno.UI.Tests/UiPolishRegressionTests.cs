@@ -19,6 +19,18 @@ public class UiPolishRegressionTests
 {
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int dx, int dy, uint data, IntPtr extra);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    private struct RECT { public int L, T, R, B; }
+    private struct POINT { public int X, Y; }
+
+    private static Rectangle ClientRect(IntPtr hwnd)
+    {
+        GetClientRect(hwnd, out var r);
+        var p = new POINT();
+        ClientToScreen(hwnd, ref p);
+        return new Rectangle(p.X, p.Y, r.R - r.L, r.B - r.T);
+    }
 
     private static double Scale(AppSession s) => GetDpiForWindow(s.Hwnd) / 96.0;
     private static Rectangle R(AppSession s, string id) => s.ById(id).BoundingRectangle;
@@ -140,6 +152,9 @@ public class UiPolishRegressionTests
         var k = Scale(s);
         Thread.Sleep(600);
 
+        var client = ClientRect(s.Hwnd);
+        var leftPill = R(s, "SidebarTogglePlate");
+        var rightPill = R(s, "TitleRightPlate");
         var undo = R(s, "UndoButton");
         var redo = R(s, "RedoButton");
         var min = R(s, "WindowMinimizeButton");
@@ -147,8 +162,24 @@ public class UiPolishRegressionTests
         var close = R(s, "WindowCloseButton");
         var more = R(s, "PageMenuButton");
 
+        // Symmetric top/side margins and identical height between left and right header pills
+        Assert.True((leftPill.Top - client.Top) / k >= 6.0, $"LeftPill.Top is {(leftPill.Top - client.Top) / k:0.#} DIP (>= 6 DIP)");
+        Assert.True(Math.Abs(leftPill.Top - rightPill.Top) <= Math.Max(1.0, 0.5 * k), $"|LeftPill.Top - RightPill.Top| = {Math.Abs(leftPill.Top - rightPill.Top) / k:0.##} DIP");
+        Assert.True(Math.Abs(leftPill.Height - rightPill.Height) <= Math.Max(1.0, 0.5 * k), $"LeftPill.Height ({leftPill.Height / k:0.#}) == RightPill.Height ({rightPill.Height / k:0.#})");
+        Assert.True(Math.Abs((leftPill.Left - client.Left) - (client.Right - rightPill.Right)) <= 1.5 * k,
+            $"symmetric outer inset: left={(leftPill.Left - client.Left) / k:0.#} DIP vs right={(client.Right - rightPill.Right) / k:0.#} DIP");
+
+        var rightCenterY = rightPill.Top + rightPill.Height / 2.0;
+        var leftCenterY = leftPill.Top + leftPill.Height / 2.0;
+        Assert.True(Math.Abs(rightCenterY - leftCenterY) <= Math.Max(1.0, 0.5 * k), "left and right header pills share vertical center");
+
         foreach (var (name, r) in new[] { ("Min", min), ("Max", max), ("Close", close), ("Undo", undo), ("Redo", redo), ("More", more) })
             Assert.True(Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5, $"{name} is 36×36 DIP ({r.Width / k:0.#}×{r.Height / k:0.#})");
+        foreach (var (name, r) in new[] { ("Undo", undo), ("Redo", redo), ("Min", min), ("Max", max), ("Close", close) })
+        {
+            Assert.True(r.Left >= rightPill.Left && r.Right <= rightPill.Right && r.Top >= rightPill.Top && r.Bottom <= rightPill.Bottom, $"{name} sits inside TitleRightPlate");
+            Assert.True(Math.Abs((r.Top + r.Height / 2.0) - rightCenterY) <= Math.Max(1.0, 0.5 * k), $"{name} vertically centered inside TitleRightPlate");
+        }
 
         Assert.True(undo.Right < redo.Left && redo.Right < min.Left && min.Right < max.Left && max.Right < close.Left,
             "top-right 5-button strip runs left-to-right");

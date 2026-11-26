@@ -34,16 +34,28 @@ public sealed partial class MainWindow
         _sheet = Descendants(PageTabs).OfType<ContentPresenter>().FirstOrDefault(c => c.Name == "TabContentPresenter");
         if (_sheet is null) return;
         _sheet.CornerRadius = SheetCorners;
-        _sheet.BorderThickness = new Thickness(1, 0, 1, 1);
+        _sheet.BorderThickness = new Thickness(0);
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
         PageSurface.SetTheme(dark);
-        _sheet.BorderBrush = PageSurface.ThemeBrush("KernoSheetRimBrush", dark);
+        _sheet.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         _sheet.Background = PageSurface.Active;
         _sheet.SizeChanged += (_, e) => { ClipSheet(e.NewSize); QueueSheetShadow(); };
+        ShadowReceiver.SizeChanged += (_, e) => ClipShadowReceiver(e.NewSize);
+        ClipShadowReceiver(new Windows.Foundation.Size(ShadowReceiver.ActualWidth, ShadowReceiver.ActualHeight));
         PageTabs.LayoutUpdated += (_, _) => { QueueSheetShadow(); QueueTabGeometry(); };
         ViewModel.Tabs.CollectionChanged += (_, _) => QueueTabGeometry();
         ClipSheet(new Windows.Foundation.Size(_sheet.ActualWidth, _sheet.ActualHeight));
         QueueSheetShadow();
+    }
+
+    /// <summary>Keeps the sheet's DropShadow inside the work area margins and 8 DIP splitter gap so it never bleeds onto the sidebar or footer card.</summary>
+    private void ClipShadowReceiver(Windows.Foundation.Size size)
+    {
+        if (size.Width <= 0 || size.Height <= 0) return;
+        ShadowReceiver.Clip = new RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(-8, -8, size.Width + 16, size.Height + 16)
+        };
     }
 
     // ------------------------------------------------------------------ elevation
@@ -387,7 +399,8 @@ public sealed partial class MainWindow
         QueueSheetShadow();
         QueueTabGeometry();
         if (_sheet is null) return;
-        _sheet.BorderBrush = Helpers.ThemeResolver.Brush("KernoSheetRimBrush", dark);
+        _sheet.BorderThickness = new Thickness(0);
+        _sheet.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         if (!ReferenceEquals(_sheet.Background, PageSurface.Active)) _sheet.Background = PageSurface.Active;
     }
 
@@ -468,7 +481,7 @@ public sealed partial class MainWindow
         // When the tab strip is horizontally scrolled, Tabs[0] shifts left inside ScrollContentPresenter; never fight the scroll offset with Margin.Left.
         if (_tabScroller is { HorizontalOffset: > 0.5 }) return;
         var x = item.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
-        if (Math.Abs(x) <= 0.25) return;
+        if (Math.Abs(x) <= 0.1) return;
         var m = _tabList.Margin;
         _tabList.Margin = new Thickness(m.Left - x, m.Top, m.Right, m.Bottom);
     }
@@ -495,7 +508,6 @@ public sealed partial class MainWindow
         TabPaper.Margin = new Thickness(tab.X, tab.Y, 0, 0);
         TabPaper.Width = tab.Width;
         TabPaper.Height = sheet.Y - tab.Y;
-        // the page's own paper starts at the sheet's top-left, inside the 1 DIP rim
-        TabPaper.SetPhase(tab.X - (sheet.X + 1), tab.Y - sheet.Y);
+        TabPaper.SetPhase(tab.X - sheet.X, tab.Y - sheet.Y);
     }
 }

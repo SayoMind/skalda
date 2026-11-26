@@ -1164,5 +1164,6 @@
   "cover.removeAction": "Убрать обложку",
   "id.pinEnter": "PIN-код или пароль",
   "id.err.WrongPassword": "Неверный пароль или PIN-код. Попробуйте ещё раз.",
-  "shell.topPlate": "Кнопки боковой панели и поиска"
+  "shell.topPlate": "Кнопки боковой панели и поиска",
+  "shell.rightPlate": "История действий и управление окном"
 }

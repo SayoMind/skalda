@@ -1131,5 +1131,6 @@
   "cover.removeAction": "移除封面",
   "id.pinEnter": "PIN 码或密码",
   "id.err.WrongPassword": "密码或 PIN 不正确，请重试。",
-  "shell.topPlate": "侧边栏与搜索按钮"
+  "shell.topPlate": "侧边栏与搜索按钮",
+  "shell.rightPlate": "操作历史与窗口控制"
 }

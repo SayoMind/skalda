@@ -1142,5 +1142,6 @@
   "cover.removeAction": "Titelbild entfernen",
   "id.pinEnter": "PIN oder Passwort",
   "id.err.WrongPassword": "Falsches Passwort oder falsche PIN. Bitte erneut versuchen.",
-  "shell.topPlate": "Schaltflächen für Seitenleiste und Suche"
+  "shell.topPlate": "Schaltflächen für Seitenleiste und Suche",
+  "shell.rightPlate": "Verlauf und Fenstersteuerung"
 }

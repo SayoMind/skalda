@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.6.3] - 2026-11-26
+
+*Developed with AI assistance.*
+
+### Fixed
+- **Sidebar footer glare elimination (`ΔRGB <= 1`):** Replaced semi-transparent chrome fill on `SidebarFooterCard`, `SidebarTogglePlate`, and top header pills with opaque (`Alpha = 255`) `SolidColorBrush` surfaces (`KernoShellPlateBackground` for static Light/Dark themes and `OpaquePlateForRegion` in gradient/Zen palettes), stripped residual reveal/elevation border brushes in `ThemeResolver.RestoreThemedSurface` and `Toolbar.Subtle` (`Shell`), and clipped `WorkArea`'s `ShadowReceiver` so `ContentSheet` `DropShadow` never bleeds across `Splitter` onto `SidebarFooterCard` near `SettingsButton`.
+- **Top-left header pill alignment:** Adjusted `KernoTitleBarHeight` / `TitleBarHeight` to `56 DIP` (`CoverGeometry.TabReach` `40 -> 48 DIP`, `TabViewItemMinHeight = 48`) so `SidebarTogglePlate` sits with symmetric `8 DIP` top and left outer margins (`8,8,0,0` expanded, centered in collapsed top rail) matching the `44 DIP` pill grid.
+- **Zero-step flush leftmost tab spine (`ΔX = 0`):** Removed the `1 DIP` border inset on `_sheet`, `TabViewItemBorderThickness`, and `TabViewSelectedItemBorderThickness`, tightened `FlushTabStripStart` to `<= 0.1`, updated `PlaceTabPaper` and `TabCoverFrame` coordinates, and added `h:CardGrid` peers to `CoverArea` and `ContentSheet` in `Views/PageView.xaml` so Tab 0 aligns flush (`<= 0.5 DIP`) with both the cover and page sheet across active/inactive and covered/uncovered states.
+
+### Added
+- **Unified right header button pill (`TitleRightPlate`):** Wrapped `Undo`, `Redo`, `WindowMinimizeButton`, `WindowMaximizeButton`, and `WindowCloseButton` in `TitleRightPlate` (`CardGrid`) matching `SidebarTogglePlate` (`44 DIP` height, `CornerRadius="8"`, `Padding="4"`, `0,8,0,0` top margin aligned with `8 DIP` right inset, centered `36×36 DIP` slots, `PageActionsPlate` centered beneath `WindowMaximizeButton`), added `shell.rightPlate` localization across all 12 languages, and preserved window dragging and Windows 11 Snap Layouts via `InputNonClientPointerSource`.
+- **Pixel & layout regression coverage:** Expanded `SidebarFooterCardUiTests`, `WorkspaceCornerAndTabFlushUiTests`, `UiPolishRegressionTests`, `AlphaPolishUiTests`, and `WorkspaceGeometrySymmetryUiTests` to verify `ΔRGB <= 1` surface uniformity in Light/Dark expanded & collapsed states, `8 DIP` symmetric outer margins and slot geometry, and `<= 0.5 DIP` flush alignment across `Tab 0`, `CoverArea`, and `ContentSheet`.
+
 ## [0.6.2] - 2026-11-26
 
 Complete Light theme & live contrast synchronization, full-strip Zen color scheme across top tabs and window controls, redesigned sidebar search button paired with the sidebar toggle, vertical scrollable cover/page action bar aligned strictly beneath `□`, exact collapsed-rail centering without plate glow, `4/8/12 DIP` spacing audit, and inline password-error validation inside account-unlock dialogs.

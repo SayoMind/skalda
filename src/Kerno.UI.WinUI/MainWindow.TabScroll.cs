@@ -89,7 +89,7 @@ public sealed partial class MainWindow
         var targetMax = MaxTabWidth;
         if (count > 0 && stripWidth > 0)
         {
-            var reserved = Math.Max(220, TabStripActions.ActualWidth + TitleRightGrid.ActualWidth + 48);
+            var reserved = Math.Max(220, TabStripActions.ActualWidth + TitleRightPlate.ActualWidth + 48);
             var available = Math.Max(MinTabWidth, stripWidth - reserved);
             targetMax = Math.Clamp(Math.Floor(available / count), MinTabWidth, MaxTabWidth);
         }

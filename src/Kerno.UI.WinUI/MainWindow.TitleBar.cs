@@ -8,8 +8,8 @@ using Windows.Graphics;
 namespace Kerno.UI.WinUI;
 
 /// <summary>
-/// The single title strip: the sidebar button, the page tabs, +, a free drag area, Undo / Redo and unified 36×36 PathIcon
-/// window caption buttons (Minimize / Maximize / Close) on one 48 DIP line.
+/// The single title strip: the sidebar/search pill, the page tabs, +, a free drag area, and the right-hand pill holding
+/// Undo / Redo and unified 36×36 PathIcon window caption buttons (Minimize / Maximize / Close) on one 56 DIP line.
 /// <para>
 /// The strip is the window caption; controls are marked <see cref="NonClientRegionKind.Passthrough"/> and the custom
 /// window buttons are registered as <see cref="NonClientRegionKind.Minimize"/>, <see cref="NonClientRegionKind.Maximize"/>,
@@ -19,7 +19,7 @@ namespace Kerno.UI.WinUI;
 /// </summary>
 public sealed partial class MainWindow
 {
-    public const double TitleBarHeight = 48;
+    public const double TitleBarHeight = 56;
     private RectInt32[] _passthrough = [];
     private RectInt32[] _minRect = [], _maxRect = [], _closeRect = [];
     private NonClientRegionKind? _captionHoverKind, _captionPressedKind;
@@ -79,6 +79,7 @@ public sealed partial class MainWindow
         SidebarTogglePlate.SizeChanged += (_, _) => QueueTitleBarRegions();
         SidebarToggleButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         SidebarSearchButton.SizeChanged += (_, _) => QueueTitleBarRegions();
+        TitleRightPlate.SizeChanged += (_, _) => QueueTitleBarRegions();
         WindowMaximizeButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         WindowCloseButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         RootGrid.Loaded += (_, _) =>

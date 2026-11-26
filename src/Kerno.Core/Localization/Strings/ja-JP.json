@@ -1131,5 +1131,6 @@
   "cover.removeAction": "カバーを削除",
   "id.pinEnter": "PIN またはパスワード",
   "id.err.WrongPassword": "パスワードまたは PIN が正しくありません。もう一度お試しください。",
-  "shell.topPlate": "サイドバーと検索の操作ボタン"
+  "shell.topPlate": "サイドバーと検索の操作ボタン",
+  "shell.rightPlate": "操作履歴とウィンドウ操作"
 }

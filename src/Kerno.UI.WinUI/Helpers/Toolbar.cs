@@ -104,17 +104,29 @@ public static class Toolbar
         FixHeight(c);
         c.MinWidth = Height;
         c.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        c.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         c.BorderThickness = new Thickness(0);
+        c.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
         if (c.Padding == default || c.Padding == new Thickness(11, 5, 11, 6)) c.Padding = new Thickness(8, 0, 8, 0);
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
+        {
             c.Resources["ButtonBorderBrush" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            c.Resources["ButtonRevealBorderBrush" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            c.Resources["ButtonRevealBackground" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        }
         c.Resources["ControlElevationBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        c.Resources["RevealBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         c.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         c.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         foreach (var (theme, dark) in new[] { ("Light", false), ("Dark", true) })
         {
             var d = c.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd
                 ? rd : (ResourceDictionary)(c.Resources.ThemeDictionaries[theme] = new ResourceDictionary());
+            d["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            d["ButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            d["ControlElevationBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
+                d["ButtonBorderBrush" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             d["ButtonBackgroundPointerOver"] = ThemeResolver.Brush("SubtleFillColorSecondaryBrush", dark);
             d["ButtonBackgroundPressed"] = ThemeResolver.Brush("SubtleFillColorTertiaryBrush", dark);
             d["ButtonForeground"] = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);

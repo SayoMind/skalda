@@ -26,6 +26,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 18. Hybrid storage (`IWorkspaceStorageProvider`: local chunk indexing + SMB/Samba cache/lock) & standalone database transfer (`DatabaseTransferService` + Excel/Files) (`v0.6.0-alpha.1`) | ✅ Done (2026-11-25) |
 | 19. Post-Stage-4 UI/UX craft polish: continuous paper texture, stable `+` gutter hover, right-grid `×` alignment + custom PathIcon caption buttons, unified appearance flyout, compact sidebar, 68 DIP wheel-scroll tabs, borderless adaptive breadcrumbs (`v0.6.1`) | ✅ Done (2026-11-26) |
 | 20. Light theme & live contrast sync, full top-bar Zen theme, search button redesign, vertical scrollable cover actions under `□`, collapsed rail centering & matte plates, `4/8/12 DIP` spacing audit, inline wrong-password dialog (`v0.6.2`) | ✅ Done (2026-11-26) |
+| 21. Matte glare-free `SidebarFooterCard` (`ΔRGB <= 1`), `8 DIP` symmetric `SidebarTogglePlate` top inset, `ΔX = 0` flush first tab/cover/`ContentSheet`, unified `TitleRightPlate` header pill (`Undo`/`Redo`/caption buttons) & Windows 11 Snap Layouts (`v0.6.3`) | ✅ Done (2026-11-26) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -66,6 +67,19 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 21 — Sidebar glare fix, symmetric top plates, flush first tab & unified right header pill (`v0.6.3`) ✅ (2026-11-26)
+
+Visual-craft and layout pass closing right-edge glare on `SidebarFooterCard`, top-inset asymmetry on `SidebarTogglePlate`, the `1 DIP` step at the leftmost tab/sheet/cover seam, and unframed top-right chrome controls:
+
+1. **Matte glare-free `SidebarFooterCard` (`ΔRGB <= 1`):** Switched `SidebarFooterCard`, `SidebarTogglePlate`, and header chrome plates to opaque (`Alpha = 255`) `SolidColorBrush` fills via static `KernoShellPlateBackground` (`#FFEAEAEA` Light / `#FF2C2C2C` Dark in `App.xaml`) and region-averaged OKLCH `OpaquePlateForRegion` in Zen gradient palettes (`MainWindow.Appearance.cs`), hardened `ThemeResolver.RestoreThemedSurface` and `Toolbar.Subtle` (`Shell`) to zero out `ControlElevationBorderBrush`, reveal, and button border brushes across `ThemeDictionaries`, and clipped `ShadowReceiver` in `MainWindow.xaml` (`Rect(-8, -8, size.Width + 16, size.Height + 16)`) so `ContentSheet` `DropShadow` cannot bleed across `Splitter` near `SettingsButton`.
+2. **Symmetric `8 DIP` top-left pill & aligned `TitleBar` strip:** Increased `KernoTitleBarHeight` / `TitleBarHeight` (`48 -> 56 DIP`), `CoverGeometry.TabReach` (`40 -> 48 DIP`), and `TabViewItemMinHeight` (`48 DIP`), updating `SidebarTogglePlate` (`Margin="8,8,0,0"` open, `0,8,0,0` in top rail with `SidebarTopSpacer.Height = 40`) so top and left margins match `8 DIP` symmetrically at `44 DIP` pill height.
+3. **Flush leftmost tab spine (`ΔX = 0`, `<= 0.5 DIP`):** Eliminated the `1 DIP` horizontal sheet rim (`_sheet.BorderThickness = 0`, `TabViewItemBorderThickness = 0`, `TabViewSelectedItemBorderThickness = 0`), tightened `FlushTabStripStart` to `<= 0.1`, updated `PlaceTabPaper` and `TabCoverFrame` coordinates (`TabStripActions` `Margin="4,14,0,0"`), and exposed `CoverArea` and `ContentSheet` as `h:CardGrid` UIA peers in `Views/PageView.xaml`.
+4. **Unified right header button pill (`TitleRightPlate`):** Wrapped `Undo`, `Redo`, `WindowMinimizeButton`, `WindowMaximizeButton`, and `WindowCloseButton` in `TitleRightPlate` (`CardGrid`, `Margin="0,8,0,0"`, `Padding="4"`, `CornerRadius="8"`, `BorderThickness="0"`, `36×36 DIP` slots, `PageActionsPlate` centered under `WindowMaximizeButton`), added `shell.rightPlate` across all 12 languages via `tools/strings/v063-ui-polish.json`, and updated `MainWindow.TitleBar.cs` + `MainWindow.TabScroll.cs` so window dragging and Windows 11 Snap Layouts work via `InputNonClientPointerSource`.
+5. **Verification & Tests:**
+   - Release build (`dotnet build Kerno.sln -c Release`): `0` warnings, `0` errors.
+   - `Kerno.Core.Tests`: **771 passed** (`0` failed, `0` skipped); `Kerno.ViewModels.Tests`: **266 passed** (`0` failed, `0` skipped); `Kerno.Setup.Tests`: **21 passed** (`0` failed, `0` skipped).
+   - `Kerno.UI.Tests` targeted non-`SendInput` polish/pixel/geometry suite (`SidebarFooterCardUiTests` Dark/Light expanded & rail `ΔRGB <= 1`, `WorkspaceCornerAndTabFlushUiTests` `|FirstTab.Left - ContentSheet.Left| <= 0.5 DIP` & `CoverArea.Left`, `AlphaPolishUiTests`, `WorkspaceGeometrySymmetryUiTests`, `SidebarCollapsedAlignmentUiTests.TheRail*`, `ThemeContrastUiTests`, `CoverHeaderContinuityUiTests`, `TabCoverRenderingUiTests.TheCover*`, `UiPolishRegressionTests` UIA checks): **27 passed** (`0` failed, `0` skipped). Hardware `SendInput` input tests remain blocked only by OS UIPI under the automated agent token.
 
 ## Stage 20 — Light theme, full top-bar Zen chrome, search button, vertical cover actions & password dialog (`v0.6.2`) ✅ (2026-11-26)
 

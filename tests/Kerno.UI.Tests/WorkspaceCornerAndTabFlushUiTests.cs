@@ -39,17 +39,17 @@ public class WorkspaceCornerAndTabFlushUiTests
         Thread.Sleep(200);
         Assert.Equal([0, 8, 8, 8], Corners(s));
 
-        // the first tab's left edge is the sheet's left edge (the page starts after the sheet's 1 DIP rim)
-        var sheetLeft = s.ById("PageScroller").BoundingRectangle.Left - Math.Round(k);
+        // the first tab's left edge is strictly flush with ContentSheet.Left (ΔX <= 0.5 DIP)
+        var contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
         var first = Tabs(s)[0].BoundingRectangle;
-        Assert.True(Math.Abs(first.Left - sheetLeft) <= 1, $"ΔX {first.Left - sheetLeft} px");
+        Assert.True(Math.Abs(first.Left - contentLeft) <= Math.Max(1.0, 0.5 * k), $"ΔX {Math.Abs(first.Left - contentLeft) / k:0.##} DIP (tab={first.Left}, sheet={contentLeft})");
 
         // active tab and upper page area must have identical pixel color (ΔRGB <= 1) on the initial tab
         var tabSample = Patch(s, first.Left + (int)(8 * k), first.Bottom - (int)(5 * k));
         var pageSample = Patch(s, first.Left + (int)(24 * k), first.Bottom + (int)(20 * k));
         Assert.True(MaxDelta(tabSample, pageSample) <= 1, $"Tab 1 pixel mismatch: tab={tabSample} page={pageSample}");
 
-        // another tab active: still square, first tab still on the line, and Tab 2 matches its page color (both plain and coloured)
+        // another tab active: still square, inactive first tab still strictly flush with ContentSheet.Left
         s.ById("NewPageButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2 && Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5), "the second tab is active");
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(t => t.BoundingRectangle)) + Corners(s).Length), "settled");
@@ -57,11 +57,11 @@ public class WorkspaceCornerAndTabFlushUiTests
         Assert.Equal([0, 8, 8, 8], Corners(s));
         first = Tabs(s)[0].BoundingRectangle;
         var second = Tabs(s)[1].BoundingRectangle;
-        sheetLeft = s.ById("PageScroller").BoundingRectangle.Left - Math.Round(k);
-        Assert.True(Math.Abs(first.Left - sheetLeft) <= 1, $"ΔX {first.Left - sheetLeft} px with another tab active");
+        contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
+        Assert.True(Math.Abs(first.Left - contentLeft) <= Math.Max(1.0, 0.5 * k), $"ΔX {Math.Abs(first.Left - contentLeft) / k:0.##} DIP with another tab active");
 
         var tab2Sample = Patch(s, second.Left + (int)(8 * k), second.Bottom - (int)(5 * k));
-        var tab2PageSample = Patch(s, (int)sheetLeft + (int)(24 * k), second.Bottom + (int)(20 * k));
+        var tab2PageSample = Patch(s, contentLeft + (int)(24 * k), second.Bottom + (int)(20 * k));
         Assert.True(MaxDelta(tab2Sample, tab2PageSample) <= 1, $"Tab 2 plain pixel mismatch: tab={tab2Sample} page={tab2PageSample}");
 
         // give Tab 2 a coloured background (sky) and verify the active tab matches the page's adapted colour (ΔRGB <= 1)
@@ -70,18 +70,37 @@ public class WorkspaceCornerAndTabFlushUiTests
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(t => t.BoundingRectangle))), "coloured page settled");
         Thread.Sleep(250);
         var skyTabSample = Patch(s, second.Left + (int)(8 * k), second.Bottom - (int)(5 * k));
-        var skyPageSample = Patch(s, (int)sheetLeft + (int)(24 * k), second.Bottom + (int)(20 * k));
+        var skyPageSample = Patch(s, contentLeft + (int)(24 * k), second.Bottom + (int)(20 * k));
         Assert.True(MaxDelta(skyTabSample, skyPageSample) <= 1, $"Tab 2 coloured pixel mismatch: tab={skyTabSample} page={skyPageSample}");
 
-        // switch back to Tab 1: verify square top-left corner pixel is the page, not chrome
+        // switch back to Tab 1 and add a cover: verify square corner and exact flush alignment across Tab 1, CoverArea, and ContentSheet
         Tabs(s)[0].Patterns.SelectionItem.Pattern.Select();
         Assert.True(AppSession.WaitUntil(() => Tabs(s)[0].Patterns.SelectionItem.Pattern.IsSelected.Value, 5), "first tab re-selected");
         Thread.Sleep(250);
         first = Tabs(s)[0].BoundingRectangle;
+        contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
+        Assert.True(Math.Abs(first.Left - contentLeft) <= Math.Max(1.0, 0.5 * k), $"ΔX {Math.Abs(first.Left - contentLeft) / k:0.##} DIP on re-selected Tab 1");
         var top = first.Bottom + 1;
-        var corner = Patch(s, (int)sheetLeft + 1, top + 1, 1, 1);
-        var page = Patch(s, (int)sheetLeft + (int)(24 * k), top + (int)(24 * k), 5, 3);
+        var corner = Patch(s, contentLeft + 1, top + 1, 1, 1);
+        var page = Patch(s, contentLeft + (int)(24 * k), top + (int)(24 * k), 5, 3);
         Assert.True(MaxDelta(corner, page) <= 2, $"the corner is square ({corner} vs page {page})");
+
+        s.ById("AddCoverButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("CoverArea") is not null, 4), "cover area visible");
+        Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle + "|" + s.ById("CoverArea").BoundingRectangle), "cover settled");
+        first = Tabs(s)[0].BoundingRectangle;
+        var coverLeft = s.ById("CoverArea").BoundingRectangle.Left;
+        contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
+        Assert.True(Math.Abs(first.Left - coverLeft) <= Math.Max(1.0, 0.5 * k), $"Tab 1 vs CoverArea ΔX={Math.Abs(first.Left - coverLeft) / k:0.##} DIP");
+        Assert.True(Math.Abs(first.Left - contentLeft) <= Math.Max(1.0, 0.5 * k), $"Tab 1 vs ContentSheet ΔX={Math.Abs(first.Left - contentLeft) / k:0.##} DIP");
+        // inactive Tab 1 over covered page also aligns flush with sheet/cover
+        Tabs(s)[1].Patterns.SelectionItem.Pattern.Select();
+        Assert.True(AppSession.WaitUntil(() => Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5), "second tab selected");
+        Thread.Sleep(200);
+        first = Tabs(s)[0].BoundingRectangle;
+        contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
+        Assert.True(Math.Abs(first.Left - contentLeft) <= Math.Max(1.0, 0.5 * k), $"Inactive Tab 1 vs ContentSheet ΔX={Math.Abs(first.Left - contentLeft) / k:0.##} DIP");
     }
 
     [Theory]

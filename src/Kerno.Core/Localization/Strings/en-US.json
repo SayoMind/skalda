@@ -1142,5 +1142,6 @@
   "cover.removeAction": "Remove cover",
   "id.pinEnter": "PIN or password",
   "id.err.WrongPassword": "Incorrect password or PIN. Please try again.",
-  "shell.topPlate": "Sidebar and search controls"
+  "shell.topPlate": "Sidebar and search controls",
+  "shell.rightPlate": "History and window controls"
 }

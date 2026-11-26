@@ -37,17 +37,22 @@ public class WorkspaceGeometrySymmetryUiTests
         Thread.Sleep(800);
         var k = Scale(s);
         var window = s.MainWindow.BoundingRectangle;
-        var stripTop = R(s, "SidebarToggleButton").Top - (int)Math.Round(6 * k); // the 36 DIP button is centred in the 48 DIP strip
+        var client = ClientRect(s.Hwnd);
+        var stripTop = client.Top;
+        var leftPill = R(s, "SidebarTogglePlate");
+        var rightPill = R(s, "TitleRightPlate");
+        Assert.True((leftPill.Top - stripTop) / k >= 6.0, $"top-left pill has symmetric top inset ({(leftPill.Top - stripTop) / k:0.#} DIP)");
+        Assert.True(Math.Abs(leftPill.Top - rightPill.Top) <= 1.5 * k, "top-left and top-right pills share the same top inset");
         var ids = new[] { "SidebarToggleButton", "AddTabButton", "UndoButton", "RedoButton" };
         foreach (var id in ids)
         {
             var r = R(s, id);
-            Assert.True(r.Bottom <= stripTop + 48 * k + 1.5 && r.Top >= stripTop - 1.5, $"{id} is inside the 48 DIP title strip ({r})");
+            Assert.True(r.Bottom <= stripTop + 56 * k + 1.5 && r.Top >= stripTop - 1.5, $"{id} is inside the 56 DIP title strip ({r})");
         }
         var tab = s.ById("PageTabs").FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TabItem))!.BoundingRectangle;
-        Assert.True(tab.Bottom <= stripTop + 48 * k + 1.5, $"the tabs are on the same line ({tab})");
-        // Undo / Redo and the sidebar button share the caption buttons' vertical centre (the strip's centre)
-        var centre = stripTop + 24 * k;
+        Assert.True(tab.Bottom <= stripTop + 56 * k + 1.5, $"the tabs are on the same line ({tab})");
+        // Undo / Redo and the sidebar button share the shell pills' vertical centre (8 + 22 = 30 DIP)
+        var centre = stripTop + 30 * k;
         foreach (var id in new[] { "SidebarToggleButton", "UndoButton", "RedoButton" })
             Assert.True(Math.Abs(CentreY(R(s, id)) - centre) <= 1.5 * k, $"{id} is centred in the strip");
         Assert.Equal(R(s, "UndoButton").Height, R(s, "RedoButton").Height);
@@ -77,9 +82,7 @@ public class WorkspaceGeometrySymmetryUiTests
         var sidebarRight = R(s, "SidebarFooterCard").Right + (int)Math.Round(8 * k);
         var right = (client.Right - tabs.Right) / k;
         var bottom = (client.Bottom - tabs.Bottom) / k;
-        // the sheet's left edge: the page inside it starts after the 1 DIP rim (the tab strip may reach a few DIP further left,
-        // over the empty space WinUI leaves before the first tab, so the first tab is flush with the sheet)
-        var sheetLeft = R(s, "PageScroller").Left - (int)Math.Round(k);
+        var sheetLeft = R(s, "ContentSheet").Left;
         var left = (sheetLeft - sidebarRight) / k;
         Assert.True(Math.Abs(right - 8) <= 1.5, $"right gap {right:0.#} DIP");
         Assert.True(Math.Abs(bottom - 8) <= 1.5, $"bottom gap {bottom:0.#} DIP");
@@ -110,7 +113,7 @@ public class WorkspaceGeometrySymmetryUiTests
         var toggle = R(s, "SidebarToggleButton");
         var card = R(s, "SidebarFooterCard");
         // the rail is 56 DIP (44 DIP plates centred, 6 DIP each side): the sheet starts 56 + 8 DIP from the window's left edge
-        var railAndGap = (R(s, "PageScroller").Left - Math.Round(k) - ClientRect(s.Hwnd).Left) / k;
+        var railAndGap = (R(s, "ContentSheet").Left - ClientRect(s.Hwnd).Left) / k;
         Assert.True(Math.Abs(railAndGap - 64) <= 1.5, $"rail 56 DIP + gap 8 DIP ({railAndGap:0.#})");
         Assert.True(Math.Abs((card.Left + card.Width / 2.0) - (toggle.Left + toggle.Width / 2.0)) <= 1.5 * k, $"the plate is on the sidebar button's axis ({card} vs {toggle})");
         foreach (var r in closed)

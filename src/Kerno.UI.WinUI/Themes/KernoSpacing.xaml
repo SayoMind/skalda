@@ -13,8 +13,8 @@
     <x:Double x:Key="KernoSpaceM">12</x:Double>
     <x:Double x:Key="KernoSpaceL">16</x:Double>
 
-    <!-- the title strip: the height of the Windows 11 "tall" caption buttons -->
-    <x:Double x:Key="KernoTitleBarHeight">48</x:Double>
+    <!-- the title strip: accommodates 8 DIP top inset + 44 DIP shell plates + 4 DIP sheet clearance -->
+    <x:Double x:Key="KernoTitleBarHeight">56</x:Double>
     <!-- icon buttons of the shell (sidebar button, Undo / Redo, search in the rail, footer icons) -->
     <x:Double x:Key="KernoIconButtonSize">36</x:Double>
     <!-- the closed sidebar: 6 + a 44 DIP plate (36 DIP button, 3 DIP padding, 1 DIP stroke) + 6 -->

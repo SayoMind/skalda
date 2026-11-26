@@ -266,7 +266,7 @@ public sealed partial class MainWindow
                 if (w > 0) return (w, h, (o.X, o.Y));
             }
             var s = parts.Layer.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0));
-            return (Math.Max(1, _sheet.ActualWidth - 2), Views.PageView.CoverHeight, (s.X - 1, s.Y));
+            return (Math.Max(1, _sheet.ActualWidth), Views.PageView.CoverHeight, (s.X, s.Y));
         }
         catch (ArgumentException) { return null; }
     }

@@ -17,7 +17,8 @@ public sealed partial class MainWindow
     private Brush? _gradientBrush;
     private WriteableBitmap? _grain;
     private bool _applyingAppearance;
-    private AdaptiveControlPalette? _topLeftPalette, _topCenterPalette, _topRightPalette, _sidebarPalette, _navPalette;
+    private AdaptiveControlPalette? _topLeftPalette, _topCenterPalette, _topRightPalette, _footerPlatePalette, _sidebarPalette, _navPalette;
+    private Color? _topLeftPlateColor, _topRightPlateColor, _footerPlateColor;
 
     private static Color ToColor(Rgb c) => Color.FromArgb(255, c.R, c.G, c.B);
 
@@ -93,7 +94,8 @@ public sealed partial class MainWindow
             ThemeLayer.Visibility = Visibility.Collapsed;
             ContentVeil.Visibility = Visibility.Collapsed;
             _gradientBrush = null;
-            _topLeftPalette = _topCenterPalette = _topRightPalette = _sidebarPalette = _navPalette = null;
+            _topLeftPalette = _topCenterPalette = _topRightPalette = _footerPlatePalette = _sidebarPalette = _navPalette = null;
+            _topLeftPlateColor = _topRightPlateColor = _footerPlateColor = null;
             return;
         }
 
@@ -112,17 +114,22 @@ public sealed partial class MainWindow
 
         var totalW = Math.Max(640, RootGrid.ActualWidth);
         var totalH = Math.Max(480, RootGrid.ActualHeight);
-        var yStrip = Math.Clamp(24.0 / totalH, 0.01, 0.12);
+        var yStrip = Math.Clamp(28.0 / totalH, 0.01, 0.12);
         var splitX = Math.Clamp((ViewModel.IsSidebarOpen && !ViewModel.Metrics.SidebarOverlay ? ViewModel.SidebarWidth : RailWidth) / totalW, 0.04, 0.30);
 
-        _topLeftPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, 0.01, splitX, yStrip));
-        _topCenterPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, splitX + 0.01, 0.80, yStrip));
-        _topRightPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, 0.80, 0.99, yStrip));
-        _navPalette = Wcag.ComputeAdaptivePalette(palette.Sample(5).Select(s => s.Color).ToList());
+        var topLeftSamples = SampleGradientStrip(palette, x0, y0, x1, y1, 0.01, splitX, yStrip);
+        var topRightSamples = SampleGradientStrip(palette, x0, y0, x1, y1, 0.80, 0.99, yStrip);
+        var footerSamples = SampleGradientSidebar(palette, x0, y0, x1, y1, splitX * 0.5);
         var sidebarTransparent = SidebarBrush() is null;
-        _sidebarPalette = sidebarTransparent
-            ? Wcag.ComputeAdaptivePalette(SampleGradientSidebar(palette, x0, y0, x1, y1, splitX * 0.5))
-            : null;
+        var baseRgb = new Rgb(SolidBase(dark).R, SolidBase(dark).G, SolidBase(dark).B);
+        var sidebarVeil = !sidebarTransparent && !ap.DisableTransparency ? 153.0 / 255.0 : 0.0;
+
+        (_topLeftPlateColor, _topLeftPalette) = OpaquePlateForRegion(topLeftSamples, dark);
+        (_topRightPlateColor, _topRightPalette) = OpaquePlateForRegion(topRightSamples, dark);
+        (_footerPlateColor, _footerPlatePalette) = OpaquePlateForRegion(footerSamples, dark, baseRgb, sidebarVeil);
+        _topCenterPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, splitX + 0.01, 0.80, yStrip));
+        _navPalette = Wcag.ComputeAdaptivePalette(palette.Sample(5).Select(s => s.Color).ToList());
+        _sidebarPalette = sidebarTransparent ? Wcag.ComputeAdaptivePalette(footerSamples) : null;
 
         if (spec.Grain > 0.0005)
         {
@@ -164,12 +171,25 @@ public sealed partial class MainWindow
         return samples;
     }
 
-    /// <summary>Updates matte plate fills and adapts all top-bar and sidebar chrome foregrounds for WCAG AA contrast.</summary>
+    private static (Color PlateColor, AdaptiveControlPalette Palette) OpaquePlateForRegion(List<Rgb> samples, bool dark, Rgb? veilBase = null, double veilOpacity = 0)
+    {
+        double r = 0, g = 0, b = 0;
+        foreach (var s in samples) { r += s.R; g += s.G; b += s.B; }
+        var count = Math.Max(1, samples.Count);
+        var avg = new Rgb((byte)Math.Round(r / count), (byte)Math.Round(g / count), (byte)Math.Round(b / count));
+        if (veilBase is { } vb && veilOpacity > 0)
+            avg = Wcag.CompositeOver(vb, veilOpacity, avg);
+        var lch = ColorSpace.ToOklch(avg);
+        var shifted = ColorSpace.ToRgb(lch with { L = dark ? Math.Clamp(lch.L + 0.055, 0.10, 0.32) : Math.Clamp(lch.L - 0.055, 0.72, 0.95) });
+        return (ToColor(shifted), Wcag.ComputeAdaptivePalette([shifted]));
+    }
+
+    /// <summary>Updates opaque matte shell plate fills and adapts all top-bar and sidebar chrome foregrounds for WCAG AA contrast.</summary>
     private void ApplyChromeContrast(AppearanceSettings ap, bool dark)
     {
-        var plateFill = Helpers.ThemeResolver.Brush("KernoPlateFill", dark);
-        SidebarTogglePlate.Background = plateFill;
-        FooterCard.Background = plateFill;
+        SidebarTogglePlate.Background = _topLeftPlateColor is { } tlc ? new SolidColorBrush(tlc) : Helpers.ThemeResolver.Brush("KernoShellPlateBackground", dark);
+        FooterCard.Background = _footerPlateColor is { } fc ? new SolidColorBrush(fc) : Helpers.ThemeResolver.Brush("KernoShellPlateBackground", dark);
+        TitleRightPlate.Background = _topRightPlateColor is { } trc ? new SolidColorBrush(trc) : Helpers.ThemeResolver.Brush("KernoShellPlateBackground", dark);
 
         if (_topLeftPalette is { } lp)
         {
@@ -199,29 +219,39 @@ public sealed partial class MainWindow
         }
         ConfigureCloseButtonPalette();
 
-        var sidebarControls = new Microsoft.UI.Xaml.Controls.Button[]
-            { TemplatesButton, TrashButton, SettingsButton, NewMenuButton, NewPageButton };
+        var footerControls = new Microsoft.UI.Xaml.Controls.Button[]
+            { ProfileButton, TemplatesButton, TrashButton, SettingsButton };
+        if (_footerPlatePalette is { } fp)
+        {
+            foreach (var b in footerControls) Helpers.Toolbar.SetCustomSurface(b, fp);
+        }
+        else
+        {
+            foreach (var b in footerControls) Helpers.Toolbar.ClearCustomSurface(b, dark);
+        }
+
+        var sidebarTreeControls = new Microsoft.UI.Xaml.Controls.Button[] { NewMenuButton, NewPageButton };
         if (_sidebarPalette is { } sp)
         {
-            foreach (var b in sidebarControls) Helpers.Toolbar.SetCustomSurface(b, sp);
+            foreach (var b in sidebarTreeControls) Helpers.Toolbar.SetCustomSurface(b, sp);
             var secBrush = Helpers.ThemeResolver.ToBrush(sp.SecondaryText);
             var priBrush = Helpers.ThemeResolver.ToBrush(sp.PrimaryText);
             FavoritesHeader.Foreground = secBrush;
             WorkspaceHeader.Foreground = secBrush;
             PagesTree.Foreground = priBrush;
             FavoritesList.Foreground = priBrush;
-            ProfileAvatarText.Foreground = priBrush;
+            ProfileAvatarText.Foreground = _footerPlatePalette is { } fpp ? Helpers.ThemeResolver.ToBrush(fpp.PrimaryText) : priBrush;
         }
         else
         {
-            foreach (var b in sidebarControls) Helpers.Toolbar.ClearCustomSurface(b, dark);
+            foreach (var b in sidebarTreeControls) Helpers.Toolbar.ClearCustomSurface(b, dark);
             var secBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
             var priBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
             FavoritesHeader.Foreground = secBrush;
             WorkspaceHeader.Foreground = secBrush;
             PagesTree.Foreground = priBrush;
             FavoritesList.Foreground = priBrush;
-            ProfileAvatarText.Foreground = priBrush;
+            ProfileAvatarText.Foreground = _footerPlatePalette is { } fpp ? Helpers.ThemeResolver.ToBrush(fpp.PrimaryText) : priBrush;
         }
     }
 

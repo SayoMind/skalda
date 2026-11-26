@@ -56,6 +56,8 @@ public sealed partial class MainWindow
         Grid.SetRowSpan(SidebarTogglePlate, topRail ? 2 : 1);
         Canvas.SetZIndex(SidebarTogglePlate, topRail ? 11 : 1);
         SidebarTogglePlate.BorderThickness = new Thickness(0);
+        SidebarTogglePlate.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        SidebarTogglePlate.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
         SidebarTogglePlate.Padding = new Thickness(4);
         SidebarTopIcons.ColumnDefinitions.Clear();
         SidebarTopIcons.RowDefinitions.Clear();
@@ -73,7 +75,7 @@ public sealed partial class MainWindow
             SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Center;
             SidebarTogglePlate.VerticalAlignment = VerticalAlignment.Top;
             SidebarTogglePlate.Width = PlateWidth;
-            SidebarTogglePlate.Margin = new Thickness(0, 2, 0, 0);
+            SidebarTogglePlate.Margin = new Thickness(0, OpenInset, 0, 0);
         }
         else
         {
@@ -89,11 +91,11 @@ public sealed partial class MainWindow
             SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Left;
             SidebarTogglePlate.VerticalAlignment = VerticalAlignment.Top;
             SidebarTogglePlate.Width = double.NaN;
-            SidebarTogglePlate.Margin = new Thickness(OpenInset, 2, 0, 0);
+            SidebarTogglePlate.Margin = new Thickness(OpenInset, OpenInset, 0, 0);
         }
 
         // Docked / floating sidebar content: top spacer keeps Row 1 below vertical top plate when spanning into Row 1
-        SidebarTopSpacer.Height = topRail ? 44 : 0;
+        SidebarTopSpacer.Height = topRail ? 40 : 0;
         Sidebar.Padding = panelRail ? new Thickness(0, 0, 0, 8) : new Thickness(OpenInset, 4, OpenInset, 8);
         SidebarTreeArea.Visibility = panelRail ? Visibility.Collapsed : Visibility.Visible;
 
@@ -147,6 +149,9 @@ public sealed partial class MainWindow
     {
         Helpers.Motion.Stop(FooterCard);
         FooterCard.BorderThickness = new Thickness(0);
+        FooterCard.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        FooterCard.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
+        FooterCard.Shadow = null;
         FooterCard.Padding = new Thickness(4);
         FooterCard.Width = rail ? PlateWidth : double.NaN;
         FooterCard.Height = double.NaN;

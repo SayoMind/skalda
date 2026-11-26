@@ -1142,5 +1142,6 @@
   "cover.removeAction": "Remover capa",
   "id.pinEnter": "PIN ou senha",
   "id.err.WrongPassword": "Senha ou PIN incorreto. Tente novamente.",
-  "shell.topPlate": "Controles da barra lateral e pesquisa"
+  "shell.topPlate": "Controles da barra lateral e pesquisa",
+  "shell.rightPlate": "Histórico e controles da janela"
 }

@@ -65,11 +65,9 @@ public class AlphaPolishUiTests
         // the welcome page's tab is the first and the active one (selected through UI Automation it would draw a focus rectangle)
         var t = Tabs(s)[0].BoundingRectangle;
         Assert.True(Tabs(s)[0].AsTabItem().IsSelected);
-        var sheet = R(s, "PageScroller");
-        sheet = new Rectangle(sheet.Left - (int)Math.Round(k), sheet.Top, sheet.Width, sheet.Height);
-        // the first tab's left edge is the sheet's left edge (0 DIP, within a device pixel)
-        // the page's scroller starts inside the sheet's 1 DIP rim
-        var pageLeft = R(s, "PageScroller").Left - (int)Math.Round(k);
+        var sheet = R(s, "ContentSheet");
+        // the first tab's left edge is strictly flush with ContentSheet.Left (0 DIP)
+        var pageLeft = sheet.Left;
         Assert.True(Math.Abs(t.Left - pageLeft) <= 1, $"first tab {t.Left} vs sheet {pageLeft}");
 
         var area = ClientRect(s.Hwnd);
@@ -102,7 +100,9 @@ public class AlphaPolishUiTests
         Assert.True(Math.Abs(pitch / k - 40) <= 1.5, $"Undo and Redo share the 40 DIP pitch ({pitch / k:0.#} DIP)");
         Assert.True(Math.Abs((min - redo) / k - 40) <= 1.5 && Math.Abs((max - min) / k - 40) <= 1.5 && Math.Abs((close - max) / k - 40) <= 1.5,
             "All five top-right slots (Undo, Redo, Min, Max, Close) follow one uniform 40 DIP grid");
-        Assert.True(Math.Abs((client.Right - closeRect.Right) / k - 8) <= 2, $"Close sits 8 DIP from window edge ({(client.Right - closeRect.Right) / k:0.#})");
+        var rightPill = R(s, "TitleRightPlate");
+        Assert.True(Math.Abs((client.Right - rightPill.Right) / k - 8) <= 2, $"RightPill sits 8 DIP from window edge ({(client.Right - rightPill.Right) / k:0.#})");
+        Assert.True(Math.Abs((rightPill.Right - closeRect.Right) / k - 4) <= 1.5, $"Close sits inside RightPill's 4 DIP padding ({(rightPill.Right - closeRect.Right) / k:0.#})");
 
         // All three custom window buttons match the 36×36 DIP Shell grid geometry.
         foreach (var id in new[] { "WindowMinimizeButton", "WindowMaximizeButton", "WindowCloseButton", "UndoButton", "RedoButton" })
