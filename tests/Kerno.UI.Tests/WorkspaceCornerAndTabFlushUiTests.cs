@@ -127,4 +127,38 @@ public class WorkspaceCornerAndTabFlushUiTests
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }
+
+    [Theory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void LeftShellOuterGap_HasZeroShadowBleed_BetweenSidebarPlatesAndContentSheet(string theme)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "kerno-ui-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "settings"));
+        File.WriteAllText(Path.Combine(root, "settings", "settings.json"),
+            "{ \"theme\": \"" + theme.ToLowerInvariant() + "\", \"appearance\": { \"disableTransparency\": true } }");
+        try
+        {
+            using var s = new AppSession(root);
+            var k = Scale(s);
+            Thread.Sleep(400);
+
+            // Collapse sidebar to isolate clean 8 DIP left ShellOuterGap between rail plates (x=8..52) and ContentSheet (x=60)
+            s.ById("SidebarToggleButton").AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => s.ById("SidebarFooterCard").BoundingRectangle.Width / k <= 50, 5));
+            Thread.Sleep(450);
+
+            var togglePlate = s.ById("SidebarTogglePlate").BoundingRectangle;
+            var footer = s.ById("SidebarFooterCard").BoundingRectangle;
+            var sheet = s.ById("ContentSheet").BoundingRectangle;
+
+            var cleanRailBg = Patch(s, togglePlate.Left + (int)(10 * k), togglePlate.Bottom + (int)(60 * k), 6, 6);
+            var gapXNearSheet = sheet.Left - (int)(3 * k);
+            Assert.True(gapXNearSheet >= footer.Right + 1, $"gap sample X={gapXNearSheet} sits cleanly inside left gap [{footer.Right}..{sheet.Left}]");
+            var gapSample = Patch(s, gapXNearSheet, togglePlate.Bottom + (int)(80 * k), 2, 12);
+            var gapDelta = MaxDelta(cleanRailBg, gapSample);
+            Assert.True(gapDelta <= 2, $"{theme}: left ShellOuterGap must stay free of dark shadow smudge ({gapSample} vs backdrop {cleanRailBg}, Δ={gapDelta})");
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
 }

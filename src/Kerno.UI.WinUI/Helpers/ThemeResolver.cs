@@ -160,25 +160,27 @@ internal static class ThemeResolver
     }
 
     /// <summary>Updates theme-specific foreground resources cleanly for a subtle/shell button at rest and on interaction.</summary>
-    public static void ApplyCustomSurface(Control c, AdaptiveControlPalette palette, bool applyDisabled = true)
+    public static void ApplyCustomSurface(Control c, AdaptiveControlPalette palette, bool applyDisabled = true, bool useSecondaryRest = false)
     {
         var hoverAlpha = (byte)Math.Round(255 * palette.HoverFillAlpha);
         var pressedAlpha = (byte)Math.Round(255 * palette.PressedFillAlpha);
 
-        static void Populate(ResourceDictionary dict, AdaptiveControlPalette p, byte ha, byte pa, bool withDisabled)
+        static void Populate(ResourceDictionary dict, AdaptiveControlPalette p, byte ha, byte pa, bool withDisabled, bool secondaryRest)
         {
-            dict["ButtonForeground"] = ToBrush(p.Icon);
-            dict["ButtonForegroundPointerOver"] = ToBrush(p.Icon);
-            dict["ButtonForegroundPressed"] = ToBrush(p.SecondaryText);
+            var rest = secondaryRest ? p.SecondaryText : p.Icon;
+            var hover = secondaryRest ? p.PrimaryText : p.Icon;
+            dict["ButtonForeground"] = ToBrush(rest);
+            dict["ButtonForegroundPointerOver"] = ToBrush(hover);
+            dict["ButtonForegroundPressed"] = ToBrush(secondaryRest ? p.PrimaryText : p.SecondaryText);
             if (withDisabled) dict["ButtonForegroundDisabled"] = ToBrush(p.SecondaryText, 128);
             dict["ButtonBackgroundPointerOver"] = ToBrush(p.HoverFill, ha);
             dict["ButtonBackgroundPressed"] = ToBrush(p.PressedFill, pa);
         }
 
         foreach (var dict in ThemeTargets(c))
-            Populate(dict, palette, hoverAlpha, pressedAlpha, applyDisabled);
-        Populate(c.Resources, palette, hoverAlpha, pressedAlpha, applyDisabled);
-        c.Foreground = ToBrush(palette.Icon);
+            Populate(dict, palette, hoverAlpha, pressedAlpha, applyDisabled, useSecondaryRest);
+        Populate(c.Resources, palette, hoverAlpha, pressedAlpha, applyDisabled, useSecondaryRest);
+        c.Foreground = ToBrush(useSecondaryRest ? palette.SecondaryText : palette.Icon);
     }
 
     /// <summary>Restores standard Light/Dark theme brushes on a subtle/shell button after removing a colored surface override.</summary>

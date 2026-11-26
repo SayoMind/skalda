@@ -185,10 +185,15 @@ public sealed partial class MainWindow : Window
         {
             item.SizeChanged -= TabItem_SizeChanged;
             item.SizeChanged += TabItem_SizeChanged;
+            LocalizeTabChrome(item);
+            HookTabColour(item);
+            UpdateTabAdaptiveBounds();
+            if (item.IsSelected) ApplySheetColour();
             DispatcherQueue.TryEnqueue(() =>
             {
-                LocalizeTabChrome(item);
-                HookTabColour(item);
+                if (_windowClosed) return;
+                EnsureSelectedPathHooked(item);
+                if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
                 UpdateTabAdaptiveBounds();
             });
         }
@@ -196,7 +201,11 @@ public sealed partial class MainWindow : Window
 
     private void TabItem_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (sender is TabViewItem item) UpdateCompactTabHeader(item);
+        if (sender is TabViewItem item)
+        {
+            UpdateCompactTabHeader(item);
+            QueueSheetShadow();
+        }
     }
 
     private void PageTabs_Loaded(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => { SetUpWorkAreaSheet(); ApplySheetColour(); });

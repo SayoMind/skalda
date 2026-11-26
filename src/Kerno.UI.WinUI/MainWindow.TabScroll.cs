@@ -15,8 +15,10 @@ public sealed partial class MainWindow
     private ScrollViewer? _tabScroller;
     private ScrollContentPresenter? _tabScrollContent;
     private const double MinTabWidth = 68;
+    private const double ComfortableMinTabWidth = 104;
     private const double MaxTabWidth = 210;
-    private const double CompactTabTitleCutoff = 92;
+    private const double CompactTabTitleCutoff = 96;
+    private bool _isTabStripCompact;
 
     /// <summary>Hooks the tab list's ScrollViewer for seamless wheel scrolling and compact width adaptation.</summary>
     private void SetUpTabScroll()
@@ -55,12 +57,14 @@ public sealed partial class MainWindow
         _tabScroller.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
 
         PageTabs.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
+        TabStripActions.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
+        TitleRightPlate.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
         _tabScroller.SizeChanged += (_, _) => { UpdateAllTabCompactHeaders(); QueueEnsureActiveTabInView(); };
         if (_tabScrollContent is not null)
             _tabScrollContent.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
         if (Descendants(_tabScroller).OfType<ItemsPresenter>().FirstOrDefault() is { } presenter)
             presenter.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
-        _tabList.SizeChanged += (_, _) => { UpdateAllTabCompactHeaders(); QueueTabGeometry(); QueueEnsureActiveTabInView(); };
+        _tabList.SizeChanged += (_, _) => { UpdateTabAdaptiveBounds(); QueueTabGeometry(); QueueEnsureActiveTabInView(); };
         ViewModel.Tabs.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateTabAdaptiveBounds);
         UpdateTabAdaptiveBounds();
     }
@@ -89,13 +93,17 @@ public sealed partial class MainWindow
         var targetMax = MaxTabWidth;
         if (count > 0 && stripWidth > 0)
         {
-            var reserved = Math.Max(220, TabStripActions.ActualWidth + TitleRightPlate.ActualWidth + 48);
+            var reserved = Math.Max(260, TabStripActions.ActualWidth + TitleRightPlate.ActualWidth + 48);
             var available = Math.Max(MinTabWidth, stripWidth - reserved);
             targetMax = Math.Clamp(Math.Floor(available / count), MinTabWidth, MaxTabWidth);
         }
+        _isTabStripCompact = targetMax < CompactTabTitleCutoff;
+        var targetMin = _isTabStripCompact ? MinTabWidth : Math.Min(targetMax, ComfortableMinTabWidth);
 
         foreach (var item in _tabItems.Keys)
         {
+            if (Math.Abs(item.MinWidth - targetMin) > 0.5)
+                item.MinWidth = targetMin;
             if (Math.Abs(item.MaxWidth - targetMax) > 0.5)
                 item.MaxWidth = targetMax;
             UpdateCompactTabHeader(item);
@@ -134,17 +142,13 @@ public sealed partial class MainWindow
             UpdateCompactTabHeader(item);
     }
 
-    internal static void UpdateCompactTabHeader(TabViewItem item)
+    internal void UpdateCompactTabHeader(TabViewItem item)
     {
-        if (item.ActualWidth <= 0) return;
-        var compact = item.ActualWidth <= CompactTabTitleCutoff;
+        var target = _isTabStripCompact ? Visibility.Collapsed : Visibility.Visible;
         foreach (var tb in Descendants(item).OfType<TextBlock>())
         {
-            if (tb.Name == "TabTitleText")
-            {
-                var target = compact ? Visibility.Collapsed : Visibility.Visible;
-                if (tb.Visibility != target) tb.Visibility = target;
-            }
+            if (tb.Name == "TabTitleText" && tb.Visibility != target)
+                tb.Visibility = target;
         }
     }
 

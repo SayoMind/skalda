@@ -71,10 +71,10 @@ public static class Toolbar
     }
 
     /// <summary>Applies an explicit WCAG-adaptive foreground/hover/pressed palette to a chrome or page button.</summary>
-    public static void SetCustomSurface(Control c, Kerno.Core.Theming.AdaptiveControlPalette palette)
+    public static void SetCustomSurface(Control c, Kerno.Core.Theming.AdaptiveControlPalette palette, bool useSecondaryRest = false)
     {
         c.SetValue(HasCustomSurfaceProperty, true);
-        ThemeResolver.ApplyCustomSurface(c, palette);
+        ThemeResolver.ApplyCustomSurface(c, palette, useSecondaryRest: useSecondaryRest);
     }
 
     /// <summary>Clears any custom colored surface override so the control tracks standard Light/Dark themes again.</summary>

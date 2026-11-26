@@ -51,6 +51,14 @@ public sealed partial class IdentityViewModel : ObservableObject
         else _ui.Post(_ => action(), null);
     }
 
+    private Task OnUiAsync(Action action)
+    {
+        if (_ui is null || SynchronizationContext.Current == _ui) { action(); return Task.CompletedTask; }
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ui.Post(_ => { try { action(); tcs.TrySetResult(); } catch (Exception ex) { tcs.TrySetException(ex); } }, null);
+        return tcs.Task;
+    }
+
     public IIdentityService Service => _service;
     public ObservableCollection<ProfileItem> Profiles { get; } = [];
 
@@ -222,7 +230,7 @@ public sealed partial class IdentityViewModel : ObservableObject
         try
         {
             await Task.Run(() => _service.RefreshFromDirectory(profileId)).WaitAsync(DomainTimeout);
-            OnUi(Reload);
+            await OnUiAsync(Reload);
             return true;
         }
         catch (Exception ex)

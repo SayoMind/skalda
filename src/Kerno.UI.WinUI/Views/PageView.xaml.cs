@@ -234,15 +234,38 @@ public sealed partial class PageView : UserControl
 
     // ------------------------------------------------------------------ header: "Add icon" / "Add cover" on hover
 
-    private bool _headerHot, _headerFocus;
+    private bool _headerHot, _headerFocus, _addIconHot, _addCoverHot;
+    private Kerno.Core.Theming.AdaptiveControlPalette? _headerActionPalette;
 
     private void HookHeaderReveal()
     {
         PageHeader.AddHandler(PointerEnteredEvent, new PointerEventHandler((_, _) => { _headerHot = true; UpdateHeaderActions(); }), true);
         PageHeader.AddHandler(PointerExitedEvent, new PointerEventHandler((_, _) => { _headerHot = false; UpdateHeaderActions(); }), true);
         PageHeader.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => { _headerHot = false; UpdateHeaderActions(); }), true);
-        HeaderActions.GotFocus += (_, _) => { _headerFocus = true; UpdateHeaderActions(); };
-        HeaderActions.LostFocus += (_, _) => { _headerFocus = false; UpdateHeaderActions(); };
+        HeaderActions.GotFocus += (_, _) => { _headerFocus = true; UpdateHeaderActions(); SyncHeaderActionButtonsForeground(); };
+        HeaderActions.LostFocus += (_, _) => { _headerFocus = false; UpdateHeaderActions(); SyncHeaderActionButtonsForeground(); };
+
+        AddIconButton.PointerEntered += (_, _) => { _addIconHot = true; SyncHeaderActionButtonsForeground(); };
+        AddIconButton.PointerExited += (_, _) => { _addIconHot = false; SyncHeaderActionButtonsForeground(); };
+        AddIconButton.PointerCanceled += (_, _) => { _addIconHot = false; SyncHeaderActionButtonsForeground(); };
+        AddCoverButton.PointerEntered += (_, _) => { _addCoverHot = true; SyncHeaderActionButtonsForeground(); };
+        AddCoverButton.PointerExited += (_, _) => { _addCoverHot = false; SyncHeaderActionButtonsForeground(); };
+        AddCoverButton.PointerCanceled += (_, _) => { _addCoverHot = false; SyncHeaderActionButtonsForeground(); };
+    }
+
+    private void SyncHeaderActionButtonsForeground()
+    {
+        if (_headerActionPalette is not { } p) return;
+        var iconHot = _addIconHot || AddIconButton.FocusState != FocusState.Unfocused;
+        var coverHot = _addCoverHot || AddCoverButton.FocusState != FocusState.Unfocused;
+        var iconBrush = Helpers.ThemeResolver.ToBrush(iconHot ? p.PrimaryText : p.SecondaryText);
+        var coverBrush = Helpers.ThemeResolver.ToBrush(coverHot ? p.PrimaryText : p.SecondaryText);
+        AddIconGlyph.Foreground = iconBrush;
+        AddIconLabel.Foreground = iconBrush;
+        AddIconButton.Foreground = iconBrush;
+        AddCoverGlyph.Foreground = coverBrush;
+        AddCoverLabel.Foreground = coverBrush;
+        AddCoverButton.Foreground = coverBrush;
     }
 
     private bool _headerShown;
@@ -573,19 +596,20 @@ public sealed partial class PageView : UserControl
         TitleBox.Resources["TextControlPlaceholderForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(placeholder);
         TitleBox.Resources["TextControlPlaceholderForegroundFocused"] = Helpers.ThemeResolver.CloneBrush(placeholder);
 
+        var effectivePageRgb = Helpers.ThemeResolver.ToRgb(Helpers.PageSurface.ColorFor(palette, dark));
+        var headerActionPalette = Kerno.Core.Theming.AdaptiveContrastEngine.ComputeHeaderActionControlPalette(effectivePageRgb);
+        _headerActionPalette = headerActionPalette;
+        Helpers.Toolbar.SetCustomSurface(AddIconButton, headerActionPalette, useSecondaryRest: true);
+        Helpers.Toolbar.SetCustomSurface(AddCoverButton, headerActionPalette, useSecondaryRest: true);
+        SyncHeaderActionButtonsForeground();
+
         if (adaptive is not null)
         {
-            Helpers.Toolbar.SetCustomSurface(AddIconButton, adaptive);
-            Helpers.Toolbar.SetCustomSurface(AddCoverButton, adaptive);
             Helpers.Toolbar.SetCustomSurface(BacklinksButton, adaptive);
         }
         else
         {
-            Helpers.Toolbar.ClearCustomSurface(AddIconButton, dark);
-            Helpers.Toolbar.ClearCustomSurface(AddCoverButton, dark);
             Helpers.Toolbar.ClearCustomSurface(BacklinksButton, dark);
-            AddIconButton.Foreground = secondary;
-            AddCoverButton.Foreground = secondary;
             BacklinksButton.Foreground = secondary;
         }
         if (QuickStartTitle is not null) QuickStartTitle.Foreground = secondary;

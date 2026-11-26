@@ -107,4 +107,53 @@ public class TabCoverRenderingUiTests
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("RemoveCoverButton")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => State(Tabs(s)[0]).GetValueOrDefault("cover") == "none"), "the tab's cover is gone");
     }
+
+    [Fact]
+    public void ActiveCoverlessUncoloredTab_NeverLeaksGreenZenOrStaleCover_AndMatchesSheetPixels()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "kerno-ui-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "settings"));
+        // Green Zen backdrop ("Forest") behind the top strip to prove uncovered active tab remains opaque ContentSheet color
+        File.WriteAllText(Path.Combine(root, "settings", "settings.json"), """
+        {
+          "theme": "dark",
+          "appearance": {
+            "gradient": {
+              "name": "Forest",
+              "colors": ["#3FA66B", "#B7C94A", "#2E8B8B"],
+              "enabled": true,
+              "zone": "Frame",
+              "intensity": 1.0
+            }
+          }
+        }
+        """);
+        try
+        {
+            using var s = new AppSession(root);
+            var k = Scale(s);
+            s.MainWindow.SetForeground();
+
+            // Tab 0 gets green cover (#4D7868), then we switch to a brand-new plain coverless uncolored tab ("kzkz")
+            s.ById("AddCoverButton").AsButton().Invoke();
+            var greenSwatch = Flaui.Retry(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("CoverColor")).ElementAtOrDefault(3))!;
+            greenSwatch.AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => State(Tabs(s)[0]).GetValueOrDefault("cover") == "color", 5));
+
+            s.ById("NewPageButton").AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2, 5));
+            s.ById("PageTitleBox").Focus();
+            s.ById("PageTitleBox").Patterns.Value.Pattern.SetValue("kzkz");
+            Assert.True(AppSession.WaitUntil(() => Tabs(s)[1].Name == "kzkz", 5));
+            Thread.Sleep(250);
+
+            var activeTab = Tabs(s)[1].BoundingRectangle;
+            var sheet = s.ById("ContentSheet").BoundingRectangle;
+            var tabPx = Sample(s, new Rectangle(activeTab.Left + (int)(12 * k), activeTab.Bottom - (int)(6 * k), 5, 3));
+            var sheetPx = Sample(s, new Rectangle(sheet.Left + (int)(40 * k), activeTab.Bottom + (int)(24 * k), 6, 4));
+            var delta = Math.Max(Math.Abs(tabPx.R - sheetPx.R), Math.Max(Math.Abs(tabPx.G - sheetPx.G), Math.Abs(tabPx.B - sheetPx.B)));
+            Assert.True(delta <= 1, $"coverless uncolored active tab 'kzkz' ({tabPx}) must match ContentSheet ({sheetPx}) within Δ<=1 under green Zen gradient");
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
 }

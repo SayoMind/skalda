@@ -139,14 +139,12 @@
                 <!-- Add icon / add cover -->
                 <StackPanel x:Name="HeaderActions" AutomationProperties.AutomationId="HeaderActions" Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0" Opacity="0" IsHitTestVisible="False">
                     <Button x:Name="AddIconButton" AutomationProperties.AutomationId="AddIconButton" h:Loc.AutomationName="page.addIcon" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
-                            Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon h:Icons.Name="smile" Width="16" Height="16" /><TextBlock h:Loc.Text="page.addIcon" /></StackPanel>
+                            Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon x:Name="AddIconGlyph" h:Icons.Name="smile" Width="16" Height="16" /><TextBlock x:Name="AddIconLabel" h:Loc.Text="page.addIcon" /></StackPanel>
                     </Button>
                     <Button x:Name="AddCoverButton" AutomationProperties.AutomationId="AddCoverButton" h:Loc.AutomationName="page.addCover" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
-                            Click="AddCover_Click" h:Toolbar.Kind="Subtle"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon h:Icons.Name="image" Width="16" Height="16" /><TextBlock h:Loc.Text="page.addCover" /></StackPanel>
+                            Click="AddCover_Click" h:Toolbar.Kind="Subtle">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon x:Name="AddCoverGlyph" h:Icons.Name="image" Width="16" Height="16" /><TextBlock x:Name="AddCoverLabel" h:Loc.Text="page.addCover" /></StackPanel>
                     </Button>
                 </StackPanel>
 

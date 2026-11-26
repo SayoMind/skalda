@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         item.PointerExited += (_, _) => SetCoverHover(item, false);
         item.PointerCanceled += (_, _) => SetCoverHover(item, false);
         item.SizeChanged += (_, _) => { if (_tabCovers.TryGetValue(item, out var p)) PlaceTabCover(item, p); };
-        item.Unloaded += (_, _) => _tabCovers.Remove(item);
+        item.Unloaded += (_, _) => RemoveTabCover(item);
     }
 
     private void SetCoverHover(TabViewItem item, bool over)
@@ -359,7 +359,24 @@ public sealed partial class MainWindow
         if (_tabCovers.TryGetValue(item, out var old) && old.SelectedPath is { } oldPath && _coverPathFills.Remove(oldPath)) KeepSelectedFill(oldPath);
         var had = _tabCovers.Remove(item, out var parts);
         if (had && parts!.Layer.Parent is Panel panel) panel.Children.Remove(parts.Layer);
-        foreach (var key in CoverForegroundKeys) item.Resources.Remove(key);
+        // Defensively purge any recycled cover layers or selected-path entries still attached to this container.
+        if (TabContainerOf(item) is { } container)
+        {
+            foreach (var orphan in container.Children.OfType<Grid>().Where(g => g.Name == "KernoTabCover").ToList())
+                container.Children.Remove(orphan);
+            KeepContainerClear(item, container);
+        }
+        if (Descendants(item).OfType<Microsoft.UI.Xaml.Shapes.Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } path)
+        {
+            _coverPathFills.Remove(path);
+            KeepSelectedFill(path);
+        }
+        foreach (var key in CoverForegroundKeys)
+        {
+            item.Resources.Remove(key);
+            foreach (var rd in item.Resources.ThemeDictionaries.Values.OfType<ResourceDictionary>())
+                rd.Remove(key);
+        }
         item.ClearValue(Control.ForegroundProperty);
         if (had)
         {

@@ -429,6 +429,11 @@
             </TabView>
             <!-- the active tab's paper texture, continuing the page's (placed in code; never takes clicks) -->
             <views:PaperLayer x:Name="TabPaper" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
+            <!-- clean 1 DIP adaptive sheet perimeter contour, leaving the active tab seam 0 px open -->
+            <Canvas x:Name="SheetRimHost" Margin="0,60,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
+                    Visibility="{x:Bind h:Bind.Collapsed(ViewModel.HasNoTabs), Mode=OneWay}">
+                <Path x:Name="SheetRimPath" StrokeThickness="1" IsHitTestVisible="False" />
+            </Canvas>
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
                         Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}">
                 <TextBlock x:Name="NoTabsText" AutomationProperties.AutomationId="NoTabsText" h:Loc.Text="shell.noPage"

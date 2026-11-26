@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.6.5] - 2026-11-26
+
+*Developed with AI assistance.*
+
+### Fixed
+- **Tab title visibility for short titles (`MainWindow.TabScroll.cs`, `MainWindow.Surface.cs`, `MainWindow.xaml.cs`):** Replaced the self-locking `item.ActualWidth <= 92` check with strip-budget overflow detection (`_isTabStripCompact` triggered only when allocated width per tab drops below `96 DIP`), raised comfortable minimum width to `104 DIP` when free space exists, preserved natural `SizeToContent` growth up to `210 DIP` with `68 DIP` compaction strictly reserved for overflow, and wired live title/size updates across tab renames and container binding.
+- **Uncolored coverless active tab isolation (`MainWindow.Surface.cs`, `MainWindow.TabCover.cs`, `MainWindow.xaml.cs`):** Synchronized `TabViewItem` `Loaded`, `Unloaded`, and `DataContextChanged` cleanup to purge recycled `KernoTabCover` layers and `_coverPathFills` entries deterministically, populated `TabViewItemHeaderBackground*` into container `ThemeDictionaries`, and painted uncovered active `TabContainer.Background` + `SelectedBackgroundPath.Fill` identically with opaque `PageSurface.Active` so neither Zen green gradients nor adjacent covers can bleed into plain active tabs (`ΔRGB <= 1` vs `ContentSheet`).
+- **Left `ShellOuterGap` shadow bleed (`MainWindow.Surface.cs`, `MainWindow.xaml`, `AdaptiveContrastEngine.cs`):** Clipped `ShadowReceiver.Clip` strictly to `X >= 0` (`Rect(0, 56, ...)`), replaced omnidirectional `48 DIP` dark blur with a delicate downward-only key shadow (`OffsetY = 2`, `Blur <= 6`, `Opacity <= 0.12` Dark / `0.05` Light), and added a subtle `1 DIP` adaptive perimeter rim (`SheetRimHost` / `SheetRimPath` via `AdaptiveContrastEngine.ComputeSheetBorderStroke`) notched cleanly under the active tab for seamless `0 px` continuity.
+- **"Add icon" / "Add cover" contrast on Dark, Light & colored pages (`PageView.xaml`, `PageView.xaml.cs`, `ThemeResolver.cs`, `Toolbar.cs`, `AdaptiveContrastEngine.cs`):** Removed hardcoded XAML `{ThemeResource TextFillColorSecondaryBrush}` from `AddIconButton` and `AddCoverButton`, introduced `AdaptiveContrastEngine.ComputeHeaderActionControlPalette` (muted secondary ink >= `4.5:1` at rest rising to full `>= 7.0:1` primary contrast on hover/focus), and synchronized inner icon/text foregrounds cleanly across theme and background updates.
+
+### Added
+- **Unit & UI regression coverage:** Expanded `AdaptiveContrastEngineTests`, `UiPolishRegressionTests`, `TabCoverRenderingUiTests`, `WorkspaceCornerAndTabFlushUiTests`, and added `V065PolishUiTests` covering short tab titles (`kzkz`), active plain tab pixel match under green Zen gradients/recycled closed covers, `ShellOuterGap` shadow-free backdrop uniformity, and `AddIconButton`/`AddCoverButton` Dark/Light/colored contrast.
+
 ## [0.6.4] - 2026-11-26
 
 *Developed with AI assistance.*

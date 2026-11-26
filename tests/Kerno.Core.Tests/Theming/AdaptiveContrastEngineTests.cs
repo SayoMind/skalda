@@ -98,4 +98,37 @@ public class AdaptiveContrastEngineTests
         Assert.True(Wcag.Contrast(composited, bg) >= Wcag.AaUiComponent,
             $"thumb over {bgHex}: ratio {Wcag.Contrast(composited, bg):0.00}");
     }
+
+    [Theory]
+    [InlineData("#FFFFFF")]
+    [InlineData("#1E1E1E")]
+    [InlineData("#F3E3C3")]
+    [InlineData("#28352E")]
+    [InlineData("#2B2538")]
+    public void HeaderActionControlPalette_MeetsMutedRestAndFullHoverContrast(string bgHex)
+    {
+        var bg = Rgb.Parse(bgHex);
+        var palette = AdaptiveContrastEngine.ComputeHeaderActionControlPalette(bg);
+        var restRatio = Wcag.Contrast(palette.SecondaryText, bg);
+        var hoverRatio = Wcag.Contrast(palette.PrimaryText, bg);
+
+        Assert.True(restRatio >= Wcag.AaNormalText, $"{bgHex}: rest contrast {restRatio:0.00} < 4.5");
+        Assert.True(hoverRatio >= 7.0, $"{bgHex}: hover contrast {hoverRatio:0.00} < 7.0");
+        Assert.True(hoverRatio > restRatio + 1.0, $"{bgHex}: hover ({hoverRatio:0.00}) should step up clearly from muted rest ({restRatio:0.00})");
+    }
+
+    [Theory]
+    [InlineData("#FFFFFF", false)]
+    [InlineData("#1E1E1E", true)]
+    [InlineData("#28352E", true)]
+    public void SheetBorderStroke_ReturnsSubtleLowOpacityContourInBothThemes(string bgHex, bool dark)
+    {
+        var bg = Rgb.Parse(bgHex);
+        var (stroke, alpha) = AdaptiveContrastEngine.ComputeSheetBorderStroke(bg, dark);
+        Assert.InRange(alpha, 16, 42);
+        if (dark)
+            Assert.True(Wcag.RelativeLuminance(stroke) > 0.75, $"Dark rim stroke {stroke.Hex} stays soft light");
+        else
+            Assert.True(Wcag.RelativeLuminance(stroke) < 0.15, $"Light contour stroke {stroke.Hex} stays soft dark");
+    }
 }

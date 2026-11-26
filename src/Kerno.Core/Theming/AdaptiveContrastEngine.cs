@@ -153,6 +153,50 @@ public static class AdaptiveContrastEngine
         return (seed, pressed ? 0.82 : hovered ? 0.72 : 0.45);
     }
 
+    /// <summary>
+    /// Computes resting muted secondary ink (&gt;= 4.2:1–4.5:1) and full-contrast hover/active primary ink (&gt;= 7.0:1 where achievable)
+    /// for lightweight page header actions ("Add icon", "Add cover") over Light, Dark, or custom colored pages.
+    /// </summary>
+    public static AdaptiveControlPalette ComputeHeaderActionControlPalette(Rgb effectiveBackground, double minRestRatio = TextRatio)
+    {
+        var darkSurface = Wcag.RelativeLuminance(effectiveBackground) < 0.18;
+        var bgOklch = ColorSpace.ToOklch(effectiveBackground);
+        var hoverPrimary = SelectBestInk([effectiveBackground], Math.Max(minRestRatio, 7.0));
+        var mutedSeed = ColorSpace.ToRgb(new Oklch(
+            darkSurface ? 0.64 : 0.55,
+            Math.Min(bgOklch.C * 0.22, 0.025),
+            bgOklch.H));
+        var restSecondary = AdaptAccentForContrast(mutedSeed, effectiveBackground, minRestRatio);
+        var borderSeed = ColorSpace.Mix(restSecondary, effectiveBackground, 0.45);
+        var overlay = darkSurface ? new Rgb(255, 255, 255) : new Rgb(0, 0, 0);
+        return new AdaptiveControlPalette(
+            darkSurface,
+            hoverPrimary,
+            restSecondary,
+            restSecondary,
+            hoverPrimary,
+            borderSeed,
+            overlay,
+            darkSurface ? 0.08 : 0.06,
+            overlay,
+            darkSurface ? 0.13 : 0.10);
+    }
+
+    /// <summary>
+    /// Computes a subtle 1 DIP Fluent 2 / Arc perimeter border stroke (RGB + alpha) around ContentSheet:
+    /// a low-opacity light rim on Dark surfaces and soft dark contour on Light surfaces, gently harmonized with active hue.
+    /// </summary>
+    public static (Rgb Color, byte Alpha) ComputeSheetBorderStroke(Rgb pageBackground, bool dark, Rgb? chromeAccent = null)
+    {
+        var bgOklch = ColorSpace.ToOklch(pageBackground);
+        var darkSurface = dark || Wcag.RelativeLuminance(pageBackground) < 0.18;
+        var hueSource = chromeAccent is { } ca && ColorSpace.ToOklch(ca).C > 0.02 ? ColorSpace.ToOklch(ca) : bgOklch;
+        var hue = hueSource.C > 0.015 ? hueSource.H : 240.0;
+        var chroma = hueSource.C > 0.015 ? Math.Min(hueSource.C * 0.22, 0.025) : 0.004;
+        var stroke = ColorSpace.ToRgb(new Oklch(darkSurface ? 0.94 : 0.16, chroma, hue));
+        return (stroke, darkSurface ? (byte)26 : (byte)24);
+    }
+
     private static bool TrySearchLightness(
         Oklch orig,
         double lo,

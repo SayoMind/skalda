@@ -360,4 +360,34 @@ public class UiPolishRegressionTests
         Assert.Null(s.Find("BreadcrumbPlate"));
         Assert.Equal(2, s.ById("BreadcrumbBar").FindAllDescendants(cf => cf.ByControlType(ControlType.Hyperlink)).Length);
     }
+
+    [Fact]
+    public void Tabs_KeepTitleVisible_ForShortTitlesLikeKzkz_WhenSpaceAvailable_AndUpdateLive()
+    {
+        using var s = new AppSession();
+        var k = Scale(s);
+        s.MainWindow.SetForeground();
+        s.ById("NewPageButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2, 5));
+
+        var titleBox = s.ById("PageTitleBox");
+        titleBox.Focus();
+        titleBox.Patterns.Value.Pattern.SetValue("kzkz");
+        Assert.True(AppSession.WaitUntil(() => Tabs(s)[1].Name == "kzkz", 5), "active tab name updates to kzkz");
+        Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[1].BoundingRectangle.ToString()), "tab settled");
+
+        var active = Tabs(s)[1];
+        Assert.True(active.BoundingRectangle.Width / k >= 96.0,
+            $"short active tab 'kzkz' must not collapse to 68 DIP when strip has room (actual {active.BoundingRectangle.Width / k:0.#} DIP)");
+        var tabTitle = active.FindFirstDescendant(cf => cf.ByAutomationId("TabTitleText"));
+        Assert.NotNull(tabTitle);
+        Assert.False(tabTitle!.IsOffscreen);
+        Assert.Equal("kzkz", tabTitle.Name);
+        Assert.True(tabTitle.BoundingRectangle.Width / k >= 16, $"TabTitleText visible with width {tabTitle.BoundingRectangle.Width / k:0.#} DIP");
+
+        // Renaming back to longer title updates immediately
+        titleBox.Patterns.Value.Pattern.SetValue("kzkz updated");
+        Assert.True(AppSession.WaitUntil(() => active.FindFirstDescendant(cf => cf.ByAutomationId("TabTitleText"))?.Name == "kzkz updated", 5),
+            "renaming updates TabTitleText immediately");
+    }
 }
