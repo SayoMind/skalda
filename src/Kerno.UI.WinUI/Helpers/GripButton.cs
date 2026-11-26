@@ -25,12 +25,30 @@ public sealed partial class GripButton : Button
         BorderThickness = new Thickness(0);
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        Resources["ButtonBackgroundPointerOver"] = Application.Current.Resources["SubtleFillColorSecondaryBrush"];
-        Resources["ButtonBackgroundPressed"] = Application.Current.Resources["SubtleFillColorTertiaryBrush"];
-        Resources["ButtonForeground"] = Application.Current.Resources["TextFillColorSecondaryBrush"];
-        Resources["ButtonForegroundPointerOver"] = Application.Current.Resources["TextFillColorPrimaryBrush"];
-        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        Resources["ControlElevationBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
             Resources["ButtonBorderBrush" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var (theme, dark) in new[] { ("Light", false), ("Dark", true) })
+        {
+            var d = new ResourceDictionary
+            {
+                ["ButtonBackgroundPointerOver"] = ThemeResolver.Brush("SubtleFillColorSecondaryBrush", dark),
+                ["ButtonBackgroundPressed"] = ThemeResolver.Brush("SubtleFillColorTertiaryBrush", dark),
+                ["ButtonForeground"] = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark),
+                ["ButtonForegroundPointerOver"] = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark),
+                ["ButtonForegroundPressed"] = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark),
+            };
+            Resources.ThemeDictionaries[theme] = d;
+        }
         Content = Bind.GripIcon();
+        ApplyTheme();
+        Loaded += (_, _) => ApplyTheme();
+        ActualThemeChanged += (_, _) => ApplyTheme();
+    }
+
+    private void ApplyTheme()
+    {
+        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
     }
 }

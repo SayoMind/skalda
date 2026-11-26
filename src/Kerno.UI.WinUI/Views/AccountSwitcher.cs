@@ -26,16 +26,22 @@ internal static class AccountSwitcher
         style.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(8)));
         style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 400.0));
         flyout.FlyoutPresenterStyle = style;
-        flyout.Opening += (_, _) => flyout.Content = Build(identity, flyout);
+        flyout.Opening += (_, _) =>
+        {
+            flyout.Content = Build(identity, flyout);
+            ThemeResolver.SyncFlyoutTheme(flyout);
+        };
         flyout.Opened += (_, _) => { if (flyout.Content is FrameworkElement fe) Motion.Pop(fe); };
         return flyout;
     }
 
-    private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
+    private static Brush Res(string key) => ThemeResolver.Brush(key, ThemeResolver.IsDark);
 
     private static FrameworkElement Build(IdentityViewModel id, Flyout flyout)
     {
-        var root = new StackPanel { Width = 340 };
+        var dark = ThemeResolver.IsDark;
+        var root = new StackPanel { Width = 340, RequestedTheme = ThemeResolver.EffectiveElementTheme };
+        var primaryBrush = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         AutomationProperties.SetAutomationId(root, "AccountSwitcher");
         var current = id.Service.Current;
 
@@ -125,9 +131,12 @@ internal static class AccountSwitcher
                     Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Padding = new Thickness(8, 6, 8, 6), MinHeight = 48, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(6),
+                    Foreground = primaryBrush,
                 };
                 button.Resources["ButtonBackgroundPointerOver"] = Res("SubtleFillColorSecondaryBrush");
                 button.Resources["ButtonBackgroundPressed"] = Res("SubtleFillColorTertiaryBrush");
+                button.Resources["ButtonForeground"] = Helpers.ThemeResolver.CloneBrush(primaryBrush);
+                button.Resources["ButtonForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(primaryBrush);
                 AutomationProperties.SetAutomationId(button, "SwitcherProfile");
                 AutomationProperties.SetName(button, L.T("sw.switchTo", p.Title));
                 button.Click += (_, _) => { flyout.Hide(); id.SwitchCommand.Execute(item); };

@@ -53,56 +53,59 @@
         <!-- The whole strip is the window's caption (drag, double-click to maximize); the controls on it are cut out of the
              caption as pass-through regions (MainWindow.TitleBar.cs). -->
         <Grid x:Name="AppTitleBar" Grid.Row="0" Grid.ColumnSpan="3" Background="Transparent" />
-        <!-- The sidebar button sits on its own plate (the tokens of the footer plate and the tree's plates: 8 DIP corners, the matte
-             plate fill, a hairline, 3 DIP padding = 44 × 44 DIP). Open: on the sidebar's left line; rail: centred on the rail's axis. -->
-        <h:CardGrid x:Name="SidebarTogglePlate" Grid.Row="0" Grid.Column="0" AutomationProperties.AutomationId="SidebarTogglePlate" h:Loc.AutomationName="shell.sidebarPlate"
-                    Margin="{StaticResource KernoRailInset}" HorizontalAlignment="Left" VerticalAlignment="Center"
-                    Padding="3" CornerRadius="8" BorderThickness="1" Background="{ThemeResource KernoPlateFill}" BorderBrush="{ThemeResource KernoPlateStroke}">
-        <Button x:Name="SidebarToggleButton" AutomationProperties.AutomationId="SidebarToggleButton" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
-                h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <!-- a window outline with the side panel on the left: filled while the sidebar is open, outlined when it is closed -->
-            <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                      Data="{x:Bind h:Bind.SidebarIcon(ViewModel.IsSidebarOpen), Mode=OneWay}" />
-        </Button>
+        <!-- Unified sidebar toggle + search plate (clean matte surface, zero border glow):
+             horizontal row (8 DIP gap) in Row 0 when expanded; centered vertical column in the 56 DIP rail when collapsed. -->
+        <h:CardGrid x:Name="SidebarTogglePlate" Grid.Row="0" Grid.Column="0" AutomationProperties.AutomationId="SidebarTogglePlate" h:Loc.AutomationName="shell.topPlate"
+                    Margin="8,2,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Padding="4" CornerRadius="8" BorderThickness="0" Background="{ThemeResource KernoPlateFill}">
+            <Grid x:Name="SidebarTopIcons" ColumnSpacing="8" RowSpacing="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Button x:Name="SidebarToggleButton" AutomationProperties.AutomationId="SidebarToggleButton" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
+                        h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <!-- a window outline with the side panel on the left: filled while the sidebar is open, outlined when it is closed -->
+                    <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="{x:Bind h:Bind.SidebarIcon(ViewModel.IsSidebarOpen), Mode=OneWay}" />
+                </Button>
+                <Button x:Name="SidebarSearchButton" Grid.Column="1" AutomationProperties.AutomationId="SidebarSearchButton" Click="Search_Click"
+                        h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        h:Loc.Tooltip="shell.searchTip" h:Loc.AutomationName="common.search">
+                    <PathIcon h:Icons.Name="search" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+            </Grid>
         </h:CardGrid>
 
         <!-- Compact layout: the sidebar floats over the page; this dims the page and closes it when tapped -->
         <Rectangle x:Name="SidebarScrim" Grid.Row="1" Grid.ColumnSpan="3" Fill="{ThemeResource SmokeFillColorDefaultBrush}" Visibility="Collapsed" Tapped="SidebarScrim_Tapped" />
 
         <!-- ============ Sidebar ============ -->
-        <!-- Open: search, favorites, the page tree and the footer. Closed: a narrow rail (search, avatar and the three footer icons). -->
-        <Grid x:Name="Sidebar" Grid.Row="1" Grid.Column="0" AutomationProperties.AutomationId="Sidebar" Padding="8,0,0,8">
+        <!-- Open: favorites, the page tree and the footer. Closed: a 56 DIP centered rail. -->
+        <Grid x:Name="Sidebar" Grid.Row="1" Grid.Column="0" AutomationProperties.AutomationId="Sidebar" Padding="8,0,8,8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Search (Ctrl+P): right under the sidebar button and on its left line, above "Workspace"; a magnifier only in the rail -->
-            <!-- a plate, not a default button: no elevation border (its lighter bottom edge was part of the chalky outline) -->
-            <Button x:Name="SidebarSearchButton" AutomationProperties.AutomationId="SidebarSearchButton" Click="Search_Click" Height="{StaticResource KernoIconButtonSize}"
-                    Padding="10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" CornerRadius="8"
-                    Margin="0,0,4,4" h:Loc.Tooltip="shell.searchTip" h:Loc.AutomationName="common.search" h:Toolbar.Kind="Plate">
-                <Grid x:Name="SidebarSearchContent" ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <PathIcon h:Icons.Name="search" Width="16" Height="16" VerticalAlignment="Center" />
-                    <TextBlock x:Name="SidebarSearchLabel" Grid.Column="1" h:Loc.Text="common.search" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="SidebarSearchShortcut" Grid.Column="2" Text="Ctrl+P" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" FontSize="12" />
-                </Grid>
-            </Button>
+            <!-- Clearance in Row 1 when SidebarTogglePlate spans vertically into the rail -->
+            <Border x:Name="SidebarTopSpacer" Height="0" IsHitTestVisible="False" />
 
             <!-- The tree gets the remaining height and scrolls itself, so it virtualizes (a TreeView inside a
                  StackPanel/ScrollViewer measures every node: 1,000 pages took seconds to show). -->
-            <Grid x:Name="SidebarTreeArea" Grid.Row="1" RowSpacing="2" Margin="0,4,0,0">
+            <Grid x:Name="SidebarTreeArea" Grid.Row="1" RowSpacing="4" Margin="0,4,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <!-- Favorites -->
-                <StackPanel Grid.Row="0" Visibility="{x:Bind h:Bind.Visible(ViewModel.Sidebar.HasFavorites), Mode=OneWay}">
-                    <TextBlock h:Loc.Text="shell.favorites" Style="{StaticResource CaptionTextBlockStyle}" Margin="12,4,0,4"
+                <StackPanel Grid.Row="0" Visibility="{x:Bind h:Bind.Visible(ViewModel.Sidebar.HasFavorites), Mode=OneWay}" Margin="0,0,0,8">
+                    <TextBlock x:Name="FavoritesHeader" h:Loc.Text="shell.favorites" Style="{StaticResource CaptionTextBlockStyle}" Margin="8,4,0,4"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <ListView x:Name="FavoritesList" AutomationProperties.AutomationId="FavoritesList" ItemsSource="{x:Bind ViewModel.Sidebar.Favorites}" MaxHeight="240"
                               SelectionMode="None" IsItemClickEnabled="True" ItemClick="Favorite_ItemClick">
@@ -126,7 +129,7 @@
                 </StackPanel>
 
                 <!-- Workspace: the page tree -->
-                <Grid Grid.Row="1" Margin="12,10,4,4">
+                <Grid Grid.Row="1" Margin="8,4,0,4">
                     <TextBlock x:Name="WorkspaceHeader" AutomationProperties.AutomationId="WorkspaceHeader" h:Loc.Text="shell.pages" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
                         <!-- New: page, database in any view, or a template -->
@@ -234,8 +237,8 @@
                                     <TextBlock Grid.Column="1" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" h:TextTrimmingToolTip.IsEnabled="True"
                                                FontWeight="{x:Bind h:Bind.HeadingWeight(IsActive), Mode=OneWay}" />
                                     <Button Grid.Column="2" Command="{x:Bind AddSubpageCommand}" h:Loc.AutomationName="shell.addSubpage"
-                                            h:Loc.Tooltip="shell.addPageInside" Background="Transparent" BorderThickness="0" Padding="0" Width="32" Height="32"
-                                            Margin="0,-2,0,-2" VerticalAlignment="Center" Opacity="0.6">
+                                            h:Loc.Tooltip="shell.addPageInside" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0"
+                                            VerticalAlignment="Center" Opacity="0.72">
                                         <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
                                     </Button>
                                 </Grid>
@@ -248,11 +251,9 @@
             <!-- Footer: four equal 36×36 buttons — the avatar (account switcher), Templates, Trash, Settings — in one row that starts on
                  the left line of the sidebar button and of the search field; a column on the same line in the rail. Rows / columns are
                  assigned in code (MainWindow.Sidebar.cs) and the row ↔ column move is a spring on a XAML transform (clicks follow). -->
-            <!-- One plate behind the four buttons, with the tokens of the tree's branch plates (CornerRadius 8, the card fill and its 1 DIP
-                 stroke, theme / palette / no-transparency aware through the same theme brushes). Its left edge is the line of the search
-                 field and of the plates above; it morphs from a row-wide plate into the rail's column on the same spring as the buttons. -->
-            <h:CardGrid x:Name="FooterCard" Grid.Row="2" Margin="0,8,4,0" Padding="3" CornerRadius="8" BorderThickness="1" HorizontalAlignment="Stretch" VerticalAlignment="Top"
-                        Background="{ThemeResource KernoPlateFill}" BorderBrush="{ThemeResource KernoPlateStroke}"
+            <!-- Footer: four equal 36×36 buttons in a clean matte plate (zero border glow), symmetric in both expanded and collapsed rail. -->
+            <h:CardGrid x:Name="FooterCard" Grid.Row="2" Margin="0,8,0,0" Padding="4" CornerRadius="8" BorderThickness="0" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                        Background="{ThemeResource KernoPlateFill}"
                         AutomationProperties.AutomationId="SidebarFooterCard" h:Loc.AutomationName="shell.footer">
             <Grid x:Name="FooterIcons" AutomationProperties.AutomationId="SidebarFooterIcons" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                   ColumnSpacing="4" RowSpacing="0">

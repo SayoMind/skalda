@@ -28,93 +28,130 @@ public sealed partial class MainWindow
     /// </summary>
     public const double RailWidth = 56;
 
-    /// <summary>The width of every sidebar plate around a 36 DIP button: 36 + 2 × 3 padding + 2 × 1 stroke.</summary>
+    /// <summary>The width of every sidebar plate around a 36 DIP button: 36 + 2 × 4 padding (0 stroke).</summary>
     public const double PlateWidth = 44;
 
-    /// <summary>The rail's margin on each side of a plate.</summary>
+    /// <summary>The rail's margin on each side of a centered 44 DIP plate inside the 56 DIP rail (= 6 DIP).</summary>
     public static double RailInset => (RailWidth - PlateWidth) / 2;
 
-    /// <summary>The open sidebar's left line (the sidebar button's plate, the search field, the tree's plates and the footer plate).</summary>
+    /// <summary>The open sidebar's left/right inset (8 DIP grid).</summary>
     public const double OpenInset = 8;
-    private bool? _railShown;
+    private (bool PanelRail, bool TopRail)? _railState;
 
     /// <summary>True when the docked column shows the rail (sidebar closed, or the compact layout where the open sidebar floats).</summary>
     private bool RailMode => !ViewModel.IsSidebarOpen || ViewModel.Metrics.SidebarOverlay;
 
-    /// <summary>Lays the docked sidebar out as the full panel or as the rail.</summary>
+    /// <summary>Lays the top control plate (toggle + search) and docked/rail sidebar out symmetrically.</summary>
     private void ApplySidebarShape()
     {
         var overlayOpen = ViewModel.Metrics.SidebarOverlay && ViewModel.IsSidebarOpen;
-        // the floating sidebar (compact layout) is always the full panel; the docked one follows open / closed
-        var rail = !ViewModel.IsSidebarOpen && !overlayOpen;
-        if (_railShown == rail) return;
-        var animate = _railShown is not null;
-        _railShown = rail;
+        var panelRail = !ViewModel.IsSidebarOpen && !overlayOpen;
+        var topRail = !ViewModel.IsSidebarOpen || ViewModel.Metrics.SidebarOverlay;
+        if (_railState == (panelRail, topRail)) return;
+        var animate = _railState is not null;
+        var prevPanelRail = _railState?.PanelRail;
+        _railState = (panelRail, topRail);
 
-        var before = animate ? FooterIconPositions() : null;
-        var cardBefore = new Windows.Foundation.Size(FooterCard.ActualWidth, FooterCard.ActualHeight);
-
-        // rail: everything on the rail's vertical axis (equal margins on both sides); open: everything on the 8 DIP left line
-        Sidebar.Padding = rail ? new Thickness(RailInset, 0, RailInset, 8) : new Thickness(OpenInset, 0, 0, 8);
-        SidebarTogglePlate.Margin = new Thickness(rail ? RailInset : OpenInset, 0, 0, 0);
-        SidebarTreeArea.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
-        SidebarSearchLabel.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
-        SidebarSearchShortcut.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
-        SidebarSearchContent.ColumnSpacing = rail ? 0 : 8;
-        SidebarSearchContent.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        SidebarSearchButton.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        SidebarSearchButton.HorizontalContentAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        SidebarSearchButton.Width = rail ? PlateWidth : double.NaN;
-        SidebarSearchButton.Padding = rail ? new Thickness(0) : new Thickness(10, 0, 10, 0);
-        SidebarSearchButton.Margin = rail ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 4);
-
-        // row of four evenly spaced buttons ↔ vertical rail column of four; reset column/row definitions cleanly per mode
-        FooterIcons.ColumnDefinitions.Clear();
-        FooterIcons.RowDefinitions.Clear();
-        var buttons = FooterButtons();
-        if (rail)
+        // Top plate: horizontal (8 DIP gap) in expanded mode; centered vertical stack (4 DIP gap) in the 56 DIP rail column
+        Grid.SetRowSpan(SidebarTogglePlate, topRail ? 2 : 1);
+        Canvas.SetZIndex(SidebarTogglePlate, topRail ? 11 : 1);
+        SidebarTogglePlate.BorderThickness = new Thickness(0);
+        SidebarTogglePlate.Padding = new Thickness(4);
+        SidebarTopIcons.ColumnDefinitions.Clear();
+        SidebarTopIcons.RowDefinitions.Clear();
+        if (topRail)
         {
-            FooterIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            for (var i = 0; i < buttons.Length; i++)
-                FooterIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SidebarTopIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            SidebarTopIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            SidebarTopIcons.ColumnSpacing = 0;
+            SidebarTopIcons.RowSpacing = 4;
+            Grid.SetRow(SidebarToggleButton, 0);
+            Grid.SetColumn(SidebarToggleButton, 0);
+            Grid.SetRow(SidebarSearchButton, 1);
+            Grid.SetColumn(SidebarSearchButton, 0);
+            SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Center;
+            SidebarTogglePlate.VerticalAlignment = VerticalAlignment.Top;
+            SidebarTogglePlate.Width = PlateWidth;
+            SidebarTogglePlate.Margin = new Thickness(0, 2, 0, 0);
         }
         else
         {
-            FooterIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            for (var i = 0; i < buttons.Length; i++)
-                FooterIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            SidebarTopIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SidebarTopIcons.ColumnSpacing = 8;
+            SidebarTopIcons.RowSpacing = 0;
+            Grid.SetRow(SidebarToggleButton, 0);
+            Grid.SetColumn(SidebarToggleButton, 0);
+            Grid.SetRow(SidebarSearchButton, 0);
+            Grid.SetColumn(SidebarSearchButton, 1);
+            SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Left;
+            SidebarTogglePlate.VerticalAlignment = VerticalAlignment.Top;
+            SidebarTogglePlate.Width = double.NaN;
+            SidebarTogglePlate.Margin = new Thickness(OpenInset, 2, 0, 0);
         }
-        FooterIcons.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        FooterIcons.RowSpacing = rail ? 4 : 0;
-        FooterIcons.ColumnSpacing = rail ? 0 : 4;
-        for (var i = 0; i < buttons.Length; i++)
+
+        // Docked / floating sidebar content: top spacer keeps Row 1 below vertical top plate when spanning into Row 1
+        SidebarTopSpacer.Height = topRail ? 44 : 0;
+        Sidebar.Padding = panelRail ? new Thickness(0, 0, 0, 8) : new Thickness(OpenInset, 4, OpenInset, 8);
+        SidebarTreeArea.Visibility = panelRail ? Visibility.Collapsed : Visibility.Visible;
+
+        if (prevPanelRail != panelRail || !animate)
         {
-            Grid.SetRow(buttons[i], rail ? i : 0);
-            Grid.SetColumn(buttons[i], rail ? 0 : i);
+            var before = animate ? FooterIconPositions() : null;
+            var cardBefore = new Windows.Foundation.Size(FooterCard.ActualWidth, FooterCard.ActualHeight);
+
+            FooterIcons.ColumnDefinitions.Clear();
+            FooterIcons.RowDefinitions.Clear();
+            var buttons = FooterButtons();
+            if (panelRail)
+            {
+                FooterIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                for (var i = 0; i < buttons.Length; i++)
+                    FooterIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+            else
+            {
+                FooterIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                for (var i = 0; i < buttons.Length; i++)
+                    FooterIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
+            FooterIcons.HorizontalAlignment = panelRail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            FooterIcons.RowSpacing = panelRail ? 4 : 0;
+            FooterIcons.ColumnSpacing = panelRail ? 0 : 4;
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                Grid.SetRow(buttons[i], panelRail ? i : 0);
+                Grid.SetColumn(buttons[i], panelRail ? 0 : i);
+            }
+
+            if (before is not null && !ViewModel.Metrics.SidebarOverlay)
+            {
+                GlideFooterIcons(before);
+                MorphFooterCard(cardBefore, panelRail);
+            }
+            else
+            {
+                ResetFooterGlide();
+                ShapeFooterCard(panelRail);
+            }
         }
 
         ToolTipService.SetToolTip(SidebarSearchButton, Kerno.Core.Localization.L.T("shell.searchTip"));
-        // the floating sidebar of the compact layout slides in as a whole: its buttons simply take their places
-        if (before is not null && !ViewModel.Metrics.SidebarOverlay)
-        {
-            GlideFooterIcons(before);
-            MorphFooterCard(cardBefore, rail);
-        }
-        else
-        {
-            ResetFooterGlide();
-            ShapeFooterCard(rail);
-        }
+        QueueTitleBarRegions();
     }
 
-    /// <summary>The plate's resting shape: as wide as the panel (like the branch plates above) when open, the rail's column when closed.</summary>
+    /// <summary>The plate's resting shape: stretched evenly inside sidebar padding when open; exact 44 DIP centered column in the 56 DIP rail.</summary>
     private void ShapeFooterCard(bool rail)
     {
         Helpers.Motion.Stop(FooterCard);
-        FooterCard.Width = double.NaN;
+        FooterCard.BorderThickness = new Thickness(0);
+        FooterCard.Padding = new Thickness(4);
+        FooterCard.Width = rail ? PlateWidth : double.NaN;
         FooterCard.Height = double.NaN;
         FooterCard.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        FooterCard.Margin = rail ? new Thickness(0, 8, 0, 0) : new Thickness(0, 8, 4, 0);
+        FooterCard.Margin = new Thickness(0, 8, 0, 0);
     }
 
     /// <summary>
@@ -208,14 +245,35 @@ public sealed partial class MainWindow
         catch (ArgumentException) { return null; }
     }
 
-    /// <summary>Refreshes realized tree plates when the window's theme switches at runtime.</summary>
+    /// <summary>Refreshes realized tree plates, labels, and row action buttons when theme or Zen sidebar palette switches.</summary>
     private void RefreshTreePlates()
     {
+        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var fg = _sidebarPalette is { } sp
+            ? Helpers.ThemeResolver.ToBrush(sp.PrimaryText)
+            : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         foreach (var tvi in Descendants(PagesTree).OfType<TreeViewItem>())
         {
-            if (tvi.DataContext is not Kerno.ViewModels.PageNodeViewModel node) continue;
-            tvi.Background = Helpers.Bind.GroupBrush(node.GroupPosition);
-            tvi.BorderBrush = Helpers.Bind.GroupStroke(node.GroupPosition);
+            if (tvi.DataContext is Kerno.ViewModels.PageNodeViewModel node)
+            {
+                tvi.Background = Helpers.Bind.GroupBrush(node.GroupPosition);
+                tvi.BorderBrush = Helpers.Bind.GroupStroke(node.GroupPosition);
+            }
+            tvi.Foreground = fg;
+            foreach (var d in Descendants(tvi))
+            {
+                if (d is TextBlock tb) tb.Foreground = fg;
+                else if (d is Button b && Helpers.Toolbar.GetKind(b) is not null)
+                {
+                    if (_sidebarPalette is not null) Helpers.Toolbar.SetCustomSurface(b, _sidebarPalette);
+                    else Helpers.Toolbar.ClearCustomSurface(b, dark);
+                }
+            }
+        }
+        foreach (var lvi in Descendants(FavoritesList).OfType<ListViewItem>())
+        {
+            lvi.Foreground = fg;
+            foreach (var tb in Descendants(lvi).OfType<TextBlock>()) tb.Foreground = fg;
         }
     }
 

@@ -38,11 +38,15 @@ public class SidebarCollapsedAlignmentUiTests
     {
         using var s = new AppSession();
         var k = Scale(s);
-        // open: the sidebar button sits on its own plate, on the sidebar's left line (with the search field and the footer plate)
+        // open: the top plate holds both SidebarToggleButton and SidebarSearchButton side by side on the sidebar's left line
         var plate = R(s, "SidebarTogglePlate");
-        Assert.True(Inside(plate, R(s, "SidebarToggleButton")), "the sidebar button is on its plate");
-        Assert.True(Math.Abs(plate.Width / k - 44) <= 1.5 && Math.Abs(plate.Height / k - 44) <= 1.5, $"a 44 DIP plate ({plate.Width / k:0.#} × {plate.Height / k:0.#})");
-        Assert.True(Math.Abs(plate.Left - R(s, "SidebarSearchButton").Left) <= 1.5 * k, "open: the plate is on the search field's line");
+        var toggleBtn = R(s, "SidebarToggleButton");
+        var searchBtn = R(s, "SidebarSearchButton");
+        Assert.True(Inside(plate, toggleBtn), "the sidebar button is on its plate");
+        Assert.True(Inside(plate, searchBtn), "the search button shares the top plate when expanded");
+        Assert.True(Math.Abs(plate.Width / k - 88) <= 2.5 && Math.Abs(plate.Height / k - 44) <= 1.5,
+            $"an 88×44 DIP unified top plate ({plate.Width / k:0.#} × {plate.Height / k:0.#})");
+        Assert.True(Math.Abs(plate.Left - R(s, "SidebarFooterCard").Left) <= 1.5 * k, "open: the top plate aligns with footer card left line");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => { var c = new[] { "TemplatesButton", "SettingsButton" }.Select(id => R(s, id)).ToArray(); return Math.Abs(c[0].Left - c[1].Left) <= 1; }, 5), "the rail's column");
@@ -55,12 +59,17 @@ public class SidebarCollapsedAlignmentUiTests
             var c = CentreX(R(s, id));
             Assert.True(Math.Abs(c - axis) <= 1.0 + 0.5 * k, $"{id} is centred on the rail (centre {c:0.#}, axis {axis:0.#})");
         }
-        // equal margins on both sides of the plates, to the pixel
-        var footer = R(s, "SidebarFooterCard");
-        var left = footer.Left - ClientLeft(s.Hwnd);
-        var right = ClientLeft(s.Hwnd) + 56 * k - footer.Right;
-        Assert.True(Math.Abs(left - right) <= 1.0 + 0.5 * k, $"left {left:0.#} px, right {right:0.#} px");
+        // equal margins on both sides of BOTH plates (top toggle+search and footer), within <= 1 DIP
+        foreach (var plateId in new[] { "SidebarTogglePlate", "SidebarFooterCard" })
+        {
+            var pRect = R(s, plateId);
+            var left = pRect.Left - ClientLeft(s.Hwnd);
+            var right = ClientLeft(s.Hwnd) + 56 * k - pRect.Right;
+            Assert.True(Math.Abs(left - right) <= 1.0 + 0.5 * k, $"{plateId}: left {left:0.#} px, right {right:0.#} px");
+        }
         Assert.True(Inside(R(s, "SidebarTogglePlate"), R(s, "SidebarToggleButton")), "the sidebar button keeps its plate on the rail");
+        Assert.True(Inside(R(s, "SidebarTogglePlate"), R(s, "SidebarSearchButton")), "the search button shares the vertical rail plate");
+        Assert.True(R(s, "SidebarSearchButton").Top >= R(s, "SidebarToggleButton").Bottom, "rail: search sits vertically beneath toggle");
         // nothing of the tree shows in the rail
         Assert.True(s.Find("PagesTree") is null || s.ById("PagesTree").BoundingRectangle.Width == 0 || s.ById("PagesTree").IsOffscreen, "the tree is hidden in the rail");
 

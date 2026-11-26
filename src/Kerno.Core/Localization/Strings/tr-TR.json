@@ -1139,5 +1139,8 @@
   "page.appearanceMenu": "Arka plan ve kapak…",
   "cover.sectionTitle": "Sayfa kapağı",
   "cover.repositionAction": "Kapağı konumlandır",
-  "cover.removeAction": "Kapağı kaldır"
+  "cover.removeAction": "Kapağı kaldır",
+  "id.pinEnter": "PIN veya parola",
+  "id.err.WrongPassword": "Hatalı parola veya PIN. Lütfen tekrar deneyin.",
+  "shell.topPlate": "Kenar çubuğu ve arama düğmeleri"
 }

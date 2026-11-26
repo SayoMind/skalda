@@ -5,6 +5,26 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.6.2] - 2026-11-26
+
+Complete Light theme & live contrast synchronization, full-strip Zen color scheme across top tabs and window controls, redesigned sidebar search button paired with the sidebar toggle, vertical scrollable cover/page action bar aligned strictly beneath `□`, exact collapsed-rail centering without plate glow, `4/8/12 DIP` spacing audit, and inline password-error validation inside account-unlock dialogs.
+
+### Added
+- **WCAG AA adaptive surface & control palettes (`Wcag`, `ThemeResolver`, `AdaptiveContrastTests`).** Added luminance/compositing helpers (`Wcag.CompositeOver`, `Wcag.BestTextColor`, `Wcag.ComputeAdaptivePalette`, `AdaptiveControlPalette`) enforcing `>= 4.5:1` text/placeholder contrast and `>= 3.0:1` UI icon/border contrast across colored tabs, page backgrounds, covers, Zen gradients, Settings navigation, caption buttons, and overlays.
+- **In-place PIN verification (`IIdentityService.VerifyPin`, `ProfilePasswordAuthTests`).** Added `VerifyPin(profileId, pin)` and `PromptPinAsync` validation delegates so switching to a password-protected profile validates the password before closing the dialog.
+- **UI & contrast verification (`ThemeContrastUiTests`, `AccountSwitcherUiTests`, `CoverHeaderContinuityUiTests`, 12-language localization).** Added `id.pinEnter`, `id.err.WrongPassword`, and `shell.topPlate` across all 12 supported language dictionaries and new end-to-end contrast, Zen top-bar, wrong-password dialog, and vertical scroll alignment UI tests.
+
+### Changed
+- **Zen theme across the entire top strip (`MainWindow.Appearance.cs`, `MainWindow.Surface.cs`, `MainWindow.TitleBar.cs`).** Extended active Zen gradient and backdrop across Row 0 behind tabs, `+`, `Undo`/`Redo`, and `—`/`□`/`×` caption controls (no neutral veil in `GradientZone.Frame`), adapting left/center/right chrome and inactive tab foregrounds dynamically to underlying gradient stops.
+- **Redesigned sidebar search button (`MainWindow.xaml`, `MainWindow.Sidebar.cs`, `MainWindow.TitleBar.cs`).** Replaced the pseudo-input search box with a unified `36×36 DIP` `Toolbar.Kind="Shell"` `SidebarSearchButton` (`Ctrl+P` tooltip) paired with `SidebarToggleButton` inside `SidebarTogglePlate` (`8 DIP` gap horizontally when expanded, stacked vertically in the `56 DIP` rail when collapsed) and registered as an interactive title-bar control.
+- **Vertical scrollable cover/page action bar (`PageView.xaml`, `PageView.xaml.cs`, `ShellGrid.cs`).** Moved `PageActionsGrid`/`PageActionsPlate` into `Scroller` (`SheetHost`), converted it into a `44×204` vertical control bar aligned horizontally under `WindowMaximizeButton` (`□`) and centered vertically on the `220 DIP` cover window (or pinned top-right with header clearance on coverless pages), so actions scroll naturally upward with page content.
+- **Exact collapsed rail symmetry & matte sidebar plates (`MainWindow.xaml`, `MainWindow.Sidebar.cs`, `Toolbar.cs`, `App.xaml`).** Centered `SidebarTogglePlate` (`Width=44` inside the `56 DIP` rail) and `FooterCard` symmetrically (`<= 1 DIP` left/right delta) with matte `BorderThickness="0"` styling and transparent `ControlElevationBorderBrush`, plus `4/8/12 DIP` spacing alignment across sidebar, tree, header, Settings, and dialogs.
+
+### Fixed
+- **Light ↔ Dark theme synchronization & frozen startup colors (`App.xaml`, `ThemeResolver`, `SettingsView`, `PageView`, `BlockView`, `DbUi`, `AccountSwitcher`, `AccountsPanel`, `ProfileEditorView`, `AvatarView`, `EmojiPicker`, `PageColorPicker`, `PhotoCropDialog`).** Replaced frozen startup `Application.Current.Resources` lookups with live theme token resolution (`ThemeResolver`), added explicit `TextFillColor*` tokens in `App.xaml` for both themes, refreshed `SettingsView` (`SectionTitle`, controls, `NavPane`) on `SyncThemeVisuals()`, recolored `RichEditBox` TOM plain runs and placeholders, and fixed `PageActionsPlate` scrim sticking after Light → Dark switches.
+- **WinUI `ResourceDictionary` brush-sharing `COMException (0x800F0902)` on theme/preset changes.** Cloned per-key `SolidColorBrush` instances across `ThemeResolver`, `Toolbar`, `MainWindow.Surface`, `MainWindow.TabCover`, `MainWindow.TitleBar`, `PageView`, `BlockView`, `SettingsView`, `AccountSwitcher`, and `MainWindow` search resources while keeping `TabViewItemHeaderBackgroundSelected` on `PageSurface.Active`.
+- **Inline wrong-password error in `DialogService.PromptPinAsync`.** Wrong passwords now keep the `ContentDialog` open, display `PinErrorText` in critical red with a red `PinBox` border, clear the input, refocus `PinBox` (and guard async `PasswordChanged` against empty strings + invalidate UIA peers), and clear the error only when new typing begins.
+
 ## [0.6.1] - 2026-11-26
 
 UI/UX craft polish release: continuous full-height paper texture, rock-solid `+` block insert hover across text-to-gutter transitions, right-grid `×` alignment with custom vector `PathIcon` window caption buttons, unified Page Appearance flyout, compacted sidebar tree spacing and even footer distribution, 68 DIP minimum tabs with wheel scroll and zero bottom seam, and borderless adaptive breadcrumbs without trailing separators.

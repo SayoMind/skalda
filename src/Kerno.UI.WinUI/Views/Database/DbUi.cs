@@ -20,7 +20,8 @@ internal static class DbUi
 
     public static readonly string[] OptionColors = ["default", "gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
 
-    public static Brush Res(string key) => (Brush)Application.Current.Resources[key];
+    public static Brush Res(string key) => Helpers.ThemeResolver.Brush(key, Helpers.ThemeResolver.IsDark);
+    public static Brush Primary => Res("TextFillColorPrimaryBrush");
     public static Brush Divider => Res("DividerStrokeColorDefaultBrush");
     public static Brush Secondary => Res("TextFillColorSecondaryBrush");
     public static Brush Tertiary => Res("TextFillColorTertiaryBrush");
@@ -49,7 +50,7 @@ internal static class DbUi
     public static Button Button(object content, RoutedEventHandler click, string? name = null, string? id = null, bool subtle = true)
     {
         var b = new Button { Content = content, Padding = new Thickness(8, 3, 8, 3), MinWidth = 32, MinHeight = 32 };
-        if (subtle) { b.Background = Transparent; b.BorderThickness = new Thickness(0); }
+        if (subtle) Helpers.Toolbar.Subtle(b);
         b.Click += click;
         if (name is not null) { AutomationProperties.SetName(b, name); ToolTipService.SetToolTip(b, name); }
         if (id is not null) AutomationProperties.SetAutomationId(b, id);

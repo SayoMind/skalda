@@ -1161,5 +1161,8 @@
   "page.appearanceMenu": "Фон и обложка…",
   "cover.sectionTitle": "Обложка страницы",
   "cover.repositionAction": "Позиционировать обложку",
-  "cover.removeAction": "Убрать обложку"
+  "cover.removeAction": "Убрать обложку",
+  "id.pinEnter": "PIN-код или пароль",
+  "id.err.WrongPassword": "Неверный пароль или PIN-код. Попробуйте ещё раз.",
+  "shell.topPlate": "Кнопки боковой панели и поиска"
 }

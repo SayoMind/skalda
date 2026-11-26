@@ -25,6 +25,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 17. Natural light on tabs and sidebar, cover up to the tab, square sheet corner, centred rail, save / cover icons, one fast motion tempo (`v0.5.1-alpha.1`) | ✅ Done (2026-11-25) |
 | 18. Hybrid storage (`IWorkspaceStorageProvider`: local chunk indexing + SMB/Samba cache/lock) & standalone database transfer (`DatabaseTransferService` + Excel/Files) (`v0.6.0-alpha.1`) | ✅ Done (2026-11-25) |
 | 19. Post-Stage-4 UI/UX craft polish: continuous paper texture, stable `+` gutter hover, right-grid `×` alignment + custom PathIcon caption buttons, unified appearance flyout, compact sidebar, 68 DIP wheel-scroll tabs, borderless adaptive breadcrumbs (`v0.6.1`) | ✅ Done (2026-11-26) |
+| 20. Light theme & live contrast sync, full top-bar Zen theme, search button redesign, vertical scrollable cover actions under `□`, collapsed rail centering & matte plates, `4/8/12 DIP` spacing audit, inline wrong-password dialog (`v0.6.2`) | ✅ Done (2026-11-26) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -65,6 +66,34 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 20 — Light theme, full top-bar Zen chrome, search button, vertical cover actions & password dialog (`v0.6.2`) ✅ (2026-11-26)
+
+Publishing via `scripts/release-milestone.ps1` as release `v0.6.2` on `SayoMind/kerno`.
+
+**1. Light ↔ Dark synchronization, WCAG AA contrast & ResourceDictionary brush isolation:**
+- Added `ThemeResolver.cs` + explicit `Light`/`Dark` tokens (`TextFillColor*`, `ButtonForeground*`, `TextControl*`, `ApplicationForegroundThemeBrush`, matte `KernoPlateFill`) in `App.xaml` so dynamic Light ↔ Dark switches update immediately regardless of OS startup theme, without `StaticResource` freeze.
+- Eliminated WinUI 3 `ResourceDictionary` shared-`SolidColorBrush` ownership collisions (`COMException 0x800F0902` in `MainWindow.Surface`, `ThemeResolver`, `Toolbar`, `MainWindow.TabCover`, `MainWindow.TitleBar`, `PageView`, `BlockView`, `SettingsView`, `AccountSwitcher`, `MainWindow.xaml.cs`) by cloning per-slot brushes while preserving `PageSurface.Active` for `KeepSelectedFill`.
+- Added `Wcag` contrast helpers (`AaUiComponent = 3.0`, `CompositeOver`, `BestTextColor`, `ComputeAdaptivePalette`, `AdaptiveControlPalette`) across colored tabs, page backgrounds, covers, Zen gradients, `PageColorPicker`, `RichEditBox` TOM runs/placeholders, `DbUi`, `AccountSwitcher`, `AccountsPanel`, `ProfileEditorView`, `AvatarView`, `EmojiPicker`, `PhotoCropDialog`, and `SettingsView` (`SectionTitle` + `SyncThemeVisuals` + `NavPane`).
+
+**2. Full top-bar Zen theme & adaptive chrome contrast:**
+- Collapsed `ContentVeil` even in `GradientZone.Frame` so Zen gradients extend behind all tabs, `+`, `Undo`/`Redo`, and custom caption buttons (`—`, `□`, `×`), adapting left/center/right chrome and inactive tab foregrounds cleanly (`MainWindow.Appearance.cs`, `MainWindow.Surface.cs`).
+
+**3. Search button redesign pairing with sidebar toggle (`MainWindow`):**
+- Replaced the pseudo-textbox search field with a `36×36 DIP` `Toolbar.Kind="Shell"` `SidebarSearchButton` (`Ctrl+P` tooltip) inside `SidebarTogglePlate` alongside `SidebarToggleButton` (`8 DIP` horizontal gap expanded, vertical stack centered in the `56 DIP` collapsed rail) and added it to `TitleBarInteractiveElements()`.
+
+**4. Vertical scrollable cover/page action bar aligned under `□` (`PageView`, `ShellGrid`):**
+- Converted `PageActionsGrid`/`PageActionsPlate` (`Width=44`, 5 vertical buttons + compact comment count badge) and moved it inside `Scroller` (`SheetHost`) so it scrolls naturally with page content, aligned horizontally under `WindowMaximizeButton` (`ShellGrid.MaximizeCenterFromTrailing`) and centered vertically on the `220 DIP` cover window (`h:Loc.AutomationName="cover.sectionTitle"` on `CoverSpacer`) or top-right with header clearance when no cover is present, with live `PageActionsPlate` Light/Dark/cover/paper resync (`ApplyHeaderPlates`).
+
+**5. Collapsed rail symmetry, matte plates & spacing audit:**
+- Centered `SidebarTogglePlate` (`Width=44`) and `FooterCard` symmetrically (`<= 1 DIP` left/right margin delta) inside the `56 DIP` collapsed rail, stripped `BorderThickness="1"` / `ControlElevationBorderBrush` specular top edge glow (`Toolbar.Plate`), and audited `4 / 8 / 12 DIP` rhythm across sidebar tree `+` (`32×32`), footer, header, Settings (`Spacing` `-10` → `-8`), and dialogs.
+
+**6. Inline wrong-password validation (`IdentityService`, `IdentityViewModel`, `DialogService`):**
+- Added `IIdentityService.VerifyPin` and `PromptPinAsync` validation delegate: wrong PINs keep `ContentDialog` open, reveal `PinErrorText` (`id.err.WrongPassword`) in red with red `PinBox` border, clear the input, refocus `PinBox` (guarding empty-string async `PasswordChanged` and invalidating UIA peers), and clear the error only when new typing begins.
+
+**7. Localization & verification:**
+- Added `id.pinEnter`, `id.err.WrongPassword`, `shell.topPlate` across all 12 languages via `tools/strings/v062-ui-polish.json`.
+- Verified before `0.6.2` version bump (`Kerno.sln -c Release`: 0 warnings, 0 errors): `Kerno.Core.Tests` 771/771, `Kerno.ViewModels.Tests` 266/266, `Kerno.Setup.Tests` 21/21, and non-`SendInput` UIA suites in `Kerno.UI.Tests` **72/72 passed** (Batch 1: 57/57 including `ResolutionAuditTests` 36/36, `ThemeContrastUiTests` 3/3, `CoverHeaderContinuityUiTests` 3/3, `AccountSwitcherUiTests.ProtectedProfile_WrongPassword`, `WorkspaceGeometrySymmetryUiTests` 3/3, `SidebarFooterCardUiTests` 2/2, `AlphaPolishUiTests` 4/4, `SidebarCollapsedAlignmentUiTests.TheRail*`, `UiPolishRegressionTests` 2/2, `SettingsFlowTests` 2/2; Batch 2: 15/18 passed with `LaunchTests`, `LanguageCycleTests`, and `AccessibilityTests.MainScreens_HaveNoUnnamedControls` blocked only by OS UIPI `SendInput` `Отказано в доступе` in the restricted agent token).
 
 ## Stage 19 — Post-Stage-4 UI/UX craft polish (`v0.6.1`) ✅ (2026-11-26)
 

@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private Brush? _gradientBrush;
     private WriteableBitmap? _grain;
     private bool _applyingAppearance;
+    private AdaptiveControlPalette? _topLeftPalette, _topCenterPalette, _topRightPalette, _sidebarPalette, _navPalette;
 
     private static Color ToColor(Rgb c) => Color.FromArgb(255, c.R, c.G, c.B);
 
@@ -32,12 +33,16 @@ public sealed partial class MainWindow
         {
             var ap = ViewModel.Appearance;
             var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+            Helpers.PageSurface.SetTheme(dark);
             ViewModel.Settings.ReportEffectiveTheme(dark);
             ApplyBackdrop(ap, dark);
             ApplyGradient(ap, dark);
             ApplyPopupMaterial(ap, dark);
             Sidebar.Background = ViewModel.Metrics.SidebarOverlay ? new SolidColorBrush(SolidBase(dark)) : SidebarBrush();
+            ApplyChromeContrast(ap, dark);
             RefreshAllTabColours();
+            RefreshTreePlates();
+            RefreshRealizedPageViews();
         }
         finally { _applyingAppearance = false; }
     }
@@ -88,6 +93,7 @@ public sealed partial class MainWindow
             ThemeLayer.Visibility = Visibility.Collapsed;
             ContentVeil.Visibility = Visibility.Collapsed;
             _gradientBrush = null;
+            _topLeftPalette = _topCenterPalette = _topRightPalette = _sidebarPalette = _navPalette = null;
             return;
         }
 
@@ -98,14 +104,25 @@ public sealed partial class MainWindow
             brush.GradientStops.Add(new GradientStop { Offset = offset, Color = ToColor(color) });
         GradientRect.Fill = brush;
 
-        // The gradient is chrome only (title bar, sidebar and, in the workspace zone, the tab strip): the page itself is
-        // always the opaque page color, so text never sits on a gradient.
-        var frame = spec.Zone == GradientZone.Frame;
+        // Extend the active Zen color scheme across the entire top strip behind all tabs, +, Undo/Redo, and caption buttons.
         ThemeLayer.Opacity = 1.0;
         ThemeLayer.Visibility = Visibility.Visible;
-        ContentVeil.Background = new SolidColorBrush(SolidBase(dark));
-        ContentVeil.Visibility = frame ? Visibility.Visible : Visibility.Collapsed;
+        ContentVeil.Visibility = Visibility.Collapsed;
         _gradientBrush = brush;
+
+        var totalW = Math.Max(640, RootGrid.ActualWidth);
+        var totalH = Math.Max(480, RootGrid.ActualHeight);
+        var yStrip = Math.Clamp(24.0 / totalH, 0.01, 0.12);
+        var splitX = Math.Clamp((ViewModel.IsSidebarOpen && !ViewModel.Metrics.SidebarOverlay ? ViewModel.SidebarWidth : RailWidth) / totalW, 0.04, 0.30);
+
+        _topLeftPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, 0.01, splitX, yStrip));
+        _topCenterPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, splitX + 0.01, 0.80, yStrip));
+        _topRightPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, 0.80, 0.99, yStrip));
+        _navPalette = Wcag.ComputeAdaptivePalette(palette.Sample(5).Select(s => s.Color).ToList());
+        var sidebarTransparent = SidebarBrush() is null;
+        _sidebarPalette = sidebarTransparent
+            ? Wcag.ComputeAdaptivePalette(SampleGradientSidebar(palette, x0, y0, x1, y1, splitX * 0.5))
+            : null;
 
         if (spec.Grain > 0.0005)
         {
@@ -115,6 +132,97 @@ public sealed partial class MainWindow
             GrainImage.Visibility = Visibility.Visible;
         }
         else GrainImage.Visibility = Visibility.Collapsed;
+    }
+
+    private static List<Rgb> SampleGradientStrip(ThemePalette palette, double x0, double y0, double x1, double y1, double fromX, double toX, double y)
+    {
+        var dx = x1 - x0;
+        var dy = y1 - y0;
+        var len2 = Math.Max(1e-6, dx * dx + dy * dy);
+        var samples = new List<Rgb>(5);
+        for (var i = 0; i < 5; i++)
+        {
+            var x = fromX + (toX - fromX) * (i / 4.0);
+            var t = Math.Clamp(((x - x0) * dx + (y - y0) * dy) / len2, 0, 1);
+            samples.Add(palette.ColorAt(t));
+        }
+        return samples;
+    }
+
+    private static List<Rgb> SampleGradientSidebar(ThemePalette palette, double x0, double y0, double x1, double y1, double x)
+    {
+        var dx = x1 - x0;
+        var dy = y1 - y0;
+        var len2 = Math.Max(1e-6, dx * dx + dy * dy);
+        var samples = new List<Rgb>(5);
+        for (var i = 0; i < 5; i++)
+        {
+            var y = 0.08 + 0.84 * (i / 4.0);
+            var t = Math.Clamp(((x - x0) * dx + (y - y0) * dy) / len2, 0, 1);
+            samples.Add(palette.ColorAt(t));
+        }
+        return samples;
+    }
+
+    /// <summary>Updates matte plate fills and adapts all top-bar and sidebar chrome foregrounds for WCAG AA contrast.</summary>
+    private void ApplyChromeContrast(AppearanceSettings ap, bool dark)
+    {
+        var plateFill = Helpers.ThemeResolver.Brush("KernoPlateFill", dark);
+        SidebarTogglePlate.Background = plateFill;
+        FooterCard.Background = plateFill;
+
+        if (_topLeftPalette is { } lp)
+        {
+            Helpers.Toolbar.SetCustomSurface(SidebarToggleButton, lp);
+            Helpers.Toolbar.SetCustomSurface(SidebarSearchButton, lp);
+        }
+        else
+        {
+            Helpers.Toolbar.ClearCustomSurface(SidebarToggleButton, dark);
+            Helpers.Toolbar.ClearCustomSurface(SidebarSearchButton, dark);
+        }
+
+        if (_topCenterPalette is { } cp)
+            Helpers.Toolbar.SetCustomSurface(AddTabButton, cp);
+        else
+            Helpers.Toolbar.ClearCustomSurface(AddTabButton, dark);
+
+        var rightControls = new Microsoft.UI.Xaml.Controls.Button[]
+            { UndoButton, RedoButton, WindowMinimizeButton, WindowMaximizeButton, WindowCloseButton };
+        if (_topRightPalette is { } rp)
+        {
+            foreach (var b in rightControls) Helpers.Toolbar.SetCustomSurface(b, rp);
+        }
+        else
+        {
+            foreach (var b in rightControls) Helpers.Toolbar.ClearCustomSurface(b, dark);
+        }
+        ConfigureCloseButtonPalette();
+
+        var sidebarControls = new Microsoft.UI.Xaml.Controls.Button[]
+            { TemplatesButton, TrashButton, SettingsButton, NewMenuButton, NewPageButton };
+        if (_sidebarPalette is { } sp)
+        {
+            foreach (var b in sidebarControls) Helpers.Toolbar.SetCustomSurface(b, sp);
+            var secBrush = Helpers.ThemeResolver.ToBrush(sp.SecondaryText);
+            var priBrush = Helpers.ThemeResolver.ToBrush(sp.PrimaryText);
+            FavoritesHeader.Foreground = secBrush;
+            WorkspaceHeader.Foreground = secBrush;
+            PagesTree.Foreground = priBrush;
+            FavoritesList.Foreground = priBrush;
+            ProfileAvatarText.Foreground = priBrush;
+        }
+        else
+        {
+            foreach (var b in sidebarControls) Helpers.Toolbar.ClearCustomSurface(b, dark);
+            var secBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            var priBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+            FavoritesHeader.Foreground = secBrush;
+            WorkspaceHeader.Foreground = secBrush;
+            PagesTree.Foreground = priBrush;
+            FavoritesList.Foreground = priBrush;
+            ProfileAvatarText.Foreground = priBrush;
+        }
     }
 
     /// <summary>One procedural noise bitmap at the maximum grain; the slider only changes its opacity.</summary>
@@ -161,7 +269,7 @@ public sealed partial class MainWindow
         SearchPanelBorder.Background = popup;
         TrashPanelBorder.Background = popup;
         // the settings menu is chrome: gradient when there is one, otherwise the popup material; its content stays opaque
-        SettingsOverlay.SetNavBackground(_gradientBrush is { } g && ap.Gradient.Enabled ? g : popup);
+        SettingsOverlay.SetNavBackground(_gradientBrush is { } g && ap.Gradient.Enabled ? g : popup, ap.Gradient.Enabled ? _navPalette : null);
         try
         {
             // Menus and flyouts follow their own theme: each theme dictionary gets the brush made for it, so a menu is never a
@@ -173,6 +281,8 @@ public sealed partial class MainWindow
                     dict["FlyoutPresenterBackground"] = PopupBrush(translucent, isDark);
                     dict["MenuFlyoutPresenterBackground"] = PopupBrush(translucent, isDark);
                     dict["KernoPopupBackground"] = PopupBrush(translucent, isDark);
+                    dict["FlyoutPresenterForeground"] = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", isDark);
+                    dict["MenuFlyoutPresenterForeground"] = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", isDark);
                 }
             }
         }

@@ -30,10 +30,11 @@ internal sealed class DialogService : IDialogService
     private ContentDialog Dialog(string title, object content, string primary, ContentDialogButton defaultButton = ContentDialogButton.Primary)
     {
         var root = RootElement;
+        var theme = root.ActualTheme;
         var dialog = new ContentDialog
         {
             XamlRoot = root.XamlRoot,
-            RequestedTheme = root.ActualTheme,
+            RequestedTheme = theme,
             FlowDirection = L.Service.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Title = title,
             Content = content,
@@ -64,20 +65,72 @@ internal sealed class DialogService : IDialogService
         return await Show(Dialog(title, box, L.T("common.ok"))) == ContentDialogResult.Primary ? box.Text : null;
     }
 
-    public async Task<string?> PromptPinAsync(string title)
+    public async Task<string?> PromptPinAsync(string title, Func<string, string?>? validate = null)
     {
-        var box = new PasswordBox { PlaceholderText = L.T("id.pin") };
+        var dark = RootElement.ActualTheme == ElementTheme.Dark;
+        var errorBrush = Helpers.ThemeResolver.Brush("SystemFillColorCriticalBrush", dark);
+        var box = new PasswordBox { PlaceholderText = L.T("id.pinEnter") };
         AutomationProperties.SetAutomationId(box, "PinBox");
         AutomationProperties.SetName(box, title);
-        var dialog = Dialog(title, box, L.T("common.ok"));
-        dialog.Opened += (_, _) => { box.Focus(FocusState.Programmatic); };
-        box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; dialog.Hide(); _pinEnter = true; } };
-        _pinEnter = false;
-        var result = await Show(dialog);
-        return result == ContentDialogResult.Primary || _pinEnter && box.Password.Length > 0 ? box.Password : null;
-    }
+        var errorText = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = errorBrush,
+            FontSize = 12,
+            Margin = new Thickness(0, 4, 0, 0),
+            Visibility = Visibility.Collapsed,
+        };
+        AutomationProperties.SetAutomationId(errorText, "PinErrorText");
+        AutomationProperties.SetLiveSetting(errorText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        var content = new StackPanel { Spacing = 4, Children = { box, errorText } };
+        var dialog = Dialog(title, content, L.T("common.ok"));
+        var pinEnter = false;
+        var clearing = false;
 
-    private bool _pinEnter;
+        bool ValidateAttempt()
+        {
+            if (validate is null) return true;
+            var error = validate(box.Password);
+            if (error is null) return true;
+            errorText.Text = error;
+            AutomationProperties.SetName(errorText, error);
+            errorText.Visibility = Visibility.Visible;
+            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(errorText)?.InvalidatePeer();
+            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(content)?.InvalidatePeer();
+            box.BorderBrush = errorBrush;
+            clearing = true;
+            try { box.Password = ""; }
+            finally { clearing = false; }
+            box.Focus(FocusState.Programmatic);
+            return false;
+        }
+
+        box.PasswordChanged += (_, _) =>
+        {
+            if (clearing || errorText.Visibility != Visibility.Visible || box.Password.Length == 0) return;
+            errorText.Text = "";
+            AutomationProperties.SetName(errorText, "");
+            errorText.Visibility = Visibility.Collapsed;
+            box.ClearValue(Control.BorderBrushProperty);
+        };
+        dialog.PrimaryButtonClick += (_, e) =>
+        {
+            if (!ValidateAttempt()) e.Cancel = true;
+        };
+        dialog.Opened += (_, _) => { box.Focus(FocusState.Programmatic); };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Enter) return;
+            e.Handled = true;
+            if (ValidateAttempt())
+            {
+                pinEnter = true;
+                dialog.Hide();
+            }
+        };
+        var result = await Show(dialog);
+        return result == ContentDialogResult.Primary || (pinEnter && (validate is not null || box.Password.Length > 0)) ? box.Password : null;
+    }
 
     /// <summary>
     /// The profile editor. The photo crop is a dialog of its own and WinUI shows one dialog at a time, so "Upload photo"
@@ -131,9 +184,10 @@ internal sealed class DialogService : IDialogService
         AutomationProperties.SetName(grid, L.T("id.avatar"));
         grid.ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
             "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock Text=\"{Binding}\" FontSize=\"22\" FontFamily=\"Segoe UI Emoji\" /></DataTemplate>");
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] };
+        var dark = RootElement.ActualTheme == ElementTheme.Dark;
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Helpers.ThemeResolver.Brush("SystemFillColorCriticalBrush", dark) };
         AutomationProperties.SetAutomationId(error, "ProfileFormError");
-        var note = new TextBlock { Text = L.T("id.keyInfo"), TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+        var note = new TextBlock { Text = L.T("id.keyInfo"), TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark) };
         var panel = new StackPanel { Spacing = 10, Width = 380, Children = { name, nick, new TextBlock { Text = L.T("id.avatar") }, grid, pin, note, error } };
         var dialog = Dialog(L.T("id.newLocal"), new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, L.T("id.create"));
         dialog.IsPrimaryButtonEnabled = false;
@@ -152,6 +206,8 @@ internal sealed class DialogService : IDialogService
         var list = new GridView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 460, SelectedIndex = -1 };
         AutomationProperties.SetAutomationId(list, "TemplateGallery");
         AutomationProperties.SetName(list, L.T("tpl.gallery"));
+        var darkGallery = RootElement.ActualTheme == ElementTheme.Dark;
+        var secondaryBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", darkGallery);
         foreach (var t in templates)
         {
             var card = new StackPanel { Width = 196, Height = 132, Padding = new Thickness(12), Spacing = 4 };
@@ -160,7 +216,7 @@ internal sealed class DialogService : IDialogService
             card.Children.Add(new TextBlock
             {
                 Text = t.Description, TextWrapping = TextWrapping.Wrap, MaxLines = 3, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = secondaryBrush,
             });
             var item = new GridViewItem { Content = card, Tag = t.Id };
             AutomationProperties.SetName(item, t.Name);

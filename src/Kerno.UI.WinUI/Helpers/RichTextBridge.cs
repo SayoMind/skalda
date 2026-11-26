@@ -164,6 +164,8 @@ public static class RichTextBridge
         return RichText.From(result);
     }
 
+    internal static bool HasExplicitColor(Color c) => ColorName(c) is not null;
+
     private static string? ColorName(Color c)
     {
         foreach (var (name, color) in TextColors)

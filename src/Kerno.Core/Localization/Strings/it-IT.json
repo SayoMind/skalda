@@ -1139,5 +1139,8 @@
   "page.appearanceMenu": "Sfondo e copertina…",
   "cover.sectionTitle": "Copertina della pagina",
   "cover.repositionAction": "Riposiziona copertina",
-  "cover.removeAction": "Rimuovi copertina"
+  "cover.removeAction": "Rimuovi copertina",
+  "id.pinEnter": "PIN o password",
+  "id.err.WrongPassword": "Password o PIN non corretto. Riprova.",
+  "shell.topPlate": "Controlli di barra laterale e ricerca"
 }

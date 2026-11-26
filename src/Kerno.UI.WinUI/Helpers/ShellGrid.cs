@@ -22,7 +22,10 @@ public static class ShellGrid
     /// <summary>Distance in DIPs from the right edge of the window Close button to the right edge of the window.</summary>
     public static double TrailingEdgeOffset { get; private set; } = 8;
 
-    /// <summary>Raised when <see cref="Slot"/> or <see cref="TrailingEdgeOffset"/> changes.</summary>
+    /// <summary>Distance in DIPs from the trailing edge of RootGrid to the horizontal center of the window Maximize button.</summary>
+    public static double MaximizeCenterFromTrailing { get; private set; } = 66;
+
+    /// <summary>Raised when <see cref="Slot"/>, <see cref="TrailingEdgeOffset"/>, or <see cref="MaximizeCenterFromTrailing"/> changes.</summary>
     public static event EventHandler? Changed;
 
     internal static void SetSlot(double slot)
@@ -36,6 +39,13 @@ public static class ShellGrid
     {
         if (offset < 0 || offset > 64 || Math.Abs(offset - TrailingEdgeOffset) < 0.25) return;
         TrailingEdgeOffset = offset;
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    internal static void SetMaximizeCenterFromTrailing(double offset)
+    {
+        if (offset < 40 || offset > 240 || Math.Abs(offset - MaximizeCenterFromTrailing) < 0.25) return;
+        MaximizeCenterFromTrailing = offset;
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
@@ -64,22 +74,8 @@ public static class PageSurface
 
     public static void SetTheme(bool dark) => IsDark = dark;
 
-    /// <summary>Resolves a theme brush from the <c>Light</c> or <c>Dark</c> theme dictionary (searching merged dictionaries such as XamlControlsResources).</summary>
-    public static Brush ThemeBrush(string key, bool dark)
-    {
-        if (Application.Current?.Resources is { } root && FindInDictionary(root, key, dark ? "Dark" : "Light") is Brush b) return b;
-        return Application.Current?.Resources.TryGetValue(key, out var fallback) == true && fallback is Brush fb
-            ? fb : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-    }
-
-    private static object? FindInDictionary(ResourceDictionary dict, string key, string theme)
-    {
-        if (dict.ThemeDictionaries.TryGetValue(theme, out var themed) && themed is ResourceDictionary td && td.TryGetValue(key, out var found))
-            return found;
-        foreach (var merged in dict.MergedDictionaries)
-            if (FindInDictionary(merged, key, theme) is { } m) return m;
-        return null;
-    }
+    /// <summary>Resolves a theme brush from the <c>Light</c> or <c>Dark</c> theme dictionary with safe Fluent 2 fallbacks.</summary>
+    public static Brush ThemeBrush(string key, bool dark) => ThemeResolver.Brush(key, dark);
 
     public static Color DefaultColor(bool dark) => dark ? DarkPage : LightPage;
 

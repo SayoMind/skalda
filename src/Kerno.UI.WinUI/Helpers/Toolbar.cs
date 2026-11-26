@@ -33,6 +33,12 @@ public static class Toolbar
     public static string? GetKind(DependencyObject d) => (string?)d.GetValue(KindProperty);
     public static void SetKind(DependencyObject d, string? value) => d.SetValue(KindProperty, value);
 
+    private static readonly DependencyProperty ThemeHookedProperty = DependencyProperty.RegisterAttached(
+        "ThemeHooked", typeof(bool), typeof(Toolbar), new PropertyMetadata(false));
+
+    private static readonly DependencyProperty HasCustomSurfaceProperty = DependencyProperty.RegisterAttached(
+        "HasCustomSurface", typeof(bool), typeof(Toolbar), new PropertyMetadata(false));
+
     private static void FixHeight(Control c)
     {
         c.Height = Height;
@@ -41,6 +47,55 @@ public static class Toolbar
         c.VerticalAlignment = VerticalAlignment.Center;
         c.VerticalContentAlignment = VerticalAlignment.Center;
         c.CornerRadius = Radius;
+    }
+
+    private static void EnsureThemeHooked(Control c, bool isPlate = false, bool isBreadcrumb = false)
+    {
+        if ((bool)c.GetValue(ThemeHookedProperty)) return;
+        c.SetValue(ThemeHookedProperty, true);
+        void Apply()
+        {
+            if ((bool)c.GetValue(HasCustomSurfaceProperty)) return;
+            var dark = c.XamlRoot is not null ? c.ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+            if (isBreadcrumb)
+            {
+                c.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+                return;
+            }
+            ThemeResolver.RestoreThemedSurface(c, dark);
+            if (isPlate)
+                ApplyPlateDictionaries(c, dark);
+        }
+        c.Loaded += (_, _) => Apply();
+        c.ActualThemeChanged += (_, _) => Apply();
+    }
+
+    /// <summary>Applies an explicit WCAG-adaptive foreground/hover/pressed palette to a chrome or page button.</summary>
+    public static void SetCustomSurface(Control c, Kerno.Core.Theming.AdaptiveControlPalette palette)
+    {
+        c.SetValue(HasCustomSurfaceProperty, true);
+        ThemeResolver.ApplyCustomSurface(c, palette);
+    }
+
+    /// <summary>Clears any custom colored surface override so the control tracks standard Light/Dark themes again.</summary>
+    public static void ClearCustomSurface(Control c, bool dark)
+    {
+        c.SetValue(HasCustomSurfaceProperty, false);
+        ThemeResolver.RestoreThemedSurface(c, dark);
+    }
+
+    /// <summary>Forces a standard Toolbar control to refresh its resting/hover brushes for the given theme.</summary>
+    public static void RefreshTheme(Control c, bool dark)
+    {
+        if ((bool)c.GetValue(HasCustomSurfaceProperty)) return;
+        if (GetKind(c) == "Breadcrumb")
+        {
+            c.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            return;
+        }
+        ThemeResolver.RestoreThemedSurface(c, dark);
+        if (GetKind(c) == "Plate")
+            ApplyPlateDictionaries(c, dark);
     }
 
     /// <summary>A flat toolbar button: transparent at rest, rounded subtle fill on hover and press.</summary>
@@ -53,17 +108,22 @@ public static class Toolbar
         if (c.Padding == default || c.Padding == new Thickness(11, 5, 11, 6)) c.Padding = new Thickness(8, 0, 8, 0);
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
             c.Resources["ButtonBorderBrush" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        c.Resources["ControlElevationBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         c.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         c.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         foreach (var (theme, dark) in new[] { ("Light", false), ("Dark", true) })
         {
             var d = c.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd
                 ? rd : (ResourceDictionary)(c.Resources.ThemeDictionaries[theme] = new ResourceDictionary());
-            d["ButtonBackgroundPointerOver"] = PageSurface.ThemeBrush("SubtleFillColorSecondaryBrush", dark);
-            d["ButtonBackgroundPressed"] = PageSurface.ThemeBrush("SubtleFillColorTertiaryBrush", dark);
-            d["ButtonForegroundPointerOver"] = PageSurface.ThemeBrush("TextFillColorPrimaryBrush", dark);
-            d["ButtonForegroundPressed"] = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark);
+            d["ButtonBackgroundPointerOver"] = ThemeResolver.Brush("SubtleFillColorSecondaryBrush", dark);
+            d["ButtonBackgroundPressed"] = ThemeResolver.Brush("SubtleFillColorTertiaryBrush", dark);
+            d["ButtonForeground"] = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+            d["ButtonForegroundPointerOver"] = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+            d["ButtonForegroundPressed"] = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            d["ButtonForegroundDisabled"] = ThemeResolver.Brush("TextFillColorDisabledBrush", dark);
         }
+        c.Foreground = ThemeResolver.Brush("TextFillColorPrimaryBrush", ThemeResolver.IsDark);
+        EnsureThemeHooked(c);
         CalmFocus(c);
         HoverTransition(c);
         return c;
@@ -124,41 +184,57 @@ public static class Toolbar
         {
             var d = c.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd
                 ? rd : (ResourceDictionary)(c.Resources.ThemeDictionaries[theme] = new ResourceDictionary());
-            d["HyperlinkButtonBackgroundPointerOver"] = PageSurface.ThemeBrush("SubtleFillColorSecondaryBrush", dark);
-            d["HyperlinkButtonBackgroundPressed"] = PageSurface.ThemeBrush("SubtleFillColorTertiaryBrush", dark);
-            d["HyperlinkButtonForeground"] = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark);
-            d["HyperlinkButtonForegroundPointerOver"] = PageSurface.ThemeBrush("TextFillColorPrimaryBrush", dark);
-            d["HyperlinkButtonForegroundPressed"] = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark);
+            d["HyperlinkButtonBackgroundPointerOver"] = ThemeResolver.Brush("SubtleFillColorSecondaryBrush", dark);
+            d["HyperlinkButtonBackgroundPressed"] = ThemeResolver.Brush("SubtleFillColorTertiaryBrush", dark);
+            d["HyperlinkButtonForeground"] = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            d["HyperlinkButtonForegroundPointerOver"] = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+            d["HyperlinkButtonForegroundPressed"] = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            d["HyperlinkButtonForegroundDisabled"] = ThemeResolver.Brush("TextFillColorDisabledBrush", dark);
         }
+        c.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", ThemeResolver.IsDark);
+        EnsureThemeHooked(c, isBreadcrumb: true);
         CalmFocus(c);
         HoverTransition(c);
         return c;
     }
 
     /// <summary>
-    /// A button that is itself a plate (the sidebar's search field): the matte plate fill and hairline of the sidebar's plates
-    /// (<c>KernoPlateFill</c> / <c>KernoPlateStroke</c>), 8 DIP corners; hover and press only shift the fill's tone — the edge never
-    /// lights up.
+    /// A matte plate button (8 DIP corners, zero specular border glow); hover and press subtly shift fill opacity.
     /// </summary>
     public static T Plate<T>(T c) where T : Control
     {
         c.CornerRadius = new CornerRadius(8);
-        c.BorderThickness = new Thickness(1);
-        // per theme, so the plate follows the theme the window shows (Kerno's own light / dark choice), not only the app's
-        foreach (var theme in new[] { "Light", "Dark" })
+        c.BorderThickness = new Thickness(0);
+        c.Resources["ControlElevationBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
+            c.Resources["ButtonBorderBrush" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var (theme, dark) in new[] { ("Light", false), ("Dark", true) })
         {
-            if (!Application.Current.Resources.ThemeDictionaries.TryGetValue(theme, out var o) || o is not ResourceDictionary app) continue;
-            var d = new ResourceDictionary();
-            foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" }) d["ButtonBorderBrush" + state] = app["KernoPlateStroke"];
-            d["ButtonBackground"] = app["KernoPlateFill"];
-            d["ButtonBackgroundDisabled"] = app["KernoPlateFill"];
-            d["ButtonBackgroundPointerOver"] = app["KernoPlateFillHover"];
-            d["ButtonBackgroundPressed"] = app["KernoPlateFillHover"];
-            c.Resources.ThemeDictionaries[theme] = d;
+            var d = c.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd
+                ? rd : (ResourceDictionary)(c.Resources.ThemeDictionaries[theme] = new ResourceDictionary());
+            d["ButtonBackground"] = ThemeResolver.Brush("KernoPlateFill", dark);
+            d["ButtonBackgroundDisabled"] = ThemeResolver.Brush("KernoPlateFill", dark);
+            d["ButtonBackgroundPointerOver"] = ThemeResolver.Brush("KernoPlateFillHover", dark);
+            d["ButtonBackgroundPressed"] = ThemeResolver.Brush("KernoPlateFillHover", dark);
+            d["ButtonForeground"] = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+            d["ButtonForegroundPointerOver"] = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+            d["ButtonForegroundPressed"] = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            d["ButtonForegroundDisabled"] = ThemeResolver.Brush("TextFillColorDisabledBrush", dark);
         }
+        ApplyPlateDictionaries(c, ThemeResolver.IsDark);
+        EnsureThemeHooked(c, isPlate: true);
         CalmFocus(c);
         HoverTransition(c);
         return c;
+    }
+
+    private static void ApplyPlateDictionaries(Control c, bool dark)
+    {
+        c.Resources["ButtonBackground"] = ThemeResolver.Brush("KernoPlateFill", dark);
+        c.Resources["ButtonBackgroundDisabled"] = ThemeResolver.Brush("KernoPlateFill", dark);
+        c.Resources["ButtonBackgroundPointerOver"] = ThemeResolver.Brush("KernoPlateFillHover", dark);
+        c.Resources["ButtonBackgroundPressed"] = ThemeResolver.Brush("KernoPlateFillHover", dark);
+        c.Background = ThemeResolver.Brush("KernoPlateFill", dark);
     }
 
     /// <summary>The primary action: accent fill, same height and radius as everything around it.</summary>

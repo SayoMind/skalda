@@ -12,23 +12,7 @@ namespace Kerno.UI.WinUI.Helpers;
 /// <summary>Pure functions used from x:Bind (instead of value converters).</summary>
 public static class Bind
 {
-    public static Brush ThemeBrush(string key, bool dark)
-    {
-        var theme = dark ? "Dark" : "Light";
-        var res = Application.Current.Resources;
-        if (TryThemeBrush(res, key, theme) is { } b) return b;
-        if (res.TryGetValue(key, out var fallback) && fallback is Brush fb) return fb;
-        return new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-    }
-
-    private static Brush? TryThemeBrush(ResourceDictionary dict, string key, string theme)
-    {
-        if (dict.ThemeDictionaries.TryGetValue(theme, out var tdObj) && tdObj is ResourceDictionary td && td.TryGetValue(key, out var val) && val is Brush b)
-            return b;
-        for (var i = dict.MergedDictionaries.Count - 1; i >= 0; i--)
-            if (TryThemeBrush(dict.MergedDictionaries[i], key, theme) is { } mb) return mb;
-        return null;
-    }
+    public static Brush ThemeBrush(string key, bool dark) => ThemeResolver.Brush(key, dark);
 
     public static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Collapsed(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
@@ -224,7 +208,7 @@ public static class Bind
     /// <summary>Background for "red_background" etc. (translucent so it works in both themes), or the selection highlight.</summary>
     public static Brush BlockBackground(string color, bool selected)
     {
-        if (selected) return (Brush)Application.Current.Resources["AccentFillColorSelectedTextBackgroundBrush"] is SolidColorBrush s
+        if (selected) return ThemeResolver.Brush("AccentFillColorSelectedTextBackgroundBrush", ThemeResolver.IsDark) is SolidColorBrush s
             ? new SolidColorBrush(Color.FromArgb(60, s.Color.R, s.Color.G, s.Color.B))
             : new SolidColorBrush(Color.FromArgb(60, 0, 120, 215));
         if (color.EndsWith("_background", StringComparison.Ordinal) && BlockColors.TryGetValue(color[..^11], out var c))

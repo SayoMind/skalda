@@ -67,8 +67,8 @@
                                   SelectionChanged="NavCombo_SelectionChanged" />
                         <TextBlock x:Name="SectionTitle" Grid.Column="1" AutomationProperties.AutomationId="SettingsTitle" Text="{x:Bind Vm.SelectedTitle, Mode=OneWay}"
                                    Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <Button Grid.Column="2" AutomationProperties.AutomationId="SettingsClose" h:Loc.AutomationName="settings.close" h:Loc.Tooltip="settings.close"
-                                Command="{x:Bind Vm.CloseCommand}" Background="Transparent" BorderThickness="0">
+                        <Button x:Name="SettingsCloseButton" Grid.Column="2" AutomationProperties.AutomationId="SettingsClose" h:Loc.AutomationName="settings.close" h:Loc.Tooltip="settings.close"
+                                Command="{x:Bind Vm.CloseCommand}" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
                             <PathIcon h:Icons.Name="close" Width="16" Height="16" />
                         </Button>
                     </Grid>
@@ -112,7 +112,7 @@
                                 <!-- Continue where you left off (on by default): tabs, scroll positions, database views and the window come back -->
                                 <ToggleSwitch AutomationProperties.AutomationId="RestoreSessionSwitch" h:Loc.Header="gen.restoreSession" h:Loc.AutomationName="gen.restoreSession"
                                               IsOn="{x:Bind Vm.RestoreSession, Mode=TwoWay}" Margin="0,8,0,0" />
-                                <TextBlock h:Loc.Text="gen.restoreSessionDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-10,0,0" />
+                                <TextBlock h:Loc.Text="gen.restoreSessionDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
 
                                 <TextBlock h:Loc.Text="gen.formats" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
                                 <Grid ColumnSpacing="16" RowSpacing="6">
@@ -359,7 +359,7 @@
                                                             <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                         </Grid>
                                                     </Button>
-                                                    <Button Grid.Column="1" Click="DeleteTheme_Click" Tag="{x:Bind}" h:Loc.AutomationName="thm.delete" h:Loc.Tooltip="thm.delete">
+                                                    <Button Grid.Column="1" Click="DeleteTheme_Click" Tag="{x:Bind}" h:Loc.AutomationName="thm.delete" h:Loc.Tooltip="thm.delete" h:Toolbar.Kind="Subtle" Width="32" Padding="0">
                                                         <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
                                                     </Button>
                                                 </Grid>
@@ -410,7 +410,7 @@
                                 <TextBlock AutomationProperties.AutomationId="StorageNoticeText" Text="{x:Bind Vm.StorageNotice, Mode=OneWay}" TextWrapping="Wrap"
                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind h:Bind.VisibleIfText(Vm.StorageNotice), Mode=OneWay}" />
                                 <!-- Diagnostics (was at the bottom of the sidebar): storage state, SQLite version, FTS5 -->
-                                <Border Padding="12" CornerRadius="6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <Border x:Name="StorageStatusCard" Padding="12" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                     <StackPanel Spacing="4">
                                         <TextBlock h:Loc.Text="sto.status" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                         <TextBlock x:Name="StorageStatusText" AutomationProperties.AutomationId="StorageStatusText" Text="{x:Bind Vm.StorageStatus, Mode=OneWay}"
@@ -424,7 +424,7 @@
                                     <ItemsControl AutomationProperties.AutomationId="RecentVaults" ItemsSource="{x:Bind Vm.RecentVaults, Mode=OneWay}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="x:String">
-                                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0"
+                                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" h:Toolbar.Kind="Subtle"
                                                         Click="RecentVault_Click" Tag="{x:Bind}" ToolTipService.ToolTip="{x:Bind}" AutomationProperties.Name="{x:Bind}">
                                                     <TextBlock Text="{x:Bind}" TextTrimming="CharacterEllipsis" />
                                                 </Button>

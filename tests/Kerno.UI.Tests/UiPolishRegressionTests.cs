@@ -152,8 +152,12 @@ public class UiPolishRegressionTests
 
         Assert.True(undo.Right < redo.Left && redo.Right < min.Left && min.Right < max.Left && max.Right < close.Left,
             "top-right 5-button strip runs left-to-right");
-        Assert.True(Math.Abs(more.Right - close.Right) <= 2 * k,
-            $"⋯ right edge ({more.Right}) aligns strictly with WindowCloseButton × ({close.Right})");
+        var maxCenter = max.Left + max.Width / 2.0;
+        var plate = R(s, "PageActionsPlate");
+        Assert.True(Math.Abs((plate.Left + plate.Width / 2.0) - maxCenter) <= 2 * k,
+            $"vertical PageActionsPlate center ({plate.Left + plate.Width / 2.0:0.#}) aligns strictly with WindowMaximizeButton □ ({maxCenter:0.#})");
+        Assert.True(Math.Abs((more.Left + more.Width / 2.0) - maxCenter) <= 2 * k,
+            $"⋯ center ({more.Left + more.Width / 2.0:0.#}) aligns with WindowMaximizeButton axis ({maxCenter:0.#})");
     }
 
     [Fact]

@@ -32,8 +32,8 @@ public interface IDialogService
     void CopyText(string text);
     /// <summary>The profile editor (avatar, emoji, photo, contacts, directory data). Every change saves itself.</summary>
     Task ShowProfileEditorAsync(Identity.ProfileEditorViewModel editor);
-    /// <summary>Asks for the PIN of a profile (a password box); null when cancelled.</summary>
-    Task<string?> PromptPinAsync(string title);
+    /// <summary>Asks for the PIN or password of a profile, validating inside the dialog when <paramref name="validate"/> is provided; null when cancelled.</summary>
+    Task<string?> PromptPinAsync(string title, Func<string, string?>? validate = null);
 
     /// <summary>Database export format + attachment checkbox dialog. Returns null when cancelled.</summary>
     Task<DatabaseExportOptions?> ShowDatabaseExportAsync(string databaseTitle, bool canIncludeAttachments);

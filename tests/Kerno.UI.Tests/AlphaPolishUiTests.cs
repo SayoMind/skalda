@@ -111,19 +111,18 @@ public class AlphaPolishUiTests
             Assert.True(Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5, $"{id} is 36×36 DIP ({r.Width / k:0.#}×{r.Height / k:0.#})");
         }
 
-        // Below: Page actions end strictly flush with WindowCloseButton (×) and share vertical columns.
-        var palette = CentreX(R(s, "PageColorButton"));
-        var comments = CentreX(R(s, "PageCommentsButton"));
-        var history = CentreX(R(s, "PageHistoryButton"));
-        var save = CentreX(R(s, "SaveButton"));
-        var moreRect = R(s, "PageMenuButton");
-        var more = CentreX(moreRect);
-        Assert.True(Math.Abs(moreRect.Right - closeRect.Right) <= 2 * k, $"⋯ right edge {moreRect.Right} aligns strictly with × {closeRect.Right}");
-        Assert.True(Math.Abs(palette - undo) <= 2 * k, $"Palette {palette} aligns under Undo {undo}");
-        Assert.True(Math.Abs(comments - redo) <= 2 * k, $"Comments {comments} aligns under Redo {redo}");
-        Assert.True(Math.Abs(history - min) <= 2 * k, $"History {history} aligns under Minimize {min}");
-        Assert.True(Math.Abs(save - max) <= 2 * k, $"Save {save} aligns under Maximize {max}");
-        Assert.True(Math.Abs(more - close) <= 2 * k, $"⋯ {more} aligns under Close {close}");
+        // Below: Page actions form a vertical bar inside the scrollable page, centered horizontally under WindowMaximizeButton (□).
+        var plate = R(s, "PageActionsPlate");
+        var palette = R(s, "PageColorButton");
+        var comments = R(s, "PageCommentsButton");
+        var history = R(s, "PageHistoryButton");
+        var save = R(s, "SaveButton");
+        var more = R(s, "PageMenuButton");
+        Assert.True(Math.Abs(CentreX(plate) - max) <= 2 * k, $"PageActionsPlate center {CentreX(plate):0.#} aligns under Maximize {max:0.#}");
+        Assert.True(palette.Bottom <= comments.Top && comments.Bottom <= history.Top && history.Bottom <= save.Top && save.Bottom <= more.Top,
+            "Page action buttons stack vertically from Palette to More");
+        foreach (var (name, r) in new[] { ("Palette", palette), ("Comments", comments), ("History", history), ("Save", save), ("More", more) })
+            Assert.True(Math.Abs(CentreX(r) - max) <= 2 * k, $"{name} {CentreX(r):0.#} aligns on WindowMaximizeButton axis {max:0.#}");
     }
 
     [Fact]

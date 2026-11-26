@@ -225,15 +225,23 @@ internal sealed partial class CodeOutputPanel : UserControl
         var root = new StackPanel { Spacing = 2 };
         root.Children.Add(header);
         root.Children.Add(_scroll);
-        Content = new Border
+        var border = new Border
         {
             Child = root,
             Padding = new Thickness(10, 4, 4, 8),
             Margin = new Thickness(0, 6, 0, 0),
             CornerRadius = new CornerRadius(6),
-            Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = ThemeResolver.Brush("LayerFillColorDefaultBrush", ThemeResolver.IsDark),
+            BorderBrush = ThemeResolver.Brush("CardStrokeColorDefaultBrush", ThemeResolver.IsDark),
             BorderThickness = new Thickness(1),
+        };
+        Content = border;
+        ActualThemeChanged += (_, _) =>
+        {
+            var dark = ActualTheme == ElementTheme.Dark;
+            border.Background = ThemeResolver.Brush("LayerFillColorDefaultBrush", dark);
+            border.BorderBrush = ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
+            _status.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
         };
         Reset();
     }
@@ -254,6 +262,7 @@ internal sealed partial class CodeOutputPanel : UserControl
         _para.Inlines.Clear();
         _lines = 0;
         _status.Text = L.T("code.output");
+        _status.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark);
         _stop.Visibility = Visibility.Collapsed;
         SetCollapsed(false);
     }
@@ -262,7 +271,7 @@ internal sealed partial class CodeOutputPanel : UserControl
     {
         Reset();
         _status.Text = L.T("code.running");
-        _status.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        _status.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark);
         _stop.Visibility = Visibility.Visible;
     }
 
@@ -271,7 +280,7 @@ internal sealed partial class CodeOutputPanel : UserControl
         if (_lines >= MaxLines) return;
         _lines++;
         var run = new Run { Text = (_lines > 1 ? "\n" : "") + (_lines == MaxLines ? L.T("code.truncated") : line.Text) };
-        if (line.IsError) run.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        if (line.IsError) run.Foreground = ThemeResolver.Brush("SystemFillColorCriticalBrush", XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark);
         _para.Inlines.Add(run);
         _scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
     }
@@ -281,7 +290,8 @@ internal sealed partial class CodeOutputPanel : UserControl
         _stop.Visibility = Visibility.Collapsed;
         var state = result.Cancelled ? L.T("code.cancelled") : result.TimedOut ? L.T("code.timedOut") : L.T("code.exitCode", result.ExitCode);
         _status.Text = $"{state} · {L.T("code.elapsed", result.ElapsedMs)}";
-        _status.Foreground = (Brush)Application.Current.Resources[result.Succeeded ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush"];
+        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        _status.Foreground = ThemeResolver.Brush(result.Succeeded ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush", dark);
     }
 
     /// <summary>A one-line message instead of output (terminal opened, tool missing).</summary>
@@ -289,7 +299,8 @@ internal sealed partial class CodeOutputPanel : UserControl
     {
         Reset();
         _status.Text = text;
-        _status.Foreground = (Brush)Application.Current.Resources[error ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"];
+        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        _status.Foreground = ThemeResolver.Brush(error ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush", dark);
         _scroll.Visibility = Visibility.Collapsed;
     }
 

@@ -166,6 +166,7 @@ public interface IIdentityService
     UserProfile SignInWithCurrentDomainUser();
     UserProfile SignInWithDomainCredentials(string login, string password, string? server = null);
     void SwitchTo(string profileId, string? pin = null);
+    bool VerifyPin(string profileId, string? pin);
     void SignOut();
     void DeleteProfile(string profileId);
     AuthorInfo CurrentAuthor { get; }
@@ -403,6 +404,12 @@ public sealed class IdentityService : IIdentityService
         if (p.HasPin && !VerifyPin(p, pin)) throw new IdentityException(IdentityException.WrongPin, "Wrong PIN.");
         _store.CurrentId = p.Id;
         Save();
+    }
+
+    public bool VerifyPin(string profileId, string? pin)
+    {
+        var p = _store.Profiles.FirstOrDefault(x => x.Id == profileId);
+        return p is not null && (!p.HasPin || VerifyPin(p, pin));
     }
 
     public void SignOut()

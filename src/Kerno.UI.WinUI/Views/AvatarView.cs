@@ -10,11 +10,12 @@ internal static class AvatarView
 {
     public static Border Create(string emoji, string? imagePath, double size)
     {
+        var dark = Helpers.ThemeResolver.IsDark;
         var circle = new Border
         {
             Width = size, Height = size, CornerRadius = new CornerRadius(size / 2),
-            Background = (Brush)Application.Current.Resources["ControlAltFillColorSecondaryBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1),
+            Background = Helpers.ThemeResolver.Brush("ControlAltFillColorSecondaryBrush", dark),
+            BorderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark), BorderThickness = new Thickness(1),
         };
         if (imagePath is not null && File.Exists(imagePath))
         {

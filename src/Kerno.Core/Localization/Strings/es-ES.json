@@ -1139,5 +1139,8 @@
   "page.appearanceMenu": "Fondo y portada…",
   "cover.sectionTitle": "Portada de la página",
   "cover.repositionAction": "Recolocar portada",
-  "cover.removeAction": "Quitar portada"
+  "cover.removeAction": "Quitar portada",
+  "id.pinEnter": "PIN o contraseña",
+  "id.err.WrongPassword": "Contraseña o PIN incorrecto. Inténtalo de nuevo.",
+  "shell.topPlate": "Controles de barra lateral y búsqueda"
 }

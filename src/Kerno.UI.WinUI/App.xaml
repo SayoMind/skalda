@@ -19,11 +19,21 @@
                     <SolidColorBrush x:Key="KernoSettingsContentBackground" Color="#FFF9F9F9" />
                     <!-- the rim of the raised sheet (sides and bottom; the tabs have none): a soft contour in the light theme -->
                     <SolidColorBrush x:Key="KernoSheetRimBrush" Color="#12000000" />
-                    <!-- Plates of the sidebar and of the page's top bar (Fluent 2, matte): 3.5 % dark fill, a 6 % hairline, no glow, no shadow;
-                         hover only shifts the fill's tone -->
-                    <SolidColorBrush x:Key="KernoPlateFill" Color="#09000000" />
-                    <SolidColorBrush x:Key="KernoPlateFillHover" Color="#12000000" />
+                    <!-- Plates of the sidebar and of the page: clean matte surfaces with zero specular glow or bright top edge -->
+                    <SolidColorBrush x:Key="KernoPlateFill" Color="#0A000000" />
+                    <SolidColorBrush x:Key="KernoPlateFillHover" Color="#14000000" />
                     <SolidColorBrush x:Key="KernoPlateStroke" Color="#0F000000" />
+                    <!-- explicit control defaults so Light theme stays crisp dark-on-light even when OS started Dark -->
+                    <SolidColorBrush x:Key="ApplicationForegroundThemeBrush" Color="#E4000000" />
+                    <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#E4000000" />
+                    <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#9E000000" />
+                    <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#72000000" />
+                    <SolidColorBrush x:Key="TextFillColorDisabledBrush" Color="#5C000000" />
+                    <SolidColorBrush x:Key="ButtonForeground" Color="#E4000000" />
+                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#E4000000" />
+                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#9E000000" />
+                    <SolidColorBrush x:Key="TextControlForeground" Color="#E4000000" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9E000000" />
                     <!-- the keyboard focus ring: a calm 1.5 DIP line instead of the stark white / black double frame -->
                     <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#B3000000" />
                     <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#00FFFFFF" />
@@ -37,9 +47,19 @@
                     <SolidColorBrush x:Key="KernoSettingsContentBackground" Color="#FF242424" />
                     <!-- a hair of light on the edge of the floating sheet in the dark theme (sides and bottom; the tabs have none) -->
                     <SolidColorBrush x:Key="KernoSheetRimBrush" Color="#0AFFFFFF" />
-                    <SolidColorBrush x:Key="KernoPlateFill" Color="#0BFFFFFF" />
-                    <SolidColorBrush x:Key="KernoPlateFillHover" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="KernoPlateFill" Color="#0EFFFFFF" />
+                    <SolidColorBrush x:Key="KernoPlateFillHover" Color="#18FFFFFF" />
                     <SolidColorBrush x:Key="KernoPlateStroke" Color="#0FFFFFFF" />
+                    <SolidColorBrush x:Key="ApplicationForegroundThemeBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#C5FFFFFF" />
+                    <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#87FFFFFF" />
+                    <SolidColorBrush x:Key="TextFillColorDisabledBrush" Color="#5DFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonForeground" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#C5FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlForeground" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#C5FFFFFF" />
                     <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#A6FFFFFF" />
                     <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#00000000" />
                     <SolidColorBrush x:Key="KernoBlockHoverBrush" Color="#0AFFFFFF" />

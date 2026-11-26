@@ -274,7 +274,9 @@ public sealed partial class IdentityViewModel : ObservableObject
         string? pin = null;
         if (item.HasPin)
         {
-            pin = await _main.Dialogs.PromptPinAsync(L.T("id.pinPrompt", item.Title));
+            pin = await _main.Dialogs.PromptPinAsync(
+                L.T("id.pinPrompt", item.Title),
+                candidate => _service.VerifyPin(item.Id, candidate) ? null : L.T("id.err.WrongPassword"));
             if (pin is null) return;
         }
         Run(() =>

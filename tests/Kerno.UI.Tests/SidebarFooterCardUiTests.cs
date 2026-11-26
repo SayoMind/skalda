@@ -30,15 +30,13 @@ public class SidebarFooterCardUiTests
         var k = Scale(s);
         var card = R(s, "SidebarFooterCard");
         var toggle = R(s, "SidebarTogglePlate");
-        var search = R(s, "SidebarSearchButton");
+        var newPage = R(s, "NewPageButton");
         var buttons = Buttons.Select(id => R(s, id)).ToArray();
 
-        // one plate around all four, on the left line of the sidebar button and the search field
+        // one plate around all four, aligned on the left line of the top sidebar plate and flush with the right tree edge
         Assert.All(buttons, b => Assert.True(Inside(card, b), $"{b} is on the plate {card}"));
-        Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, $"plate {card.Left} vs sidebar button {toggle.Left}");
-        Assert.True(Math.Abs(card.Left - search.Left) <= 1.5 * k, $"plate {card.Left} vs search {search.Left}");
-        // as wide as the search field above it (the same right margin), like the branch plates of the tree
-        Assert.True(Math.Abs(card.Right - search.Right) <= 1.5 * k, $"plate right {card.Right} vs search right {search.Right}");
+        Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, $"plate {card.Left} vs sidebar plate {toggle.Left}");
+        Assert.True(Math.Abs(card.Right - newPage.Right) <= 2.5 * k, $"plate right {card.Right} vs tree edge {newPage.Right}");
         // the page tree's plates start on the same X
         var firstNode = s.Tree().FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem));
         Assert.NotNull(firstNode);
@@ -71,7 +69,7 @@ public class SidebarFooterCardUiTests
         Assert.True(AppSession.WaitUntil(() => { var c = Buttons.Select(id => R(s, id)).ToArray(); return c.All(b => Math.Abs(b.Top - c[0].Top) <= 1); }, 5), "open again: a row");
         Assert.True(AppSession.WaitUntilStable(() => Snapshot(s)), "settled again");
         card = R(s, "SidebarFooterCard");
-        Assert.True(Math.Abs(card.Right - R(s, "SidebarSearchButton").Right) <= 1.5 * k, "open again: as wide as the search field");
+        Assert.True(Math.Abs(card.Left - R(s, "SidebarTogglePlate").Left) <= 1.5 * k, "open again: aligned on the left");
         Assert.True(Math.Abs(card.Height / k - 44) <= 1.5, "open again: a row plate");
     }
 

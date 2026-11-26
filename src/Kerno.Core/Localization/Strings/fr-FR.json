@@ -1139,5 +1139,8 @@
   "page.appearanceMenu": "Arrière-plan et couverture…",
   "cover.sectionTitle": "Couverture de la page",
   "cover.repositionAction": "Repositionner la couverture",
-  "cover.removeAction": "Supprimer la couverture"
+  "cover.removeAction": "Supprimer la couverture",
+  "id.pinEnter": "Code PIN ou mot de passe",
+  "id.err.WrongPassword": "Mot de passe ou code PIN incorrect. Veuillez réessayer.",
+  "shell.topPlate": "Boutons de barre latérale et de recherche"
 }

@@ -75,8 +75,8 @@ public class CoverHeaderContinuityUiTests
         // Cover area is clean with no separate floating CoverActions plate (all cover controls live inside PageColorButton's flyout).
         Assert.Null(s.Find("CoverActions"));
         Assert.Null(s.Find("ChangeCoverButton"));
-        var overCoverCorner = Sample(s, body.Right - (int)(40 * k), tab.Bottom + (int)(120 * k));
-        Assert.True(IsCoverRed(overCoverCorner), $"cover stays unobstructed across bottom-right area ({overCoverCorner})");
+        var overCoverClearArea = Sample(s, body.Right - (int)(130 * k), tab.Bottom + (int)(120 * k));
+        Assert.True(IsCoverRed(overCoverClearArea), $"cover stays unobstructed across open cover area ({overCoverClearArea})");
 
         // Opening PageColorButton shows the unified Appearance flyout containing background swatches AND cover picker/remove controls.
         s.ById("PageColorButton").AsButton().Invoke();
@@ -106,27 +106,35 @@ public class CoverHeaderContinuityUiTests
     }
 
     [Fact]
-    public void TheTopBarPlates_TurnDenseOverACover_AndTheSaveButton_SitsBetweenHistoryAndMore_AndSaves()
+    public void TheTopBarPlates_TurnDenseOverACover_CenterOnCoverUnderMaximize_AndScrollWithPage()
     {
         using var s = new AppSession();
         var k = Scale(s);
         Assert.Equal("plate=quiet", s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault);
-        Assert.True(AppSession.WaitUntilStable(() => s.ById("PageHistoryButton").BoundingRectangle + "|" + s.ById("SaveButton").BoundingRectangle + "|" + s.ById("PageMenuButton").BoundingRectangle), "top bar settled");
+        Assert.True(AppSession.WaitUntilStable(() => s.ById("PageActionsPlate").BoundingRectangle.ToString()), "actions settled");
+
+        var color = s.ById("PageColorButton").BoundingRectangle;
+        var comments = s.ById("PageCommentsButton").BoundingRectangle;
         var history = s.ById("PageHistoryButton").BoundingRectangle;
         var save = s.ById("SaveButton").BoundingRectangle;
         var more = s.ById("PageMenuButton").BoundingRectangle;
-        Assert.True(history.Right <= save.Left && save.Right <= more.Left, $"History {history} · Save {save} · ⋯ {more}");
+        Assert.True(color.Bottom <= comments.Top && comments.Bottom <= history.Top && history.Bottom <= save.Top && save.Bottom <= more.Top,
+            $"vertical order: Color {color} · History {history} · Save {save} · ⋯ {more}");
         Assert.Equal("Save", s.ById("SaveButton").Name);
-        // the plate holds all five actions, each aligned to the 36 DIP Shell grid height
+
+        var maxBtn = s.ById("WindowMaximizeButton").BoundingRectangle;
+        var maxCenter = maxBtn.Left + maxBtn.Width / 2.0;
         var plate = s.ById("PageActionsPlate").BoundingRectangle;
+        var plateCenterX = plate.Left + plate.Width / 2.0;
+        Assert.True(Math.Abs(plateCenterX - maxCenter) <= 2.0 * k, $"plate X center {plateCenterX:0.#} aligns under WindowMaximizeButton {maxCenter:0.#}");
         foreach (var id in new[] { "PageColorButton", "PageCommentsButton", "PageHistoryButton", "SaveButton", "PageMenuButton" })
         {
             var r = s.ById(id).BoundingRectangle;
-            Assert.True(r.Left >= plate.Left - 1 && r.Right <= plate.Right + 1 && r.Top >= plate.Top - 1 && r.Bottom <= plate.Bottom + 1, $"{id} {r} is on the plate {plate}");
-            Assert.True(Math.Abs(r.Height / k - 36) <= 1.5, $"{id} is 36 DIP high ({r.Height / k:0.#})");
+            Assert.True(r.Left >= plate.Left - 1 && r.Right <= plate.Right + 1 && r.Top >= plate.Top - 1 && r.Bottom <= plate.Bottom + 1, $"{id} {r} is inside plate {plate}");
+            Assert.True(Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5, $"{id} is 36×36 DIP ({r.Width / k:0.#}×{r.Height / k:0.#})");
         }
 
-        // type something, then save at once with the button: the state becomes "saved"
+        // type something via UIA ValuePattern, then save at once with the button: the state becomes "saved"
         s.ById("PageTitleBox").Patterns.Value.Pattern.SetValue("Saved by the button");
         s.ById("SaveButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => (s.ById("SaveButton").Properties.HelpText.ValueOrDefault ?? "").StartsWith("state=saved", StringComparison.Ordinal), 5),
@@ -134,5 +142,14 @@ public class CoverHeaderContinuityUiTests
 
         AddRedCover(s);
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 3), "over a cover the plates are the dense scrim");
+
+        Assert.True(AppSession.WaitUntilStable(() => s.ById("PageActionsPlate").BoundingRectangle + "|" + s.ById("CoverSpacer").BoundingRectangle), "cover plate settled");
+        var spacerRect = s.ById("CoverSpacer").BoundingRectangle;
+        var coverPlate = s.ById("PageActionsPlate").BoundingRectangle;
+        var coverPlateCenterX = coverPlate.Left + coverPlate.Width / 2.0;
+        var coverPlateCenterY = coverPlate.Top + coverPlate.Height / 2.0;
+        var spacerCenterY = spacerRect.Top + spacerRect.Height / 2.0;
+        Assert.True(Math.Abs(coverPlateCenterX - maxCenter) <= 2.0 * k, $"cover plate aligns under □ ({coverPlateCenterX:0.#} vs {maxCenter:0.#})");
+        Assert.True(Math.Abs(coverPlateCenterY - spacerCenterY) <= 4.0 * k, $"cover plate centers vertically on cover ({coverPlateCenterY:0.#} vs {spacerCenterY:0.#})");
     }
 }

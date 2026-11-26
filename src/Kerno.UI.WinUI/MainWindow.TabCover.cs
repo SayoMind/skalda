@@ -151,7 +151,7 @@ public sealed partial class MainWindow
         if (parts.Text != color)
         {
             parts.Text = color;
-            foreach (var key in CoverForegroundKeys) item.Resources[key] = text;
+            foreach (var key in CoverForegroundKeys) item.Resources[key] = Helpers.ThemeResolver.CloneBrush(text);
             ReresolveTabStates(item);
         }
         item.Foreground = text;
@@ -164,7 +164,7 @@ public sealed partial class MainWindow
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
         item.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
-        item.RequestedTheme = ElementTheme.Default;
+        item.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         if (Descendants(item).OfType<Microsoft.UI.Xaml.Shapes.Path>().FirstOrDefault(p => p.Name == "SelectedBackgroundPath") is { } path) KeepSelectedFill(path);
         if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
     }

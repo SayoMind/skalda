@@ -41,7 +41,23 @@ public sealed class FakeDialogs : IDialogService
     public Kerno.ViewModels.Identity.ProfileEditorViewModel? LastProfileEditor { get; private set; }
     public Task ShowProfileEditorAsync(Kerno.ViewModels.Identity.ProfileEditorViewModel editor) { ProfileEditorShown++; LastProfileEditor = editor; return Task.CompletedTask; }
     public string? PinResult { get; set; }
-    public Task<string?> PromptPinAsync(string title) => Task.FromResult(PinResult);
+    public Queue<string> PinAttempts { get; } = new();
+    public List<string> PinErrors { get; } = [];
+
+    public Task<string?> PromptPinAsync(string title, Func<string, string?>? validate = null)
+    {
+        if (PinAttempts.Count == 0 || validate is null)
+            return Task.FromResult(PinResult);
+
+        while (PinAttempts.Count > 0)
+        {
+            var attempt = PinAttempts.Dequeue();
+            var error = validate(attempt);
+            if (error is null) return Task.FromResult<string?>(attempt);
+            PinErrors.Add(error);
+        }
+        return Task.FromResult<string?>(null);
+    }
 
     public Kerno.Core.Databases.Transfer.DatabaseExportOptions? DatabaseExportResult { get; set; }
     public Task<Kerno.Core.Databases.Transfer.DatabaseExportOptions?> ShowDatabaseExportAsync(string databaseTitle, bool canIncludeAttachments) =>

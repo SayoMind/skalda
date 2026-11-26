@@ -53,11 +53,16 @@ public class WorkspaceGeometrySymmetryUiTests
         Assert.Equal(R(s, "UndoButton").Height, R(s, "RedoButton").Height);
         // Undo / Redo sit left of the caption buttons, never under them
         Assert.True(R(s, "RedoButton").Right <= window.Right - 130 * k, "Redo leaves room for the caption buttons");
-        // no logo / app name / vault name in the corner; search lives in the sidebar
+        // no logo / app name / vault name in the corner; search lives right next to the sidebar toggle button in the top zone
         Assert.Null(s.Find("VaultNameText"));
         Assert.Null(s.Find("TitleSearchButton"));
+        var toggle = R(s, "SidebarToggleButton");
         var search = R(s, "SidebarSearchButton");
-        Assert.True(search.Top >= R(s, "SidebarToggleButton").Bottom && search.Bottom <= R(s, "NewPageButton").Top, "search sits under the sidebar button, above Pages");
+        var topPlate = R(s, "SidebarTogglePlate");
+        Assert.True(search.Left >= toggle.Right && search.Left - toggle.Right >= 5 * k && search.Left - toggle.Right <= 11 * k,
+            $"search sits cleanly beside sidebar toggle ({search.Left - toggle.Right:0.#} px gap)");
+        Assert.True(Math.Abs(CentreY(search) - CentreY(toggle)) <= 1.5 * k, "toggle and search share top horizontal line");
+        Assert.True(search.Left >= topPlate.Left && search.Right <= topPlate.Right, "search sits inside top plate");
     }
 
     [Fact]
@@ -68,8 +73,8 @@ public class WorkspaceGeometrySymmetryUiTests
         var k = Scale(s);
         var client = ClientRect(s.Hwnd); // the window's client area (the app's root grid fills it)
         var tabs = R(s, "PageTabs");
-        // the sidebar's right edge: its search field keeps 4 DIP from it (the sidebar itself is a panel without an automation peer)
-        var sidebarRight = R(s, "SidebarSearchButton").Right + (int)Math.Round(4 * k);
+        // the sidebar's right edge: its footer card keeps 8 DIP padding from the splitter band
+        var sidebarRight = R(s, "SidebarFooterCard").Right + (int)Math.Round(8 * k);
         var right = (client.Right - tabs.Right) / k;
         var bottom = (client.Bottom - tabs.Bottom) / k;
         // the sheet's left edge: the page inside it starts after the 1 DIP rim (the tab strip may reach a few DIP further left,

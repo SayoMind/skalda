@@ -30,8 +30,22 @@ public sealed class AccountsPanel : StackPanel
     public AccountsPanel()
     {
         Spacing = 16;
-        Loaded += (_, _) => L.Service.LanguageChanged += OnLanguageChanged;
+        Loaded += (_, _) =>
+        {
+            L.Service.LanguageChanged += OnLanguageChanged;
+            if (_vm is not null && ActualThemeChangedOnce) RefreshTheme();
+        };
         Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
+        ActualThemeChanged += (_, _) => RefreshTheme();
+    }
+
+    private bool ActualThemeChangedOnce => Children.Count > 0;
+
+    internal void RefreshTheme()
+    {
+        if (_vm is null || Children.Count == 0) return;
+        Children.Clear();
+        Build();
     }
 
     public void Attach(IdentityViewModel vm)
@@ -118,9 +132,10 @@ public sealed class AccountsPanel : StackPanel
     private void UpdateMessage()
     {
         if (_vm is null) return;
+        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : Helpers.ThemeResolver.IsDark;
         _message.Text = _vm.Message ?? "";
         _message.Visibility = string.IsNullOrEmpty(_vm.Message) ? Visibility.Collapsed : Visibility.Visible;
-        _message.Foreground = _vm.IsError ? (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] : DbUi.Secondary;
+        _message.Foreground = _vm.IsError ? Helpers.ThemeResolver.Brush("SystemFillColorCriticalBrush", dark) : DbUi.Secondary;
     }
 
     private static TextBlock Note(string text) =>

@@ -25,7 +25,10 @@ internal static class PageColorPicker
         flyout.Opening += (_, _) =>
         {
             if (tab() is { } t)
+            {
                 flyout.Content = Build(t, flyout, out scroller, out coverSection);
+                ThemeResolver.SyncFlyoutTheme(flyout);
+            }
         };
         flyout.Opened += (_, _) =>
         {
@@ -42,7 +45,7 @@ internal static class PageColorPicker
     private static FrameworkElement Build(PageTabViewModel tab, Flyout flyout, out ScrollViewer scroller, out FrameworkElement coverSection)
     {
         var dark = tab.Main.IsDarkTheme;
-        var root = new StackPanel { Spacing = 10, Width = 368 };
+        var root = new StackPanel { Spacing = 10, Width = 368, RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light };
         AutomationProperties.SetAutomationId(root, "PageColorPicker");
         root.Children.Add(new TextBlock
         {
@@ -122,7 +125,13 @@ internal static class PageColorPicker
             BorderBrush = Res(selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush", dark),
             BorderThickness = new Thickness(selected ? 2 : 1),
         });
-        if (selected) circle.Children.Add(Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", 12));
+        if (selected)
+        {
+            var bgColor = fill is SolidColorBrush scb ? ThemeResolver.ToRgb(scb.Color) : (dark ? new Rgb(0x1E, 0x1E, 0x1E) : new Rgb(0xFF, 0xFF, 0xFF));
+            var check = Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", 12);
+            check.Foreground = ThemeResolver.ToBrush(Wcag.BestTextColor(bgColor));
+            circle.Children.Add(check);
+        }
         var b = new Button
         {
             Content = circle, Width = 40, Height = 40, Padding = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),

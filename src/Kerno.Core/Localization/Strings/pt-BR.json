@@ -1139,5 +1139,8 @@
   "page.appearanceMenu": "Fundo e capa…",
   "cover.sectionTitle": "Capa da página",
   "cover.repositionAction": "Reposicionar capa",
-  "cover.removeAction": "Remover capa"
+  "cover.removeAction": "Remover capa",
+  "id.pinEnter": "PIN ou senha",
+  "id.err.WrongPassword": "Senha ou PIN incorreto. Tente novamente.",
+  "shell.topPlate": "Controles da barra lateral e pesquisa"
 }

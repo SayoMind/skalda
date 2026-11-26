@@ -76,7 +76,10 @@ public sealed partial class MainWindow
 
         AppTitleBar.SizeChanged += (_, _) => QueueTitleBarRegions();
         PageTabs.LayoutUpdated += (_, _) => QueueTitleBarRegions();
+        SidebarTogglePlate.SizeChanged += (_, _) => QueueTitleBarRegions();
         SidebarToggleButton.SizeChanged += (_, _) => QueueTitleBarRegions();
+        SidebarSearchButton.SizeChanged += (_, _) => QueueTitleBarRegions();
+        WindowMaximizeButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         WindowCloseButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         RootGrid.Loaded += (_, _) =>
         {
@@ -87,15 +90,24 @@ public sealed partial class MainWindow
 
     private void ConfigureCloseButtonPalette()
     {
+        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var restFg = WindowMinimizeButton.Foreground ?? Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         foreach (var theme in new[] { "Light", "Dark" })
         {
             var dict = WindowCloseButton.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd
                 ? rd : (ResourceDictionary)(WindowCloseButton.Resources.ThemeDictionaries[theme] = new ResourceDictionary());
+            dict["ButtonForeground"] = Helpers.ThemeResolver.CloneBrush(restFg);
             dict["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
             dict["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xB2, 0x24, 0x17));
             dict["ButtonForegroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.White);
             dict["ButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
         }
+        WindowCloseButton.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
+        WindowCloseButton.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xB2, 0x24, 0x17));
+        WindowCloseButton.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        WindowCloseButton.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        WindowCloseButton.Resources["ButtonForeground"] = Helpers.ThemeResolver.CloneBrush(restFg);
+        WindowCloseButton.Foreground = restFg;
     }
 
     private void UpdateCaptionButtonVisualStates()
@@ -163,6 +175,7 @@ public sealed partial class MainWindow
     private IEnumerable<FrameworkElement> TitleBarInteractiveElements()
     {
         yield return SidebarToggleButton;
+        yield return SidebarSearchButton;
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
         if (_tabList is not null) yield return _tabList;
         yield return AddTabButton;
@@ -218,19 +231,25 @@ public sealed partial class MainWindow
         catch (Exception ex) { Kerno.Core.Diagnostics.Log.Warning("Could not set the title bar pass-through regions", ex); }
     }
 
-    /// <summary>Synchronizes the shared 36 DIP shell slot and measures the exact right-edge offset of the Close (×) button.</summary>
+    /// <summary>Synchronizes the shared 36 DIP shell slot and measures the exact Close edge and Maximize center axis.</summary>
     private void UpdateCaptionButtonsSpace()
     {
         Helpers.ShellGrid.SetSlot(Helpers.Toolbar.ShellSize);
-        if (WindowCloseButton.ActualWidth > 0 && RootGrid.ActualWidth > 0)
+        if (RootGrid.ActualWidth <= 0) return;
+        try
         {
-            try
+            if (WindowCloseButton.ActualWidth > 0)
             {
                 var closeRight = WindowCloseButton.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(WindowCloseButton.ActualWidth, 0)).X;
                 Helpers.ShellGrid.SetTrailingEdgeOffset(Math.Max(0, RootGrid.ActualWidth - closeRight));
             }
-            catch (ArgumentException) { }
+            if (WindowMaximizeButton.ActualWidth > 0)
+            {
+                var maxCenter = WindowMaximizeButton.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(WindowMaximizeButton.ActualWidth / 2, 0)).X;
+                Helpers.ShellGrid.SetMaximizeCenterFromTrailing(Math.Max(40, RootGrid.ActualWidth - maxCenter));
+            }
         }
+        catch (ArgumentException) { }
     }
 
     /// <summary>For the UI tests: the centres (window DIPs) of Undo and Redo and the grid column width.</summary>

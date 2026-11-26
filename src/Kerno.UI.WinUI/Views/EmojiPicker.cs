@@ -90,7 +90,9 @@ internal sealed partial class EmojiPicker : UserControl
             _categoryBar.Children.Add(b);
         }
 
-        _heading = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], Margin = new Thickness(4, 2, 0, 0) };
+        var dark = ThemeResolver.IsDark;
+        RequestedTheme = ThemeResolver.EffectiveElementTheme;
+        _heading = new TextBlock { FontSize = 12, Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark), Margin = new Thickness(4, 2, 0, 0) };
         AutomationProperties.SetAutomationId(_heading, "EmojiHeading");
 
         _grid = new GridView
@@ -160,10 +162,11 @@ internal sealed partial class EmojiPicker : UserControl
         }
         Current = items;
         _grid.ItemsSource = items;
+        var dark = ThemeResolver.IsDark;
         foreach (var b in _categoryBar.Children.OfType<Button>())
         {
             var selected = query.Length == 0 && (string)b.Tag == _category;
-            b.Background = selected ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"] : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            b.Background = selected ? ThemeResolver.Brush("SubtleFillColorSecondaryBrush", dark) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             AutomationProperties.SetItemStatus(b, selected ? "selected" : "");
         }
     }
@@ -183,6 +186,7 @@ internal sealed partial class EmojiPicker : UserControl
             var picker = new EmojiPicker(main);
             picker.Picked += (_, e) => { flyout.Hide(); picked(e); };
             flyout.Content = picker;
+            ThemeResolver.SyncFlyoutTheme(flyout);
         };
         return flyout;
     }

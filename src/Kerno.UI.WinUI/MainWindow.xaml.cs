@@ -50,12 +50,11 @@ public sealed partial class MainWindow : Window
         SearchOverlay.Visibility = ViewModel.Search.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         RootGrid.ActualThemeChanged += (_, _) =>
         {
-            Helpers.PageSurface.SetTheme(RootGrid.ActualTheme == ElementTheme.Dark);
-            UpdateCaptionButtons();
-            ApplyAppearance();
-            RefreshAllTabColours();
-            RefreshTreePlates();
-            QueueSheetShadow();
+            SyncThemeVisuals();
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (!_windowClosed) SyncThemeVisuals();
+            });
         };
         ViewModel.AppearanceChanged += (_, _) => ApplyAppearance();
         L.Service.LanguageChanged += OnLanguageChanged;
@@ -404,16 +403,66 @@ public sealed partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        RootGrid.RequestedTheme = ViewModel.Theme switch
+        var target = ViewModel.Theme switch
         {
             AppSettings.ThemeLight => ElementTheme.Light,
             AppSettings.ThemeDark => ElementTheme.Dark,
             _ => ElementTheme.Default,
         };
-        Helpers.PageSurface.SetTheme(RootGrid.ActualTheme == ElementTheme.Dark);
-        UpdateCaptionButtons();
+        ZoomHost.RequestedTheme = target;
+        RootGrid.RequestedTheme = target;
+        SettingsOverlay.RequestedTheme = target;
+        SearchOverlay.RequestedTheme = target;
+        TrashOverlay.RequestedTheme = target;
+        SyncThemeVisuals();
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!_windowClosed) SyncThemeVisuals();
+        });
+    }
+
+    private void SyncThemeVisuals()
+    {
+        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        Helpers.PageSurface.SetTheme(dark);
+        var primary = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        var secondary = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        NoTabsText.Foreground = primary;
+        SearchOverlay.Background = Helpers.ThemeResolver.Brush("SmokeFillColorDefaultBrush", dark);
+        SearchPanelBorder.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
+        SearchBox.Foreground = primary;
+        SearchBox.Resources["TextControlForeground"] = Helpers.ThemeResolver.CloneBrush(primary);
+        SearchBox.Resources["TextControlPlaceholderForeground"] = Helpers.ThemeResolver.CloneBrush(secondary);
+        IncludeTrashBox.Foreground = primary;
+        SearchResults.Foreground = primary;
+        TrashOverlay.Background = Helpers.ThemeResolver.Brush("SmokeFillColorDefaultBrush", dark);
+        TrashList.Foreground = primary;
+        TrashPanelBorder.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
+        ProfileBadge.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(SolidBase(dark));
+        SidebarTogglePlate.Background = Helpers.ThemeResolver.Brush("KernoPlateFill", dark);
+        FooterCard.Background = Helpers.ThemeResolver.Brush("KernoPlateFill", dark);
+        UpdateProfileAvatar();
+        SettingsOverlay.RefreshTheme(dark);
         ApplyAppearance();
-        RefreshTreePlates();
+        UpdateCaptionButtons();
+        RefreshSearchAndTrashButtons(dark);
+        SettingsOverlay.RefreshTheme();
+        QueueSheetShadow();
+    }
+
+    private void RefreshSearchAndTrashButtons(bool dark)
+    {
+        foreach (var d in Descendants(TrashOverlay))
+        {
+            if (d is Button b && Helpers.Toolbar.GetKind(b) is not null)
+                Helpers.Toolbar.RefreshTheme(b, dark);
+        }
+    }
+
+    private void RefreshRealizedPageViews()
+    {
+        foreach (var pv in Descendants(PageTabs).OfType<Views.PageView>())
+            pv.ApplyHeaderPlates();
     }
 
     private void UpdateCaptionButtons()
@@ -441,7 +490,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            ProfileAvatarCircle.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["ControlAltFillColorSecondaryBrush"];
+            ProfileAvatarCircle.Background = Helpers.ThemeResolver.Brush("ControlAltFillColorSecondaryBrush", RootGrid.ActualTheme == ElementTheme.Dark);
             ProfileAvatarText.Visibility = Visibility.Visible;
         }
     }
@@ -572,7 +621,7 @@ public sealed partial class MainWindow : Window
             e.AcceptedOperation = DataPackageOperation.Move;
             var pos = PositionFor(item, e);
             e.DragUIOverride.Caption = pos switch { DropPosition.Before => L.T("shell.moveAbove"), DropPosition.After => L.T("shell.moveBelow"), _ => L.T("shell.moveInside") };
-            item.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            item.BorderBrush = Helpers.ThemeResolver.Brush("AccentFillColorDefaultBrush", RootGrid.ActualTheme == ElementTheme.Dark);
             item.BorderThickness = pos switch { DropPosition.Before => new Thickness(0, 2, 0, 0), DropPosition.After => new Thickness(0, 0, 0, 2), _ => new Thickness(2) };
         }
         finally

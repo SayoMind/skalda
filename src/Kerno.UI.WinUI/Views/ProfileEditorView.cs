@@ -45,7 +45,11 @@ internal sealed partial class ProfileEditorView : UserControl
         avatarRow.Children.Add(avatarSide);
         root.Children.Add(avatarRow);
 
-        _message.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        var dark = ThemeResolver.IsDark;
+        RequestedTheme = ThemeResolver.EffectiveElementTheme;
+        Foreground = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+
+        _message.Foreground = ThemeResolver.Brush("SystemFillColorCriticalBrush", dark);
         AutomationProperties.SetAutomationId(_message, "ProfileEditorMessage");
         root.Children.Add(_message);
 
@@ -68,7 +72,7 @@ internal sealed partial class ProfileEditorView : UserControl
         root.Children.Add(new TextBlock
         {
             Text = L.T("prof.autosaveNote"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = ThemeResolver.Brush("TextFillColorTertiaryBrush", dark),
         });
 
         Content = root;
@@ -98,7 +102,7 @@ internal sealed partial class ProfileEditorView : UserControl
     {
         _message.Text = _vm.Message ?? "";
         _message.Visibility = string.IsNullOrEmpty(_vm.Message) ? Visibility.Collapsed : Visibility.Visible;
-        _message.Foreground = (Brush)Application.Current.Resources[_vm.IsError ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush"];
+        _message.Foreground = ThemeResolver.Brush(_vm.IsError ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush", ThemeResolver.IsDark);
     }
 
     private void RebuildAvatar()
@@ -145,7 +149,9 @@ internal sealed partial class ProfileEditorView : UserControl
         Grid.SetColumn(refresh, 1);
         head.Children.Add(refresh);
         _directory.Children.Add(head);
-        _directory.Children.Add(new TextBlock { Text = _vm.IsRefreshing ? L.T("prof.dir.refreshing") : _vm.DirectoryStatus, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        var dark = ThemeResolver.IsDark;
+        var secondary = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        _directory.Children.Add(new TextBlock { Text = _vm.IsRefreshing ? L.T("prof.dir.refreshing") : _vm.DirectoryStatus, FontSize = 12, Foreground = secondary });
 
         var grid = new Grid { ColumnSpacing = 16, RowSpacing = 4 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
@@ -154,7 +160,7 @@ internal sealed partial class ProfileEditorView : UserControl
         {
             var f = _vm.DirectoryFields[i];
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new TextBlock { Text = f.Label, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], TextWrapping = TextWrapping.Wrap };
+            var label = new TextBlock { Text = f.Label, Foreground = secondary, TextWrapping = TextWrapping.Wrap };
             var value = new TextBlock { Text = f.Value, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap };
             AutomationProperties.SetName(value, f.Label + ": " + f.Value);
             Grid.SetRow(label, i); Grid.SetRow(value, i); Grid.SetColumn(value, 1);
@@ -163,20 +169,20 @@ internal sealed partial class ProfileEditorView : UserControl
         var card = new Border
         {
             Padding = new Thickness(12), CornerRadius = new CornerRadius(8), Child = grid,
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1),
+            Background = ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark),
+            BorderBrush = ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark), BorderThickness = new Thickness(1),
         };
         _directory.Children.Add(card);
 
         _directory.Children.Add(new TextBlock { Text = L.T("prof.dir.groups", _vm.Groups.Count), FontWeight = FontWeights.SemiBold });
         var chips = new StackPanel { Spacing = 4 };
-        foreach (var g in _vm.Groups) chips.Children.Add(Chip(g));
-        if (_vm.Groups.Count == 0) chips.Children.Add(new TextBlock { Text = L.T("prof.dir.noGroups"), Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        foreach (var g in _vm.Groups) chips.Children.Add(Chip(g, dark));
+        if (_vm.Groups.Count == 0) chips.Children.Add(new TextBlock { Text = L.T("prof.dir.noGroups"), Foreground = secondary });
         AutomationProperties.SetAutomationId(chips, "ProfileGroups");
         _directory.Children.Add(chips);
 
         var system = new StackPanel { Spacing = 2 };
-        foreach (var t in _vm.SystemGroups) system.Children.Add(new TextBlock { Text = t, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], IsTextSelectionEnabled = true });
+        foreach (var t in _vm.SystemGroups) system.Children.Add(new TextBlock { Text = t, FontSize = 12, Foreground = secondary, IsTextSelectionEnabled = true });
         var expander = new Expander
         {
             Header = L.T("prof.dir.systemTokens", _vm.SystemGroups.Count), Content = system, HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -186,10 +192,10 @@ internal sealed partial class ProfileEditorView : UserControl
         if (_vm.SystemGroups.Count > 0) _directory.Children.Add(expander);
     }
 
-    private static Border Chip(string text) => new()
+    private static Border Chip(string text, bool dark) => new()
     {
         Padding = new Thickness(8, 3, 8, 3), CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left,
-        Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
+        Background = ThemeResolver.Brush("SubtleFillColorSecondaryBrush", dark),
         Child = new TextBlock { Text = text, FontSize = 13, IsTextSelectionEnabled = true },
     };
 

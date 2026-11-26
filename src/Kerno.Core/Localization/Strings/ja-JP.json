@@ -1128,5 +1128,8 @@
   "page.appearanceMenu": "背景とカバー…",
   "cover.sectionTitle": "ページカバー",
   "cover.repositionAction": "カバーの位置を調整",
-  "cover.removeAction": "カバーを削除"
+  "cover.removeAction": "カバーを削除",
+  "id.pinEnter": "PIN またはパスワード",
+  "id.err.WrongPassword": "パスワードまたは PIN が正しくありません。もう一度お試しください。",
+  "shell.topPlate": "サイドバーと検索の操作ボタン"
 }

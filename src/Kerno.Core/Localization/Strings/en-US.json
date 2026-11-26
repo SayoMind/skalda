@@ -1139,5 +1139,8 @@
   "page.appearanceMenu": "Background & cover…",
   "cover.sectionTitle": "Page cover",
   "cover.repositionAction": "Reposition cover",
-  "cover.removeAction": "Remove cover"
+  "cover.removeAction": "Remove cover",
+  "id.pinEnter": "PIN or password",
+  "id.err.WrongPassword": "Incorrect password or PIN. Please try again.",
+  "shell.topPlate": "Sidebar and search controls"
 }

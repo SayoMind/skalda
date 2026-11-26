@@ -58,6 +58,7 @@ public sealed partial class BlockView : UserControl
         {
             _host = FindHost();
             _host?.Register(this);
+            ApplyColor();
             if (Editor is { } ed)
             {
                 _stacked = ed.Main.Metrics.StackColumns;
@@ -69,6 +70,7 @@ public sealed partial class BlockView : UserControl
                 ed.Slash.PropertyChanged += Slash_PropertyChanged;
             }
         };
+        ActualThemeChanged += (_, _) => ApplyColor();
         Unloaded += (_, _) =>
         {
             _gutterHideTimer?.Stop();
@@ -128,16 +130,91 @@ public sealed partial class BlockView : UserControl
         if (!ReferenceEquals(ChildrenList.ItemsSource, Block.Children)) ChildrenList.ItemsSource = Block.IsColumnList || Block.IsTable ? null : Block.Children;
     }
 
-    /// <summary>
-    /// Block text color. The default must come from the theme (not a looked-up brush, which is fixed to one
-    /// theme), so it is cleared rather than set.
-    /// </summary>
-    private void ApplyColor()
+    internal void RefreshTheme(Kerno.Core.Theming.PagePalette? palette) => ApplyColor(palette);
+
+    private Kerno.Core.Theming.PagePalette? ResolvePagePalette()
     {
-        if (TextEditor is null || Block is null) return;
+        for (DependencyObject? p = this; p is not null; p = VisualTreeHelper.GetParent(p))
+            if (p is PageView pv) return pv.Tab?.Palette;
+        return null;
+    }
+
+    /// <summary>
+    /// Updates block text, placeholder, divider, and accent colors for the active Light/Dark theme and page color.
+    /// Guarantees WCAG AA contrast for both default and tinted pages without mutating stored rich-text spans.
+    /// </summary>
+    private void ApplyColor(Kerno.Core.Theming.PagePalette? pagePaletteOverride = null)
+    {
+        if (Block is null) return;
+        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        var palette = pagePaletteOverride ?? ResolvePagePalette();
+        var adaptive = palette is not null
+            ? Kerno.Core.Theming.Wcag.ComputeAdaptivePalette(palette.Background)
+            : null;
+        var primaryBrush = adaptive is not null ? ThemeResolver.ToBrush(adaptive.PrimaryText) : ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        var secondaryBrush = adaptive is not null ? ThemeResolver.ToBrush(adaptive.SecondaryText) : ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        var placeholderBrush = adaptive is not null ? ThemeResolver.ToBrush(adaptive.PlaceholderText) : ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        var dividerBrush = adaptive is not null ? ThemeResolver.ToBrush(adaptive.Border) : ThemeResolver.Brush("DividerStrokeColorDefaultBrush", dark);
+
+        Foreground = primaryBrush;
+        if (Bullet is not null) Bullet.Foreground = primaryBrush;
+        if (NumberText is not null) NumberText.Foreground = primaryBrush;
+        if (QuoteBar is not null) QuoteBar.Fill = primaryBrush;
+        if (DividerLine is not null) DividerLine.Fill = dividerBrush;
+        if (CodeBox is not null) CodeBox.Foreground = primaryBrush;
+        if (EquationBox is not null) EquationBox.Foreground = primaryBrush;
+        if (BookmarkBox is not null) BookmarkBox.Foreground = primaryBrush;
+        if (TableGrid is not null && Block.IsTable) RebuildTable();
+
+        if (TextEditor is null) return;
         var color = Block.Color;
-        if (color is "default" || color.EndsWith("_background", StringComparison.Ordinal)) TextEditor.ClearValue(Control.ForegroundProperty);
-        else TextEditor.Foreground = Bind.BlockForeground(color);
+        var isCustomFg = color is not "default" && !color.EndsWith("_background", StringComparison.Ordinal);
+        var targetFg = isCustomFg ? Bind.BlockForeground(color) ?? primaryBrush : primaryBrush;
+        TextEditor.Foreground = targetFg;
+        TextEditor.Resources["TextControlForeground"] = Helpers.ThemeResolver.CloneBrush(targetFg);
+        TextEditor.Resources["TextControlForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(targetFg);
+        TextEditor.Resources["TextControlForegroundFocused"] = Helpers.ThemeResolver.CloneBrush(targetFg);
+        TextEditor.Resources["TextControlPlaceholderForeground"] = Helpers.ThemeResolver.CloneBrush(placeholderBrush);
+        TextEditor.Resources["TextControlPlaceholderForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(placeholderBrush);
+        TextEditor.Resources["TextControlPlaceholderForegroundFocused"] = Helpers.ThemeResolver.CloneBrush(placeholderBrush);
+
+        if (!isCustomFg && targetFg is SolidColorBrush scb)
+        {
+            var wasLoading = _loading;
+            _loading = true;
+            try
+            {
+                var doc = TextEditor.Document;
+                var def = doc.GetDefaultCharacterFormat();
+                if (def.ForegroundColor != scb.Color)
+                {
+                    def.ForegroundColor = scb.Color;
+                    doc.SetDefaultCharacterFormat(def);
+                }
+                if (Block.IsText)
+                {
+                    // Re-color plain runs (without explicit RichText color mark) so existing text flips cleanly on theme switch
+                    var end = doc.GetRange(0, int.MaxValue).EndPosition;
+                    if (end > 0)
+                    {
+                        var r = doc.GetRange(0, 0);
+                        var pos = 0;
+                        while (pos < end)
+                        {
+                            r.SetRange(pos, pos + 1);
+                            r.Expand(Microsoft.UI.Text.TextRangeUnit.CharacterFormat);
+                            var segEnd = Math.Min(Math.Max(r.EndPosition, pos + 1), end);
+                            var seg = doc.GetRange(pos, segEnd);
+                            var cf = seg.CharacterFormat;
+                            if (!RichTextBridge.HasExplicitColor(cf.ForegroundColor) && string.IsNullOrEmpty(seg.Link))
+                                cf.ForegroundColor = scb.Color;
+                            pos = segEnd;
+                        }
+                    }
+                }
+            }
+            finally { _loading = wasLoading; }
+        }
     }
 
     private void ReloadAll()
@@ -865,7 +942,8 @@ public sealed partial class BlockView : UserControl
         TableGrid.RowDefinitions.Clear();
         TableGrid.ColumnDefinitions.Clear();
         for (var c = 0; c < Block.Columns; c++) TableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
-        var divider = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
+        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        var divider = ThemeResolver.Brush("DividerStrokeColorDefaultBrush", dark);
         for (var r = 0; r < Block.Children.Count; r++)
         {
             TableGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

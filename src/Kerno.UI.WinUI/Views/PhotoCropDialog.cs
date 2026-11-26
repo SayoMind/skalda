@@ -89,7 +89,7 @@ internal static class PhotoCropDialog
         slider.ValueChanged += (_, e) => { zoom = e.NewValue; Place(); };
         canvas.PointerWheelChanged += (_, e) => { slider.Value = Math.Clamp(slider.Value + e.GetCurrentPoint(canvas).Properties.MouseWheelDelta / 1200.0, slider.Minimum, slider.Maximum); };
 
-        var hint = new TextBlock { Text = L.T("prof.cropHint"), FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], TextWrapping = TextWrapping.Wrap, Width = Viewport };
+        var hint = new TextBlock { Text = L.T("prof.cropHint"), FontSize = 12, Foreground = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", theme == ElementTheme.Dark), TextWrapping = TextWrapping.Wrap, Width = Viewport };
         var dialog = new ContentDialog
         {
             XamlRoot = root, RequestedTheme = theme, Title = L.T("prof.cropTitle"),

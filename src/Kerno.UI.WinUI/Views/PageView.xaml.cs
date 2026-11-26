@@ -41,9 +41,9 @@ public sealed partial class PageView : UserControl
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AppearanceChanged -= Main_AppearanceChanged; };
         Loaded += (_, _) => { if (Tab is not null) { Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged; ShowSaveState(Tab.Main.AutoSave.State); } };
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; StopSavePulse(); };
-        Loaded += (_, _) => { ApplyHeaderPlates(); UpdateCover(); };
-        ActualThemeChanged += (_, _) => ApplyHeaderPlates();
-        Breadcrumbs.ElementPrepared += (_, _) => DispatcherQueue.TryEnqueue(() => ApplyBreadcrumbStyle(ActualTheme == ElementTheme.Dark));
+        Loaded += (_, _) => { ApplyHeaderPlates(); UpdateCover(); AlignToShellGrid(); };
+        ActualThemeChanged += (_, _) => { ApplyHeaderPlates(); DispatcherQueue.TryEnqueue(ApplyHeaderPlates); };
+        Breadcrumbs.ElementPrepared += (_, _) => DispatcherQueue.TryEnqueue(() => ApplyBreadcrumbStyle(ResolveEffectiveDark()));
         Loaded += (_, _) => { Helpers.ShellGrid.Changed -= ShellGrid_Changed; Helpers.ShellGrid.Changed += ShellGrid_Changed; AlignToShellGrid(); };
         Unloaded += (_, _) => Helpers.ShellGrid.Changed -= ShellGrid_Changed;
         HookHeaderReveal();
@@ -51,35 +51,64 @@ public sealed partial class PageView : UserControl
 
     // ------------------------------------------------------------------ the right-hand grid
 
+    private const double VerticalActionsWidth = 44;
+
     private void ShellGrid_Changed(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(AlignToShellGrid);
     private void PageTopBar_SizeChanged(object sender, SizeChangedEventArgs e) => AlignToShellGrid();
+    private void SheetHost_SizeChanged(object sender, SizeChangedEventArgs e) => AlignToShellGrid();
 
     /// <summary>
-    /// Keeps every page-action slot at the uniform 36 DIP shell size and aligns the last button (⋯) strictly flush with
-    /// the window Close button (×) edge above whenever no side panel narrows the page.
+    /// Places the vertical 5-action plate inside the scrollable sheet aligned directly beneath the window Maximize (□) button,
+    /// centered vertically inside the cover when a cover is active or at top-right with header clearance when no cover is set.
     /// </summary>
     private void AlignToShellGrid()
     {
-        if (XamlRoot is null || PageTopBar.ActualWidth <= 0) return;
+        if (XamlRoot is null || SheetHost.ActualWidth <= 0) return;
         var slot = Helpers.ShellGrid.Slot;
         var spacing = Helpers.ShellGrid.ColumnSpacing;
-        if (Math.Abs(PageActionsGrid.ColumnSpacing - spacing) > 0.25)
-            PageActionsGrid.ColumnSpacing = spacing;
-        foreach (var colIndex in new[] { 0, 2, 3, 4 })
+        if (Math.Abs(PageActionsButtons.RowSpacing - spacing) > 0.25)
+            PageActionsButtons.RowSpacing = spacing;
+        foreach (var row in PageActionsButtons.RowDefinitions)
         {
-            if (Math.Abs(PageActionsGrid.ColumnDefinitions[colIndex].Width.Value - slot) > 0.25)
-                PageActionsGrid.ColumnDefinitions[colIndex].Width = new GridLength(slot);
+            if (Math.Abs(row.Height.Value - slot) > 0.25)
+                row.Height = new GridLength(slot);
         }
+        var plateWidth = slot + 8;
+        if (Math.Abs(PageActionsGrid.Width - plateWidth) > 0.25)
+            PageActionsGrid.Width = plateWidth;
+
+        double rightMargin = 8;
         try
         {
-            if (FindRootGrid(this) is not { ActualWidth: > 0 } root) return;
-            var right = PageTopBar.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(PageTopBar.ActualWidth, 0)).X;
-            var gap = root.ActualWidth - right;
-            var pad = gap > 64 ? 8 : Helpers.ShellGrid.RightPadding(gap);
-            var p = PageTopBar.Padding;
-            if (Math.Abs(p.Right - pad) > 0.25) PageTopBar.Padding = new Thickness(p.Left, p.Top, pad, p.Bottom);
+            if (FindRootGrid(this) is { ActualWidth: > 0 } root)
+            {
+                var sheetTrailing = SheetHost.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(SheetHost.ActualWidth, 0)).X;
+                var gap = root.ActualWidth - sheetTrailing;
+                if (gap <= 80)
+                    rightMargin = Math.Max(8, Helpers.ShellGrid.MaximizeCenterFromTrailing - gap - plateWidth / 2);
+            }
         }
         catch (ArgumentException) { }
+
+        var hasCover = Tab is { HasCover: true };
+        var targetRow = hasCover ? 0 : 1;
+        if (Grid.GetRow(PageActionsGrid) != targetRow) Grid.SetRow(PageActionsGrid, targetRow);
+        var targetVAlign = hasCover ? VerticalAlignment.Center : VerticalAlignment.Top;
+        if (PageActionsGrid.VerticalAlignment != targetVAlign) PageActionsGrid.VerticalAlignment = targetVAlign;
+        var targetMargin = hasCover ? new Thickness(0, 0, rightMargin, 0) : new Thickness(0, 8, rightMargin, 0);
+        if (PageActionsGrid.Margin != targetMargin) PageActionsGrid.Margin = targetMargin;
+
+        if (hasCover)
+        {
+            if (PageHeader.Margin != default) PageHeader.Margin = new Thickness(0);
+        }
+        else
+        {
+            var stackRightGap = Math.Max(0, (SheetHost.ActualWidth - ContentStack.ActualWidth) / 2);
+            var clearance = Math.Max(0, (rightMargin + plateWidth + 12) - (stackRightGap + ContentStack.Padding.Right));
+            var headerMargin = new Thickness(0, 0, clearance, 0);
+            if (PageHeader.Margin != headerMargin) PageHeader.Margin = headerMargin;
+        }
     }
 
     private static FrameworkElement? FindRootGrid(DependencyObject node)
@@ -266,10 +295,12 @@ public sealed partial class PageView : UserControl
         {
             case nameof(PageTabViewModel.SidePanel): BuildSidePanel(); break;
             case nameof(PageTabViewModel.Cover):
-            case nameof(PageTabViewModel.CoverImagePath): UpdateContentSheetMinHeight(); UpdateCover(); ApplyPaper(); ApplyHeaderPlates(); break;
+            case nameof(PageTabViewModel.CoverImagePath): UpdateContentSheetMinHeight(); UpdateCover(); ApplyPaper(); AlignToShellGrid(); ApplyHeaderPlates(); break;
+            case nameof(PageTabViewModel.Background):
+            case nameof(PageTabViewModel.Palette): ApplyHeaderPlates(); break;
             case nameof(PageTabViewModel.CoverOffset): LayoutCover(); break;
             case nameof(PageTabViewModel.BacklinksExpanded): UpdateBacklinksChevron(); break;
-            case nameof(PageTabViewModel.HasBreadcrumbs): DispatcherQueue.TryEnqueue(() => ApplyBreadcrumbStyle(ActualTheme == ElementTheme.Dark)); break;
+            case nameof(PageTabViewModel.HasBreadcrumbs): DispatcherQueue.TryEnqueue(() => ApplyBreadcrumbStyle(ResolveEffectiveDark())); break;
         }
     }
 
@@ -294,8 +325,8 @@ public sealed partial class PageView : UserControl
 
     // ------------------------------------------------------------------ cover painting
 
-    /// <summary>The cover area's height: the 52 DIP top bar plus the 200 DIP cover below it.</summary>
-    public const double CoverHeight = 252;
+    /// <summary>The cover area's height: the 52 DIP top bar plus the 220 DIP visible cover + 24 DIP sheet overlap.</summary>
+    public const double CoverHeight = 296;
 
     /// <summary>The cover box: the page's width and the cover area's height (page coordinates; the tab above uses the same layout).</summary>
     internal (double Width, double Height) CoverBox => (CoverArea.ActualWidth > 0 ? CoverArea.ActualWidth : PageRoot.ActualWidth, CoverArea.Height);
@@ -345,7 +376,7 @@ public sealed partial class PageView : UserControl
     private void CoverImage_ImageOpened(object sender, RoutedEventArgs e)
     {
         LayoutCover();
-        DispatcherQueue.TryEnqueue(() => ApplyBreadcrumbStyle(ActualTheme == ElementTheme.Dark));
+        DispatcherQueue.TryEnqueue(() => ApplyBreadcrumbStyle(ResolveEffectiveDark()));
     }
 
     private void LayoutCover()
@@ -368,29 +399,93 @@ public sealed partial class PageView : UserControl
 
     // ------------------------------------------------------------------ the top bar's plates
 
+    private bool ResolveEffectiveDark() => Tab?.Main is { } m ? m.IsDarkTheme : Helpers.ThemeResolver.IsDark;
+
     /// <summary>
-    /// Over a cover the plates are the theme's page colour at 78 % (dark) / 86 % (light) with a hairline (Core <see cref="Kerno.Core.Theming.HeaderPlates"/>:
-    /// the weakest text on them reads at AA over black, white or grey pictures); without a cover they are the sidebar's quiet plates.
+    /// Refreshes all page surface colors, page action buttons, breadcrumbs, title/editor foregrounds, and block colors on
+    /// theme switches (Light ↔ Dark), page-color changes, or cover changes so nothing ever sticks in a prior theme.
     /// </summary>
-    private void ApplyHeaderPlates()
+    internal void ApplyHeaderPlates()
     {
-        var dark = ActualTheme == ElementTheme.Dark;
-        Microsoft.UI.Xaml.Media.Brush fill, stroke;
+        var dark = ResolveEffectiveDark();
+        var targetTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        if (RequestedTheme != targetTheme) RequestedTheme = targetTheme;
+
+        var actionButtons = new Button[] { PageColorButton, PageCommentsButton, PageHistoryButton, SaveButton, PageMenuButton };
         if (Tab?.HasCover == true)
         {
             var c = Kerno.Core.Theming.HeaderPlates.ScrimColor(dark);
-            fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * Kerno.Core.Theming.HeaderPlates.ScrimOpacity(dark)), c.R, c.G, c.B));
-            stroke = new Microsoft.UI.Xaml.Media.SolidColorBrush(dark ? Windows.UI.Color.FromArgb(0x14, 255, 255, 255) : Windows.UI.Color.FromArgb(0x14, 0, 0, 0));
+            var alpha = Kerno.Core.Theming.HeaderPlates.ScrimOpacity(dark);
+            PageActionsPlate.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * alpha), c.R, c.G, c.B));
+            // Compute guaranteed WCAG AA ink against the semi-opaque scrim composited over black/white covers
+            var overDark = Kerno.Core.Theming.Wcag.CompositeOver(c, alpha, new Kerno.Core.Theming.Rgb(0, 0, 0));
+            var overLight = Kerno.Core.Theming.Wcag.CompositeOver(c, alpha, new Kerno.Core.Theming.Rgb(255, 255, 255));
+            var scrimPalette = Kerno.Core.Theming.Wcag.ComputeAdaptivePalette([overDark, overLight]);
+            foreach (var b in actionButtons) Helpers.Toolbar.SetCustomSurface(b, scrimPalette);
+        }
+        else if (Tab?.Palette is { } pagePalette)
+        {
+            var plateBase = Helpers.ThemeResolver.ToRgb(Helpers.ThemeResolver.ColorValue("KernoPlateFill", dark));
+            var plateOpacity = dark ? 0.14 : 0.08;
+            var composite = Kerno.Core.Theming.Wcag.CompositeOver(plateBase, plateOpacity, pagePalette.Background);
+            PageActionsPlate.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * plateOpacity), plateBase.R, plateBase.G, plateBase.B));
+            var surfacePalette = Kerno.Core.Theming.Wcag.ComputeAdaptivePalette(composite);
+            foreach (var b in actionButtons) Helpers.Toolbar.SetCustomSurface(b, surfacePalette);
         }
         else
         {
-            fill = PlateBrush("KernoPlateFill", dark);
-            stroke = PlateBrush("KernoPlateStroke", dark);
+            PageActionsPlate.Background = Helpers.ThemeResolver.Brush("KernoPlateFill", dark);
+            foreach (var b in actionButtons) Helpers.Toolbar.ClearCustomSurface(b, dark);
         }
-        PageActionsPlate.Background = fill;
-        PageActionsPlate.BorderBrush = stroke;
+        PageActionsPlate.BorderThickness = new Thickness(0);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PageActionsPlate, Tab?.HasCover == true ? "plate=cover" : "plate=quiet");
+
+        ApplyPageContentContrast(dark);
         ApplyBreadcrumbStyle(dark);
+        AlignToShellGrid();
+    }
+
+    private void ApplyPageContentContrast(bool dark)
+    {
+        var palette = Tab?.Palette;
+        var adaptive = palette is not null ? Kerno.Core.Theming.Wcag.ComputeAdaptivePalette(palette.Background) : null;
+        var primary = adaptive is not null ? Helpers.ThemeResolver.ToBrush(adaptive.PrimaryText) : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        var secondary = adaptive is not null ? Helpers.ThemeResolver.ToBrush(adaptive.SecondaryText) : Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        var placeholder = adaptive is not null ? Helpers.ThemeResolver.ToBrush(adaptive.PlaceholderText) : Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+
+        Foreground = primary;
+        TitleBox.Foreground = primary;
+        TitleBox.Resources["TextControlForeground"] = Helpers.ThemeResolver.CloneBrush(primary);
+        TitleBox.Resources["TextControlForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(primary);
+        TitleBox.Resources["TextControlForegroundFocused"] = Helpers.ThemeResolver.CloneBrush(primary);
+        TitleBox.Resources["TextControlPlaceholderForeground"] = Helpers.ThemeResolver.CloneBrush(placeholder);
+        TitleBox.Resources["TextControlPlaceholderForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(placeholder);
+        TitleBox.Resources["TextControlPlaceholderForegroundFocused"] = Helpers.ThemeResolver.CloneBrush(placeholder);
+
+        if (adaptive is not null)
+        {
+            Helpers.Toolbar.SetCustomSurface(AddIconButton, adaptive);
+            Helpers.Toolbar.SetCustomSurface(AddCoverButton, adaptive);
+            Helpers.Toolbar.SetCustomSurface(BacklinksButton, adaptive);
+        }
+        else
+        {
+            Helpers.Toolbar.ClearCustomSurface(AddIconButton, dark);
+            Helpers.Toolbar.ClearCustomSurface(AddCoverButton, dark);
+            Helpers.Toolbar.ClearCustomSurface(BacklinksButton, dark);
+            AddIconButton.Foreground = secondary;
+            AddCoverButton.Foreground = secondary;
+            BacklinksButton.Foreground = secondary;
+        }
+        if (QuickStartTitle is not null) QuickStartTitle.Foreground = secondary;
+        if (CommentCountBadge is not null)
+        {
+            CommentCountBadge.Background = Helpers.ThemeResolver.Brush("AccentFillColorDefaultBrush", dark);
+            CommentCountText.Foreground = Helpers.ThemeResolver.Brush("TextOnAccentFillColorPrimaryBrush", dark);
+        }
+        SidePanelHost.Background = Helpers.ThemeResolver.Brush("LayerFillColorDefaultBrush", dark);
+        SidePanelHost.BorderBrush = Helpers.ThemeResolver.Brush("DividerStrokeColorDefaultBrush", dark);
+        EditorView.RefreshTheme(palette);
     }
 
     private void ApplyBreadcrumbStyle(bool dark)
@@ -418,8 +513,21 @@ public sealed partial class PageView : UserControl
         }
         else
         {
+            var pagePalette = Tab?.Palette;
             BreadcrumbBar.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            StyleBreadcrumbChildren(Helpers.PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark), Helpers.PageSurface.ThemeBrush("SubtleFillColorSecondaryBrush", dark), clearOverride: true);
+            if (pagePalette is not null)
+            {
+                var adaptive = Kerno.Core.Theming.Wcag.ComputeAdaptivePalette(pagePalette.Background);
+                var fg = Helpers.ThemeResolver.ToBrush(adaptive.SecondaryText);
+                var hover = Helpers.ThemeResolver.ToBrush(adaptive.HoverFill, (byte)Math.Round(255 * adaptive.HoverFillAlpha));
+                StyleBreadcrumbChildren(fg, hover);
+                Helpers.Toolbar.SetCustomSurface(SmbStatusBadge, adaptive);
+            }
+            else
+            {
+                StyleBreadcrumbChildren(Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark), Helpers.ThemeResolver.Brush("SubtleFillColorSecondaryBrush", dark), clearOverride: true);
+                Helpers.Toolbar.ClearCustomSurface(SmbStatusBadge, dark);
+            }
         }
     }
 
@@ -440,10 +548,10 @@ public sealed partial class PageView : UserControl
                 else
                 {
                     hb.Foreground = fg;
-                    hb.Resources["HyperlinkButtonForeground"] = fg;
-                    hb.Resources["HyperlinkButtonForegroundPointerOver"] = fg;
-                    hb.Resources["HyperlinkButtonForegroundPressed"] = fg;
-                    hb.Resources["HyperlinkButtonBackgroundPointerOver"] = hoverFill;
+                    hb.Resources["HyperlinkButtonForeground"] = Helpers.ThemeResolver.CloneBrush(fg);
+                    hb.Resources["HyperlinkButtonForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(fg);
+                    hb.Resources["HyperlinkButtonForegroundPressed"] = Helpers.ThemeResolver.CloneBrush(fg);
+                    hb.Resources["HyperlinkButtonBackgroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(hoverFill);
                 }
             }
             else if (child is PathIcon icon)
@@ -495,9 +603,8 @@ public sealed partial class PageView : UserControl
     {
         var count = Tab?.Comments.OpenCount ?? 0;
         var hasCount = count > 0;
-        CommentCountText.Text = hasCount ? count.ToString() : "";
-        CommentCountText.Visibility = hasCount ? Visibility.Visible : Visibility.Collapsed;
-        PageCommentsButton.Padding = hasCount ? new Thickness(10, 0, 10, 0) : new Thickness(0);
+        CommentCountText.Text = hasCount ? (count > 99 ? "99+" : count.ToString()) : "";
+        CommentCountBadge.Visibility = hasCount ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Shows the comments or history panel to the right of the page (or hides it).</summary>
@@ -582,6 +689,12 @@ public sealed partial class PageView : UserControl
         var picker = new EmojiPicker(Tab.Main);
         picker.Picked += (_, emoji) => { Tab?.SetIconCommand.Execute(emoji); IconFlyout.Hide(); };
         IconPickerHost.Child = picker;
+        Helpers.ThemeResolver.SyncFlyoutTheme(IconFlyout, this);
+    }
+
+    private void PageMenuFlyout_Opening(object sender, object e)
+    {
+        if (sender is MenuFlyout mf) Helpers.ThemeResolver.SyncFlyoutTheme(mf, this);
     }
 
     private void IconAction_Click(object sender, RoutedEventArgs e) => IconFlyout.Hide();
@@ -659,7 +772,11 @@ public sealed partial class PageView : UserControl
     }
     // ------------------------------------------------------------------ paper texture and cover layering
 
-    private void Main_AppearanceChanged(object? sender, EventArgs e) => ApplyPaper();
+    private void Main_AppearanceChanged(object? sender, EventArgs e)
+    {
+        ApplyPaper();
+        ApplyHeaderPlates();
+    }
 
     /// <summary>
     /// The paper layer follows Settings → Appearance → "Paper effect on the page". When a page has a cover, paper stays on the

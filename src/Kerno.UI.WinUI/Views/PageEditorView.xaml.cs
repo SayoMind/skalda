@@ -33,6 +33,18 @@ public sealed partial class PageEditorView : UserControl
         BlocksList.ItemTemplate = new BlockElementFactory();
         // typing is written by the main view model's AutoSaveCoordinator (350 ms after a pause, 2 s at the latest)
         Unloaded += (_, _) => Editor?.FlushPending();
+        ActualThemeChanged += (_, _) => RefreshTheme();
+    }
+
+    internal void RefreshTheme(Kerno.Core.Theming.PagePalette? palette = null)
+    {
+        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : Helpers.ThemeResolver.IsDark;
+        Foreground = palette is not null
+            ? Helpers.ThemeResolver.ToBrush(palette.Text)
+            : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        foreach (var list in _views.Values)
+            foreach (var v in list)
+                v.RefreshTheme(palette);
     }
 
     public PageEditorViewModel? Editor

@@ -1,0 +1,53 @@
+[
+  [
+    "id.pinEnter",
+    [
+      "PIN or password",
+      "PIN-код или пароль",
+      "PIN 码或密码",
+      "PIN o contraseña",
+      "PIN oder Passwort",
+      "Code PIN ou mot de passe",
+      "PIN またはパスワード",
+      "PIN 또는 비밀번호",
+      "PIN ou senha",
+      "رمز PIN أو كلمة المرور",
+      "PIN veya parola",
+      "PIN o password"
+    ]
+  ],
+  [
+    "id.err.WrongPassword",
+    [
+      "Incorrect password or PIN. Please try again.",
+      "Неверный пароль или PIN-код. Попробуйте ещё раз.",
+      "密码或 PIN 不正确，请重试。",
+      "Contraseña o PIN incorrecto. Inténtalo de nuevo.",
+      "Falsches Passwort oder falsche PIN. Bitte erneut versuchen.",
+      "Mot de passe ou code PIN incorrect. Veuillez réessayer.",
+      "パスワードまたは PIN が正しくありません。もう一度お試しください。",
+      "비밀번호 또는 PIN이 올바르지 않습니다. 다시 시도해 주세요.",
+      "Senha ou PIN incorreto. Tente novamente.",
+      "كلمة المرور أو رمز PIN غير صحيح. يرجى المحاولة مرة أخرى.",
+      "Hatalı parola veya PIN. Lütfen tekrar deneyin.",
+      "Password o PIN non corretto. Riprova."
+    ]
+  ],
+  [
+    "shell.topPlate",
+    [
+      "Sidebar and search controls",
+      "Кнопки боковой панели и поиска",
+      "侧边栏与搜索按钮",
+      "Controles de barra lateral y búsqueda",
+      "Schaltflächen für Seitenleiste und Suche",
+      "Boutons de barre latérale et de recherche",
+      "サイドバーと検索の操作ボタン",
+      "사이드바 및 검색 버튼",
+      "Controles da barra lateral e pesquisa",
+      "أزرار الشريط الجانبي والبحث",
+      "Kenar çubuğu ve arama düğmeleri",
+      "Controlli di barra laterale e ricerca"
+    ]
+  ]
+]

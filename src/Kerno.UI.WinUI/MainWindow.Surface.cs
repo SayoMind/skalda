@@ -280,15 +280,49 @@ public sealed partial class MainWindow
             hover = new SolidColorBrush(dark ? Color.FromArgb(0x33, 255, 255, 255) : Color.FromArgb(0x99, 255, 255, 255));
         }
         item.Resources["TabViewItemHeaderBackground"] = ClearBrush; // what the selected states put over the selected fill
-        item.Resources["TabViewItemHeaderBackgroundPointerOver"] = hover;
-        item.Resources["TabViewItemHeaderBackgroundPressed"] = hover;
+        item.Resources["TabViewItemHeaderBackgroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(hover);
+        item.Resources["TabViewItemHeaderBackgroundPressed"] = Helpers.ThemeResolver.CloneBrush(hover);
         item.Resources["TabViewItemHeaderBackgroundSelected"] = PageSurface.Active;
+
+        // Guarantee WCAG contrast on tab title, icon, and close button across Light/Dark themes, colored pages, and Zen top-bar gradients.
+        Brush inactiveFg, selectedFg;
+        if (palette is not null)
+        {
+            var inactiveRgb = ChromeSeparation.Separate(palette.InactiveTab, palette.Background, dark);
+            inactiveFg = Helpers.ThemeResolver.ToBrush(Wcag.BestTextColor(inactiveRgb));
+            selectedFg = Helpers.ThemeResolver.ToBrush(Wcag.BestTextColor(palette.Background));
+        }
+        else
+        {
+            inactiveFg = _topCenterPalette is { } zen
+                ? Helpers.ThemeResolver.ToBrush(zen.PrimaryText)
+                : Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            selectedFg = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        }
+        item.Resources["TabViewItemHeaderForeground"] = Helpers.ThemeResolver.CloneBrush(inactiveFg);
+        item.Resources["TabViewItemIconForeground"] = Helpers.ThemeResolver.CloneBrush(inactiveFg);
+        item.Resources["TabViewItemHeaderCloseButtonForeground"] = Helpers.ThemeResolver.CloneBrush(inactiveFg);
+        item.Resources["TabViewItemHeaderForegroundSelected"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
+        item.Resources["TabViewItemIconForegroundSelected"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
+        item.Resources["TabViewItemHeaderSelectedCloseButtonForeground"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
+        item.Resources["TabViewItemHeaderForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
+        item.Resources["TabViewItemIconForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
+        item.Resources["TabViewItemHeaderPointerOverCloseButtonForeground"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
+        item.Resources["TabViewItemHeaderForegroundPressed"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
+        item.Resources["TabViewItemHeaderPressedCloseButtonForeground"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
+
         // the first tab's selected container does not reach 1 DIP past its left edge, and sits flush (0 bottom gap) onto the sheet
         if (IsFirstTab(tab)) item.Resources["TabViewSelectedItemHeaderMargin"] = new Thickness(0, 0, -1, 0);
         item.Background = inactive;
-        // re-read the theme resources of the visual states (they were resolved when the template loaded)
+        var targetTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         item.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
-        item.RequestedTheme = ElementTheme.Default;
+        item.RequestedTheme = targetTheme;
+        if (tab.Cover is null)
+        {
+            var fg = ReferenceEquals(tab, ViewModel.SelectedTab) ? selectedFg : inactiveFg;
+            item.Foreground = fg;
+            SetTabTextForeground(item, fg);
+        }
         EnsureSelectedPathHooked(item);
         if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
         CollapseTabBottomBorder(item);
@@ -334,16 +368,26 @@ public sealed partial class MainWindow
         PageSurface.SetTheme(dark);
         PageSurface.SetActive(ViewModel.SelectedTab?.Palette, dark);
         EmptyPageSurface.Background = PageSurface.Active;
-        foreach (var (item, _) in _tabItems)
+        foreach (var (item, tab) in _tabItems)
         {
             if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
             EnsureSelectedPathHooked(item);
+            if (tab.Cover is null)
+            {
+                var isSelected = ReferenceEquals(tab, ViewModel.SelectedTab);
+                var fgKey = isSelected ? "TabViewItemHeaderForegroundSelected" : "TabViewItemHeaderForeground";
+                if (item.Resources.TryGetValue(fgKey, out var bObj) && bObj is Brush fgBrush)
+                {
+                    item.Foreground = fgBrush;
+                    SetTabTextForeground(item, fgBrush);
+                }
+            }
         }
         RefreshTabCovers(); // the active tab shows its cover at full strength, the others under the veil
         QueueSheetShadow();
         QueueTabGeometry();
         if (_sheet is null) return;
-        _sheet.BorderBrush = PageSurface.ThemeBrush("KernoSheetRimBrush", dark);
+        _sheet.BorderBrush = Helpers.ThemeResolver.Brush("KernoSheetRimBrush", dark);
         if (!ReferenceEquals(_sheet.Background, PageSurface.Active)) _sheet.Background = PageSurface.Active;
     }
 

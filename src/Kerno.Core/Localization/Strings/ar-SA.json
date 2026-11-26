@@ -1183,5 +1183,8 @@
   "page.appearanceMenu": "الخلفية والغلاف…",
   "cover.sectionTitle": "غلاف الصفحة",
   "cover.repositionAction": "إعادة تموضع الغلاف",
-  "cover.removeAction": "إزالة الغلاف"
+  "cover.removeAction": "إزالة الغلاف",
+  "id.pinEnter": "رمز PIN أو كلمة المرور",
+  "id.err.WrongPassword": "كلمة المرور أو رمز PIN غير صحيح. يرجى المحاولة مرة أخرى.",
+  "shell.topPlate": "أزرار الشريط الجانبي والبحث"
 }
