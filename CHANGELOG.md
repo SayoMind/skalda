@@ -5,6 +5,27 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.6.1] - 2026-11-26
+
+UI/UX craft polish release: continuous full-height paper texture, rock-solid `+` block insert hover across text-to-gutter transitions, right-grid `×` alignment with custom vector `PathIcon` window caption buttons, unified Page Appearance flyout, compacted sidebar tree spacing and even footer distribution, 68 DIP minimum tabs with wheel scroll and zero bottom seam, and borderless adaptive breadcrumbs without trailing separators.
+
+### Added
+- **Custom vector window caption buttons (`win-minimize`, `win-maximize`, `win-restore`, `win-close`).** Generated `16×16` (`1.5 px` stroke) caption glyphs via `tools/make-icons.py` → `IconData.g.cs` inside `36×36 DIP` `Toolbar.Kind="Shell"` caption buttons registered with `InputNonClientPointerSource` (`Minimize`, `Maximize`, `Close`), supporting native tooltips, red Close hover/press feedback, and live maximize/restore glyph updates.
+- **Unified `UiPolishRegressionTests` & 12-language localization.** Added 9 new localized strings (`win.*`, `page.appearance*`, `cover.*`) across all 12 supported languages and 7 regression tests in `tests/Kerno.UI.Tests/UiPolishRegressionTests.cs`.
+
+### Changed
+- **Continuous full-height paper texture (`PaperLayer`, `PageView`).** Paper tile coverage now spans 100% of the viewport and full scrollable `ContentSheet` height via dynamic `MinHeight`, `EnsureCoverage(...)`, incremental row appending on long pages, and `AutomationProperties` telemetry on `PageScroller`.
+- **Stable `+` / `⋮⋮` block handle hover (`BlockView`).** Unified the left gutter padding and block body under one continuous transparent hit-test surface (`Background="Transparent"`) with a `150 ms` hide delay (`DispatcherQueueTimer`) and explicit locks while hovering handles, focusing handles, or holding insert menus open.
+- **Strict right-grid alignment (`ShellGrid`, `MainWindow`, `PageView`).** Synchronized `36×36 DIP` slots and `4 DIP` spacing across Undo/Redo/Min/Max/Close and page actions so `PageMenuButton` (`⋯`) aligns flush with `WindowCloseButton` (`×`), including dynamic `RootGrid`-space measurement under 16K `UiZoom` (`AlignToShellGrid`, `FindRootGrid`) and collapsible `0`-comment count padding on `PageCommentsButton`.
+- **Unified Page Appearance flyout (`PageColorPicker`, `CoverPicker`, `PageView`).** Merged page background swatches, custom hex color, and cover controls (colors/patterns/gradients/upload/reposition/remove) into the top-bar appearance button (`PageColorButton`) and removed the redundant floating `CoverActions` overlay plate.
+- **Compact sidebar density (`MainWindow`, `Bind`).** Tightened tree (`28 DIP` grid + `0,1,0,1` item padding) and `Favorites` (`28 DIP`) row heights, widened spacing above `Workspace` (`Margin="12,10,4,4"`), and switched the open footer (`FooterIcons`) to equal `1*` columns across the full card width.
+- **Compact 68 DIP tabs, wheel scroll & zero bottom gap (`MainWindow.TabScroll.cs`, `MainWindow.Surface.cs`, `MainWindow.xaml`).** Shrunk tab minimum width to `68 DIP` (adaptive `MaxWidth` in `[68, 210]`), hides `TabTitleText` below `92 DIP` while preserving full `ToolTip`, keeps `CloseButton` clear at `24×24 DIP`, removes custom and built-in scroll arrows/containers (`ScrollDecreaseButtonContainer`, `ScrollIncreaseButtonContainer`) and the `1 px` bottom border seam, adds horizontal pointer-wheel scrolling plus `Ctrl+PageUp`/`Ctrl+PageDown`, and guards `FlushTabStripStart` when horizontally scrolled.
+- **Borderless adaptive breadcrumbs (`PageView`, `PageTabViewModel`, `Toolbar`).** Removed the heavy `BreadcrumbPlate` frame and trailing `/` separator (`ShowSeparator` strictly between ancestors), replaced text separators with subtle `10×10` chevrons (`chevron-right`), and dynamically adapt breadcrumb typography/scrim contrast over page covers (`CoverToneAnalyzer`, `TabCoverStyles`).
+
+### Fixed
+- **16K `UiZoom = 4.0` right-padding overflow (`15360x8640@100`).** `AlignToShellGrid` now measures relative to `RootGrid` instead of unscaled `XamlRoot`, preventing `Padding.Right` feedback loops under `ScaleTransform` magnification.
+- **Tab horizontal scroll fight with first-tab flush offset.** `FlushTabStripStart` no longer shifts `TabListView.Margin.Left` when `HorizontalOffset > 0.5`.
+
 ## [0.6.0-alpha.1] - 2026-11-25
 
 Hybrid storage subsystem (`IWorkspaceStorageProvider`: chunk-indexed local disk + SMB/Samba network share with offline cache) and standalone database import/export with interactive column mapping and table attachment packaging.

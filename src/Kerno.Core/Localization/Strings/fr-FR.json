@@ -1130,5 +1130,14 @@
   "dbx.exported": "Exporté vers {0} ({1}, {2})",
   "dbx.imported": "Base « {0} » importée ({1}, {2})",
   "dbx.noDatabases": "Il n’y a encore aucune base de données dans cet espace.",
-  "dbx.chooseDatabase": "Choisir la base de données à exporter"
+  "dbx.chooseDatabase": "Choisir la base de données à exporter",
+  "win.minimize": "Réduire",
+  "win.maximize": "Agrandir",
+  "win.restore": "Restaurer",
+  "win.close": "Fermer",
+  "page.appearance": "Arrière-plan et couverture",
+  "page.appearanceMenu": "Arrière-plan et couverture…",
+  "cover.sectionTitle": "Couverture de la page",
+  "cover.repositionAction": "Repositionner la couverture",
+  "cover.removeAction": "Supprimer la couverture"
 }

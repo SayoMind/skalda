@@ -1130,5 +1130,14 @@
   "dbx.exported": "Exportado para {0} ({1}, {2})",
   "dbx.imported": "Banco de dados \"{0}\" importado ({1}, {2})",
   "dbx.noDatabases": "Ainda não há bancos de dados neste espaço de trabalho.",
-  "dbx.chooseDatabase": "Escolher banco de dados para exportar"
+  "dbx.chooseDatabase": "Escolher banco de dados para exportar",
+  "win.minimize": "Minimizar",
+  "win.maximize": "Maximizar",
+  "win.restore": "Restaurar",
+  "win.close": "Fechar",
+  "page.appearance": "Fundo e capa da página",
+  "page.appearanceMenu": "Fundo e capa…",
+  "cover.sectionTitle": "Capa da página",
+  "cover.repositionAction": "Reposicionar capa",
+  "cover.removeAction": "Remover capa"
 }

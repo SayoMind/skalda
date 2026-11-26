@@ -41,8 +41,10 @@ public sealed partial class BlockView : UserControl
     {
         InitializeComponent();
         // the text editor inside marks pointer moves as handled: the row tint still has to follow the pointer
-        Root.AddHandler(PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => UpdateHover(e)), handledEventsToo: true);
-        Root.AddHandler(PointerEnteredEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { SetGutter(true); UpdateHover(e); }), handledEventsToo: true);
+        Root.AddHandler(PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { _pointerInRow = true; CancelGutterHide(); UpdateGutterVisibility(); UpdateHover(e); }), handledEventsToo: true);
+        Root.AddHandler(PointerEnteredEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { _pointerInRow = true; CancelGutterHide(); UpdateGutterVisibility(); UpdateHover(e); }), handledEventsToo: true);
+        Root.AddHandler(PointerCanceledEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { _pointerInRow = false; ScheduleGutterHide(); SetHover(false); }), handledEventsToo: true);
+        HookGutterPointer();
         // page links: a middle click on a link-to-page block opens it in a new tab
         Root.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(Root_PointerPressedLinks), handledEventsToo: true);
         // a click on a page mention in the text opens that page (Ctrl+click or a middle click: in a new tab)
@@ -51,6 +53,7 @@ public sealed partial class BlockView : UserControl
         // A RichEditBox / TextBox consumes the pointer inside its text area: the row never hears it there (the gutter and the
         // tint stayed off while the pointer was over the words). The text controls report it themselves.
         HookTextPointer(TextEditor);
+        HookTextPointer(ContentGrid);
         Loaded += (_, _) =>
         {
             _host = FindHost();
@@ -62,15 +65,19 @@ public sealed partial class BlockView : UserControl
                 ed.Main.PropertyChanged += Main_PropertyChanged;
                 ed.Comments.Reloaded -= Comments_Reloaded;
                 ed.Comments.Reloaded += Comments_Reloaded;
+                ed.Slash.PropertyChanged -= Slash_PropertyChanged;
+                ed.Slash.PropertyChanged += Slash_PropertyChanged;
             }
         };
         Unloaded += (_, _) =>
         {
+            _gutterHideTimer?.Stop();
             _host?.Unregister(this);
             if (Editor is { } ed)
             {
                 ed.Main.PropertyChanged -= Main_PropertyChanged;
                 ed.Comments.Reloaded -= Comments_Reloaded; // a removed block view must not stay attached to the page
+                ed.Slash.PropertyChanged -= Slash_PropertyChanged;
             }
         };
     }
@@ -885,12 +892,115 @@ public sealed partial class BlockView : UserControl
 
     // ------------------------------------------------------------------ gutter, menu, drag & drop
 
-    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e) { SetGutter(true); UpdateHover(e); }
-    private void Root_PointerExited(object sender, PointerRoutedEventArgs e) { SetGutter(false); SetHover(false); }
+    private const int GutterHideDelayMs = 150;
+
+    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _pointerInRow = true;
+        CancelGutterHide();
+        UpdateGutterVisibility();
+        UpdateHover(e);
+    }
+
+    private void Root_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (IsPointerInside(Root, e)) return;
+        _pointerInRow = false;
+        ScheduleGutterHide();
+        SetHover(false);
+    }
 
     private bool _gutterShown;
+    private bool _pointerInRow;
+    private bool _pointerInGutter;
+    private bool _gutterMenuOpen;
+    private bool _gutterFocus;
+    private bool _slashMenuTriggered;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _gutterHideTimer;
 
-    /// <summary>The + and drag handles fade in while the pointer is on the block and fade out after it leaves.</summary>
+    private void HookGutterPointer()
+    {
+        void EnterGutter()
+        {
+            _pointerInGutter = true;
+            CancelGutterHide();
+            UpdateGutterVisibility();
+        }
+        void LeaveGutter(PointerRoutedEventArgs e)
+        {
+            if (IsPointerInside(Gutter, e)) return;
+            _pointerInGutter = false;
+            ScheduleGutterHide();
+        }
+
+        foreach (var el in new FrameworkElement[] { Gutter, PlusButton, Handle })
+        {
+            el.AddHandler(PointerEnteredEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => EnterGutter()), handledEventsToo: true);
+            el.AddHandler(PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => EnterGutter()), handledEventsToo: true);
+            el.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => LeaveGutter(e)), handledEventsToo: true);
+            el.AddHandler(PointerCanceledEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { _pointerInGutter = false; ScheduleGutterHide(); }), handledEventsToo: true);
+        }
+
+        foreach (var btn in new FrameworkElement[] { PlusButton, Handle })
+        {
+            btn.GotFocus += (_, _) => { _gutterFocus = true; CancelGutterHide(); UpdateGutterVisibility(); };
+            btn.LostFocus += (_, _) =>
+            {
+                _gutterFocus = PlusButton.FocusState != FocusState.Unfocused || Handle.FocusState != FocusState.Unfocused;
+                if (!_gutterFocus) ScheduleGutterHide();
+            };
+        }
+    }
+
+    private static bool IsPointerInside(FrameworkElement el, PointerRoutedEventArgs e)
+    {
+        if (el.ActualWidth <= 0 || el.ActualHeight <= 0) return false;
+        var p = e.GetCurrentPoint(el).Position;
+        return p.X >= 0 && p.Y >= 0 && p.X < el.ActualWidth && p.Y < el.ActualHeight;
+    }
+
+    private bool ShouldKeepGutter() =>
+        _pointerInRow || _pointerInGutter || _gutterMenuOpen || _gutterFocus || (_slashMenuTriggered && Editor?.Slash.IsOpen == true);
+
+    private void CancelGutterHide() => _gutterHideTimer?.Stop();
+
+    private void ScheduleGutterHide()
+    {
+        if (ShouldKeepGutter()) return;
+        if (_gutterHideTimer is null)
+        {
+            _gutterHideTimer = DispatcherQueue.CreateTimer();
+            _gutterHideTimer.Interval = TimeSpan.FromMilliseconds(GutterHideDelayMs);
+            _gutterHideTimer.IsRepeating = false;
+            _gutterHideTimer.Tick += (_, _) =>
+            {
+                if (!ShouldKeepGutter()) SetGutter(false);
+            };
+        }
+        _gutterHideTimer.Stop();
+        _gutterHideTimer.Start();
+    }
+
+    private void UpdateGutterVisibility()
+    {
+        if (ShouldKeepGutter())
+        {
+            CancelGutterHide();
+            SetGutter(true);
+        }
+    }
+
+    private void Slash_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(InlinePickerViewModel.IsOpen)) return;
+        if (Editor?.Slash.IsOpen != true)
+        {
+            _slashMenuTriggered = false;
+            ScheduleGutterHide();
+        }
+    }
+
+    /// <summary>The + and drag handles fade in while the pointer is on the block and stay until ~150 ms after it leaves.</summary>
     private void SetGutter(bool show)
     {
         if (_gutterShown == show) return;
@@ -906,15 +1016,23 @@ public sealed partial class BlockView : UserControl
     private void HookTextPointer(UIElement? text)
     {
         if (text is null) return;
-        var onMove = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { SetGutter(true); UpdateHover(e); });
+        var onMove = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            _pointerInRow = true;
+            CancelGutterHide();
+            UpdateGutterVisibility();
+            UpdateHover(e);
+        });
         text.AddHandler(PointerEnteredEvent, onMove, handledEventsToo: true);
         text.AddHandler(PointerMovedEvent, onMove, handledEventsToo: true);
         text.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
         {
             // left the text: still on the row (gutter, marker) or gone from the block altogether
-            var p = e.GetCurrentPoint(Root).Position;
-            var inside = p.X >= 0 && p.Y >= 0 && p.X < Root.ActualWidth && p.Y < Root.ActualHeight;
-            if (!inside) SetGutter(false);
+            if (!IsPointerInside(Root, e))
+            {
+                _pointerInRow = false;
+                ScheduleGutterHide();
+            }
             UpdateHover(e);
         }), handledEventsToo: true);
     }
@@ -950,17 +1068,30 @@ public sealed partial class BlockView : UserControl
     /// <summary>For the UI tests: whether this block's row is lit.</summary>
     internal bool IsHoverLit => _hovered;
 
-    private void Plus_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.InsertBelowWithMenu(Block); }
+    private void Plus_Click(object sender, RoutedEventArgs e)
+    {
+        if (Block is null) return;
+        _slashMenuTriggered = true;
+        CancelGutterHide();
+        UpdateGutterVisibility();
+        Editor?.InsertBelowWithMenu(Block);
+    }
 
     private void Handle_Click(object sender, RoutedEventArgs e)
     {
         if (Block is null || Editor is null) return;
         if (Down(VirtualKey.Shift)) { Editor.Select(Block, extend: true); _host?.FocusSelectionMode(); return; }
+        _gutterMenuOpen = true;
+        CancelGutterHide();
+        UpdateGutterVisibility();
         BlockMenu.ShowAt(Handle);
     }
 
     private void BlockMenu_Opening(object sender, object e)
     {
+        _gutterMenuOpen = true;
+        CancelGutterHide();
+        UpdateGutterVisibility();
         BlockMenu.Items.Clear();
         if (Block is null || Editor is not { } ed) return;
         var b = Block;
@@ -1000,6 +1131,12 @@ public sealed partial class BlockView : UserControl
         BlockMenu.Items.Add(new MenuFlyoutSeparator());
         BlockMenu.Items.Add(Item(L.T("block.moveUp"), "", () => ed.MoveBlock(b, -1, 0)));
         BlockMenu.Items.Add(Item(L.T("block.moveDown"), "", () => ed.MoveBlock(b, 1, 0)));
+    }
+
+    private void BlockMenu_Closed(object sender, object e)
+    {
+        _gutterMenuOpen = false;
+        ScheduleGutterHide();
     }
 
     private static string ColorLabel(string variant) =>

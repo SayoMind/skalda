@@ -19,17 +19,16 @@ public sealed partial class PaperLayer : Canvas
     public const double LightOpacity = 0.03, DarkOpacity = 0.02;
     private static WriteableBitmap? _light, _dark;
     private int _cols, _rows;
+    private double _coveredWidth, _coveredHeight;
 
     public PaperLayer()
     {
         IsHitTestVisible = false;
-        SizeChanged += (_, e) =>
-        {
-            Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
-            Fill();
-        };
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        VerticalAlignment = VerticalAlignment.Stretch;
+        SizeChanged += (_, e) => EnsureCoverage(e.NewSize.Width, e.NewSize.Height);
         ActualThemeChanged += (_, _) => ApplyTheme();
-        Loaded += (_, _) => ApplyTheme();
+        Loaded += (_, _) => { ApplyTheme(); Fill(); };
     }
 
     /// <summary>Whether the texture is shown (Settings → Appearance → "Paper effect on the page").</summary>
@@ -41,6 +40,20 @@ public sealed partial class PaperLayer : Canvas
             Visibility = value ? Visibility.Visible : Visibility.Collapsed;
             if (value) Fill();
         }
+    }
+
+    internal double CoveredWidth => _coveredWidth;
+    internal double CoveredHeight => _coveredHeight;
+    internal int TileCount => Children.Count;
+
+    /// <summary>Ensures the tiled surface covers at least (<paramref name="width"/> × <paramref name="height"/>) DIPs.</summary>
+    public void EnsureCoverage(double width, double height)
+    {
+        if (width <= 0 || height <= 0) return;
+        _coveredWidth = width;
+        _coveredHeight = height;
+        Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, height) };
+        Fill();
     }
 
     private static WriteableBitmap Bitmap(bool dark)
@@ -87,25 +100,44 @@ public sealed partial class PaperLayer : Canvas
         Fill();
     }
 
-    /// <summary>Enough tiles to cover the layer (a 4K page needs about 15×9).</summary>
+    /// <summary>Tiles the full width and height of the layer seamlessly; appends new rows incrementally as long pages grow.</summary>
     private void Fill()
     {
-        if (Visibility != Visibility.Visible || ActualWidth <= 0 || ActualHeight <= 0) return;
-        var extra = _phaseX > 0 || _phaseY > 0 ? 1 : 0;
-        var cols = (int)Math.Ceiling(ActualWidth / Tile) + extra;
-        var rows = (int)Math.Ceiling(ActualHeight / Tile) + extra;
-        if (cols == _cols && rows == _rows) return;
+        if (Visibility != Visibility.Visible) return;
+        var w = Math.Max(ActualWidth, _coveredWidth);
+        var h = Math.Max(ActualHeight, _coveredHeight);
+        if (w <= 0 || h <= 0) return;
+        _coveredWidth = w;
+        _coveredHeight = h;
+        var extraX = _phaseX > 0 ? 1 : 0;
+        var extraY = _phaseY > 0 ? 1 : 0;
+        var cols = (int)Math.Ceiling(w / Tile) + extraX;
+        var rows = (int)Math.Ceiling(h / Tile) + extraY;
+        if (cols == _cols && rows == _rows && Children.Count == cols * rows) return;
+
+        var bmp = Bitmap(ActualTheme == ElementTheme.Dark);
+        if (_cols == cols && rows > _rows && Children.Count == cols * _rows)
+        {
+            for (var y = _rows; y < rows; y++)
+                for (var x = 0; x < cols; x++)
+                    AddTile(bmp, x, y);
+            _rows = rows;
+            return;
+        }
+
         _cols = cols;
         _rows = rows;
         Children.Clear();
-        var bmp = Bitmap(ActualTheme == ElementTheme.Dark);
         for (var y = 0; y < rows; y++)
             for (var x = 0; x < cols; x++)
-            {
-                var img = new Image { Source = bmp, Width = Tile, Height = Tile, Stretch = Stretch.None, IsHitTestVisible = false };
-                SetLeft(img, x * Tile - _phaseX);
-                SetTop(img, y * Tile - _phaseY);
-                Children.Add(img);
-            }
+                AddTile(bmp, x, y);
+    }
+
+    private void AddTile(WriteableBitmap bmp, int x, int y)
+    {
+        var img = new Image { Source = bmp, Width = Tile, Height = Tile, Stretch = Stretch.None, IsHitTestVisible = false };
+        SetLeft(img, x * Tile - _phaseX);
+        SetTop(img, y * Tile - _phaseY);
+        Children.Add(img);
     }
 }

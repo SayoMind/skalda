@@ -1130,5 +1130,14 @@
   "dbx.exported": "Exportiert nach {0} ({1}, {2})",
   "dbx.imported": "Datenbank „{0}“ importiert ({1}, {2})",
   "dbx.noDatabases": "In diesem Arbeitsbereich gibt es noch keine Datenbanken.",
-  "dbx.chooseDatabase": "Zu exportierende Datenbank wählen"
+  "dbx.chooseDatabase": "Zu exportierende Datenbank wählen",
+  "win.minimize": "Minimieren",
+  "win.maximize": "Maximieren",
+  "win.restore": "Wiederherstellen",
+  "win.close": "Schließen",
+  "page.appearance": "Seitenhintergrund & Titelbild",
+  "page.appearanceMenu": "Hintergrund & Titelbild…",
+  "cover.sectionTitle": "Seitentitelbild",
+  "cover.repositionAction": "Titelbild positionieren",
+  "cover.removeAction": "Titelbild entfernen"
 }

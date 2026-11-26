@@ -33,48 +33,46 @@
     <!-- Paper over the fixed top bar (only when the page has no cover; a cover replaces the paper on the top area) -->
     <local:PaperLayer x:Name="TopBarPaper" Grid.Row="0" IsHitTestVisible="False" />
 
-            <!-- Top bar, fixed above the page. Left: the path to the ancestors of a nested page ("Parent /") on a plate, nothing for a root
-                 page. Right: the page actions on one plate, one per column of the window's right-hand grid (h:ShellGrid): ⋯ under Maximize,
-                 Save under Minimize, History under Redo, Comments under Undo, Palette one column further left. Over a cover the plates are a
-                 dense neutral scrim (AA on any picture); without one they are the sidebar's quiet plates. -->
-            <Grid x:Name="PageTopBar" Padding="12,4,37,4" Height="52" SizeChanged="PageTopBar_SizeChanged">
+            <!-- Top bar: breadcrumbs, actions aligned flush with the window close button (×). The bar has the background only
+                 as long as no cover is on; with a cover it is transparent so scrolling the cover paints right up to the tab strip. -->
+            <Grid x:Name="PageTopBar" Padding="12,4,8,4" Height="52" SizeChanged="PageTopBar_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="46" />
-                    <ColumnDefinition Width="46" />
-                    <ColumnDefinition Width="46" />
-                    <ColumnDefinition Width="46" />
-                    <ColumnDefinition Width="46" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid Grid.Column="0" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <h:CardGrid x:Name="BreadcrumbPlate" AutomationProperties.AutomationId="BreadcrumbPlate" h:Loc.AutomationName="page.breadcrumbs" HorizontalAlignment="Left" VerticalAlignment="Stretch" CornerRadius="8" Padding="3,0" BorderThickness="1"
+                    <Border x:Name="BreadcrumbBar" AutomationProperties.AutomationId="BreadcrumbBar" h:Loc.AutomationName="page.breadcrumbs"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="8" Padding="4,2"
                             Visibility="{x:Bind h:Bind.Visible(Tab.HasBreadcrumbs), Mode=OneWay}" Margin="0,0,12,0">
-                    <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
+                        <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
                             <ItemsRepeater.Layout>
                                 <StackLayout Orientation="Horizontal" Spacing="2" />
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="vm:BreadcrumbItem">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Click="Breadcrumb_Click" Tag="{x:Bind PageId}" h:Toolbar.Kind="Subtle" MaxWidth="240"
-                                                AutomationProperties.Name="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}">
+                                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                        <HyperlinkButton Click="Breadcrumb_Click" Tag="{x:Bind PageId}" h:Toolbar.Kind="Breadcrumb"
+                                                         AutomationProperties.Name="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}">
                                             <!-- A Grid, not a StackPanel: only a constrained column lets a long title end in an ellipsis -->
-                                            <Grid ColumnSpacing="6">
+                                            <Grid ColumnSpacing="5" VerticalAlignment="Center">
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                                <TextBlock Text="{x:Bind Icon}" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{x:Bind Title}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                                <TextBlock Text="{x:Bind Icon}" FontSize="14" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Title}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                             </Grid>
-                                        </Button>
-                                        <TextBlock Text="/" VerticalAlignment="Center" Margin="2,0" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind h:Bind.Visible(ShowSeparator)}" />
+                                        </HyperlinkButton>
+                                        <Viewbox Width="10" Height="10" VerticalAlignment="Center" Margin="1,1,1,0" Opacity="0.55" IsHitTestVisible="False"
+                                                 Visibility="{x:Bind h:Bind.Visible(ShowSeparator)}">
+                                            <PathIcon h:Icons.Name="chevron-right" Width="16" Height="16" />
+                                        </Viewbox>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
-                    </h:CardGrid>
+                    </Border>
                     <Button x:Name="SmbStatusBadge" Grid.Column="1" AutomationProperties.AutomationId="SmbStatusBadge"
                             Visibility="{x:Bind h:Bind.Visible(Tab.Main.IsSmbVault), Mode=OneWay}"
                             ToolTipService.ToolTip="{x:Bind Tab.Main.StorageIndicatorTooltip, Mode=OneWay}"
@@ -86,33 +84,44 @@
                         </StackPanel>
                     </Button>
                 </Grid>
-                    <!-- one plate behind the five actions; the buttons stay on the grid's columns (the plate reaches 1 DIP past them for its edge) -->
-                    <h:CardGrid x:Name="PageActionsPlate" Grid.Column="1" Grid.ColumnSpan="5" AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
-                                CornerRadius="8" BorderThickness="1" Margin="-1,0" IsHitTestVisible="False" />
-                    <!-- page background: presets, any colour, reset -->
-                    <Button x:Name="PageColorButton" Grid.Column="1" AutomationProperties.AutomationId="PageColorButton" h:Loc.AutomationName="pagecolor.title" h:Loc.Tooltip="pagecolor.title"
-                            h:Toolbar.Kind="Shell" HorizontalAlignment="Center">
+
+                <Grid x:Name="PageActionsGrid" Grid.Column="1" ColumnSpacing="4" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="36" />
+                    </Grid.ColumnDefinitions>
+                    <!-- one plate behind the five actions; ends flush with the menu (⋯) button and close (×) grid edge -->
+                    <h:CardGrid x:Name="PageActionsPlate" Grid.Column="0" Grid.ColumnSpan="5" Height="36"
+                                AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
+                                CornerRadius="8" BorderThickness="1" IsHitTestVisible="False" />
+                    <!-- page appearance: background presets, any colour, reset, and cover controls -->
+                    <Button x:Name="PageColorButton" Grid.Column="0" AutomationProperties.AutomationId="PageColorButton"
+                            h:Loc.AutomationName="page.appearance" h:Loc.Tooltip="page.appearance"
+                            Click="PageColorButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
                     </Button>
-                    <Button Grid.Column="2" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
-                            Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="ShellPill" HorizontalAlignment="Center">
+                    <Button x:Name="PageCommentsButton" Grid.Column="1" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
+                            Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="ShellPill" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
                             <PathIcon h:Icons.Name="comment" Width="16" Height="16" />
-                            <TextBlock x:Name="CommentCountText" AutomationProperties.AutomationId="CommentCountText" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock x:Name="CommentCountText" AutomationProperties.AutomationId="CommentCountText" Visibility="Collapsed" FontSize="12" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Grid.Column="3" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
-                            Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center">
+                    <Button Grid.Column="2" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
+                            Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <PathIcon h:Icons.Name="history" Width="16" Height="16" />
                     </Button>
-                    <!-- Save: an icon only (a floppy with a check when everything is on disk, three dots while writing, a dot for unsaved changes,
-                         an exclamation mark when writing failed); the tooltip says when it was saved; a click writes everything now -->
-                    <Button x:Name="SaveButton" Grid.Column="4" AutomationProperties.AutomationId="SaveButton" h:Loc.AutomationName="save.button"
-                            Click="SaveButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center">
+                    <!-- Save: an icon only; tooltip says when it was saved; a click writes everything now -->
+                    <Button x:Name="SaveButton" Grid.Column="3" AutomationProperties.AutomationId="SaveButton" h:Loc.AutomationName="save.button"
+                            Click="SaveButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <PathIcon x:Name="SaveIcon" h:Icons.Name="save-check" Width="16" Height="16" />
                     </Button>
-                    <Button x:Name="PageMenuButton" Grid.Column="5" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
-                            h:Toolbar.Kind="Shell" HorizontalAlignment="Center">                        <PathIcon h:Icons.Name="more" Width="16" Height="16" />
+                    <Button x:Name="PageMenuButton" Grid.Column="4" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
+                            h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <PathIcon h:Icons.Name="more" Width="16" Height="16" />
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}">
@@ -130,7 +139,7 @@
                                     <RadioMenuFlyoutItem h:Loc.Text="page.fontSerif" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'serif'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="serif" />
                                     <RadioMenuFlyoutItem h:Loc.Text="page.fontMono" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'mono'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="mono" />
                                 </MenuFlyoutSubItem>
-                                <MenuFlyoutItem h:Loc.Text="pagecolor.menu" AutomationProperties.AutomationId="PageColorMenuItem" Click="PageColorMenu_Click">
+                                <MenuFlyoutItem h:Loc.Text="page.appearanceMenu" AutomationProperties.AutomationId="PageColorMenuItem" Click="PageColorMenu_Click">
                                     <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="palette" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutSubItem h:Loc.Text="page.headingSpacing" AutomationProperties.AutomationId="HeadingSpacingMenu">
@@ -167,6 +176,7 @@
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
+                </Grid>
             </Grid>
 
     <!-- Body: the cover is the bottom layer; the sheet with the title, text and tables scrolls over it and covers it -->
@@ -179,33 +189,9 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Over the cover: a window onto the cover layer (176 of its 200 DIPs: the sheet's top edge overlaps the last 24),
-                 with the cover actions. Transparent, so the wheel still scrolls the page here. -->
+            <!-- Over the cover: a window onto the cover layer (176 of its 200 DIPs: the sheet's top edge overlaps the last 24).
+                 Cover controls now live cleanly inside the unified Page Appearance menu. -->
             <Grid x:Name="CoverSpacer" AutomationProperties.AutomationId="CoverSpacer" Height="176" Background="Transparent" Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}">
-                <!-- The cover's actions: icons only, on one plate in the bottom-right corner. Hidden (transparent, not clickable) until the
-                     pointer is over the cover, while the cover picker is open or while the keyboard is on one of them; fade in and out. -->
-                <h:CardGrid x:Name="CoverActionsPlate" AutomationProperties.AutomationId="CoverActions" h:Loc.AutomationName="cover.actions" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12"
-                        CornerRadius="8" Padding="3" BorderThickness="1" Opacity="0" IsHitTestVisible="False">
-                    <StackPanel Orientation="Horizontal" Spacing="2">
-                        <Button x:Name="ChangeCoverButton" AutomationProperties.AutomationId="ChangeCoverButton" h:Loc.AutomationName="cover.change" h:Loc.Tooltip="cover.change"
-                                Click="ChangeCover_Click" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
-                            <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
-                        </Button>
-                        <Button AutomationProperties.AutomationId="UploadCoverButton" h:Loc.AutomationName="page.uploadImage" h:Loc.Tooltip="page.uploadImage"
-                                Command="{x:Bind Tab.UploadCoverCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
-                            <PathIcon h:Icons.Name="image-upload" Width="16" Height="16" />
-                        </Button>
-                        <Button x:Name="RepositionCoverButton" AutomationProperties.AutomationId="RepositionCoverButton" h:Loc.AutomationName="cover.reposition" h:Loc.Tooltip="cover.repositionTip"
-                                Click="RepositionCover_Click" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0"
-                                Visibility="{x:Bind h:Bind.Visible(Tab.HasImageCover), Mode=OneWay}">
-                            <PathIcon h:Icons.Name="arrows-vertical" Width="16" Height="16" />
-                        </Button>
-                        <Button AutomationProperties.AutomationId="RemoveCoverButton" h:Loc.AutomationName="cover.remove" h:Loc.Tooltip="cover.remove"
-                                Command="{x:Bind Tab.RemoveCoverCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
-                            <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
-                        </Button>
-                    </StackPanel>
-                </h:CardGrid>
                 <!-- the sheet's soft shadow, cast upwards onto the cover -->
                 <Rectangle Height="18" VerticalAlignment="Bottom" Margin="0,0,0,-6" IsHitTestVisible="False">
                     <Rectangle.Fill>

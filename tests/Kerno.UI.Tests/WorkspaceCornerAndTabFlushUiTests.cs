@@ -35,6 +35,8 @@ public class WorkspaceCornerAndTabFlushUiTests
         s.MainWindow.SetForeground();
         var k = Scale(s);
         Assert.True(AppSession.WaitUntil(() => Corners(s).Length == 4, 5), "the sheet reports its corners");
+        Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle.ToString()), "initial tab settled");
+        Thread.Sleep(200);
         Assert.Equal([0, 8, 8, 8], Corners(s));
 
         // the first tab's left edge is the sheet's left edge (the page starts after the sheet's 1 DIP rim)

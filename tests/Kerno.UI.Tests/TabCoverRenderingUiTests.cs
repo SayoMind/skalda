@@ -45,7 +45,7 @@ public class TabCoverRenderingUiTests
             using var s = new AppSession(root);
             s.ById("AddCoverButton").AsButton().Invoke();
             Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
-            Assert.True(AppSession.WaitUntil(() => s.Find("ChangeCoverButton") is not null));
+            Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"));
             s.MainWindow.Focus();
             s.ById("NewPageButton").AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2));
@@ -75,7 +75,6 @@ public class TabCoverRenderingUiTests
         var colors = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_colors")))!;
         if (colors.Patterns.SelectionItem.IsSupported) colors.Patterns.SelectionItem.Pattern.Select(); else colors.Click();
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColor")))!.AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.Find("ChangeCoverButton") is not null), "the page has a cover");
         Assert.True(AppSession.WaitUntil(() => State(Tabs(s)[0]).GetValueOrDefault("cover") == "color"), "the tab shows the cover");
         s.MainWindow.Focus(); // close the picker
         Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle.ToString()), "the tab has settled");
@@ -99,10 +98,11 @@ public class TabCoverRenderingUiTests
             $"the inactive tab is quieter than the active one ({onInactive} vs {onActive})");
         Assert.Equal("none", State(Tabs(s)[1]).GetValueOrDefault("cover", "none")); // the new page has no cover
 
-        // back to the first page and remove its cover: the tab returns to the usual look
+        // back to the first page and remove its cover via the unified appearance menu: the tab returns to the usual look
         Tabs(s)[0].Patterns.SelectionItem.Pattern.Select();
-        Assert.True(AppSession.WaitUntil(() => s.Find("RemoveCoverButton") is not null), "the first page is shown");
-        s.ById("RemoveCoverButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "the first page is shown");
+        s.ById("PageColorButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("RemoveCoverButton")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => State(Tabs(s)[0]).GetValueOrDefault("cover") == "none"), "the tab's cover is gone");
     }
 }

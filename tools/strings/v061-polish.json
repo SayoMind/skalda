@@ -1,0 +1,11 @@
+[
+  ["win.minimize", ["Minimize", "Свернуть", "最小化", "Minimizar", "Minimieren", "Réduire", "最小化", "최소화", "Minimizar", "تصغير", "Küçült", "Riduci a icona"]],
+  ["win.maximize", ["Maximize", "На весь экран", "最大化", "Maximizar", "Maximieren", "Agrandir", "最大化", "최대화", "Maximizar", "تكبير", "Ekranı kapla", "Ingrandisci"]],
+  ["win.restore", ["Restore", "Восстановить", "还原", "Restaurar", "Wiederherstellen", "Restaurer", "元に戻す", "이전 크기로 복원", "Restaurar", "استعادة", "Önceki boyut", "Ripristina"]],
+  ["win.close", ["Close", "Закрыть", "关闭", "Cerrar", "Schließen", "Fermer", "閉じる", "닫기", "Fechar", "إغلاق", "Kapat", "Chiudi"]],
+  ["page.appearance", ["Page background & cover", "Оформление страницы", "页面背景与封面", "Fondo y portada de la página", "Seitenhintergrund & Titelbild", "Arrière-plan et couverture", "ページの背景とカバー", "페이지 배경 및 표지", "Fundo e capa da página", "خلفية الصفحة والغلاف", "Sayfa arka planı ve kapak", "Sfondo e copertina della pagina"]],
+  ["page.appearanceMenu", ["Background & cover…", "Фон и обложка…", "背景与封面…", "Fondo y portada…", "Hintergrund & Titelbild…", "Arrière-plan et couverture…", "背景とカバー…", "배경 및 표지…", "Fundo e capa…", "الخلفية والغلاف…", "Arka plan ve kapak…", "Sfondo e copertina…"]],
+  ["cover.sectionTitle", ["Page cover", "Обложка страницы", "页面封面", "Portada de la página", "Seitentitelbild", "Couverture de la page", "ページカバー", "페이지 표지", "Capa da página", "غلاف الصفحة", "Sayfa kapağı", "Copertina della pagina"]],
+  ["cover.repositionAction", ["Reposition cover", "Позиционировать обложку", "调整封面位置", "Recolocar portada", "Titelbild positionieren", "Repositionner la couverture", "カバーの位置を調整", "표지 위치 조정", "Reposicionar capa", "إعادة تموضع الغلاف", "Kapağı konumlandır", "Riposiziona copertina"]],
+  ["cover.removeAction", ["Remove cover", "Убрать обложку", "移除封面", "Quitar portada", "Titelbild entfernen", "Supprimer la couverture", "カバーを削除", "표지 제거", "Remover capa", "إزالة الغلاف", "Kapağı kaldır", "Rimuovi copertina"]]
+]

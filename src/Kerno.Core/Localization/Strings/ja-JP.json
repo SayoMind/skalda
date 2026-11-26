@@ -1119,5 +1119,14 @@
   "dbx.exported": "{0} にエクスポートしました（{1}、{2}）",
   "dbx.imported": "データベース「{0}」をインポートしました（{1}、{2}）",
   "dbx.noDatabases": "このワークスペースにはまだデータベースがありません。",
-  "dbx.chooseDatabase": "エクスポートするデータベースを選択"
+  "dbx.chooseDatabase": "エクスポートするデータベースを選択",
+  "win.minimize": "最小化",
+  "win.maximize": "最大化",
+  "win.restore": "元に戻す",
+  "win.close": "閉じる",
+  "page.appearance": "ページの背景とカバー",
+  "page.appearanceMenu": "背景とカバー…",
+  "cover.sectionTitle": "ページカバー",
+  "cover.repositionAction": "カバーの位置を調整",
+  "cover.removeAction": "カバーを削除"
 }

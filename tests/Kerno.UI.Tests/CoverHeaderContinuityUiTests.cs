@@ -45,7 +45,7 @@ public class CoverHeaderContinuityUiTests
         var colors = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_colors")))!;
         if (colors.Patterns.SelectionItem.IsSupported) colors.Patterns.SelectionItem.Pattern.Select(); else colors.Click();
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColor")))!.AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.Find("ChangeCoverButton") is not null), "the page has a cover");
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "the page has a cover");
         s.MainWindow.Focus(); // closes the picker
         Mouse.MoveTo(new Point(s.MainWindow.BoundingRectangle.Left + 30, s.MainWindow.BoundingRectangle.Bottom - 120)); // over the sidebar, not the cover
         Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle + "|" + s.ById("PageScroller").BoundingRectangle), "settled");
@@ -53,7 +53,7 @@ public class CoverHeaderContinuityUiTests
     }
 
     [Fact]
-    public void TheCover_RunsFromTheActiveTab_ThroughTheTopBar_WithoutAGap_AndItsButtonsShowOnHover()
+    public void TheCover_RunsFromTheActiveTab_ThroughTheTopBar_WithoutAGap_AndLivesInTheAppearanceMenu()
     {
         using var s = new AppSession();
         AddRedCover(s);
@@ -72,28 +72,17 @@ public class CoverHeaderContinuityUiTests
         Assert.True(MaxDelta(onTab, topBar) <= 1, $"solid cover: tab and top bar match pixel-for-pixel ({onTab} vs {topBar})");
         Assert.True(MaxDelta(seam, below) <= 1, $"solid cover: no seam between tab and cover ({seam} vs {below})");
 
-        // the cover's buttons: hidden at rest (the cover shows through where they are)…
-        var change = s.ById("ChangeCoverButton").BoundingRectangle;
-        var centre = new Point(change.Left + change.Width / 2, change.Top + change.Height / 2);
-        var atRest = Sample(s, centre.X - 1, centre.Y + (int)(10 * k));
-        Assert.True(IsCoverRed(atRest), $"no buttons over the cover at rest ({atRest})");
-        Assert.Contains("Change cover", s.ById("ChangeCoverButton").Name); // named for screen readers even while hidden
+        // Cover area is clean with no separate floating CoverActions plate (all cover controls live inside PageColorButton's flyout).
+        Assert.Null(s.Find("CoverActions"));
+        Assert.Null(s.Find("ChangeCoverButton"));
+        var overCoverCorner = Sample(s, body.Right - (int)(40 * k), tab.Bottom + (int)(120 * k));
+        Assert.True(IsCoverRed(overCoverCorner), $"cover stays unobstructed across bottom-right area ({overCoverCorner})");
 
-        // …and on one plate when the pointer is over the cover
-        s.MainWindow.SetForeground();
-        Glide(new Point(body.Left + (int)(200 * k), body.Top + (int)(60 * k))); // over the cover (the window onto it above the sheet)
-        Assert.True(AppSession.WaitUntil(() => !IsCoverRed(Sample(s, centre.X - 1, centre.Y + (int)(10 * k))), 3), $"the plate fades in on hover (pointer {Mouse.Position}, button {change})");
-        var plate = s.ById("CoverActions").BoundingRectangle;
-        foreach (var id in new[] { "ChangeCoverButton", "UploadCoverButton", "RemoveCoverButton" })
-        {
-            var r = s.ById(id).BoundingRectangle;
-            Assert.True(r.Left >= plate.Left && r.Right <= plate.Right && r.Top >= plate.Top && r.Bottom <= plate.Bottom, $"{id} is on the plate");
-            Assert.True(Math.Abs(r.Width / k - 32) <= 1.5 && Math.Abs(r.Height / k - 32) <= 1.5, $"{id} is a 32×32 icon button");
-        }
-
-        // leaving the cover hides them again (down onto the page's text)
-        Glide(new Point(body.Left + (int)(200 * k), body.Bottom - (int)(80 * k)));
-        Assert.True(AppSession.WaitUntil(() => IsCoverRed(Sample(s, centre.X - 1, centre.Y + (int)(10 * k))), 3), "the plate fades out when the pointer leaves");
+        // Opening PageColorButton shows the unified Appearance flyout containing background swatches AND cover picker/remove controls.
+        s.ById("PageColorButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("PageColor_cream") is not null && s.Find("CoverTab_colors") is not null && s.Find("RemoveCoverButton") is not null, 4),
+            "unified appearance menu shows both page color and cover controls");
+        s.ById("PageTitleBox").Focus();
     }
 
     [Fact]
@@ -103,7 +92,7 @@ public class CoverHeaderContinuityUiTests
         s.MainWindow.SetForeground();
         s.ById("AddCoverButton").AsButton().Invoke();
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.Find("ChangeCoverButton") is not null), "the gradient cover is applied");
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "the gradient cover is applied");
         s.MainWindow.Focus();
         Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].Properties.HelpText.ValueOrDefault ?? ""), "gradient settled");
         Thread.Sleep(350);
@@ -122,6 +111,7 @@ public class CoverHeaderContinuityUiTests
         using var s = new AppSession();
         var k = Scale(s);
         Assert.Equal("plate=quiet", s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault);
+        Assert.True(AppSession.WaitUntilStable(() => s.ById("PageHistoryButton").BoundingRectangle + "|" + s.ById("SaveButton").BoundingRectangle + "|" + s.ById("PageMenuButton").BoundingRectangle), "top bar settled");
         var history = s.ById("PageHistoryButton").BoundingRectangle;
         var save = s.ById("SaveButton").BoundingRectangle;
         var more = s.ById("PageMenuButton").BoundingRectangle;

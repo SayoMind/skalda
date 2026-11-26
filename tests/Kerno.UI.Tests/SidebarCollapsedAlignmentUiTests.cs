@@ -68,35 +68,50 @@ public class SidebarCollapsedAlignmentUiTests
     }
 
     [Fact]
-    public void TheTabScrollButtons_SitTogetherRightOfTheTabs_AndNeverOverTheSidebarButton()
+    public void ManyTabs_ShrinkTo68Dip_ScrollWithMouseWheel_WithoutScrollArrowsOrScrollbar()
     {
         using var s = new AppSession();
         var k = Scale(s);
-        Assert.Null(s.Find("TabScrollLeftButton")); // no overflow: no scroll buttons
-        // open pages until the tabs overflow the strip
-        for (var i = 0; i < 24 && s.Find("TabScrollLeftButton") is null; i++)
+        Assert.Null(s.Find("TabScrollLeftButton"));
+        Assert.Null(s.Find("TabScrollRightButton"));
+
+        for (var i = 0; i < 20; i++)
         {
             s.ById("NewPageButton").AsButton().Invoke();
-            Thread.Sleep(120);
+            Thread.Sleep(80);
         }
-        Assert.True(AppSession.WaitUntil(() => s.Find("TabScrollLeftButton") is not null, 5), "the tabs overflow and the ◂ ▸ pair shows");
-        Assert.True(AppSession.WaitUntilStable(() => R(s, "TabScrollLeftButton") + "|" + R(s, "AddTabButton")), "settled");
-        var left = R(s, "TabScrollLeftButton");
-        var right = R(s, "TabScrollRightButton");
-        var add = R(s, "AddTabButton");
-        var toggle = R(s, "SidebarTogglePlate");
-        // one pair, ◂ then ▸, right before +
-        Assert.True(left.Right <= right.Left && right.Left - left.Right <= 4 * k, $"◂ {left} and ▸ {right} side by side");
-        Assert.True(right.Right <= add.Left && add.Left - right.Right <= 4 * k, $"▸ {right} right before + {add}");
-        // far from the sidebar button, right of the first tab
-        Assert.True(left.Left > toggle.Right, "◂ is not on the left of the strip");
-        Assert.False(left.IntersectsWith(toggle) || right.IntersectsWith(toggle), "no overlap with the sidebar button");
-        var firstTab = s.ById("PageTabs").FindFirstDescendant(cf => cf.ByControlType(ControlType.TabItem))!.BoundingRectangle;
-        Assert.True(left.Left >= firstTab.Right, "the pair is right of the tabs");
-        // WinUI's own scroll buttons at the strip's ends are gone
+        Assert.True(AppSession.WaitUntilStable(() => string.Join(";", s.ById("PageTabs").FindAllDescendants(cf => cf.ByControlType(ControlType.TabItem)).Where(t => !t.IsOffscreen).Select(t => t.BoundingRectangle.ToString())), 5), "tabs settled");
+
+        // No custom or built-in scroll arrows and no visible horizontal scrollbar
+        Assert.Null(s.Find("TabScrollLeftButton"));
+        Assert.Null(s.Find("TabScrollRightButton"));
         Assert.DoesNotContain(s.ById("PageTabs").FindAllDescendants(cf => cf.ByAutomationId("ScrollDecreaseButton")), e => !e.IsOffscreen && e.BoundingRectangle.Width > 0);
-        // ▸ scrolls: afterwards ◂ is enabled
-        s.ById("TabScrollRightButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.ById("TabScrollLeftButton").IsEnabled, 3), "◂ becomes available after scrolling right");
+        Assert.DoesNotContain(s.ById("PageTabs").FindAllDescendants(cf => cf.ByAutomationId("HorizontalScrollBar")), e => !e.IsOffscreen && e.BoundingRectangle.Height > 0);
+
+        var visible = s.ById("PageTabs").FindAllDescendants(cf => cf.ByControlType(ControlType.TabItem))
+            .Where(t => !t.IsOffscreen && t.BoundingRectangle.Width > 0).ToArray();
+        Assert.True(visible.Length >= 3, $"expected multiple compact visible tabs (got {visible.Length})");
+        var prev = visible[^2];
+        var active = visible[^1];
+        var activeRect = active.BoundingRectangle;
+        var allWidths = string.Join(",", visible.Select(v => Math.Round(v.BoundingRectangle.Width / k)));
+        foreach (var interior in visible.Skip(1).Take(visible.Length - 2))
+            Assert.True(interior.BoundingRectangle.Width / k is >= 66.5 and <= 70.0,
+                $"interior compact tab width {interior.BoundingRectangle.Width / k:0.#} DIP (all=[{allWidths}])");
+        var minTabWidthDip = activeRect.Width / k;
+        var closeBtn = active.FindFirstDescendant(cf => cf.ByAutomationId("CloseButton"));
+        Assert.NotNull(closeBtn);
+        var closeSpanDip = (closeBtn!.BoundingRectangle.Right - prev.BoundingRectangle.Right) / k;
+        Assert.True(minTabWidthDip is >= 66.5 and <= 77.5 && closeSpanDip is >= 58.0 and <= 68.0,
+            $"compact tab width {minTabWidthDip:0.#} DIP, closeSpan={closeSpanDip:0.#} DIP (all=[{allWidths}])");
+
+        // Mouse wheel over tabs scrolls horizontally without arrows (scroll up shifts right-scrolled strip back left -> tab moves right)
+        var target = visible[Math.Max(0, visible.Length - 2)];
+        var targetBefore = target.BoundingRectangle.Left;
+        var rect = target.BoundingRectangle;
+        FlaUI.Core.Input.Mouse.Position = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+        FlaUI.Core.Input.Mouse.Scroll(4);
+        Assert.True(AppSession.WaitUntil(() => target.BoundingRectangle.Left > targetBefore + 10, 4),
+            "mouse wheel scrolls the tab strip horizontally");
     }
 }

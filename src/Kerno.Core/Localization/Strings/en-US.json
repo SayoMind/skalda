@@ -1130,5 +1130,14 @@
   "dbx.exported": "Exported to {0} ({1}, {2})",
   "dbx.imported": "Imported database \"{0}\" ({1}, {2})",
   "dbx.noDatabases": "There are no databases in this workspace yet.",
-  "dbx.chooseDatabase": "Choose database to export"
+  "dbx.chooseDatabase": "Choose database to export",
+  "win.minimize": "Minimize",
+  "win.maximize": "Maximize",
+  "win.restore": "Restore",
+  "win.close": "Close",
+  "page.appearance": "Page background & cover",
+  "page.appearanceMenu": "Background & cover…",
+  "cover.sectionTitle": "Page cover",
+  "cover.repositionAction": "Reposition cover",
+  "cover.removeAction": "Remove cover"
 }

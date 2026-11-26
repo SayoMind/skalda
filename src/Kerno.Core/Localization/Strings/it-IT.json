@@ -1130,5 +1130,14 @@
   "dbx.exported": "Esportato in {0} ({1}, {2})",
   "dbx.imported": "Database \"{0}\" importato ({1}, {2})",
   "dbx.noDatabases": "Non ci sono ancora database in questa area di lavoro.",
-  "dbx.chooseDatabase": "Scegli il database da esportare"
+  "dbx.chooseDatabase": "Scegli il database da esportare",
+  "win.minimize": "Riduci a icona",
+  "win.maximize": "Ingrandisci",
+  "win.restore": "Ripristina",
+  "win.close": "Chiudi",
+  "page.appearance": "Sfondo e copertina della pagina",
+  "page.appearanceMenu": "Sfondo e copertina…",
+  "cover.sectionTitle": "Copertina della pagina",
+  "cover.repositionAction": "Riposiziona copertina",
+  "cover.removeAction": "Rimuovi copertina"
 }

@@ -8,20 +8,21 @@ using Windows.Graphics;
 namespace Kerno.UI.WinUI;
 
 /// <summary>
-/// The single title strip (as in Edge or the Windows 11 File Explorer): the sidebar button, the page tabs, +, a free drag area,
-/// Undo / Redo and the system caption buttons on one 48 DIP line.
+/// The single title strip: the sidebar button, the page tabs, +, a free drag area, Undo / Redo and unified 36×36 PathIcon
+/// window caption buttons (Minimize / Maximize / Close) on one 48 DIP line.
 /// <para>
-/// The whole strip is the window caption (drag, double-click to maximize, Snap Layouts on the maximize button stay native).
-/// Every control on it is cut out as a <see cref="NonClientRegionKind.Passthrough"/> region through
-/// <see cref="InputNonClientPointerSource"/>. The rectangles are physical pixels: DIP bounds from
-/// <see cref="UIElement.TransformToVisual"/> (which already includes the 8K/16K zoom of the root) times
-/// <see cref="XamlRoot.RasterizationScale"/>, so they stay exact at 100–400 % DPI and when the window moves between monitors.
+/// The strip is the window caption; controls are marked <see cref="NonClientRegionKind.Passthrough"/> and the custom
+/// window buttons are registered as <see cref="NonClientRegionKind.Minimize"/>, <see cref="NonClientRegionKind.Maximize"/>,
+/// and <see cref="NonClientRegionKind.Close"/> via <see cref="InputNonClientPointerSource"/> so native window dragging,
+/// double-click maximize, and Windows 11 Snap Layouts keep working seamlessly.
 /// </para>
 /// </summary>
 public sealed partial class MainWindow
 {
     public const double TitleBarHeight = 48;
     private RectInt32[] _passthrough = [];
+    private RectInt32[] _minRect = [], _maxRect = [], _closeRect = [];
+    private NonClientRegionKind? _captionHoverKind, _captionPressedKind;
     private bool _regionsQueued;
 
     /// <summary>Set when the window closes (switching people reopens a new window): queued layout work then does nothing.</summary>
@@ -31,19 +32,118 @@ public sealed partial class MainWindow
     {
         Closed += (_, _) => _windowClosed = true;
         ExtendsContentIntoTitleBar = true;
-        // "Tall" caption buttons are 48 DIP high: the same height as the strip, so the tabs, Undo / Redo and the caption
-        // buttons share one line and one vertical centre.
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        // Collapse the system caption strip so our unified 36×36 DIP PathIcon buttons render in their place.
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
         SetTitleBar(AppTitleBar);
+        ConfigureCloseButtonPalette();
+        UpdateMaximizeGlyph();
+        UpdateCaptionTooltips();
+
+        var ncp = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+        ncp.PointerEntered += (_, args) => { _captionHoverKind = args.RegionKind; UpdateCaptionButtonVisualStates(); };
+        ncp.PointerMoved += (_, args) =>
+        {
+            if (_captionHoverKind == args.RegionKind) return;
+            _captionHoverKind = args.RegionKind;
+            UpdateCaptionButtonVisualStates();
+        };
+        ncp.PointerExited += (_, args) =>
+        {
+            if (_captionHoverKind == args.RegionKind) _captionHoverKind = null;
+            if (_captionPressedKind == args.RegionKind) _captionPressedKind = null;
+            UpdateCaptionButtonVisualStates();
+        };
+        ncp.PointerPressed += (_, args) =>
+        {
+            _captionHoverKind = args.RegionKind;
+            _captionPressedKind = args.RegionKind;
+            UpdateCaptionButtonVisualStates();
+        };
+        ncp.PointerReleased += (_, _) =>
+        {
+            _captionPressedKind = null;
+            UpdateCaptionButtonVisualStates();
+        };
+        Activated += (_, args) =>
+        {
+            if (args.WindowActivationState == WindowActivationState.Deactivated)
+            {
+                _captionHoverKind = null;
+                _captionPressedKind = null;
+                UpdateCaptionButtonVisualStates();
+            }
+        };
+
         AppTitleBar.SizeChanged += (_, _) => QueueTitleBarRegions();
         PageTabs.LayoutUpdated += (_, _) => QueueTitleBarRegions();
         SidebarToggleButton.SizeChanged += (_, _) => QueueTitleBarRegions();
+        WindowCloseButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         RootGrid.Loaded += (_, _) =>
         {
             if (RootGrid.XamlRoot is { } root) root.Changed += (_, _) => QueueTitleBarRegions(); // DPI or size of the island
             QueueTitleBarRegions();
         };
     }
+
+    private void ConfigureCloseButtonPalette()
+    {
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            var dict = WindowCloseButton.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd
+                ? rd : (ResourceDictionary)(WindowCloseButton.Resources.ThemeDictionaries[theme] = new ResourceDictionary());
+            dict["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
+            dict["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xB2, 0x24, 0x17));
+            dict["ButtonForegroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+            dict["ButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        }
+    }
+
+    private void UpdateCaptionButtonVisualStates()
+    {
+        foreach (var (kind, btn) in new[]
+        {
+            (NonClientRegionKind.Minimize, WindowMinimizeButton),
+            (NonClientRegionKind.Maximize, WindowMaximizeButton),
+            (NonClientRegionKind.Close, WindowCloseButton),
+        })
+        {
+            var state = _captionPressedKind == kind ? "Pressed" : _captionHoverKind == kind ? "PointerOver" : "Normal";
+            VisualStateManager.GoToState(btn, state, true);
+        }
+    }
+
+    internal void UpdateMaximizeGlyph()
+    {
+        var maximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
+        WindowMaximizeIcon.Data = Helpers.Icons.Geometry(maximized ? "win-restore" : "win-maximize");
+        var label = Kerno.Core.Localization.L.T(maximized ? "win.restore" : "win.maximize");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WindowMaximizeButton, label);
+        ToolTipService.SetToolTip(WindowMaximizeButton, label);
+    }
+
+    internal void UpdateCaptionTooltips()
+    {
+        var minLabel = Kerno.Core.Localization.L.T("win.minimize");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WindowMinimizeButton, minLabel);
+        ToolTipService.SetToolTip(WindowMinimizeButton, minLabel);
+        var closeLabel = Kerno.Core.Localization.L.T("win.close");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WindowCloseButton, closeLabel);
+        ToolTipService.SetToolTip(WindowCloseButton, closeLabel);
+        UpdateMaximizeGlyph();
+    }
+
+    private void WindowMinimize_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppWindow.Presenter is OverlappedPresenter p) p.Minimize();
+    }
+
+    private void WindowMaximize_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter p) return;
+        if (p.State == OverlappedPresenterState.Maximized) p.Restore(); else p.Maximize();
+    }
+
+    private void WindowClose_Click(object sender, RoutedEventArgs e) => Close();
 
     /// <summary>Coalesces the many layout passes of a resize or a tab change into one region update.</summary>
     private void QueueTitleBarRegions()
@@ -59,18 +159,12 @@ public sealed partial class MainWindow
         });
     }
 
-    /// <summary>The elements of the strip that take clicks.</summary>
+    /// <summary>The interactive controls in the caption strip (other than custom min/max/close regions).</summary>
     private IEnumerable<FrameworkElement> TitleBarInteractiveElements()
     {
         yield return SidebarToggleButton;
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
         if (_tabList is not null) yield return _tabList;
-        // the ◂ ▸ pair (only while the tabs overflow; a collapsed pair has no bounds) and +
-        if (_tabScrollShown)
-        {
-            yield return TabScrollLeftButton;
-            yield return TabScrollRightButton;
-        }
         yield return AddTabButton;
         yield return UndoButton;
         yield return RedoButton;
@@ -103,31 +197,39 @@ public sealed partial class MainWindow
     private void UpdateTitleBarRegions()
     {
         UpdateCaptionButtonsSpace();
-        var rects = TitleBarInteractiveElements().Select(PhysicalBounds).OfType<RectInt32>().ToArray();
-        if (rects.SequenceEqual(_passthrough)) return;
-        _passthrough = rects;
+        var passthrough = TitleBarInteractiveElements().Select(PhysicalBounds).OfType<RectInt32>().ToArray();
+        var min = PhysicalBounds(WindowMinimizeButton) is { } rMin ? [rMin] : Array.Empty<RectInt32>();
+        var max = PhysicalBounds(WindowMaximizeButton) is { } rMax ? [rMax] : Array.Empty<RectInt32>();
+        var close = PhysicalBounds(WindowCloseButton) is { } rClose ? [rClose] : Array.Empty<RectInt32>();
+        if (passthrough.SequenceEqual(_passthrough) && min.SequenceEqual(_minRect) && max.SequenceEqual(_maxRect) && close.SequenceEqual(_closeRect))
+            return;
+        _passthrough = passthrough;
+        _minRect = min;
+        _maxRect = max;
+        _closeRect = close;
         try
         {
-            InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, rects);
+            var ncp = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+            ncp.SetRegionRects(NonClientRegionKind.Passthrough, passthrough);
+            ncp.SetRegionRects(NonClientRegionKind.Minimize, min);
+            ncp.SetRegionRects(NonClientRegionKind.Maximize, max);
+            ncp.SetRegionRects(NonClientRegionKind.Close, close);
         }
         catch (Exception ex) { Kerno.Core.Diagnostics.Log.Warning("Could not set the title bar pass-through regions", ex); }
     }
 
-    /// <summary>Room for the system caption buttons at the end of the tab strip (their width comes from the system, in physical pixels).</summary>
+    /// <summary>Synchronizes the shared 36 DIP shell slot and measures the exact right-edge offset of the Close (×) button.</summary>
     private void UpdateCaptionButtonsSpace()
     {
-        var scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
-        var inset = AppWindow.TitleBar.RightInset / scale / ZoomFactor();
-        // the work area already keeps 8 DIP from the window edge
-        var width = Math.Max(0, inset - 8);
-        if (Math.Abs(CaptionButtonsColumn.Width.Value - width) > 0.5) CaptionButtonsColumn.Width = new GridLength(width);
-        // one grid column = one caption button (Minimize / Maximize / Close); Undo and Redo take the two columns before them
-        if (inset > 1)
+        Helpers.ShellGrid.SetSlot(Helpers.Toolbar.ShellSize);
+        if (WindowCloseButton.ActualWidth > 0 && RootGrid.ActualWidth > 0)
         {
-            var slot = inset / 3;
-            Helpers.ShellGrid.SetSlot(slot);
-            foreach (var column in new[] { UndoSlotColumn, RedoSlotColumn })
-                if (Math.Abs(column.Width.Value - Helpers.ShellGrid.Slot) > 0.25) column.Width = new GridLength(Helpers.ShellGrid.Slot);
+            try
+            {
+                var closeRight = WindowCloseButton.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(WindowCloseButton.ActualWidth, 0)).X;
+                Helpers.ShellGrid.SetTrailingEdgeOffset(Math.Max(0, RootGrid.ActualWidth - closeRight));
+            }
+            catch (ArgumentException) { }
         }
     }
 

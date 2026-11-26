@@ -283,63 +283,25 @@ public sealed partial class MainWindow
         item.Resources["TabViewItemHeaderBackgroundPointerOver"] = hover;
         item.Resources["TabViewItemHeaderBackgroundPressed"] = hover;
         item.Resources["TabViewItemHeaderBackgroundSelected"] = PageSurface.Active;
-        // the first tab's selected container does not reach 1 DIP past its left edge: its left rim is the sheet's left rim
-        if (IsFirstTab(tab)) item.Resources["TabViewSelectedItemHeaderMargin"] = new Thickness(0, 0, -1, 1);
+        // the first tab's selected container does not reach 1 DIP past its left edge, and sits flush (0 bottom gap) onto the sheet
+        if (IsFirstTab(tab)) item.Resources["TabViewSelectedItemHeaderMargin"] = new Thickness(0, 0, -1, 0);
         item.Background = inactive;
         // re-read the theme resources of the visual states (they were resolved when the template loaded)
         item.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
         item.RequestedTheme = ElementTheme.Default;
         EnsureSelectedPathHooked(item);
         if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
-        ApplyTabHighlight(item, dark);
+        CollapseTabBottomBorder(item);
         Helpers.Toolbar.CalmFocus(item);
         ApplyTabCover(item, tab);
+        UpdateCompactTabHeader(item);
         if (ReferenceEquals(tab, ViewModel.SelectedTab)) ApplySheetColour();
     }
 
-    /// <summary>
-    /// The tab's light: a 1 DIP inner highlight along its top edge fading downwards (white 9 % → 0 in the dark theme, 45 % → 0 in the
-    /// light one), like light catching the top of a physical tab. It replaces the outline and the light rim around the tab. It sits over
-    /// the cover (so a covered tab is lit the same way) and under the icon, title and ×.
-    /// </summary>
-    private static void ApplyTabHighlight(TabViewItem item, bool dark)
+    private static void CollapseTabBottomBorder(TabViewItem item)
     {
-        if (TabContainerOf(item) is not { } container) return;
-        var highlight = container.Children.OfType<Border>().FirstOrDefault(b => b.Name == "KernoTabHighlight");
-        if (highlight is null)
-        {
-            var pad = container.Padding;
-            highlight = new Border
-            {
-                Name = "KernoTabHighlight",
-                IsHitTestVisible = false,
-                Height = TabHighlightHeight,
-                VerticalAlignment = VerticalAlignment.Top,
-                CornerRadius = container.CornerRadius == default ? new CornerRadius(8, 8, 0, 0) : new CornerRadius(container.CornerRadius.TopLeft, container.CornerRadius.TopRight, 0, 0),
-                Margin = new Thickness(-pad.Left, -pad.Top, -pad.Right, 0),
-            };
-            Grid.SetColumnSpan(highlight, Math.Max(1, container.ColumnDefinitions.Count));
-            Grid.SetRowSpan(highlight, Math.Max(1, container.RowDefinitions.Count));
-            // above a cover layer (inserted at 0 later or already there), below the tab's own content
-            var coverAt = container.Children.OfType<Grid>().Select((g, i) => (g, i)).FirstOrDefault(x => x.g.Name == "KernoTabCover").g;
-            container.Children.Insert(coverAt is null ? 0 : container.Children.IndexOf(coverAt) + 1, highlight);
-        }
-        highlight.Background = TabHighlightBrush(dark);
-    }
-
-    /// <summary>The highlight's band: a crisp 1 DIP top specular line fading to zero over 2 DIPs so it never shifts the tab body's tone.</summary>
-    internal const double TabHighlightHeight = 2;
-
-    internal static (byte TopAlpha, byte Rgb) TabHighlightSpec(bool dark) => dark ? ((byte)Math.Round(255 * 0.09), (byte)255) : ((byte)Math.Round(255 * 0.45), (byte)255);
-
-    private static Brush TabHighlightBrush(bool dark)
-    {
-        var (a, v) = TabHighlightSpec(dark);
-        var b = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1) };
-        b.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(a, v, v, v) });
-        b.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Color.FromArgb((byte)(a * 0.5), v, v, v) });
-        b.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(0, v, v, v) });
-        return b;
+        foreach (var line in Descendants(item).OfType<Border>().Where(b => b.Name == "BottomBorderLine"))
+            line.Visibility = Visibility.Collapsed;
     }
 
     private bool IsFirstTab(PageTabViewModel tab) => ViewModel.Tabs.Count > 0 && ReferenceEquals(ViewModel.Tabs[0], tab);
@@ -429,6 +391,7 @@ public sealed partial class MainWindow
                 if (ReferenceEquals(tab, old) || ReferenceEquals(tab, first)) ApplyTabColour(item, tab);
         }
         var firstItem = first is null ? null : PageTabs.ContainerFromItem(first) as TabViewItem;
+        SetUpTabScroll();
         FlushTabStripStart();
         foreach (var item in _tabItems.Keys)
         {
@@ -446,26 +409,22 @@ public sealed partial class MainWindow
         // for tests and diagnostics: the sheet's corners (top-left, top-right, bottom-right, bottom-left)
         var c = _sheet.CornerRadius;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PageTabs, FormattableString.Invariant($"sheetCorners={c.TopLeft},{c.TopRight},{c.BottomRight},{c.BottomLeft}"));
-        SetUpTabScroll();
         PlaceTabCovers();
         _tabsReady = true;
     }
 
-    private bool _stripFlushed;
-
     /// <summary>
-    /// WinUI's tab strip starts 6 DIP in from the tab view's left edge: a column with a 2 DIP minimum width before the tab list and a
-    /// 4 DIP header inside it (it carries a piece of the strip's bottom border line, which Kerno does not draw). The first tab is
-    /// brought to the sheet's left edge by shifting the list by the measured offset.
+    /// WinUI's tab strip starts several DIPs in from the tab view's left edge. The first tab is brought flush with the
+    /// sheet's left edge by measuring its live offset and shifting the tab list accordingly.
     /// </summary>
     private void FlushTabStripStart()
     {
-        // Changing the template's own parts (the column's minimum, the header's width) breaks the strip's measuring, so the tab list
-        // is moved left by exactly what precedes its first tab, measured: it overlaps only the empty 2 + 4 DIP in front of the tabs.
-        if (_stripFlushed || _tabList is null || ViewModel.Tabs.FirstOrDefault() is not { } first || PageTabs.ContainerFromItem(first) is not TabViewItem item
+        if (_tabList is null || ViewModel.Tabs.FirstOrDefault() is not { } first || PageTabs.ContainerFromItem(first) is not TabViewItem item
             || item.ActualWidth <= 0 || _sheet is null || RootGrid.FlowDirection != FlowDirection.LeftToRight) return;
+        // When the tab strip is horizontally scrolled, Tabs[0] shifts left inside ScrollContentPresenter; never fight the scroll offset with Margin.Left.
+        if (_tabScroller is { HorizontalOffset: > 0.5 }) return;
         var x = item.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
-        if (Math.Abs(x) <= 0.25) { _stripFlushed = true; return; }
+        if (Math.Abs(x) <= 0.25) return;
         var m = _tabList.Margin;
         _tabList.Margin = new Thickness(m.Left - x, m.Top, m.Right, m.Bottom);
     }

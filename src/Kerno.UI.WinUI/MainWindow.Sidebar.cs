@@ -68,11 +68,25 @@ public sealed partial class MainWindow
         SidebarSearchButton.Padding = rail ? new Thickness(0) : new Thickness(10, 0, 10, 0);
         SidebarSearchButton.Margin = rail ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 4);
 
-        // row of four ↔ column of four, both on the sidebar button's left line; the empty rows (or columns) of the other shape must not
-        // add their spacing, or the plate would be 12 DIP too tall (or too wide for the rail)
+        // row of four evenly spaced buttons ↔ vertical rail column of four; reset column/row definitions cleanly per mode
+        FooterIcons.ColumnDefinitions.Clear();
+        FooterIcons.RowDefinitions.Clear();
+        var buttons = FooterButtons();
+        if (rail)
+        {
+            FooterIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (var i = 0; i < buttons.Length; i++)
+                FooterIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+        else
+        {
+            FooterIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (var i = 0; i < buttons.Length; i++)
+                FooterIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        FooterIcons.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         FooterIcons.RowSpacing = rail ? 4 : 0;
         FooterIcons.ColumnSpacing = rail ? 0 : 4;
-        var buttons = FooterButtons();
         for (var i = 0; i < buttons.Length; i++)
         {
             Grid.SetRow(buttons[i], rail ? i : 0);

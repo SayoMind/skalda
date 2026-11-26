@@ -1152,5 +1152,14 @@
   "dbx.exported": "Экспортировано в {0} ({1}, {2})",
   "dbx.imported": "База данных «{0}» импортирована ({1}, {2})",
   "dbx.noDatabases": "В этом рабочем пространстве пока нет ни одной базы данных.",
-  "dbx.chooseDatabase": "Выберите базу данных для экспорта"
+  "dbx.chooseDatabase": "Выберите базу данных для экспорта",
+  "win.minimize": "Свернуть",
+  "win.maximize": "На весь экран",
+  "win.restore": "Восстановить",
+  "win.close": "Закрыть",
+  "page.appearance": "Оформление страницы",
+  "page.appearanceMenu": "Фон и обложка…",
+  "cover.sectionTitle": "Обложка страницы",
+  "cover.repositionAction": "Позиционировать обложку",
+  "cover.removeAction": "Убрать обложку"
 }

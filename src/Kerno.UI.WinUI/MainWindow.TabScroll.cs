@@ -1,20 +1,24 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 
 namespace Kerno.UI.WinUI;
 
 /// <summary>
-/// Scrolling the tab strip. WinUI puts one scroll button at each end of the tab list; the left one sat over the sidebar button and kept
-/// the first tab off the sheet's left edge. Kerno hides both and shows one compact pair, ◂ ▸, right after the last tab (before +), only
-/// while the tabs are wider than the strip; the pair fades in and out.
+/// Browser-style tab strip scrolling and adaptive compact headers:
+/// hides built-in arrow buttons and scrollbar track completely, scrolls horizontally via vertical/horizontal mouse wheel
+/// or trackpad gesture, and hides tab titles smoothly when narrowed down to the 68 DIP emoji + × minimum.
 /// </summary>
 public sealed partial class MainWindow
 {
     private ScrollViewer? _tabScroller;
-    private bool _tabScrollShown;
+    private ScrollContentPresenter? _tabScrollContent;
+    private const double MinTabWidth = 68;
+    private const double MaxTabWidth = 210;
+    private const double CompactTabTitleCutoff = 92;
 
-    /// <summary>Finds the tab list's scroll viewer, hides the template's own scroll buttons and follows the strip's extent.</summary>
+    /// <summary>Hooks the tab list's ScrollViewer for seamless wheel scrolling and compact width adaptation.</summary>
     private void SetUpTabScroll()
     {
         if (_tabScroller is not null) return;
@@ -22,52 +26,128 @@ public sealed partial class MainWindow
         if (_tabList is null) return;
         _tabScroller = Descendants(_tabList).OfType<ScrollViewer>().FirstOrDefault();
         if (_tabScroller is null) return;
-        foreach (var b in Descendants(_tabScroller).OfType<RepeatButton>().Where(b => b.Name is "ScrollDecreaseButton" or "ScrollIncreaseButton").ToList())
+
+        _tabScroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        _tabScrollContent = Descendants(_tabScroller).OfType<ScrollContentPresenter>().FirstOrDefault();
+
+        foreach (var b in Descendants(_tabScroller).OfType<RepeatButton>()
+            .Where(b => b.Name is "ScrollDecreaseButton" or "ScrollIncreaseButton")
+            .ToList())
         {
-            HideTemplateScrollButton(b);
-            b.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollButton(b));
+            HideTemplateScrollElement(b);
+            b.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollElement(b));
         }
-        _tabScroller.ViewChanged += (_, _) => UpdateTabScrollButtons();
-        _tabScroller.SizeChanged += (_, _) => UpdateTabScrollButtons();
-        _tabScroller.LayoutUpdated += (_, _) => UpdateTabScrollButtons();
-        UpdateTabScrollButtons();
-    }
-
-    private static void HideTemplateScrollButton(RepeatButton b)
-    {
-        if (b.Visibility != Visibility.Collapsed) b.Visibility = Visibility.Collapsed;
-    }
-
-    /// <summary>The pair shows while the tabs overflow; each arrow is enabled while there is something to scroll to on its side.</summary>
-    private void UpdateTabScrollButtons()
-    {
-        if (_tabScroller is null) return;
-        var overflow = _tabScroller.ScrollableWidth > 0.5;
-        TabScrollLeftButton.IsEnabled = _tabScroller.HorizontalOffset > 0.5;
-        TabScrollRightButton.IsEnabled = _tabScroller.HorizontalOffset < _tabScroller.ScrollableWidth - 0.5;
-        if (overflow == _tabScrollShown) return;
-        _tabScrollShown = overflow;
-        if (overflow)
+        foreach (var c in Descendants(_tabScroller).OfType<Border>()
+            .Where(b => b.Name is "ScrollDecreaseButtonContainer" or "ScrollIncreaseButtonContainer")
+            .ToList())
         {
-            TabScrollButtons.Opacity = 0;
-            TabScrollButtons.Visibility = Visibility.Visible;
-            Helpers.Motion.FadeTo(TabScrollButtons, true, Kerno.Core.Theming.MotionTokens.RevealTransition.EnterMs);
+            c.Width = 0;
+            c.MaxWidth = 0;
+            c.Padding = new Thickness(0);
+            c.Margin = new Thickness(0);
+            c.IsHitTestVisible = false;
+            HideTemplateScrollElement(c);
+            c.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollElement(c));
         }
-        else TabScrollButtons.Visibility = Visibility.Collapsed; // collapsed at once: + moves back next to the last tab
-        QueueTitleBarRegions(); // the pair takes clicks inside the caption strip
+
+        var wheelHandler = new PointerEventHandler(TabStrip_PointerWheelChanged);
+        _tabList.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
+        _tabScroller.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
+
+        PageTabs.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
+        _tabScroller.SizeChanged += (_, _) => { UpdateAllTabCompactHeaders(); QueueEnsureActiveTabInView(); };
+        if (_tabScrollContent is not null)
+            _tabScrollContent.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
+        if (Descendants(_tabScroller).OfType<ItemsPresenter>().FirstOrDefault() is { } presenter)
+            presenter.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
+        _tabList.SizeChanged += (_, _) => { UpdateAllTabCompactHeaders(); QueueTabGeometry(); QueueEnsureActiveTabInView(); };
+        ViewModel.Tabs.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateTabAdaptiveBounds);
+        UpdateTabAdaptiveBounds();
     }
 
-    /// <summary>One click scrolls by about one tab (160 DIP), smoothly.</summary>
-    private void ScrollTabs(int direction)
+    private static void HideTemplateScrollElement(FrameworkElement e)
     {
-        if (_tabScroller is null) return;
-        var target = Math.Clamp(_tabScroller.HorizontalOffset + direction * 160, 0, _tabScroller.ScrollableWidth);
+        if (e.Visibility != Visibility.Collapsed) e.Visibility = Visibility.Collapsed;
+    }
+
+    private void TabStrip_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        if (_tabScroller is null || _tabScroller.ScrollableWidth <= 0.5) return;
+        var props = e.GetCurrentPoint(_tabScroller).Properties;
+        var delta = props.MouseWheelDelta;
+        if (delta == 0) return;
+        var step = (props.IsHorizontalMouseWheel ? delta : -delta) * 0.75;
+        var target = Math.Clamp(_tabScroller.HorizontalOffset + step, 0, _tabScroller.ScrollableWidth);
         _tabScroller.ChangeView(target, null, null, disableAnimation: !Services.AnimationConfigService.IsEnabled);
+        e.Handled = true;
     }
 
-    private void TabScrollLeft_Click(object sender, RoutedEventArgs e) => ScrollTabs(-1);
-    private void TabScrollRight_Click(object sender, RoutedEventArgs e) => ScrollTabs(1);
+    internal void UpdateTabAdaptiveBounds()
+    {
+        var count = ViewModel.Tabs.Count;
+        var stripWidth = PageTabs.ActualWidth;
+        var targetMax = MaxTabWidth;
+        if (count > 0 && stripWidth > 0)
+        {
+            var reserved = Math.Max(220, TabStripActions.ActualWidth + TitleRightGrid.ActualWidth + 48);
+            var available = Math.Max(MinTabWidth, stripWidth - reserved);
+            targetMax = Math.Clamp(Math.Floor(available / count), MinTabWidth, MaxTabWidth);
+        }
 
-    /// <summary>For the UI tests: whether the tab strip overflows (and the ◂ ▸ pair is shown).</summary>
-    internal bool TabStripOverflows => _tabScrollShown;
+        foreach (var item in _tabItems.Keys)
+        {
+            if (Math.Abs(item.MaxWidth - targetMax) > 0.5)
+                item.MaxWidth = targetMax;
+            UpdateCompactTabHeader(item);
+        }
+        QueueEnsureActiveTabInView();
+    }
+
+    internal void QueueEnsureActiveTabInView()
+    {
+        if (_tabScroller is null || _windowClosed) return;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_windowClosed || _tabScroller is null || ViewModel.SelectedTab is not { } active
+                || PageTabs.ContainerFromItem(active) is not TabViewItem item || item.ActualWidth <= 0 || _tabScroller.ViewportWidth <= 0)
+                return;
+            try
+            {
+                UIElement viewport = _tabScrollContent ?? (UIElement)_tabScroller;
+                var viewportWidth = _tabScrollContent is { ActualWidth: > 0 } scp ? scp.ActualWidth : _tabScroller.ViewportWidth;
+                var r = item.TransformToVisual(viewport).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
+                var offset = _tabScroller.HorizontalOffset;
+                if (r.Right > viewportWidth - 0.5)
+                    offset = Math.Min(_tabScroller.ScrollableWidth, offset + (r.Right - viewportWidth) + 2);
+                else if (r.Left < 0.5)
+                    offset = Math.Max(0, offset + r.Left - 2);
+                if (Math.Abs(offset - _tabScroller.HorizontalOffset) > 0.5)
+                    _tabScroller.ChangeView(offset, null, null, disableAnimation: !Services.AnimationConfigService.IsEnabled);
+            }
+            catch (ArgumentException) { }
+        });
+    }
+
+    internal void UpdateAllTabCompactHeaders()
+    {
+        foreach (var item in _tabItems.Keys)
+            UpdateCompactTabHeader(item);
+    }
+
+    internal static void UpdateCompactTabHeader(TabViewItem item)
+    {
+        if (item.ActualWidth <= 0) return;
+        var compact = item.ActualWidth <= CompactTabTitleCutoff;
+        foreach (var tb in Descendants(item).OfType<TextBlock>())
+        {
+            if (tb.Name == "TabTitleText")
+            {
+                var target = compact ? Visibility.Collapsed : Visibility.Visible;
+                if (tb.Visibility != target) tb.Visibility = target;
+            }
+        }
+    }
+
+    /// <summary>For UI tests: whether the tab strip has horizontal scrollable overflow.</summary>
+    internal bool TabStripOverflows => _tabScroller is { ScrollableWidth: > 0.5 };
 }

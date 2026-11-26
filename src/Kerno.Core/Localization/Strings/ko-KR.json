@@ -1119,5 +1119,14 @@
   "dbx.exported": "{0}(으)로 내보냄({1}, {2})",
   "dbx.imported": "데이터베이스 \"{0}\" 가져옴({1}, {2})",
   "dbx.noDatabases": "이 작업 공간에는 아직 데이터베이스가 없습니다.",
-  "dbx.chooseDatabase": "내보낼 데이터베이스 선택"
+  "dbx.chooseDatabase": "내보낼 데이터베이스 선택",
+  "win.minimize": "최소화",
+  "win.maximize": "최대화",
+  "win.restore": "이전 크기로 복원",
+  "win.close": "닫기",
+  "page.appearance": "페이지 배경 및 표지",
+  "page.appearanceMenu": "배경 및 표지…",
+  "cover.sectionTitle": "페이지 표지",
+  "cover.repositionAction": "표지 위치 조정",
+  "cover.removeAction": "표지 제거"
 }

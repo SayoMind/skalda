@@ -26,6 +26,7 @@ public static class Toolbar
                 case "Shell": Shell(c); break;
                 case "ShellPill": ShellPill(c); break;
                 case "Plate": Plate(c); break;
+                case "Breadcrumb": BreadcrumbLink(c); break;
             }
         }));
 
@@ -98,6 +99,39 @@ public static class Toolbar
         c.Height = c.MinHeight = c.MaxHeight = ShellSize;
         c.MinWidth = ShellSize;
         c.Padding = new Thickness(10, 0, 10, 0);
+        return c;
+    }
+
+    /// <summary>A lightweight inline breadcrumb link: 26 DIP height, no frame, subtle fill on hover and press.</summary>
+    public static T BreadcrumbLink<T>(T c) where T : Control
+    {
+        c.MinWidth = 0;
+        c.MinHeight = 0;
+        c.Height = 26;
+        c.MaxWidth = 180;
+        c.Padding = new Thickness(6, 0, 6, 0);
+        c.CornerRadius = Radius;
+        c.BorderThickness = new Thickness(0);
+        c.VerticalAlignment = VerticalAlignment.Center;
+        c.VerticalContentAlignment = VerticalAlignment.Center;
+        c.HorizontalContentAlignment = HorizontalAlignment.Left;
+        c.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
+            c.Resources["HyperlinkButtonBorderBrush" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        c.Resources["HyperlinkButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        c.Resources["HyperlinkButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var (theme, dark) in new[] { ("Light", false), ("Dark", true) })
+        {
+            var d = c.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd
+                ? rd : (ResourceDictionary)(c.Resources.ThemeDictionaries[theme] = new ResourceDictionary());
+            d["HyperlinkButtonBackgroundPointerOver"] = PageSurface.ThemeBrush("SubtleFillColorSecondaryBrush", dark);
+            d["HyperlinkButtonBackgroundPressed"] = PageSurface.ThemeBrush("SubtleFillColorTertiaryBrush", dark);
+            d["HyperlinkButtonForeground"] = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark);
+            d["HyperlinkButtonForegroundPointerOver"] = PageSurface.ThemeBrush("TextFillColorPrimaryBrush", dark);
+            d["HyperlinkButtonForegroundPressed"] = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark);
+        }
+        CalmFocus(c);
+        HoverTransition(c);
         return c;
     }
 

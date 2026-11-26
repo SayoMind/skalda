@@ -254,16 +254,18 @@ public sealed partial class PageTabViewModel : ObservableObject
             Locked = m.Locked;
             IsFavorite = m.FavoriteKey is not null;
 
-            // Breadcrumbs: the ancestors only ("Parent /"). The page's own name is already on its tab and in its title, so a root
-            // page has no breadcrumbs at all.
+            // Breadcrumbs: the ancestors only ("Parent › Child"). The page's own name is already on its tab and in its title, so a root
+            // page has no breadcrumbs at all, and the last ancestor carries no trailing separator.
             Breadcrumbs.Clear();
             var path = ws.Blocks.GetPagePath(PageId);
-            foreach (var b in path.Where(b => b.Id != PageId))
+            var ancestors = path.Where(b => b.Id != PageId).ToList();
+            for (var idx = 0; idx < ancestors.Count; idx++)
             {
+                var b = ancestors[idx];
                 var bm = ws.Blocks.GetPageMeta(b.Id) ?? PageMeta.Default;
                 Breadcrumbs.Add(new BreadcrumbItem(b.Id, bm.Title.Length == 0 ? L.T("common.untitled") : bm.Title,
                     bm.Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal) ? i : b.Type == BlockTypes.Database ? "🗃️" : "📄",
-                    true));
+                    idx < ancestors.Count - 1));
             }
             OnPropertyChanged(nameof(HasBreadcrumbs));
             HeadingSpacing = m.HeadingSpacing;

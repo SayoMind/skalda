@@ -12,27 +12,26 @@ using Windows.UI;
 namespace Kerno.UI.WinUI.Views;
 
 /// <summary>
-/// The cover picker (Notion style): tabs for gradients, solid colors, patterns and an uploaded image with its vertical
-/// position. A click applies the cover at once; the slider previews while dragging and saves on release.
+/// Cover section inside the unified Page Appearance menu: tabs for gradients, solid colors, patterns and uploaded images, plus
+/// contextual reposition slider and remove button when a cover is active.
 /// </summary>
 internal static class CoverPicker
 {
-    public static Flyout Build(PageTabViewModel tab)
+    public static StackPanel BuildSection(PageTabViewModel tab, Action closeFlyout)
     {
-        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
-        flyout.Opened += (_, _) => { if (flyout.Content is FrameworkElement fe) Helpers.Motion.Pop(fe); };
-        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 200 };
+        var dark = PageSurface.IsDark;
+        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 136 };
         var bar = new SelectorBar();
         AutomationProperties.SetAutomationId(bar, "CoverPickerTabs");
         var pages = new (string Key, Func<UIElement> Build)[]
         {
             ("cover.gradients", () => Grid(Enumerable.Range(0, PageTabViewModel.GradientCount).Select(i =>
-                Swatch(Bind.CoverBrush($"gradient:{i}"), $"{L.T("cover.gradients")} {i + 1}", "CoverGradient", () => Apply(tab, flyout, $"gradient:{i}"))))),
+                Swatch(Bind.CoverBrush($"gradient:{i}"), $"{L.T("cover.gradients")} {i + 1}", "CoverGradient", () => Apply(tab, closeFlyout, $"gradient:{i}"))))),
             ("cover.colors", () => Grid(PageTabViewModel.CoverColors.Select(hex =>
-                Swatch(Bind.CoverBrush("color:" + hex), hex, "CoverColor", () => Apply(tab, flyout, "color:" + hex))))),
+                Swatch(Bind.CoverBrush("color:" + hex), hex, "CoverColor", () => Apply(tab, closeFlyout, "color:" + hex))))),
             ("cover.patterns", () => Grid(PageTabViewModel.CoverPatterns.Select(p =>
-                Swatch(Bind.PatternBrush(p), L.T("cover.pattern." + p), "CoverPattern", () => Apply(tab, flyout, "pattern:" + p))))),
-            ("cover.upload", () => UploadPage(tab, flyout)),
+                Swatch(Bind.PatternBrush(p), L.T("cover.pattern." + p), "CoverPattern", () => Apply(tab, closeFlyout, "pattern:" + p))))),
+            ("cover.upload", () => UploadPage(tab, closeFlyout)),
         };
         foreach (var (key, _) in pages)
         {
@@ -48,21 +47,69 @@ internal static class CoverPicker
         };
         bar.SelectedItem = bar.Items[tab.HasImageCover ? 3 : 0];
 
-        var panel = new StackPanel { Spacing = 8, Width = 420, Children = { bar, host } };
-        AutomationProperties.SetAutomationId(panel, "CoverPicker");
-        flyout.Content = panel;
-        return flyout;
+        var section = new StackPanel { Spacing = 8 };
+        AutomationProperties.SetAutomationId(section, "CoverPicker");
+        section.Children.Add(new TextBlock
+        {
+            Text = L.T("cover.sectionTitle"),
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = PageSurface.ThemeBrush("TextFillColorPrimaryBrush", dark),
+        });
+        section.Children.Add(bar);
+        section.Children.Add(host);
+
+        if (tab.HasCover)
+        {
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            StackPanel? repositionHost = null;
+
+            if (tab.HasImageCover)
+            {
+                repositionHost = BuildRepositionSlider(tab, dark);
+                repositionHost.Visibility = Visibility.Collapsed;
+                var repoBtn = Toolbar.Subtle(new Button
+                {
+                    Content = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 6,
+                        Children = { Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", 14), new TextBlock { Text = L.T("cover.repositionAction") } },
+                    },
+                });
+                AutomationProperties.SetAutomationId(repoBtn, "RepositionCoverButton");
+                repoBtn.Click += (_, _) => repositionHost.Visibility = repositionHost.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+                actions.Children.Add(repoBtn);
+            }
+
+            var removeBtn = Toolbar.Subtle(new Button
+            {
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    Children = { Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", 14), new TextBlock { Text = L.T("cover.removeAction") } },
+                },
+            });
+            AutomationProperties.SetAutomationId(removeBtn, "RemoveCoverButton");
+            removeBtn.Click += (_, _) => { tab.RemoveCoverCommand.Execute(null); closeFlyout(); };
+            actions.Children.Add(removeBtn);
+
+            section.Children.Add(actions);
+            if (repositionHost is not null) section.Children.Add(repositionHost);
+        }
+
+        return section;
     }
 
-    private static void Apply(PageTabViewModel tab, Flyout flyout, string value)
+    private static void Apply(PageTabViewModel tab, Action closeFlyout, string value)
     {
         tab.SetCoverCommand.Execute(value);
-        flyout.Hide();
+        closeFlyout();
     }
 
     private static VariableSizedWrapGrid Grid(IEnumerable<UIElement> items)
     {
-        var g = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, ItemWidth = 100, ItemHeight = 64 };
+        var g = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, ItemWidth = 88, ItemHeight = 60 };
         foreach (var i in items) g.Children.Add(i);
         return g;
     }
@@ -71,9 +118,9 @@ internal static class CoverPicker
     {
         var b = new Button
         {
-            Width = 92, Height = 56, Padding = new Thickness(0), CornerRadius = new CornerRadius(6),
-            Content = new Border { Background = brush, CornerRadius = new CornerRadius(5), Width = 90, Height = 54 },
-            BorderThickness = new Thickness(1), BorderBrush = DbUi.CardStroke,
+            Width = 82, Height = 52, Padding = new Thickness(0), CornerRadius = new CornerRadius(6),
+            Content = new Border { Background = brush, CornerRadius = new CornerRadius(5), Width = 80, Height = 50 },
+            BorderThickness = new Thickness(1), BorderBrush = PageSurface.ThemeBrush("CardStrokeColorDefaultBrush", PageSurface.IsDark),
         };
         AutomationProperties.SetName(b, name);
         AutomationProperties.SetAutomationId(b, id);
@@ -82,27 +129,56 @@ internal static class CoverPicker
         return b;
     }
 
-    private static UIElement UploadPage(PageTabViewModel tab, Flyout flyout)
+    private static UIElement UploadPage(PageTabViewModel tab, Action closeFlyout)
     {
-        var upload = DbUi.Button(L.T("cover.uploadImage"), (_, _) => { flyout.Hide(); tab.UploadCoverCommand.Execute(null); }, id: "CoverUploadButton", subtle: false);
+        var upload = DbUi.Button(L.T("cover.uploadImage"), (_, _) => { closeFlyout(); tab.UploadCoverCommand.Execute(null); }, id: "CoverUploadButton", subtle: false);
         upload.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        var panel = new StackPanel { Spacing = 10, Children = { upload, new TextBlock { Text = L.T("cover.uploadDesc"), TextWrapping = TextWrapping.Wrap, Foreground = DbUi.Secondary, FontSize = 12 } } };
-        if (tab.HasImageCover)
+        return new StackPanel
         {
-            var slider = new Slider
+            Spacing = 8,
+            Children =
             {
-                Header = L.T("cover.reposition"), Minimum = 0, Maximum = 100, StepFrequency = 1, Value = Math.Round(tab.CoverOffset * 100),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-            };
-            AutomationProperties.SetAutomationId(slider, "CoverPositionSlider");
-            slider.ValueChanged += (_, e) => tab.SetCoverOffset(e.NewValue / 100, commit: false);
-            slider.PointerCaptureLost += (_, _) => tab.SetCoverOffset(slider.Value / 100, commit: true);
-            slider.KeyUp += (_, _) => tab.SetCoverOffset(slider.Value / 100, commit: true);
-            panel.Children.Add(slider);
-            panel.Children.Add(new TextBlock { Text = L.T("cover.repositionDesc"), TextWrapping = TextWrapping.Wrap, Foreground = DbUi.Secondary, FontSize = 12 });
-        }
-        if (tab.HasCover)
-            panel.Children.Add(DbUi.Button(L.T("cover.remove"), (_, _) => { tab.RemoveCoverCommand.Execute(null); flyout.Hide(); }, id: "CoverRemoveButton", subtle: false));
-        return panel;
+                upload,
+                new TextBlock
+                {
+                    Text = L.T("cover.uploadDesc"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", PageSurface.IsDark),
+                    FontSize = 12,
+                },
+            },
+        };
+    }
+
+    private static StackPanel BuildRepositionSlider(PageTabViewModel tab, bool dark)
+    {
+        var slider = new Slider
+        {
+            Header = L.T("cover.reposition"),
+            Minimum = 0,
+            Maximum = 100,
+            StepFrequency = 1,
+            Value = Math.Round(tab.CoverOffset * 100),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationProperties.SetAutomationId(slider, "CoverOffsetSlider");
+        slider.ValueChanged += (_, e) => tab.SetCoverOffset(e.NewValue / 100, commit: false);
+        slider.PointerCaptureLost += (_, _) => tab.SetCoverOffset(slider.Value / 100, commit: true);
+        slider.KeyUp += (_, _) => tab.SetCoverOffset(slider.Value / 100, commit: true);
+        return new StackPanel
+        {
+            Spacing = 6,
+            Children =
+            {
+                slider,
+                new TextBlock
+                {
+                    Text = L.T("cover.repositionDesc"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark),
+                    FontSize = 12,
+                },
+            },
+        };
     }
 }

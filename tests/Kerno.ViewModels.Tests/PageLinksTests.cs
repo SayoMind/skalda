@@ -228,7 +228,13 @@ public class PageLinksTests
         var tab = c.Main.SelectedTab!;
         Assert.Equal(child, tab.PageId);
         var crumb = Assert.Single(tab.Breadcrumbs);
-        Assert.Equal((c.Source, "Notes", true), (crumb.PageId, crumb.Title, crumb.ShowSeparator));
+        Assert.Equal((c.Source, "Notes", false), (crumb.PageId, crumb.Title, crumb.ShowSeparator));
+        var grandchild = c.Main.CreatePage(child);
+        c.Main.OpenPage(grandchild);
+        var deep = c.Main.SelectedTab!;
+        Assert.Equal(2, deep.Breadcrumbs.Count);
+        Assert.True(deep.Breadcrumbs[0].ShowSeparator);
+        Assert.False(deep.Breadcrumbs[1].ShowSeparator);
     }
 
     [Fact]

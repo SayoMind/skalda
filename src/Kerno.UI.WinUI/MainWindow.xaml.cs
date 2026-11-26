@@ -168,6 +168,7 @@ public sealed partial class MainWindow : Window
         App.ApplyWinUiLanguage(L.Service.LanguageTag);
         Loc.Refresh();
         UpdateSidebarToggleTip();
+        UpdateCaptionTooltips();
         ApplyFlowDirection();
         foreach (var item in Descendants(PageTabs).OfType<TabViewItem>()) LocalizeTabChrome(item);
     }
@@ -178,7 +179,22 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void TabItem_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is TabViewItem item) DispatcherQueue.TryEnqueue(() => { LocalizeTabChrome(item); HookTabColour(item); });
+        if (sender is TabViewItem item)
+        {
+            item.SizeChanged -= TabItem_SizeChanged;
+            item.SizeChanged += TabItem_SizeChanged;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                LocalizeTabChrome(item);
+                HookTabColour(item);
+                UpdateTabAdaptiveBounds();
+            });
+        }
+    }
+
+    private void TabItem_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is TabViewItem item) UpdateCompactTabHeader(item);
     }
 
     private void PageTabs_Loaded(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => { SetUpWorkAreaSheet(); ApplySheetColour(); });
@@ -354,6 +370,8 @@ public sealed partial class MainWindow : Window
     /// <summary>Reports the window's normal bounds and maximized state to the session (written 600 ms after the last change).</summary>
     private void AppWindow_Changed(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
     {
+        if (args.DidPresenterChange && !_windowClosed)
+            UpdateMaximizeGlyph();
         if (_simulated is not null || _windowClosed || !(args.DidPositionChange || args.DidSizeChange || args.DidPresenterChange)) return;
         if (sender.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter p || p.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized) return;
         var maximized = p.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized;
@@ -400,13 +418,8 @@ public sealed partial class MainWindow : Window
 
     private void UpdateCaptionButtons()
     {
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        var tb = AppWindow.TitleBar;
-        tb.ButtonBackgroundColor = Colors.Transparent;
-        tb.ButtonInactiveBackgroundColor = Colors.Transparent;
-        tb.ButtonForegroundColor = dark ? Colors.White : Colors.Black;
-        tb.ButtonHoverBackgroundColor = dark ? Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x20, 0, 0, 0);
-        tb.ButtonHoverForegroundColor = tb.ButtonForegroundColor;
+        ConfigureCloseButtonPalette();
+        UpdateCaptionButtonVisualStates();
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ViewModel.Settings.Open();
@@ -476,6 +489,8 @@ public sealed partial class MainWindow : Window
                 if (_windowClosed || !ReferenceEquals(ViewModel.SelectedTab, active)) return;
                 if (PageTabs.ContainerFromItem(active) is TabViewItem item)
                 {
+                    item.StartBringIntoView();
+                    QueueEnsureActiveTabInView();
                     EnsureSelectedPathHooked(item);
                     if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
                     ApplyTabCover(item, active);

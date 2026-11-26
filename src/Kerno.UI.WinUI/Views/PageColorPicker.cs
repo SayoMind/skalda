@@ -12,36 +12,51 @@ using Windows.UI;
 namespace Kerno.UI.WinUI.Views;
 
 /// <summary>
-/// "Page background": the theme's own colour, eleven calm presets (warm paper, sand, peach, dusty rose, lavender, sky,
-/// ocean, mint, sage, lemon, graphite) shown as they will look in the current theme, any colour (a compact colour
-/// picker with HEX input), and "Reset to default". The choice is saved with the page and tints its tabs.
+/// Unified page appearance menu (background swatches, custom OKLCH hex color, reset, and full cover picker/controls).
+/// Opens from the top-bar palette button, the page options menu, or "Add cover" in the header.
 /// </summary>
 internal static class PageColorPicker
 {
-    public static Flyout Create(Func<PageTabViewModel?> tab)
+    public static Flyout Create(Func<PageTabViewModel?> tab, Func<bool>? focusCover = null)
     {
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
-        flyout.Opening += (_, _) => { if (tab() is { } t) flyout.Content = Build(t, flyout); };
-        flyout.Opened += (_, _) => { if (flyout.Content is FrameworkElement fe) Motion.Pop(fe); };
+        ScrollViewer? scroller = null;
+        FrameworkElement? coverSection = null;
+        flyout.Opening += (_, _) =>
+        {
+            if (tab() is { } t)
+                flyout.Content = Build(t, flyout, out scroller, out coverSection);
+        };
+        flyout.Opened += (_, _) =>
+        {
+            if (flyout.Content is FrameworkElement fe) Motion.Pop(fe);
+            if (focusCover?.Invoke() == true && scroller is not null && coverSection is not null)
+                coverSection.StartBringIntoView();
+        };
         return flyout;
     }
 
-    private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
+    private static Brush Res(string key, bool dark) => PageSurface.ThemeBrush(key, dark);
     private static Color ToColor(Rgb c) => Color.FromArgb(255, c.R, c.G, c.B);
 
-    private static FrameworkElement Build(PageTabViewModel tab, Flyout flyout)
+    private static FrameworkElement Build(PageTabViewModel tab, Flyout flyout, out ScrollViewer scroller, out FrameworkElement coverSection)
     {
         var dark = tab.Main.IsDarkTheme;
-        var root = new StackPanel { Spacing = 10, Width = 300 };
+        var root = new StackPanel { Spacing = 10, Width = 368 };
         AutomationProperties.SetAutomationId(root, "PageColorPicker");
-        root.Children.Add(new TextBlock { Text = L.T("pagecolor.title"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        root.Children.Add(new TextBlock
+        {
+            Text = L.T("pagecolor.title"),
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = Res("TextFillColorPrimaryBrush", dark),
+        });
 
         var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 46, ItemHeight = 46, MaximumRowsOrColumns = 6 };
-        grid.Children.Add(Swatch(tab, flyout, PageColors.Default, (Brush)Application.Current.Resources["KernoPageBackground"], tab.Background is null));
+        grid.Children.Add(Swatch(tab, flyout, PageColors.Default, Res("KernoPageBackground", dark), tab.Background is null, dark));
         foreach (var preset in PageColors.Presets)
         {
             var palette = PageColors.Adapt(preset.Key, dark)!;
-            grid.Children.Add(Swatch(tab, flyout, preset.Key, new SolidColorBrush(ToColor(palette.Background)), tab.Background == preset.Key));
+            grid.Children.Add(Swatch(tab, flyout, preset.Key, new SolidColorBrush(ToColor(palette.Background)), tab.Background == preset.Key, dark));
         }
         root.Children.Add(grid);
 
@@ -72,15 +87,41 @@ internal static class PageColorPicker
         reset.IsEnabled = tab.Background is not null;
         reset.Click += (_, _) => { tab.SetBackgroundCommand.Execute(PageColors.Default); flyout.Hide(); };
         root.Children.Add(reset);
-        root.Children.Add(new TextBlock { Text = L.T("pagecolor.hint"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Res("TextFillColorSecondaryBrush") });
-        return root;
+        root.Children.Add(new TextBlock { Text = L.T("pagecolor.hint"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Res("TextFillColorSecondaryBrush", dark) });
+
+        root.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(0, 4, 0, 4),
+            Background = Res("DividerStrokeColorDefaultBrush", dark),
+        });
+
+        var cover = CoverPicker.BuildSection(tab, flyout.Hide);
+        coverSection = cover;
+        root.Children.Add(cover);
+
+        scroller = new ScrollViewer
+        {
+            MaxHeight = 520,
+            HorizontalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(0, 0, 4, 0),
+            Content = root,
+        };
+        return scroller;
     }
 
-    private static Button Swatch(PageTabViewModel tab, Flyout flyout, string key, Brush fill, bool selected)
+    private static Button Swatch(PageTabViewModel tab, Flyout flyout, string key, Brush fill, bool selected, bool dark)
     {
         var name = L.T("pagecolor." + key);
         var circle = new Grid { Width = 32, Height = 32 };
-        circle.Children.Add(new Border { CornerRadius = new CornerRadius(16), Background = fill, BorderBrush = Res(selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(selected ? 2 : 1) });
+        circle.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(16),
+            Background = fill,
+            BorderBrush = Res(selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush", dark),
+            BorderThickness = new Thickness(selected ? 2 : 1),
+        });
         if (selected) circle.Children.Add(Kerno.UI.WinUI.Helpers.Icons.FromGlyph("", 12));
         var b = new Button
         {

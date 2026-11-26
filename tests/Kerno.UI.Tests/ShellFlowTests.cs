@@ -150,18 +150,19 @@ public class ShellFlowTests
     {
         using var s = new AppSession();
         CreatePage(s, "Decorated");
-        Assert.Null(s.Find("ChangeCoverButton"));
+        Assert.Equal("plate=quiet", s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault);
         Assert.Null(s.Find("PageIconButton"));
 
-        s.ById("AddCoverButton").AsButton().Invoke(); // opens the cover picker
+        s.ById("AddCoverButton").AsButton().Invoke(); // opens the unified appearance picker scrolled to cover
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.Find("ChangeCoverButton") is not null), "cover appears");
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "cover appears");
         s.ById("AddIconButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("PageIconButton") is not null), "icon appears");
         Assert.True(AppSession.WaitUntil(() => s.Find("AddIconButton") is null && s.Find("AddCoverButton") is null));
 
-        s.ById("RemoveCoverButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.Find("ChangeCoverButton") is null), "cover removed");
+        s.ById("PageColorButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("RemoveCoverButton")))!.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=quiet"), "cover removed");
     }
 
     [Fact]

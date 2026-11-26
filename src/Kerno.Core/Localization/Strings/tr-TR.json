@@ -1130,5 +1130,14 @@
   "dbx.exported": "{0} konumuna aktarıldı ({1}, {2})",
   "dbx.imported": "\"{0}\" veritabanı içe aktarıldı ({1}, {2})",
   "dbx.noDatabases": "Bu çalışma alanında henüz veritabanı yok.",
-  "dbx.chooseDatabase": "Dışa aktarılacak veritabanını seçin"
+  "dbx.chooseDatabase": "Dışa aktarılacak veritabanını seçin",
+  "win.minimize": "Küçült",
+  "win.maximize": "Ekranı kapla",
+  "win.restore": "Önceki boyut",
+  "win.close": "Kapat",
+  "page.appearance": "Sayfa arka planı ve kapak",
+  "page.appearanceMenu": "Arka plan ve kapak…",
+  "cover.sectionTitle": "Sayfa kapağı",
+  "cover.repositionAction": "Kapağı konumlandır",
+  "cover.removeAction": "Kapağı kaldır"
 }

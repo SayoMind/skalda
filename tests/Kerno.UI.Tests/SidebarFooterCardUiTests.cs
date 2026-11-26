@@ -43,11 +43,15 @@ public class SidebarFooterCardUiTests
         var firstNode = s.Tree().FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem));
         Assert.NotNull(firstNode);
         Assert.True(Math.Abs(firstNode!.BoundingRectangle.Left - card.Left) <= 1.5 * k, $"tree {firstNode.BoundingRectangle.Left} vs plate {card.Left}");
-        // padding 3 DIP + 1 DIP stroke around the 36 DIP buttons (the sidebar's one plate size: 44 DIP)
-        Assert.True(Math.Abs((buttons[0].Left - card.Left) / k - 4) <= 1.5, $"left inset {(buttons[0].Left - card.Left) / k:0.#} DIP");
+        // open: buttons sit evenly distributed across the full-width plate inside 4 DIP outer inset
+        Assert.True(buttons[0].Left - card.Left >= 4 * k - 1, $"left inset {(buttons[0].Left - card.Left) / k:0.#} DIP");
         Assert.True(Math.Abs((buttons[0].Top - card.Top) / k - 4) <= 1.5, $"top inset {(buttons[0].Top - card.Top) / k:0.#} DIP");
         Assert.True(Math.Abs(card.Height / k - 44) <= 1.5, $"open: a row plate 44 DIP high ({card.Height / k:0.#})");
         Assert.True(buttons.All(b => Math.Abs(b.Top - buttons[0].Top) <= 1), "open: one row");
+        var g0 = buttons[1].Left - buttons[0].Right;
+        var g1 = buttons[2].Left - buttons[1].Right;
+        var g2 = buttons[3].Left - buttons[2].Right;
+        Assert.True(Math.Abs(g0 - g1) <= 2 * k && Math.Abs(g1 - g2) <= 2 * k, $"even open distribution ({g0:0}, {g1:0}, {g2:0})");
 
         // closed: the rail's column plate, centred on the rail's axis like the sidebar button's plate, same padding
         s.ById("SidebarToggleButton").AsButton().Invoke();

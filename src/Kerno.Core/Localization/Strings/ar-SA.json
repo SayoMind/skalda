@@ -1174,5 +1174,14 @@
   "dbx.exported": "تم التصدير إلى {0} ({1}، {2})",
   "dbx.imported": "تم استيراد قاعدة البيانات \"{0}\" ({1}، {2})",
   "dbx.noDatabases": "لا توجد قواعد بيانات في مساحة العمل هذه بعد.",
-  "dbx.chooseDatabase": "اختر قاعدة البيانات للتصدير"
+  "dbx.chooseDatabase": "اختر قاعدة البيانات للتصدير",
+  "win.minimize": "تصغير",
+  "win.maximize": "تكبير",
+  "win.restore": "استعادة",
+  "win.close": "إغلاق",
+  "page.appearance": "خلفية الصفحة والغلاف",
+  "page.appearanceMenu": "الخلفية والغلاف…",
+  "cover.sectionTitle": "غلاف الصفحة",
+  "cover.repositionAction": "إعادة تموضع الغلاف",
+  "cover.removeAction": "إزالة الغلاف"
 }

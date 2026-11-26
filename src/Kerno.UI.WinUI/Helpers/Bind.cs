@@ -150,12 +150,13 @@ public static class Bind
         _ => new CornerRadius(4),
     };
 
-    /// <summary>A little room above and below a plate; rows inside it touch.</summary>
+    /// <summary>Balanced section spacing (8–10 DIP between expanded groups, 2 DIP between standalone root rows, touching inside a branch).</summary>
     public static Thickness GroupMargin(TreeGroupPosition p) => p switch
     {
-        TreeGroupPosition.Top => new Thickness(0, 2, 0, 0),
-        TreeGroupPosition.Bottom => new Thickness(0, 0, 0, 4),
-        _ => new Thickness(0),
+        TreeGroupPosition.Top => new Thickness(0, 5, 0, 0),
+        TreeGroupPosition.Bottom => new Thickness(0, 0, 0, 5),
+        TreeGroupPosition.Middle => new Thickness(0),
+        _ => new Thickness(0, 1, 0, 1),
     };
 
     /// <summary>The sidebar toggle: a window outline with the side panel on the left, filled while the sidebar is open.</summary>

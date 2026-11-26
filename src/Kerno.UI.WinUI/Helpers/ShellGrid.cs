@@ -5,20 +5,24 @@ using Windows.UI;
 namespace Kerno.UI.WinUI.Helpers;
 
 /// <summary>
-/// The right-hand icon grid of the window. Its column is one Windows 11 caption button (Minimize / Maximize / Close: 46 DIP at
-/// 100 %, read from the system as a third of <c>AppWindow.TitleBar.RightInset</c>). Columns are counted from the window's right
-/// edge: 0 = Close, 1 = Maximize, 2 = Minimize, 3 = Redo, 4 = Undo. The page actions below line up on the same columns
-/// (⋯ under Maximize, History under Minimize, Comments under Redo, Palette under Undo), so both rows share one vertical grid.
+/// The right-hand icon grid of the window. Every chrome and page-action button uses a uniform 36×36 DIP square slot with 4 DIP
+/// spacing so the page action row below aligns flush with the window's Close (×) button edge above.
 /// </summary>
 public static class ShellGrid
 {
-    /// <summary>The standard caption button width (DIP) used until the system reports its own.</summary>
-    public const double DefaultSlot = 46;
+    /// <summary>The uniform button width (DIP) used across window controls and page actions.</summary>
+    public const double DefaultSlot = 36;
 
-    /// <summary>The width of one grid column (DIP, before the 8K/16K root zoom).</summary>
+    /// <summary>Uniform spacing (DIP) between adjacent shell buttons.</summary>
+    public const double ColumnSpacing = 4;
+
+    /// <summary>The width of one grid column (DIP).</summary>
     public static double Slot { get; private set; } = DefaultSlot;
 
-    /// <summary>Raised when <see cref="Slot"/> changes (DPI change, another monitor).</summary>
+    /// <summary>Distance in DIPs from the right edge of the window Close button to the right edge of the window.</summary>
+    public static double TrailingEdgeOffset { get; private set; } = 8;
+
+    /// <summary>Raised when <see cref="Slot"/> or <see cref="TrailingEdgeOffset"/> changes.</summary>
     public static event EventHandler? Changed;
 
     internal static void SetSlot(double slot)
@@ -28,11 +32,18 @@ public static class ShellGrid
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
+    internal static void SetTrailingEdgeOffset(double offset)
+    {
+        if (offset < 0 || offset > 64 || Math.Abs(offset - TrailingEdgeOffset) < 0.25) return;
+        TrailingEdgeOffset = offset;
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
     /// <summary>
-    /// Right padding for a row whose right edge is <paramref name="gapToWindowEdge"/> DIPs from the window's right edge, so that its
-    /// last slot ends at the right edge of grid column <paramref name="column"/> (0 = Close).
+    /// Right padding for a row whose right edge is <paramref name="gapToWindowEdge"/> DIPs from the window's right edge,
+    /// keeping its last button flush with the Close button's right edge.
     /// </summary>
-    public static double RightPadding(double gapToWindowEdge, int column) => Math.Max(0, column * Slot - gapToWindowEdge);
+    public static double RightPadding(double gapToWindowEdge) => Math.Max(0, TrailingEdgeOffset - gapToWindowEdge);
 }
 
 /// <summary>

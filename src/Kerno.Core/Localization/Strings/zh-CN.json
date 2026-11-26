@@ -1119,5 +1119,14 @@
   "dbx.exported": "已导出到 {0}（{1}，{2}）",
   "dbx.imported": "已导入数据库“{0}”（{1}，{2}）",
   "dbx.noDatabases": "此工作区中还没有数据库。",
-  "dbx.chooseDatabase": "选择要导出的数据库"
+  "dbx.chooseDatabase": "选择要导出的数据库",
+  "win.minimize": "最小化",
+  "win.maximize": "最大化",
+  "win.restore": "还原",
+  "win.close": "关闭",
+  "page.appearance": "页面背景与封面",
+  "page.appearanceMenu": "背景与封面…",
+  "cover.sectionTitle": "页面封面",
+  "cover.repositionAction": "调整封面位置",
+  "cover.removeAction": "移除封面"
 }

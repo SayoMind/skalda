@@ -88,40 +88,63 @@ public class AlphaPolishUiTests
     {
         using var s = new AppSession();
         Thread.Sleep(1200);
+        var k = Scale(s);
         var client = ClientRect(s.Hwnd);
         var undo = CentreX(R(s, "UndoButton"));
         var redo = CentreX(R(s, "RedoButton"));
-        var slot = redo - undo; // one caption button (46 DIP at 100 %)
-        Assert.True(slot / Scale(s) is > 40 and < 52, $"Undo and Redo are one caption button apart ({slot / Scale(s):0.#} DIP)");
-        // Redo's slot ends where the caption buttons begin: Redo's centre is 3.5 slots from the window's right edge
-        Assert.True(Math.Abs(client.Right - redo - 3.5 * slot) <= 2, $"Redo on the grid ({client.Right - redo:0.#} px from the edge)");
-        // the page actions below sit on the same columns: Palette one column left of Undo, Comments under Undo, History under Redo,
-        // Save under Minimize, ⋯ under Maximize
+        var min = CentreX(R(s, "WindowMinimizeButton"));
+        var max = CentreX(R(s, "WindowMaximizeButton"));
+        var closeRect = R(s, "WindowCloseButton");
+        var close = CentreX(closeRect);
+
+        // Unified 36 DIP button + 4 DIP spacing => 40 DIP column pitch across all five top-right slots.
+        var pitch = redo - undo;
+        Assert.True(Math.Abs(pitch / k - 40) <= 1.5, $"Undo and Redo share the 40 DIP pitch ({pitch / k:0.#} DIP)");
+        Assert.True(Math.Abs((min - redo) / k - 40) <= 1.5 && Math.Abs((max - min) / k - 40) <= 1.5 && Math.Abs((close - max) / k - 40) <= 1.5,
+            "All five top-right slots (Undo, Redo, Min, Max, Close) follow one uniform 40 DIP grid");
+        Assert.True(Math.Abs((client.Right - closeRect.Right) / k - 8) <= 2, $"Close sits 8 DIP from window edge ({(client.Right - closeRect.Right) / k:0.#})");
+
+        // All three custom window buttons match the 36×36 DIP Shell grid geometry.
+        foreach (var id in new[] { "WindowMinimizeButton", "WindowMaximizeButton", "WindowCloseButton", "UndoButton", "RedoButton" })
+        {
+            var r = R(s, id);
+            Assert.True(Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5, $"{id} is 36×36 DIP ({r.Width / k:0.#}×{r.Height / k:0.#})");
+        }
+
+        // Below: Page actions end strictly flush with WindowCloseButton (×) and share vertical columns.
         var palette = CentreX(R(s, "PageColorButton"));
         var comments = CentreX(R(s, "PageCommentsButton"));
         var history = CentreX(R(s, "PageHistoryButton"));
         var save = CentreX(R(s, "SaveButton"));
-        var more = CentreX(R(s, "PageMenuButton"));
-        Assert.True(Math.Abs(palette - (undo - slot)) <= 2, $"Palette {palette} one column left of Undo {undo}");
-        Assert.True(Math.Abs(comments - undo) <= 2, $"Comments {comments} under Undo {undo}");
-        Assert.True(Math.Abs(history - redo) <= 2, $"History {history} under Redo {redo}");
-        Assert.True(Math.Abs(save - (redo + slot)) <= 2, $"Save {save} between History and ⋯");
-        Assert.True(Math.Abs(more - (redo + 2 * slot)) <= 2, $"⋯ {more} on the next column");
+        var moreRect = R(s, "PageMenuButton");
+        var more = CentreX(moreRect);
+        Assert.True(Math.Abs(moreRect.Right - closeRect.Right) <= 2 * k, $"⋯ right edge {moreRect.Right} aligns strictly with × {closeRect.Right}");
+        Assert.True(Math.Abs(palette - undo) <= 2 * k, $"Palette {palette} aligns under Undo {undo}");
+        Assert.True(Math.Abs(comments - redo) <= 2 * k, $"Comments {comments} aligns under Redo {redo}");
+        Assert.True(Math.Abs(history - min) <= 2 * k, $"History {history} aligns under Minimize {min}");
+        Assert.True(Math.Abs(save - max) <= 2 * k, $"Save {save} aligns under Maximize {max}");
+        Assert.True(Math.Abs(more - close) <= 2 * k, $"⋯ {more} aligns under Close {close}");
     }
 
     [Fact]
-    public void FooterButtons_KeepTheSidebarButtonsLeftLine_OpenAndClosed()
+    public void FooterButtons_DistributeEvenlyOpen_AndAlignOnTheRailClosed()
     {
         using var s = new AppSession();
         Thread.Sleep(800);
         var k = Scale(s);
         string[] ids = ["ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"];
         var toggle = R(s, "SidebarTogglePlate");
+        var card = R(s, "SidebarFooterCard");
         var open = ids.Select(id => R(s, id)).ToArray();
         var inset = 4 * k; // the plate's 1 DIP stroke + 3 DIP padding
         Assert.True(open.All(r => Math.Abs(r.Top - open[0].Top) <= 1), "open: one row of four");
-        Assert.True(Math.Abs(R(s, "SidebarFooterCard").Left - toggle.Left) <= 1.5 * k, "open: the plate starts on the sidebar button plate's left line");
-        Assert.True(Math.Abs(open[0].Left - toggle.Left - inset) <= 1.5 * k, "open: the row starts inside the plate's padding");
+        Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, "open: the plate starts on the sidebar button plate's left line");
+        Assert.True(open.All(r => r.Left >= card.Left && r.Right <= card.Right), "open: buttons inside full-width footer card");
+        var g0 = open[1].Left - open[0].Right;
+        var g1 = open[2].Left - open[1].Right;
+        var g2 = open[3].Left - open[2].Right;
+        Assert.True(Math.Abs(g0 - g1) <= 2 * k && Math.Abs(g1 - g2) <= 2 * k, $"open: even horizontal gaps ({g0:0}, {g1:0}, {g2:0})");
+        Assert.True(Math.Abs((open[0].Left - card.Left) - (card.Right - open[3].Right)) <= 2 * k, "open: symmetric left/right padding");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => { var c = ids.Select(id => R(s, id)).ToArray(); return c.All(r => Math.Abs(r.Left - c[0].Left) <= 1); }, 5), "closed: one column");

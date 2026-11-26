@@ -24,6 +24,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 16. Covers on tabs, session restore, Markdown import/export, sidebar footer plate, stable settings tests (`v0.5.0-alpha.1`) | ✅ Done (2026-11-25) |
 | 17. Natural light on tabs and sidebar, cover up to the tab, square sheet corner, centred rail, save / cover icons, one fast motion tempo (`v0.5.1-alpha.1`) | ✅ Done (2026-11-25) |
 | 18. Hybrid storage (`IWorkspaceStorageProvider`: local chunk indexing + SMB/Samba cache/lock) & standalone database transfer (`DatabaseTransferService` + Excel/Files) (`v0.6.0-alpha.1`) | ✅ Done (2026-11-25) |
+| 19. Post-Stage-4 UI/UX craft polish: continuous paper texture, stable `+` gutter hover, right-grid `×` alignment + custom PathIcon caption buttons, unified appearance flyout, compact sidebar, 68 DIP wheel-scroll tabs, borderless adaptive breadcrumbs (`v0.6.1`) | ✅ Done (2026-11-26) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -64,6 +65,36 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 19 — Post-Stage-4 UI/UX craft polish (`v0.6.1`) ✅ (2026-11-26)
+
+Published via `scripts/release-milestone.ps1` as release `v0.6.1` on `SayoMind/kerno`.
+
+**1. Full-height continuous paper texture (`PaperLayer`, `PageView`):**
+- Replaced fixed/initial viewport height clipping with dynamic `UpdateContentSheetMinHeight()`, `Paper.EnsureCoverage(...)`, and incremental tile row growth in `PaperLayer.cs`, guaranteeing 100% continuous `256×256` tile coverage from top to bottom across short and multi-screen scrollable pages, covers, and window resizes.
+
+**2. Rock-solid `+` block insert hover (`BlockView`):**
+- Eliminated the horizontal hit-test dead zone between block content and the left gutter by making `Gutter` + `ContentGrid` one continuous `Background="Transparent"` pointer zone with `8 DIP` inner gutter padding, a `150 ms` `DispatcherQueueTimer` hide debounce, and state retention while hovered, focused, or holding insert menus open.
+
+**3. Right-grid `×` alignment & custom vector window caption buttons (`ShellGrid`, `MainWindow`, `PageView`):**
+- Replaced system title bar caption chrome (`TitleBarHeightOption.Collapsed`) with custom `36×36 DIP` vector `PathIcon` buttons (`win-minimize`, `win-maximize`, `win-restore`, `win-close` generated in `IconData.g.cs`) registered via `InputNonClientPointerSource`, matching Windows 11 Close red hover/press feedback.
+- Unified `ShellGrid` (`Slot = 36`, `ColumnSpacing = 4`, live `TrailingEdgeOffset` measured against `WindowCloseButton`) and `AlignToShellGrid` (measuring in `RootGrid` space so `UiZoom = 4.0` simulated 16K viewports stay exact) plus collapsible `0`-comment badge padding so `PageMenuButton` (`⋯`) aligns flush with `WindowCloseButton` (`×`).
+
+**4. Unified Page Appearance flyout (`PageColorPicker`, `CoverPicker`, `PageView`):**
+- Consolidated page background colors/hex customization and cover management (colors, gradients, patterns, upload, inline offset slider / reposition, remove) into one flyout on `PageColorButton`, removing the redundant `CoverActions` cover overlay plate.
+
+**5. Compact sidebar & evenly distributed footer (`MainWindow`, `Bind`):**
+- Tightened `FavoritesList` (`Height="28"`) and tree row heights (`28 DIP` grid + `0,1,0,1` presenter padding), increased separation before `WorkspaceHeader` (`Margin="12,10,4,4"`), and switched open-sidebar `FooterIcons` to equal `1*` columns filling `FooterCard`.
+
+**6. Compact 68 DIP tabs, wheel scrolling & zero bottom gap (`MainWindow.TabScroll.cs`, `MainWindow.Surface.cs`):**
+- Reduced tab minimum width to `68 DIP` (adaptive `MaxWidth` in `[68, 210]`, collapsing `TabTitleText` below `92 DIP` while retaining `ToolTip`), hid custom and built-in scroll arrows/containers (`ScrollDecreaseButtonContainer`, `ScrollIncreaseButtonContainer`) and `BottomBorderLine` (`1 px` seam), wired horizontal pointer-wheel scrolling and `Ctrl+PageUp`/`Ctrl+PageDown`, and guarded `FlushTabStripStart` during horizontal scroll.
+
+**7. Borderless adaptive breadcrumbs (`PageView`, `PageTabViewModel`, `Toolbar`):**
+- Replaced `BreadcrumbPlate` with lightweight borderless `HyperlinkButton` links (`Toolbar.Kind="Breadcrumb"`), removed trailing separators (`ShowSeparator = idx < ancestors.Count - 1`), switched to `10×10` `chevron-right` glyphs, and adapted text/scrim tones over page covers (`CoverToneAnalyzer`, `TabCoverStyles`).
+
+**8. Localization & verification:**
+- Added 9 localized keys (`win.*`, `page.appearance*`, `cover.*`) across all 12 supported languages and 7 end-to-end tests in `UiPolishRegressionTests.cs`.
+- Release build (`Kerno.sln -c Release`): 0 warnings, 0 errors. Tests after final code edit: `Kerno.Core.Tests` 767/767, `Kerno.ViewModels.Tests` 264/264, `Kerno.Setup.Tests` 21/21, and non-`SendInput` UIA suites in `Kerno.UI.Tests` 78/78 (`ResolutionAuditTests` 36/36 from 720p to 16K + 42 UIA polish/regression/continuity cases; `SendInput`-based UI flow tests require running outside the `exebox` isolated desktop).
 
 ## Stage 18 — Hybrid storage (Local chunk index + SMB/Samba) & standalone database transfer (`v0.6.0-alpha.1`) ✅ (2026-11-25)
 

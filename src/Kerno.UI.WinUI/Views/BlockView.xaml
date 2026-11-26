@@ -28,26 +28,30 @@
 
         <Border x:Name="DropLine" Grid.ColumnSpan="2" Height="2" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
 
-        <!-- Gutter (column 0, fixed width): + and drag handle, shown on hover. The buttons have explicit sizes with the
-             app-wide 32 DIP minimum switched off, so they always fit inside the column and never reach the content
-             (to-do box, bullet, toggle) in column 1. The 8 DIP right margin keeps a clear gap to the content. -->
-        <StackPanel x:Name="Gutter" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,2,8,0" Opacity="0" IsHitTestVisible="False" Spacing="0"
-                    Visibility="{x:Bind h:Bind.Collapsed(Block.IsColumn), Mode=OneWay}">
-            <Button x:Name="PlusButton" AutomationProperties.AutomationId="BlockAddButton" Click="Plus_Click" h:Loc.AutomationName="block.addBelow" h:Loc.Tooltip="block.addBelowTip"
+        <!-- Gutter (column 0, fixed width): + and drag handle, shown on hover. Continuous transparent background including the
+             8 DIP padding to column 1 prevents pointer-exit gaps when moving horizontally from text to +. -->
+        <Grid x:Name="Gutter" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="0,2,0,0" Padding="0,0,8,0"
+              Background="Transparent" Opacity="0" IsHitTestVisible="False"
+              Visibility="{x:Bind h:Bind.Collapsed(Block.IsColumn), Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="PlusButton" Grid.Column="0" AutomationProperties.AutomationId="BlockAddButton" Click="Plus_Click" h:Loc.AutomationName="block.addBelow" h:Loc.Tooltip="block.addBelowTip"
                     Background="Transparent" BorderThickness="0" Padding="0" Width="24" Height="30" MinWidth="0" MinHeight="0" CornerRadius="6">
                 <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
             </Button>
             <!-- the drag handle: 28×30 grab area, six dots, move cursor -->
-            <h:GripButton x:Name="Handle" AutomationProperties.AutomationId="BlockHandle" h:Loc.AutomationName="block.options" h:Loc.Tooltip="block.optionsTip"
+            <h:GripButton x:Name="Handle" Grid.Column="1" AutomationProperties.AutomationId="BlockHandle" h:Loc.AutomationName="block.options" h:Loc.Tooltip="block.optionsTip"
                     CanDrag="True" DragStarting="Handle_DragStarting" Click="Handle_Click">
                 <Button.ContextFlyout>
-                    <MenuFlyout x:Name="BlockMenu" Opening="BlockMenu_Opening" />
+                    <MenuFlyout x:Name="BlockMenu" Opening="BlockMenu_Opening" Closed="BlockMenu_Closed" />
                 </Button.ContextFlyout>
             </h:GripButton>
-        </StackPanel>
+        </Grid>
 
         <!-- Content -->
-        <Grid Grid.Column="1" x:Name="ContentGrid">
+        <Grid Grid.Column="1" x:Name="ContentGrid" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
