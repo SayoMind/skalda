@@ -77,11 +77,13 @@ public sealed partial class MainWindow
             _backdrop = new KernoBackdrop(effective);
             SystemBackdrop = _backdrop;
         }
-        // With the workspace gradient the material is tinted by the gradient's surface color, so the two blend instead of fighting.
-        var tint = SolidBase(dark);
+        // With the workspace gradient the material is tinted by the gradient's surface color; otherwise use clear crisp neutral glass
+        var tint = dark ? Color.FromArgb(255, 22, 24, 29) : Color.FromArgb(255, 250, 251, 253);
         if (ap.Gradient.Enabled && ap.Gradient.Zone == GradientZone.Workspace)
             tint = ToColor(GradientEngine.Generate(ap.Gradient, dark).Surface);
-        _backdrop.Update(ap.TintOpacity, ap.LuminosityOpacity, tint, SolidBase(dark), dark);
+        var effectiveTint = effective == BackdropKinds.Acrylic ? Math.Clamp(ap.TintOpacity * 0.65, 0.05, 0.70) : ap.TintOpacity;
+        var effectiveLuminosity = effective == BackdropKinds.Acrylic ? Math.Clamp(ap.LuminosityOpacity * 0.78, 0.20, 0.90) : ap.LuminosityOpacity;
+        _backdrop.Update(effectiveTint, effectiveLuminosity, tint, SolidBase(dark), dark);
     }
 
     // ------------------------------------------------------------------ gradient and grain
@@ -101,9 +103,13 @@ public sealed partial class MainWindow
 
         var palette = GradientEngine.Generate(spec, dark);
         var (x0, y0, x1, y1) = GradientEngine.Endpoints(palette.AngleDegrees);
+        var material = BackdropKinds.Normalize(ap.Backdrop);
+        var stopAlpha = ap.DisableTransparency || material == BackdropKinds.Solid
+            ? (byte)255
+            : material == BackdropKinds.Acrylic ? (byte)185 : (byte)215;
         var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(x0, y0), EndPoint = new Windows.Foundation.Point(x1, y1) };
         foreach (var (offset, color) in palette.Sample(9))
-            brush.GradientStops.Add(new GradientStop { Offset = offset, Color = ToColor(color) });
+            brush.GradientStops.Add(new GradientStop { Offset = offset, Color = Color.FromArgb(stopAlpha, color.R, color.G, color.B) });
         GradientRect.Fill = brush;
 
         // Extend the active Zen color scheme across the entire top strip behind all tabs, +, Undo/Redo, and caption buttons.
@@ -286,8 +292,8 @@ public sealed partial class MainWindow
         return translucent
             ? new AcrylicBrush
             {
-                TintColor = dark ? Color.FromArgb(255, 44, 44, 44) : Color.FromArgb(255, 252, 252, 252),
-                TintOpacity = 0.55, TintLuminosityOpacity = 0.85, FallbackColor = solid,
+                TintColor = dark ? Color.FromArgb(255, 28, 30, 36) : Color.FromArgb(255, 252, 252, 254),
+                TintOpacity = 0.42, TintLuminosityOpacity = 0.74, FallbackColor = solid,
             }
             : new SolidColorBrush(solid);
     }
@@ -298,8 +304,8 @@ public sealed partial class MainWindow
         var popup = PopupBrush(translucent, dark);
         SearchPanelBorder.Background = popup;
         TrashPanelBorder.Background = popup;
-        // the settings menu is chrome: gradient when there is one, otherwise the popup material; its content stays opaque
-        SettingsOverlay.SetNavBackground(_gradientBrush is { } g && ap.Gradient.Enabled ? g : popup, ap.Gradient.Enabled ? _navPalette : null);
+        var fullPalette = ap.Gradient.Enabled ? GradientEngine.Generate(ap.Gradient, dark) : null;
+        SettingsOverlay.SetNavBackground(_gradientBrush is { } g && ap.Gradient.Enabled ? g : popup, ap.Gradient.Enabled ? _navPalette : null, fullPalette);
         try
         {
             // Menus and flyouts follow their own theme: each theme dictionary gets the brush made for it, so a menu is never a

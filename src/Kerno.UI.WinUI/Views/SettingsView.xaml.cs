@@ -12,6 +12,7 @@ public sealed partial class SettingsView : UserControl
     public const double PanelWidth = 1000, PanelHeight = 720;
     private bool _syncing;
     private Kerno.Core.Theming.AdaptiveControlPalette? _navPalette;
+    private Kerno.Core.Theming.ThemePalette? _zenPalette;
 
     public SettingsView()
     {
@@ -34,38 +35,122 @@ public sealed partial class SettingsView : UserControl
     /// The left menu is chrome: it gets the window material or the gradient chosen in Appearance &amp; Themes. The content on the
     /// right stays opaque (<c>KernoSettingsContentBackground</c>), so text is never read over a see-through surface.
     /// </summary>
-    public void SetNavBackground(Microsoft.UI.Xaml.Media.Brush brush, Kerno.Core.Theming.AdaptiveControlPalette? navPalette = null)
+    public void SetNavBackground(
+        Microsoft.UI.Xaml.Media.Brush brush,
+        Kerno.Core.Theming.AdaptiveControlPalette? navPalette = null,
+        Kerno.Core.Theming.ThemePalette? zenPalette = null)
     {
         NavPane.Background = brush;
         _navPalette = navPalette;
-        ApplyNavPalette();
+        _zenPalette = zenPalette;
+        RefreshTheme();
     }
 
-    /// <summary>Synchronizes the entire settings overlay tree with the live Light or Dark theme.</summary>
+    /// <summary>Synchronizes the entire settings overlay tree with the live Light/Dark theme and active Zen scheme.</summary>
     public void RefreshTheme(bool? isDarkOverride = null)
     {
-        var dark = isDarkOverride ?? (ActualTheme != ElementTheme.Default
+        var dark = isDarkOverride ?? (_zenPalette?.IsDark ?? (ActualTheme != ElementTheme.Default
             ? ActualTheme == ElementTheme.Dark
-            : Helpers.ThemeResolver.IsDark);
+            : Helpers.ThemeResolver.IsDark));
         var target = dark ? ElementTheme.Dark : ElementTheme.Light;
         if (isDarkOverride.HasValue && RequestedTheme != target) RequestedTheme = target;
-        var primary = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
-        Foreground = primary;
-        SectionTitle.Foreground = primary;
-        NavCombo.Foreground = primary;
-        Scrim.Background = Helpers.ThemeResolver.Brush("SmokeFillColorDefaultBrush", dark);
-        Panel.Background = Helpers.ThemeResolver.Brush("KernoSettingsContentBackground", dark);
-        Panel.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
-        StorageStatusCard.Background = Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
-        StorageStatusCard.BorderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
-        AnimationPreview.Background = Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
-        AnimationPreview.BorderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
-        SectionTitle.Foreground = primary;
-        Helpers.Toolbar.RefreshTheme(SettingsCloseButton, dark);
-        RefreshControlsInSubtree(CategoryContent, dark, primary);
+
+        if (_zenPalette is { } zp)
+        {
+            var baseRgb = dark ? new Kerno.Core.Theming.Rgb(0x20, 0x20, 0x20) : new Kerno.Core.Theming.Rgb(0xF9, 0xF9, 0xF9);
+            var panelRgb = Kerno.Core.Theming.ColorSpace.Mix(zp.Surface, baseRgb, 0.20);
+            var panelOklch = Kerno.Core.Theming.ColorSpace.ToOklch(panelRgb);
+            var cardRgb = Kerno.Core.Theming.ColorSpace.ToRgb(panelOklch with
+            {
+                L = Math.Clamp(panelOklch.L + (dark ? 0.038 : -0.025), 0.08, 0.99),
+                C = panelOklch.C * 0.85,
+            });
+            var borderRgb = Kerno.Core.Theming.ColorSpace.Mix(panelRgb, Kerno.Core.Theming.AdaptiveContrastEngine.SelectBestInk([panelRgb]), 0.16);
+            var primaryRgb = Kerno.Core.Theming.AdaptiveContrastEngine.SelectBestInk([panelRgb, cardRgb], Kerno.Core.Theming.Wcag.AaNormalText);
+            var secondaryRgb = Kerno.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(zp.TextSecondary, cardRgb, Kerno.Core.Theming.Wcag.AaNormalText);
+            var accentRgb = Kerno.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(zp.Accent, panelRgb, Kerno.Core.Theming.Wcag.AaUiComponent);
+            var onAccentRgb = Kerno.Core.Theming.AdaptiveContrastEngine.SelectBestInk([accentRgb], Kerno.Core.Theming.Wcag.AaNormalText);
+
+            var panelBrush = Helpers.ThemeResolver.ToBrush(panelRgb);
+            var cardBrush = Helpers.ThemeResolver.ToBrush(cardRgb);
+            var borderBrush = Helpers.ThemeResolver.ToBrush(borderRgb);
+            var primaryBrush = Helpers.ThemeResolver.ToBrush(primaryRgb);
+            var secondaryBrush = Helpers.ThemeResolver.ToBrush(secondaryRgb);
+            var accentBrush = Helpers.ThemeResolver.ToBrush(accentRgb);
+            var onAccentBrush = Helpers.ThemeResolver.ToBrush(onAccentRgb);
+            var accentHoverRgb = Kerno.Core.Theming.ColorSpace.Mix(accentRgb, onAccentRgb, 0.12);
+            var accentHoverBrush = Helpers.ThemeResolver.ToBrush(accentHoverRgb);
+
+            Foreground = primaryBrush;
+            SectionTitle.Foreground = primaryBrush;
+            NavCombo.Foreground = primaryBrush;
+            Scrim.Background = Helpers.ThemeResolver.Brush("SmokeFillColorDefaultBrush", dark);
+            Panel.Background = panelBrush;
+            Panel.BorderBrush = borderBrush;
+            StorageStatusCard.Background = cardBrush;
+            StorageStatusCard.BorderBrush = borderBrush;
+            AnimationPreview.Background = cardBrush;
+            AnimationPreview.BorderBrush = borderBrush;
+            AnimationPreviewPill.Background = accentBrush;
+
+            CategoryContent.Resources["AccentFillColorDefaultBrush"] = accentBrush;
+            CategoryContent.Resources["AccentFillColorSecondaryBrush"] = accentHoverBrush;
+            CategoryContent.Resources["ToggleSwitchFillOn"] = accentBrush;
+            CategoryContent.Resources["ToggleSwitchFillOnPointerOver"] = accentHoverBrush;
+            CategoryContent.Resources["ToggleSwitchFillOnPressed"] = accentHoverBrush;
+            CategoryContent.Resources["ToggleSwitchKnobFillOn"] = onAccentBrush;
+            CategoryContent.Resources["ToggleSwitchKnobFillOnPointerOver"] = onAccentBrush;
+            CategoryContent.Resources["ToggleSwitchKnobFillOnPressed"] = onAccentBrush;
+            CategoryContent.Resources["SliderTrackValueFill"] = accentBrush;
+            CategoryContent.Resources["SliderTrackValueFillPointerOver"] = accentHoverBrush;
+            CategoryContent.Resources["SliderThumbBackground"] = accentBrush;
+            CategoryContent.Resources["SliderThumbBackgroundPointerOver"] = accentHoverBrush;
+            CategoryContent.Resources["AccentButtonBackground"] = accentBrush;
+            CategoryContent.Resources["AccentButtonBackgroundPointerOver"] = accentHoverBrush;
+            CategoryContent.Resources["AccentButtonForeground"] = onAccentBrush;
+            CategoryContent.Resources["AccentButtonForegroundPointerOver"] = onAccentBrush;
+            CategoryContent.Resources["DividerStrokeColorDefaultBrush"] = borderBrush;
+
+            var adaptiveContent = Kerno.Core.Theming.Wcag.ComputeAdaptivePalette([panelRgb, cardRgb]);
+            Helpers.Toolbar.SetCustomSurface(SettingsCloseButton, adaptiveContent);
+            RefreshControlsInSubtree(CategoryContent, dark, primaryBrush, secondaryBrush, cardBrush, borderBrush, adaptiveContent, accentBrush, onAccentBrush);
+        }
+        else
+        {
+            var primary = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+            var secondary = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            Foreground = primary;
+            SectionTitle.Foreground = primary;
+            NavCombo.Foreground = primary;
+            Scrim.Background = Helpers.ThemeResolver.Brush("SmokeFillColorDefaultBrush", dark);
+            Panel.Background = Helpers.ThemeResolver.Brush("KernoSettingsContentBackground", dark);
+            Panel.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
+            StorageStatusCard.Background = Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
+            StorageStatusCard.BorderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
+            AnimationPreview.Background = Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
+            AnimationPreview.BorderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
+            AnimationPreviewPill.Background = Helpers.ThemeResolver.Brush("AccentFillColorDefaultBrush", dark);
+
+            foreach (var key in ZenResourceKeys) CategoryContent.Resources.Remove(key);
+            Helpers.Toolbar.RefreshTheme(SettingsCloseButton, dark);
+            RefreshControlsInSubtree(CategoryContent, dark, primary, secondary, null, null, null, null, null);
+        }
+
         ApplyNavPalette();
         AccountsHost.RefreshTheme();
     }
+
+    private static readonly string[] ZenResourceKeys =
+    [
+        "AccentFillColorDefaultBrush", "AccentFillColorSecondaryBrush",
+        "ToggleSwitchFillOn", "ToggleSwitchFillOnPointerOver", "ToggleSwitchFillOnPressed",
+        "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed",
+        "SliderTrackValueFill", "SliderTrackValueFillPointerOver",
+        "SliderThumbBackground", "SliderThumbBackgroundPointerOver",
+        "AccentButtonBackground", "AccentButtonBackgroundPointerOver",
+        "AccentButtonForeground", "AccentButtonForegroundPointerOver",
+        "DividerStrokeColorDefaultBrush",
+    ];
 
     private void ApplyNavPalette()
     {
@@ -73,6 +158,24 @@ public sealed partial class SettingsView : UserControl
         var fg = _navPalette is { } p ? Helpers.ThemeResolver.ToBrush(p.PrimaryText) : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         NavPane.RequestedTheme = _navPalette is { } np ? (np.IsDarkSurface ? ElementTheme.Dark : ElementTheme.Light) : (dark ? ElementTheme.Dark : ElementTheme.Light);
         NavList.Foreground = fg;
+        if (_zenPalette is { } zp && _navPalette is { } np2)
+        {
+            var navBg = zp.Surface;
+            var selAccent = Kerno.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(zp.Accent, navBg, Kerno.Core.Theming.Wcag.AaUiComponent);
+            NavList.Resources["ListViewItemBackgroundSelected"] = Helpers.ThemeResolver.ToBrush(np2.HoverFill, (byte)Math.Round(255 * Math.Max(0.14, np2.HoverFillAlpha)));
+            NavList.Resources["ListViewItemBackgroundSelectedPointerOver"] = Helpers.ThemeResolver.ToBrush(np2.PressedFill, (byte)Math.Round(255 * Math.Max(0.20, np2.PressedFillAlpha)));
+            NavList.Resources["ListViewItemSelectionIndicatorBrush"] = Helpers.ThemeResolver.ToBrush(selAccent);
+            NavList.Resources["ListViewItemForegroundSelected"] = Helpers.ThemeResolver.ToBrush(np2.PrimaryText);
+            NavList.Resources["ListViewItemForegroundPointerOver"] = Helpers.ThemeResolver.ToBrush(np2.PrimaryText);
+        }
+        else
+        {
+            NavList.Resources.Remove("ListViewItemBackgroundSelected");
+            NavList.Resources.Remove("ListViewItemBackgroundSelectedPointerOver");
+            NavList.Resources.Remove("ListViewItemSelectionIndicatorBrush");
+            NavList.Resources.Remove("ListViewItemForegroundSelected");
+            NavList.Resources.Remove("ListViewItemForegroundPointerOver");
+        }
         foreach (var item in NavList.Items)
             if (NavList.ContainerFromItem(item) is ListViewItem lvi) ApplyNavContainerPalette(lvi);
     }
@@ -90,18 +193,53 @@ public sealed partial class SettingsView : UserControl
         }
     }
 
-    private static void RefreshControlsInSubtree(DependencyObject root, bool dark, Microsoft.UI.Xaml.Media.Brush primary)
+    private static void RefreshControlsInSubtree(
+        DependencyObject root,
+        bool dark,
+        Microsoft.UI.Xaml.Media.Brush primary,
+        Microsoft.UI.Xaml.Media.Brush secondary,
+        Microsoft.UI.Xaml.Media.Brush? cardBg,
+        Microsoft.UI.Xaml.Media.Brush? borderBrush,
+        Kerno.Core.Theming.AdaptiveControlPalette? adaptive,
+        Microsoft.UI.Xaml.Media.Brush? accent,
+        Microsoft.UI.Xaml.Media.Brush? onAccent)
     {
-        var secondary = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
         foreach (var d in Descendants(root))
         {
             switch (d)
             {
                 case Button b when Helpers.Toolbar.GetKind(b) is not null:
-                    Helpers.Toolbar.RefreshTheme(b, dark);
+                    if (adaptive is not null) Helpers.Toolbar.SetCustomSurface(b, adaptive);
+                    else Helpers.Toolbar.RefreshTheme(b, dark);
+                    break;
+                case Button b when ReferenceEquals(b.Style, Application.Current.Resources["AccentButtonStyle"]):
+                    if (accent is not null && onAccent is not null)
+                    {
+                        b.Background = accent;
+                        b.Foreground = onAccent;
+                        b.BorderBrush = borderBrush ?? b.BorderBrush;
+                    }
+                    else
+                    {
+                        b.ClearValue(Control.BackgroundProperty);
+                        b.ClearValue(Control.ForegroundProperty);
+                        b.ClearValue(Control.BorderBrushProperty);
+                    }
                     break;
                 case ToggleSwitch ts:
                     ts.Foreground = primary;
+                    if (accent is not null && onAccent is not null)
+                    {
+                        ts.Resources["ToggleSwitchFillOn"] = Helpers.ThemeResolver.CloneBrush(accent);
+                        ts.Resources["ToggleSwitchFillOnPointerOver"] = Helpers.ThemeResolver.CloneBrush(accent);
+                        ts.Resources["ToggleSwitchKnobFillOn"] = Helpers.ThemeResolver.CloneBrush(onAccent);
+                    }
+                    else
+                    {
+                        ts.Resources.Remove("ToggleSwitchFillOn");
+                        ts.Resources.Remove("ToggleSwitchFillOnPointerOver");
+                        ts.Resources.Remove("ToggleSwitchKnobFillOn");
+                    }
                     break;
                 case ComboBox cb:
                     cb.Foreground = primary;
@@ -116,6 +254,11 @@ public sealed partial class SettingsView : UserControl
                     break;
                 case Expander exp:
                     exp.Foreground = primary;
+                    if (cardBg is not null) exp.Background = cardBg; else exp.ClearValue(Control.BackgroundProperty);
+                    if (borderBrush is not null) exp.BorderBrush = borderBrush; else exp.ClearValue(Control.BorderBrushProperty);
+                    break;
+                case MenuFlyoutSeparator sep when borderBrush is not null:
+                    sep.Background = borderBrush;
                     break;
             }
         }

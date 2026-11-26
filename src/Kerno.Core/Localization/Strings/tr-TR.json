@@ -1143,5 +1143,13 @@
   "id.pinEnter": "PIN veya parola",
   "id.err.WrongPassword": "Hatalı parola veya PIN. Lütfen tekrar deneyin.",
   "shell.topPlate": "Kenar çubuğu ve arama düğmeleri",
-  "shell.rightPlate": "İşlem geçmişi ve pencere denetimleri"
+  "shell.rightPlate": "İşlem geçmişi ve pencere denetimleri",
+  "color.hex": "HEX",
+  "color.rgbR": "R",
+  "color.rgbG": "G",
+  "color.rgbB": "B",
+  "color.hue": "Ton",
+  "color.spectrum": "Renk tayfı",
+  "cover.custom": "Özel kapak rengi",
+  "cover.previewSwatch": "Renk önizleme"
 }

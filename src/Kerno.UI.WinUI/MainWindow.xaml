@@ -30,14 +30,14 @@
             <KeyboardAccelerator Modifiers="Control" Key="Number0" Invoked="Accel_ToggleSidebar" />
             <KeyboardAccelerator Key="Escape" Invoked="Accel_Escape" />
         </Grid.KeyboardAccelerators>
-        <!-- One title strip (56 DIP: 8 DIP top inset + 44 DIP shell plates + 4 DIP sheet clearance): the sidebar button over the sidebar,
+        <!-- One title strip (60 DIP: 8 DIP top inset + 44 DIP shell plates + 8 DIP bottom sheet clearance): the sidebar button over the sidebar,
              then the page tabs, a free drag area, and the unified right-hand pill (Undo / Redo / Min / Max / Close), all on one line. -->
         <Grid.RowDefinitions>
-            <RowDefinition Height="56" />
+            <RowDefinition Height="60" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarColumn" Width="{x:Bind h:Bind.SidebarColumn(ViewModel.SidebarWidth, ViewModel.IsSidebarOpen, ViewModel.Metrics), Mode=OneWay}" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="260" />
             <!-- the gap between the sidebar and the raised sheet; the sidebar is resized by dragging it (no visible divider) -->
             <ColumnDefinition Width="8" />
             <ColumnDefinition Width="*" />
@@ -84,8 +84,8 @@
         <Rectangle x:Name="SidebarScrim" Grid.Row="1" Grid.ColumnSpan="3" Fill="{ThemeResource SmokeFillColorDefaultBrush}" Visibility="Collapsed" Tapped="SidebarScrim_Tapped" />
 
         <!-- ============ Sidebar ============ -->
-        <!-- Open: favorites, the page tree and the footer. Closed: a 56 DIP centered rail. -->
-        <Grid x:Name="Sidebar" Grid.Row="1" Grid.Column="0" AutomationProperties.AutomationId="Sidebar" Padding="8,0,8,8">
+        <!-- Open: favorites, the page tree and the footer. Closed: a 52 DIP left-aligned rail (8 DIP inset each side). -->
+        <Grid x:Name="Sidebar" Grid.Row="1" Grid.Column="0" AutomationProperties.AutomationId="Sidebar" Padding="8,4,0,8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -105,15 +105,15 @@
                 </Grid.RowDefinitions>
                 <!-- Favorites -->
                 <StackPanel Grid.Row="0" Visibility="{x:Bind h:Bind.Visible(ViewModel.Sidebar.HasFavorites), Mode=OneWay}" Margin="0,0,0,8">
-                    <TextBlock x:Name="FavoritesHeader" h:Loc.Text="shell.favorites" Style="{StaticResource CaptionTextBlockStyle}" Margin="8,4,0,4"
+                    <TextBlock x:Name="FavoritesHeader" h:Loc.Text="shell.favorites" Style="{StaticResource CaptionTextBlockStyle}" Margin="0,4,0,4"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <ListView x:Name="FavoritesList" AutomationProperties.AutomationId="FavoritesList" ItemsSource="{x:Bind ViewModel.Sidebar.Favorites}" MaxHeight="240"
-                              SelectionMode="None" IsItemClickEnabled="True" ItemClick="Favorite_ItemClick">
+                              Margin="-4,0,0,0" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Favorite_ItemClick">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Setter Property="MinHeight" Value="0" />
                                 <Setter Property="Height" Value="28" />
-                                <Setter Property="Padding" Value="8,1" />
+                                <Setter Property="Padding" Value="4,1" />
                                 <Setter Property="Margin" Value="0,1" />
                             </Style>
                         </ListView.ItemContainerStyle>
@@ -129,7 +129,7 @@
                 </StackPanel>
 
                 <!-- Workspace: the page tree -->
-                <Grid Grid.Row="1" Margin="8,4,0,4">
+                <Grid Grid.Row="1" Margin="0,4,0,4">
                     <TextBlock x:Name="WorkspaceHeader" AutomationProperties.AutomationId="WorkspaceHeader" h:Loc.Text="shell.pages" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
                         <!-- New: page, database in any view, or a template -->
@@ -307,7 +307,7 @@
             <!-- Frame zone: the tab strip gets the solid base color; workspace zone: the gradient shows behind it -->
             <Border x:Name="ContentVeil" Height="{StaticResource KernoTitleBarHeight}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
             <!-- Empty state: an opaque page surface under the tab strip -->
-            <Border x:Name="EmptyPageSurface" Margin="0,56,0,0" CornerRadius="8"
+            <Border x:Name="EmptyPageSurface" Margin="0,60,0,0" CornerRadius="8"
                     Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}" />
             <TabView x:Name="PageTabs" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
                      SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
@@ -317,7 +317,7 @@
                     <!-- Active tab: opaque, the same color as the page it opens (the content presenter uses the same brush).
                          Inactive tabs: told apart by colour only; 0 border thickness and 0 bottom seam keep Tab 0 flush with CoverArea and ContentSheet. -->
                     <ResourceDictionary>
-                        <x:Double x:Key="TabViewItemMinHeight">48</x:Double>
+                        <x:Double x:Key="TabViewItemMinHeight">52</x:Double>
                         <x:Double x:Key="TabViewItemMinWidth">68</x:Double>
                         <x:Double x:Key="TabViewItemMaxWidth">210</x:Double>
                         <x:Double x:Key="TabViewItemHeaderCloseButtonWidth">24</x:Double>
@@ -409,21 +409,17 @@
                 </TabView.TabStripFooter>
                 <TabView.TabItemTemplate>
                     <DataTemplate x:DataType="vm:PageTabViewModel">
-                        <TabViewItem AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}" Loaded="TabItem_Loaded" MinWidth="68" MaxWidth="210" MinHeight="48"
+                        <TabViewItem AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}" Loaded="TabItem_Loaded" MinWidth="68" MaxWidth="210" MinHeight="52"
                                      ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}">
                             <TabViewItem.Header>
                                 <!-- A Grid with explicit gaps so at 68 DIP compact minimum the title hides cleanly and emoji + × never overlap or clip -->
                                 <Grid VerticalAlignment="Center">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <!-- the page colour as a thin strip (only for coloured pages) -->
-                                    <Border Width="3" Height="16" CornerRadius="2" Margin="0,0,5,0" VerticalAlignment="Center" AutomationProperties.AutomationId="TabColorStrip"
-                                            Background="{x:Bind h:Bind.TabStrip(Palette), Mode=OneWay}" Visibility="{x:Bind h:Bind.VisibleIfPalette(Palette), Mode=OneWay}" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind DisplayIcon, Mode=OneWay}" FontSize="14" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="TabTitleText" Grid.Column="2" Margin="6,0,0,0" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="0" Text="{x:Bind DisplayIcon, Mode=OneWay}" FontSize="14" FontFamily="{StaticResource KernoEmojiFont}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="TabTitleText" Grid.Column="1" Margin="6,0,0,0" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                 </Grid>
                             </TabViewItem.Header>
                             <views:PageView Tab="{x:Bind}" />

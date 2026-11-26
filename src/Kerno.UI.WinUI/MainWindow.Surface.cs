@@ -81,18 +81,15 @@ public sealed partial class MainWindow
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _shadowQueued = false; if (!_windowClosed) UpdateSheetShadow(); });
     }
 
-    /// <summary>The (opacity, blur radius, offset Y) of the sheet's ambient halo and of its key shadow.</summary>
+    /// <summary>The (opacity, blur radius, offset Y) of the sheet's diffused ambient halo and key shadow.</summary>
     internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
-        ? [(0.30f, 36f, 0f), (0.58f, 32f, 6f)]
-        : [(0.08f, 36f, 0f), (0.17f, 28f, 6f)];
+        ? [(0.18f, 48f, 0f), (0.34f, 42f, 8f)]
+        : [(0.05f, 44f, 0f), (0.10f, 36f, 6f)];
 
-    /// <summary>
-    /// The active tab's shadow: a soft, dark contact shadow close to its sides (rgba(0,0,0,0.30) in the dark theme, 0.10 in the light
-    /// one) and a faint wider skirt — a physical tab resting on the strip, never a light halo.
-    /// </summary>
+    /// <summary>The active tab's shadow: a soft, low-contrast contact shadow blending smoothly into the sheet halo.</summary>
     internal static (float Opacity, float Blur, float OffsetY)[] TabShadowSpecs(bool dark) => dark
-        ? [(0.15f, 12f, 0f), (0.30f, 6f, 1f)]
-        : [(0.05f, 12f, 0f), (0.10f, 6f, 1f)];
+        ? [(0.10f, 16f, 0f), (0.18f, 10f, 2f)]
+        : [(0.03f, 14f, 0f), (0.06f, 8f, 1f)];
 
     /// <summary>The sheet's corners: the top-left one is always square (the first tab's left side and the sheet's left side are one line).</summary>
     internal static CornerRadius SheetCorners => new(0, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);
@@ -223,7 +220,9 @@ public sealed partial class MainWindow
             // a new, replaced, moved or removed cover shows on the tab at once
             else if (e.PropertyName is nameof(PageTabViewModel.Cover) or nameof(PageTabViewModel.CoverImagePath) or nameof(PageTabViewModel.CoverOffset))
             {
+                if (_tabCovers.TryGetValue(item, out var existing)) existing.PathFill = null;
                 ApplyTabCover(item, tab);
+                ApplySheetColour();
                 QueueSheetShadow();
             }
         };
@@ -364,12 +363,25 @@ public sealed partial class MainWindow
         finally { _settingFill = false; }
     }
 
-    /// <summary>Nothing over the active tab's fill: its container stays transparent in every selected state.</summary>
+    /// <summary>
+    /// Nothing over the active tab's fill: container stays transparent while selected, and restores its template-driven
+    /// inactive fill as soon as deselected so all inactive uncolored tabs always render identically.
+    /// </summary>
     private void KeepContainerClear(TabViewItem item, Grid container)
     {
-        if (_settingFill || !item.IsSelected || container.Background is SolidColorBrush { Color.A: 0 }) return;
+        if (_settingFill) return;
         _settingFill = true;
-        try { container.Background = ClearBrush; }
+        try
+        {
+            if (item.IsSelected)
+            {
+                if (container.Background is not SolidColorBrush { Color.A: 0 }) container.Background = ClearBrush;
+            }
+            else if (container.ReadLocalValue(Panel.BackgroundProperty) != DependencyProperty.UnsetValue)
+            {
+                container.ClearValue(Panel.BackgroundProperty);
+            }
+        }
         finally { _settingFill = false; }
     }
 

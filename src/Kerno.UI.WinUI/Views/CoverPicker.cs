@@ -25,10 +25,9 @@ internal static class CoverPicker
         AutomationProperties.SetAutomationId(bar, "CoverPickerTabs");
         var pages = new (string Key, Func<UIElement> Build)[]
         {
+            ("cover.colors", () => BuildColorsPage(tab, closeFlyout, dark)),
             ("cover.gradients", () => Grid(Enumerable.Range(0, PageTabViewModel.GradientCount).Select(i =>
                 Swatch(Bind.CoverBrush($"gradient:{i}"), $"{L.T("cover.gradients")} {i + 1}", "CoverGradient", () => Apply(tab, closeFlyout, $"gradient:{i}"))))),
-            ("cover.colors", () => Grid(PageTabViewModel.CoverColors.Select(hex =>
-                Swatch(Bind.CoverBrush("color:" + hex), hex, "CoverColor", () => Apply(tab, closeFlyout, "color:" + hex))))),
             ("cover.patterns", () => Grid(PageTabViewModel.CoverPatterns.Select(p =>
                 Swatch(Bind.PatternBrush(p), L.T("cover.pattern." + p), "CoverPattern", () => Apply(tab, closeFlyout, "pattern:" + p))))),
             ("cover.upload", () => UploadPage(tab, closeFlyout)),
@@ -45,7 +44,11 @@ internal static class CoverPicker
             var i = bar.Items.IndexOf(bar.SelectedItem);
             host.Content = i >= 0 ? pages[i].Build() : null;
         };
-        bar.SelectedItem = bar.Items[tab.HasImageCover ? 3 : 0];
+        var initialTab = tab.HasImageCover ? 3
+            : tab.Cover is { } c && c.StartsWith("gradient:", StringComparison.Ordinal) ? 1
+            : tab.Cover is { } cp && cp.StartsWith("pattern:", StringComparison.Ordinal) ? 2
+            : 0;
+        bar.SelectedItem = bar.Items[initialTab];
 
         var section = new StackPanel { Spacing = 8 };
         AutomationProperties.SetAutomationId(section, "CoverPicker");
@@ -99,6 +102,31 @@ internal static class CoverPicker
         }
 
         return section;
+    }
+
+    private static StackPanel BuildColorsPage(PageTabViewModel tab, Action closeFlyout, bool dark)
+    {
+        var swatches = Grid(PageTabViewModel.CoverColors.Select(hex =>
+            Swatch(Bind.CoverBrush("color:" + hex), hex, "CoverColor", () => Apply(tab, closeFlyout, "color:" + hex))));
+        var initial = tab.Cover is { } c && c.StartsWith("color:", StringComparison.Ordinal)
+            && Kerno.Core.Theming.Rgb.TryParse(c[6..], out var parsed)
+            ? parsed
+            : Kerno.Core.Theming.Rgb.Parse(PageTabViewModel.CoverColors[0]);
+        var customExpander = new Expander
+        {
+            Header = L.T("cover.custom"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = CustomColorPicker.Create(
+                initial,
+                rgb => Apply(tab, closeFlyout, "color:" + rgb.Hex),
+                hexAutomationId: "CoverHexInput",
+                applyAutomationId: "CoverCustomApply"),
+            IsExpanded = tab.Cover is { } cov && cov.StartsWith("color:", StringComparison.Ordinal)
+                && !PageTabViewModel.CoverColors.Any(p => string.Equals("color:" + p, cov, StringComparison.OrdinalIgnoreCase)),
+        };
+        AutomationProperties.SetAutomationId(customExpander, "CoverColorCustom");
+        return new StackPanel { Spacing = 8, Children = { swatches, customExpander } };
     }
 
     private static void Apply(PageTabViewModel tab, Action closeFlyout, string value)

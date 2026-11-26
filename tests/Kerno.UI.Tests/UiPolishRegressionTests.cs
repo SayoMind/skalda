@@ -201,6 +201,8 @@ public class UiPolishRegressionTests
             "PageColorButton opens one unified background + cover flyout");
         Assert.Null(s.Find("RemoveCoverButton"));
 
+        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
+        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 4),
             "gradient cover applied from unified menu");
@@ -351,6 +353,8 @@ public class UiPolishRegressionTests
 
         // Apply cover: breadcrumbs adapt cleanly and remain intact without heavy plate border.
         s.ById("AddCoverButton").AsButton().Invoke();
+        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
+        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 4));
         Assert.Null(s.Find("BreadcrumbPlate"));

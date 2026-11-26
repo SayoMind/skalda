@@ -39,6 +39,9 @@ public sealed partial class MainWindow : Window
         // Ctrl+\ toggles the sidebar. VK_OEM_5 (220) has no VirtualKey name and KeyboardAccelerator does not
         // match it reliably, so it is handled as a raw key press (even if a child already handled it).
         RootGrid.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(RootGrid_KeyDown), handledEventsToo: true);
+        // Any click outside an open editor '+' / '/' picker (including chrome, sidebar, cover or blank sheet) dismisses it immediately.
+        RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(RootGrid_DismissPickersOnOutsidePress), handledEventsToo: true);
+        SyncSidebarColumnImmediate();
 
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Search.PropertyChanged += Search_PropertyChanged;
@@ -71,7 +74,7 @@ public sealed partial class MainWindow : Window
         ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
         Views.PageView.CoverLayoutChanged += PageView_CoverLayoutChanged;
         Sidebar.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
-        Closed += (_, _) => { Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged; AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
+        Closed += (_, _) => { StopSidebarWidthAnimation(); Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged; AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
         // Markdown notes and folders dragged in from Explorer (onto the sidebar or the work area) are imported as pages
         foreach (var target in new UIElement[] { Sidebar, WorkArea })
         {
@@ -255,6 +258,52 @@ public sealed partial class MainWindow : Window
             RootGrid.RenderTransform = null;
         }
         ApplyLayout();
+        if (!_animatingSidebar) SyncSidebarColumnImmediate();
+    }
+
+    private bool _animatingSidebar;
+    private EventHandler<object>? _sidebarRenderTick;
+    private double _sidebarAnimFrom, _sidebarAnimTo, _sidebarExpandedWidth;
+    private bool _sidebarAnimOpening;
+    private long _sidebarAnimStartTicks;
+
+    private double TargetSidebarColumnWidth()
+    {
+        var m = ViewModel.Metrics;
+        return ViewModel.IsSidebarOpen && !m.SidebarOverlay
+            ? Math.Min(ViewModel.SidebarWidth, m.MaxSidebarWidth)
+            : RailWidth;
+    }
+
+    private void SyncSidebarColumnImmediate()
+    {
+        StopSidebarWidthAnimation();
+        SidebarColumn.Width = new GridLength(TargetSidebarColumnWidth());
+        SidebarTreeArea.ClearValue(FrameworkElement.WidthProperty);
+        SidebarTreeArea.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
+        SidebarTreeArea.Opacity = 1;
+    }
+
+    private void StopSidebarWidthAnimation()
+    {
+        if (_sidebarRenderTick is not null)
+        {
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _sidebarRenderTick;
+            _sidebarRenderTick = null;
+        }
+        _animatingSidebar = false;
+    }
+
+    internal void DismissActiveEditorPickers()
+    {
+        foreach (var ed in Descendants(PageTabs).OfType<Views.PageEditorView>())
+            ed.DismissPickerIfOpen();
+    }
+
+    private void RootGrid_DismissPickersOnOutsidePress(object sender, PointerRoutedEventArgs e)
+    {
+        foreach (var ed in Descendants(PageTabs).OfType<Views.PageEditorView>())
+            ed.DismissPickerIfPointerOutside(e);
     }
 
     /// <summary>
@@ -296,16 +345,72 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Opening or closing the sidebar moves the sheet: it glides from where it was to its new place on a spring (a XAML transform,
-    /// so the page under the pointer stays clickable), and the sidebar content fades in.
+    /// Smoothly expands or collapses the docked sidebar column without intermediate text-wrap jitter:
+    /// SidebarTreeArea keeps its expanded width while clipped by the shrinking/growing column and crossfades cleanly.
     /// </summary>
-    private void GlideWorkArea(double before)
+    private void AnimateSidebarToggle(double fromWidth, bool opening)
     {
-        if (!Services.AnimationConfigService.IsEnabled) return;
-        RootGrid.UpdateLayout();
-        if (WorkAreaX() is not { } after) return;
-        Helpers.Motion.SpringFrom(WorkArea, new System.Numerics.Vector2((float)(before - after), 0));
-        if (ViewModel.IsSidebarOpen && !ViewModel.Metrics.SidebarOverlay) Helpers.Motion.FadeIn(SidebarTreeArea, 160);
+        StopSidebarWidthAnimation();
+        var toWidth = TargetSidebarColumnWidth();
+        var durationMs = Kerno.Core.Theming.MotionTokens.MaxTransitionMs * Services.AnimationConfigService.AnimationSpeedMultiplier;
+        if (!Services.AnimationConfigService.IsEnabled || durationMs <= 1 || ViewModel.Metrics.SidebarOverlay || Math.Abs(fromWidth - toWidth) < 1)
+        {
+            ApplyLayout();
+            SyncSidebarColumnImmediate();
+            return;
+        }
+
+        _animatingSidebar = true;
+        _sidebarAnimOpening = opening;
+        _sidebarAnimFrom = fromWidth;
+        _sidebarAnimTo = toWidth;
+        _sidebarExpandedWidth = Math.Max(fromWidth, toWidth);
+        _sidebarAnimStartTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        if (opening)
+        {
+            ApplyLayout();
+            SidebarColumn.Width = new GridLength(fromWidth);
+            SidebarTreeArea.HorizontalAlignment = HorizontalAlignment.Left;
+            SidebarTreeArea.Width = Math.Max(160, _sidebarExpandedWidth - OpenInset);
+            SidebarTreeArea.Opacity = 0;
+        }
+        else
+        {
+            // Keep tree visible at full expanded width during collapse squeeze so labels fade smoothly without wrapping
+            SidebarTreeArea.Visibility = Visibility.Visible;
+            SidebarTreeArea.HorizontalAlignment = HorizontalAlignment.Left;
+            SidebarTreeArea.Width = Math.Max(160, _sidebarExpandedWidth - OpenInset);
+            SidebarColumn.Width = new GridLength(fromWidth);
+            Splitter.Visibility = Visibility.Collapsed;
+            _railState = null;
+            ApplySidebarShape();
+            SidebarTreeArea.Visibility = Visibility.Visible;
+        }
+
+        _sidebarRenderTick = (_, _) =>
+        {
+            if (_windowClosed) { StopSidebarWidthAnimation(); return; }
+            var elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _sidebarAnimStartTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            var t = Math.Clamp(elapsedMs / durationMs, 0.0, 1.0);
+            var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+            var w = _sidebarAnimFrom + (_sidebarAnimTo - _sidebarAnimFrom) * eased;
+            SidebarColumn.Width = new GridLength(w);
+            SidebarTreeArea.Opacity = _sidebarAnimOpening
+                ? Math.Clamp((t - 0.15) / 0.85, 0.0, 1.0)
+                : Math.Clamp(1.0 - t * 1.8, 0.0, 1.0);
+
+            if (t >= 1.0)
+            {
+                StopSidebarWidthAnimation();
+                SyncSidebarColumnImmediate();
+                _railState = null;
+                ApplyLayout();
+                QueueTitleBarRegions();
+                QueueSheetShadow();
+            }
+        };
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += _sidebarRenderTick;
     }
 
     /// <summary>
@@ -508,15 +613,22 @@ public sealed partial class MainWindow : Window
                 break;
             case nameof(MainViewModel.Theme): ApplyTheme(); break;
             case nameof(MainViewModel.Metrics):
-            case nameof(MainViewModel.IsSidebarOpen):
-                var sheetBefore = e.PropertyName == nameof(MainViewModel.IsSidebarOpen) ? WorkAreaX() : (double?)null;
                 ApplyLayout();
-                if (sheetBefore is { } before) GlideWorkArea(before);
+                if (!_animatingSidebar) SyncSidebarColumnImmediate();
                 UpdateSidebarToggleTip();
-                // the floating sidebar slides in from the edge (a XAML translation: its hit area moves with it)
                 if (ViewModel.IsSidebarOpen && ViewModel.Metrics.SidebarOverlay) Helpers.Motion.SlideInX(Sidebar, FlowDirectionSign() * -24);
                 break;
-            case nameof(MainViewModel.SidebarWidth): ApplyLayout(); break;
+            case nameof(MainViewModel.IsSidebarOpen):
+                var fromWidth = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : (ViewModel.IsSidebarOpen ? RailWidth : ViewModel.SidebarWidth);
+                AnimateSidebarToggle(fromWidth, ViewModel.IsSidebarOpen);
+                UpdateSidebarToggleTip();
+                if (ViewModel.IsSidebarOpen && ViewModel.Metrics.SidebarOverlay) Helpers.Motion.SlideInX(Sidebar, FlowDirectionSign() * -24);
+                break;
+            case nameof(MainViewModel.SidebarWidth):
+                StopSidebarWidthAnimation();
+                ApplyLayout();
+                SyncSidebarColumnImmediate();
+                break;
         }
     }
 
@@ -648,6 +760,7 @@ public sealed partial class MainWindow : Window
 
     private void Splitter_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        StopSidebarWidthAnimation();
         _resizing = true;
         _resizeStartX = e.GetCurrentPoint(RootGrid).Position.X;
         _resizeStartWidth = ViewModel.SidebarWidth;

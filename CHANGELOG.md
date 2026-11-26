@@ -5,6 +5,26 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-p
 
 Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
 
+## [0.6.4] - 2026-11-26
+
+*Developed with AI assistance.*
+
+### Added
+- **WCAG AA & OKLCH adaptive contrast engine (`AdaptiveContrastEngine`):** Added Porter-Duff surface compositing, `SelectBestInk`, hue-preserving OKLCH lightness adaptation (`AdaptAccentForContrast` enforcing `>= 4.5:1` text and `>= 3.0:1` UI contrast), `ComputeActiveNoScrimTabStyle`, and `ComputeScrollbarThumb`, wired into rich text (`RichTextBridge` with canonical token preservation), blocks (`Bind`, `BlockView`), database chips (`DbUi`), active cover tabs, and Settings controls without mutating stored page/block data.
+- **Fluent 2 edge-proximity overlay scrollbar (`Helpers/OverlayScrollBar.cs`, `App.xaml`):** Added a zero-footprint (`0 DIP` layout width, `Margin="-16,0,0,0"`) implicit `ScrollBar` without arrows or permanent track (`4 DIP -> 6 DIP` pill thumb), resting at `Opacity = 0` and revealing immediately when approaching within `28 DIP` of the right/bottom viewport edge or during active scroll, with contrast-adaptive thumb brushes.
+- **Reusable HSV/HEX/RGB custom color picker (`Views/CustomColorPicker.cs`) & 12-language strings:** Built a native WinUI 3 custom color picker featuring a 2D saturation/value spectrum, hue bar, live `#RRGGBB` input, and `R`/`G`/`B` numeric fields (`0..255`), embedded into both `PageColorPicker` and `CoverPicker`, plus 8 localized keys (`color.hex`, `color.rgbR`, `color.rgbG`, `color.rgbB`, `color.hue`, `color.spectrum`, `cover.custom`, `cover.previewSwatch`) across all 12 supported languages.
+
+### Changed
+- **Unified shell outer gap (`CoverGeometry.ShellOuterGap = 8 DIP`):** Standardized bottom, right, left, and top gaps around `ContentSheet`, `TitleRightPlate`, `SidebarTogglePlate`, `SidebarFooterCard`, and `Sidebar` to `8 DIP`, raised `TitleBarHeight` / `KernoTitleBarHeight` to `60 DIP` (`8 + 44 + 8`), `TabReach` / `TabViewItemMinHeight` to `52 DIP`, and `CollapsedRailWidth` to `52 DIP` (`8 + 44`), stretched expanded `SidebarTogglePlate` symmetrically across the sidebar width, and updated `LayoutOverlapUiTests`.
+- **Timerless cursor-bounds hover across the app (`GEMINI.md`, `BlockView`, `PageEditorView`, `PageView`):** Established zero-timer cursor-bounds hover as a project standard; removed `DispatcherQueueTimer` delays (`_gutterHideTimer`) in `BlockView`, added a continuous Row-0 hit-test surface (`RowHitSurface`), and enforced single-row `+` / `⋮⋮` visibility tracking in `PageEditorView`. Hid `PageActionsPlate` at rest so it reveals only when hovering the visible cover window (or top header zone without cover) or active Flyouts, centered vertically on the visible cover and horizontally under `WindowMaximizeButton` (`□`).
+- **Curated Light/Dark page & cover palettes (`PageColors`, `CoverTone`, `CoverPicker`, `PageTabViewModel`):** Reordered `CoverPicker` with Colors first (`CoverTab_colors`) before Gradients (`CoverTab_gradients`), softened the 16 `CoverColors` and 16 `CoverGradients.All` presets, raised Dark theme `PageColors` lightness/chroma (`L = 0.305` / `0.265`, `C <= 0.058`) for clear color separation, and added `color:#RRGGBB` custom cover persistence.
+- **Transparency clarity, softened shadows & animated sidebar (`MainWindow.Appearance.cs`, `MainWindow.Surface.cs`, `MainWindow.Sidebar.cs`):** Balanced acrylic tint/luminosity and Zen gradient blending to eliminate muddy gray wash in transparent mode while keeping solid fallback instant in `DisableTransparency`, softened `ShadowSpecs`/`TabShadowSpecs`, and animated sidebar expand/collapse smoothly via `CompositionTarget.Rendering` easing and anchored tree crossfade.
+- **Full Zen theme synchronization in Settings (`Views/SettingsView.xaml.cs`):** Dynamically synced Settings navigation selection pills, right-hand panel backdrop, elevated cards (`StorageStatusCard`, `AnimationPreview`), borders, toggles, sliders, accent buttons, and text foregrounds with the active Zen palette.
+
+### Fixed
+- **`+` block insert popup light-dismiss (`PageEditorView`):** Enabled `PickerPopup.IsLightDismissEnabled="True"`, wired `PickerPopup.Closed` to `PageEditorViewModel.DismissPickers()`, and added root/title-bar outside-bounds `PointerPressed` dismissal so clicking anywhere outside closes the menu immediately.
+- **Tab strip uniform uncolored gray, strip removal & no-scrim active tabs (`MainWindow.TabCover.cs`, `MainWindow.xaml`, `PageTabViewModel`):** Cleared stale local `Panel.BackgroundProperty` on tab deselection so uncolored inactive tabs match identically, removed `TabColorStrip`, prioritized `CoverImagePath` before `Cover` for immediate live tab updates, and removed dark scrim dimming on active solid/gradient cover tabs.
+
 ## [0.6.3] - 2026-11-26
 
 *Developed with AI assistance.*

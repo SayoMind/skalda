@@ -138,11 +138,24 @@ public sealed partial class MainWindow
         var veilColor = TabCoverStyles.VeilColor(dark);
         parts.Veil.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * veilOpacity), veilColor.R, veilColor.G, veilColor.B));
 
-        // legibility: text colour and scrim from the cover's measured tone (a picture not measured yet counts as mid-grey, the safe case).
-        // Smooth gradients and solid colours on the active tab are not textured, so they avoid unnecessary scrim tinting unless AA requires it.
+        // legibility: active solid/gradient cover tabs NEVER apply a dark scrim overlay; AdaptiveContrastEngine selects crisp
+        // WCAG AA ink directly against the sampled band pixels. Inactive tabs retain the chrome veil; uploaded photos/patterns keep scrim if needed.
         var tone = CoverToneOf(cover) ?? CoverTone.Uniform(0.18);
-        bool? textured = selected && kind is Helpers.CoverPaint.Kind.Color or Helpers.CoverPaint.Kind.Gradient ? false : null;
-        var style = TabCoverStyles.Compute(tone, veilOpacity, veilColor, textured: textured);
+        TabCoverStyle style;
+        if (selected && kind is Helpers.CoverPaint.Kind.Color or Helpers.CoverPaint.Kind.Gradient)
+        {
+            IReadOnlyCollection<Rgb>? band = null;
+            if (kind == Helpers.CoverPaint.Kind.Gradient && cover.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cover[9..], out var gn))
+                band = CoverGradients.SampleTabBand(gn, _sheet?.ActualWidth ?? 1000, Views.PageView.CoverHeight);
+            else if (cover.StartsWith("color:", StringComparison.Ordinal) && Rgb.TryParse(cover[6..], out var colRgb))
+                band = [colRgb];
+            style = AdaptiveContrastEngine.ComputeActiveNoScrimTabStyle(tone, band);
+        }
+        else
+        {
+            bool? textured = kind is Helpers.CoverPaint.Kind.Color or Helpers.CoverPaint.Kind.Gradient ? false : null;
+            style = TabCoverStyles.Compute(tone, veilOpacity, veilColor, textured: textured);
+        }
         parts.Scrim.Background = ScrimBrush(style, selected);
         AutomationHelpText(item, tab, style, selected);
 

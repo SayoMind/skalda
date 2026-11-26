@@ -23,19 +23,18 @@ namespace Kerno.UI.WinUI;
 public sealed partial class MainWindow
 {
     /// <summary>
-    /// The rail: 56 DIP, with every plate (44 DIP: a 36 DIP button, 3 DIP padding, 1 DIP stroke) centred on its axis — 6 DIP on each
-    /// side, to the pixel.
+    /// The rail: 52 DIP (8 DIP left inset + 44 DIP plate), leaving 8 DIP via the splitter gap on the right to ContentSheet.
     /// </summary>
-    public const double RailWidth = 56;
+    public const double RailWidth = Kerno.Core.Theming.CoverGeometry.CollapsedRailWidth;
 
     /// <summary>The width of every sidebar plate around a 36 DIP button: 36 + 2 × 4 padding (0 stroke).</summary>
-    public const double PlateWidth = 44;
+    public const double PlateWidth = Kerno.Core.Theming.CoverGeometry.SidebarPlateWidth;
 
-    /// <summary>The rail's margin on each side of a centered 44 DIP plate inside the 56 DIP rail (= 6 DIP).</summary>
-    public static double RailInset => (RailWidth - PlateWidth) / 2;
+    /// <summary>The shell's outer and inter-node margin on every edge (ShellOuterGap = 8 DIP).</summary>
+    public static double RailInset => OpenInset;
 
-    /// <summary>The open sidebar's left/right inset (8 DIP grid).</summary>
-    public const double OpenInset = 8;
+    /// <summary>The open sidebar's left/right/bottom outer inset (ShellOuterGap = 8 DIP).</summary>
+    public const double OpenInset = Kerno.Core.Theming.CoverGeometry.ShellOuterGap;
     private (bool PanelRail, bool TopRail)? _railState;
 
     /// <summary>True when the docked column shows the rail (sidebar closed, or the compact layout where the open sidebar floats).</summary>
@@ -52,7 +51,8 @@ public sealed partial class MainWindow
         var prevPanelRail = _railState?.PanelRail;
         _railState = (panelRail, topRail);
 
-        // Top plate: horizontal (8 DIP gap) in expanded mode; centered vertical stack (4 DIP gap) in the 56 DIP rail column
+        // Top plate: stretched across [8 .. SidebarWidth] when expanded (8 DIP from window left and 8 DIP to ContentSheet);
+        // left-aligned 44 DIP vertical stack at [8 .. 52] in the 52 DIP collapsed rail (8 DIP from both sides).
         Grid.SetRowSpan(SidebarTogglePlate, topRail ? 2 : 1);
         Canvas.SetZIndex(SidebarTogglePlate, topRail ? 11 : 1);
         SidebarTogglePlate.BorderThickness = new Thickness(0);
@@ -72,31 +72,34 @@ public sealed partial class MainWindow
             Grid.SetColumn(SidebarToggleButton, 0);
             Grid.SetRow(SidebarSearchButton, 1);
             Grid.SetColumn(SidebarSearchButton, 0);
-            SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Center;
+            SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Left;
             SidebarTogglePlate.VerticalAlignment = VerticalAlignment.Top;
             SidebarTogglePlate.Width = PlateWidth;
-            SidebarTogglePlate.Margin = new Thickness(0, OpenInset, 0, 0);
+            SidebarTogglePlate.Margin = new Thickness(OpenInset, OpenInset, 0, 0);
         }
         else
         {
             SidebarTopIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            SidebarTopIcons.ColumnSpacing = 8;
+            SidebarTopIcons.ColumnSpacing = 0;
             SidebarTopIcons.RowSpacing = 0;
             Grid.SetRow(SidebarToggleButton, 0);
             Grid.SetColumn(SidebarToggleButton, 0);
             Grid.SetRow(SidebarSearchButton, 0);
-            Grid.SetColumn(SidebarSearchButton, 1);
-            SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Left;
+            Grid.SetColumn(SidebarSearchButton, 2);
+            SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Stretch;
             SidebarTogglePlate.VerticalAlignment = VerticalAlignment.Top;
             SidebarTogglePlate.Width = double.NaN;
             SidebarTogglePlate.Margin = new Thickness(OpenInset, OpenInset, 0, 0);
         }
 
-        // Docked / floating sidebar content: top spacer keeps Row 1 below vertical top plate when spanning into Row 1
+        // Docked / floating sidebar content: left inset = ShellOuterGap (8), right padding 0 so Splitter provides exact 8 DIP to ContentSheet
         SidebarTopSpacer.Height = topRail ? 40 : 0;
-        Sidebar.Padding = panelRail ? new Thickness(0, 0, 0, 8) : new Thickness(OpenInset, 4, OpenInset, 8);
+        Sidebar.Padding = panelRail
+            ? new Thickness(OpenInset, 0, 0, OpenInset)
+            : new Thickness(OpenInset, 4, overlayOpen ? OpenInset : 0, OpenInset);
         SidebarTreeArea.Visibility = panelRail ? Visibility.Collapsed : Visibility.Visible;
 
         if (prevPanelRail != panelRail || !animate)
@@ -155,7 +158,7 @@ public sealed partial class MainWindow
         FooterCard.Padding = new Thickness(4);
         FooterCard.Width = rail ? PlateWidth : double.NaN;
         FooterCard.Height = double.NaN;
-        FooterCard.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        FooterCard.HorizontalAlignment = rail ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         FooterCard.Margin = new Thickness(0, 8, 0, 0);
     }
 

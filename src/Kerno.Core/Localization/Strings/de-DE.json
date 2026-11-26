@@ -1143,5 +1143,13 @@
   "id.pinEnter": "PIN oder Passwort",
   "id.err.WrongPassword": "Falsches Passwort oder falsche PIN. Bitte erneut versuchen.",
   "shell.topPlate": "Schaltflächen für Seitenleiste und Suche",
-  "shell.rightPlate": "Verlauf und Fenstersteuerung"
+  "shell.rightPlate": "Verlauf und Fenstersteuerung",
+  "color.hex": "HEX",
+  "color.rgbR": "R",
+  "color.rgbG": "G",
+  "color.rgbB": "B",
+  "color.hue": "Farbton",
+  "color.spectrum": "Farbspektrum",
+  "cover.custom": "Eigene Titelfarbe",
+  "cover.previewSwatch": "Farbvorschau"
 }

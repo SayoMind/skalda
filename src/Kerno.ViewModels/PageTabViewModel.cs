@@ -28,11 +28,11 @@ public sealed partial class PageTabViewModel : ObservableObject
     /// <summary>Number of built-in cover gradients ("gradient:0" … "gradient:15").</summary>
     public const int GradientCount = 16;
 
-    /// <summary>Solid cover colors ("color:#RRGGBB").</summary>
+    /// <summary>Solid cover colors ("color:#RRGGBB"), tuned to calm studio tones harmonious in Light and Dark.</summary>
     public static readonly IReadOnlyList<string> CoverColors =
     [
-        "#E03E3E", "#D9730D", "#DFAB01", "#0F7B6C", "#0B6E99", "#6940A5", "#AD1A72", "#64473A",
-        "#9B9A97", "#2F3437", "#F7D6D6", "#FADEC9", "#FBF3DB", "#DDEDEA", "#DDEBF1", "#EAE4F2",
+        "#B65652", "#B4814C", "#9C8D4A", "#4D7868", "#4E748C", "#635B85", "#875870", "#6E5D53",
+        "#8C8B87", "#363A3F", "#EAD5D3", "#EDE0D3", "#EDE7D4", "#DAE5E0", "#DAE2E8", "#E2DFEB",
     ];
 
     /// <summary>Procedural pattern covers ("pattern:dots" …), drawn by the app (no third-party images).</summary>
@@ -243,6 +243,8 @@ public sealed partial class PageTabViewModel : ObservableObject
         {
             var m = Meta;
             IsDatabase = block.Type == BlockTypes.Database;
+            var coverAsset = ws.Assets.Resolve(m.Cover);
+            CoverImagePath = coverAsset is null ? null : ws.Assets.GetPath(coverAsset);
             if (!IsEditingTitle) Title = m.Title; // never clobber text the user is typing
             Icon = m.Icon;
             Cover = m.Cover;
@@ -271,9 +273,6 @@ public sealed partial class PageTabViewModel : ObservableObject
             HeadingSpacing = m.HeadingSpacing;
             Editor.HeadingSpacingMode = m.HeadingSpacing;
             RefreshBacklinks();
-
-            var coverAsset = ws.Assets.Resolve(m.Cover);
-            CoverImagePath = coverAsset is null ? null : ws.Assets.GetPath(coverAsset);
 
             Editor.IsReadOnly = Locked;
             if (IsDatabase)
@@ -390,7 +389,10 @@ public sealed partial class PageTabViewModel : ObservableObject
     private void SetCover(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return;
-        SetMeta(m => m with { Cover = value, CoverOffset = 0.5 }, "Change cover");
+        var v = value.Trim();
+        if (v.StartsWith("color:", StringComparison.Ordinal) && Kerno.Core.Theming.Rgb.TryParse(v[6..], out var rgb))
+            v = "color:" + rgb.Hex;
+        SetMeta(m => m with { Cover = v, CoverOffset = 0.5 }, "Change cover");
     }
 
     /// <summary>Vertical position of an image cover, 0 (top) … 1 (bottom).</summary>

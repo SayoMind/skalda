@@ -19,7 +19,7 @@ namespace Kerno.UI.WinUI;
 /// </summary>
 public sealed partial class MainWindow
 {
-    public const double TitleBarHeight = 56;
+    public const double TitleBarHeight = Kerno.Core.Theming.CoverGeometry.TitleBarHeight;
     private RectInt32[] _passthrough = [];
     private RectInt32[] _minRect = [], _maxRect = [], _closeRect = [];
     private NonClientRegionKind? _captionHoverKind, _captionPressedKind;
@@ -58,6 +58,8 @@ public sealed partial class MainWindow
             _captionHoverKind = args.RegionKind;
             _captionPressedKind = args.RegionKind;
             UpdateCaptionButtonVisualStates();
+            if (args.RegionKind == NonClientRegionKind.Caption)
+                DismissActiveEditorPickers();
         };
         ncp.PointerReleased += (_, _) =>
         {

@@ -1143,5 +1143,13 @@
   "id.pinEnter": "PIN ou senha",
   "id.err.WrongPassword": "Senha ou PIN incorreto. Tente novamente.",
   "shell.topPlate": "Controles da barra lateral e pesquisa",
-  "shell.rightPlate": "Histórico e controles da janela"
+  "shell.rightPlate": "Histórico e controles da janela",
+  "color.hex": "HEX",
+  "color.rgbR": "R",
+  "color.rgbG": "G",
+  "color.rgbB": "B",
+  "color.hue": "Matiz",
+  "color.spectrum": "Espectro de cores",
+  "cover.custom": "Cor personalizada da capa",
+  "cover.previewSwatch": "Visualização da cor"
 }

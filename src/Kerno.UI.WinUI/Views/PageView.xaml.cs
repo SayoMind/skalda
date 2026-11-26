@@ -30,6 +30,8 @@ public sealed partial class PageView : UserControl
             _focusCoverOnOpen = false;
             return focusCover;
         });
+        _colorFlyout.Opened += (_, _) => { _colorFlyoutOpen = true; UpdateActionsVisibility(); };
+        _colorFlyout.Closed += (_, _) => { _colorFlyoutOpen = false; UpdateActionsVisibility(); };
         // the cover drifts up while scrolling: it must stay inside the body and never draw over the top bar
         PageBody.SizeChanged += (_, e) =>
         {
@@ -41,12 +43,13 @@ public sealed partial class PageView : UserControl
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AppearanceChanged -= Main_AppearanceChanged; };
         Loaded += (_, _) => { if (Tab is not null) { Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged; ShowSaveState(Tab.Main.AutoSave.State); } };
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged; StopSavePulse(); };
-        Loaded += (_, _) => { ApplyHeaderPlates(); UpdateCover(); AlignToShellGrid(); };
+        Loaded += (_, _) => { ApplyHeaderPlates(); UpdateCover(); AlignToShellGrid(); UpdateActionsVisibility(); };
         ActualThemeChanged += (_, _) => { ApplyHeaderPlates(); DispatcherQueue.TryEnqueue(ApplyHeaderPlates); };
         Breadcrumbs.ElementPrepared += (_, _) => DispatcherQueue.TryEnqueue(() => ApplyBreadcrumbStyle(ResolveEffectiveDark()));
         Loaded += (_, _) => { Helpers.ShellGrid.Changed -= ShellGrid_Changed; Helpers.ShellGrid.Changed += ShellGrid_Changed; AlignToShellGrid(); };
         Unloaded += (_, _) => Helpers.ShellGrid.Changed -= ShellGrid_Changed;
         HookHeaderReveal();
+        HookPageActionsHover();
     }
 
     // ------------------------------------------------------------------ the right-hand grid
@@ -58,12 +61,13 @@ public sealed partial class PageView : UserControl
     private void SheetHost_SizeChanged(object sender, SizeChangedEventArgs e) => AlignToShellGrid();
 
     /// <summary>
-    /// Places the vertical 5-action plate inside the scrollable sheet aligned directly beneath the window Maximize (□) button,
-    /// centered vertically inside the cover when a cover is active or at top-right with header clearance when no cover is set.
+    /// Places the vertical 5-action plate in PageRoot aligned horizontally under WindowMaximizeButton (□),
+    /// centered strictly by vertical midpoint over the visible cover height (272 DIP -> y=34..238),
+    /// or positioned at the upper header band when no cover is set, and synced with vertical scroll.
     /// </summary>
     private void AlignToShellGrid()
     {
-        if (XamlRoot is null || SheetHost.ActualWidth <= 0) return;
+        if (XamlRoot is null || PageRoot.ActualWidth <= 0) return;
         var slot = Helpers.ShellGrid.Slot;
         var spacing = Helpers.ShellGrid.ColumnSpacing;
         if (Math.Abs(PageActionsButtons.RowSpacing - spacing) > 0.25)
@@ -74,16 +78,18 @@ public sealed partial class PageView : UserControl
                 row.Height = new GridLength(slot);
         }
         var plateWidth = slot + 8;
+        var plateHeight = 8 + 5 * slot + 4 * spacing;
         if (Math.Abs(PageActionsGrid.Width - plateWidth) > 0.25)
             PageActionsGrid.Width = plateWidth;
 
         double rightMargin = 8;
+        var col0Width = SidePanelHost.Visibility == Visibility.Visible ? Math.Max(1, PageRoot.ActualWidth - SidePanelHost.ActualWidth) : PageRoot.ActualWidth;
         try
         {
             if (FindRootGrid(this) is { ActualWidth: > 0 } root)
             {
-                var sheetTrailing = SheetHost.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(SheetHost.ActualWidth, 0)).X;
-                var gap = root.ActualWidth - sheetTrailing;
+                var contentTrailing = PageRoot.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(col0Width, 0)).X;
+                var gap = root.ActualWidth - contentTrailing;
                 if (gap <= 80)
                     rightMargin = Math.Max(8, Helpers.ShellGrid.MaximizeCenterFromTrailing - gap - plateWidth / 2);
             }
@@ -91,12 +97,13 @@ public sealed partial class PageView : UserControl
         catch (ArgumentException) { }
 
         var hasCover = Tab is { HasCover: true };
-        var targetRow = hasCover ? 0 : 1;
-        if (Grid.GetRow(PageActionsGrid) != targetRow) Grid.SetRow(PageActionsGrid, targetRow);
-        var targetVAlign = hasCover ? VerticalAlignment.Center : VerticalAlignment.Top;
-        if (PageActionsGrid.VerticalAlignment != targetVAlign) PageActionsGrid.VerticalAlignment = targetVAlign;
-        var targetMargin = hasCover ? new Thickness(0, 0, rightMargin, 0) : new Thickness(0, 8, rightMargin, 0);
+        var visibleCoverHeight = PageTopBar.Height + CoverSpacer.Height; // 52 + 220 = 272 DIP
+        var topOffset = hasCover
+            ? Math.Max(0, (visibleCoverHeight - plateHeight) / 2.0) // exact center on visible cover: 34 DIP top & 34 DIP bottom
+            : PageTopBar.Height + 8;
+        var targetMargin = new Thickness(0, topOffset, rightMargin, 0);
         if (PageActionsGrid.Margin != targetMargin) PageActionsGrid.Margin = targetMargin;
+        SyncActionsScrollTransform();
 
         if (hasCover)
         {
@@ -104,12 +111,114 @@ public sealed partial class PageView : UserControl
         }
         else
         {
-            var stackRightGap = Math.Max(0, (SheetHost.ActualWidth - ContentStack.ActualWidth) / 2);
+            var stackRightGap = Math.Max(0, (col0Width - ContentStack.ActualWidth) / 2);
             var clearance = Math.Max(0, (rightMargin + plateWidth + 12) - (stackRightGap + ContentStack.Padding.Right));
             var headerMargin = new Thickness(0, 0, clearance, 0);
             if (PageHeader.Margin != headerMargin) PageHeader.Margin = headerMargin;
         }
+        UpdateActionsVisibility();
     }
+
+    private void SyncActionsScrollTransform()
+    {
+        if (PageActionsGrid.RenderTransform is not Microsoft.UI.Xaml.Media.TranslateTransform tt)
+            PageActionsGrid.RenderTransform = tt = new Microsoft.UI.Xaml.Media.TranslateTransform();
+        tt.Y = -Scroller.VerticalOffset;
+    }
+
+    // ------------------------------------------------------------------ hover reveal of action bar (strict cursor bounds, zero timers)
+
+    private bool _colorFlyoutOpen, _pageMenuFlyoutOpen, _actionsShown, _actionsFocus;
+    private Windows.Foundation.Point? _lastPointerInPageRoot;
+
+    private void HookPageActionsHover()
+    {
+        var onPointer = new PointerEventHandler((_, e) =>
+        {
+            _lastPointerInPageRoot = e.GetCurrentPoint(PageRoot).Position;
+            UpdateActionsVisibility();
+        });
+        PageRoot.AddHandler(PointerEnteredEvent, onPointer, handledEventsToo: true);
+        PageRoot.AddHandler(PointerMovedEvent, onPointer, handledEventsToo: true);
+        PageRoot.AddHandler(PointerExitedEvent, new PointerEventHandler((_, e) =>
+        {
+            var pt = e.GetCurrentPoint(PageRoot).Position;
+            if (pt.X < 0 || pt.Y < 0 || pt.X >= PageRoot.ActualWidth || pt.Y >= PageRoot.ActualHeight)
+            {
+                _lastPointerInPageRoot = null;
+                UpdateActionsVisibility();
+            }
+        }), handledEventsToo: true);
+        PageRoot.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) =>
+        {
+            _lastPointerInPageRoot = null;
+            UpdateActionsVisibility();
+        }), handledEventsToo: true);
+
+        foreach (var btn in new Button[] { PageColorButton, PageCommentsButton, PageHistoryButton, SaveButton, PageMenuButton })
+        {
+            btn.GotFocus += (_, _) => { _actionsFocus = true; UpdateActionsVisibility(); };
+            btn.LostFocus += (_, _) =>
+            {
+                _actionsFocus = PageColorButton.FocusState != FocusState.Unfocused
+                    || PageCommentsButton.FocusState != FocusState.Unfocused
+                    || PageHistoryButton.FocusState != FocusState.Unfocused
+                    || SaveButton.FocusState != FocusState.Unfocused
+                    || PageMenuButton.FocusState != FocusState.Unfocused;
+                UpdateActionsVisibility();
+            };
+        }
+    }
+
+    private void UpdateActionsVisibility()
+    {
+        var show = _colorFlyoutOpen || _pageMenuFlyoutOpen || _actionsFocus;
+        if (!show && _lastPointerInPageRoot is { } pt && PageRoot.ActualWidth > 0)
+        {
+            var col0Width = SidePanelHost.Visibility == Visibility.Visible
+                ? Math.Max(1, PageRoot.ActualWidth - SidePanelHost.ActualWidth)
+                : PageRoot.ActualWidth;
+            if (pt.X >= 0 && pt.X <= col0Width && pt.Y >= 0)
+            {
+                if (Tab is { HasCover: true })
+                {
+                    var visibleCoverBottom = Math.Max(PageTopBar.Height, PageTopBar.Height + CoverSpacer.Height - Scroller.VerticalOffset);
+                    show = pt.Y <= visibleCoverBottom || IsPointOverElement(PageActionsGrid, pt);
+                }
+                else
+                {
+                    var headerBottom = PageTopBar.Height + 136;
+                    if (TitleBox.ActualHeight > 0 && TitleBox.XamlRoot is not null)
+                    {
+                        try
+                        {
+                            var b = TitleBox.TransformToVisual(PageRoot).TransformPoint(new Windows.Foundation.Point(0, TitleBox.ActualHeight)).Y;
+                            if (b > PageTopBar.Height) headerBottom = b;
+                        }
+                        catch (ArgumentException) { }
+                    }
+                    show = pt.Y <= Math.Max(PageTopBar.Height + 12, headerBottom) || IsPointOverElement(PageActionsGrid, pt);
+                }
+            }
+        }
+        if (_actionsShown == show) return;
+        _actionsShown = show;
+        PageActionsGrid.Opacity = show ? 1 : 0;
+        PageActionsGrid.IsHitTestVisible = show;
+    }
+
+    private bool IsPointOverElement(FrameworkElement element, Windows.Foundation.Point pointInPageRoot)
+    {
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0 || element.Visibility != Visibility.Visible || element.XamlRoot is null) return false;
+        try
+        {
+            var rect = element.TransformToVisual(PageRoot).TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+            return pointInPageRoot.X >= rect.Left && pointInPageRoot.X <= rect.Right && pointInPageRoot.Y >= rect.Top && pointInPageRoot.Y <= rect.Bottom;
+        }
+        catch (ArgumentException) { return false; }
+    }
+
+    internal bool ActionsBarShown => _actionsShown;
 
     private static FrameworkElement? FindRootGrid(DependencyObject node)
     {
@@ -273,6 +382,8 @@ public sealed partial class PageView : UserControl
 
     private void Scroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
+        SyncActionsScrollTransform();
+        UpdateActionsVisibility();
         if (_restoring || Tab is null || !IsLoaded) return;
         Tab.ReportScroll(Scroller.VerticalOffset, Scroller.HorizontalOffset);
     }
@@ -694,7 +805,15 @@ public sealed partial class PageView : UserControl
 
     private void PageMenuFlyout_Opening(object sender, object e)
     {
+        _pageMenuFlyoutOpen = true;
+        UpdateActionsVisibility();
         if (sender is MenuFlyout mf) Helpers.ThemeResolver.SyncFlyoutTheme(mf, this);
+    }
+
+    private void PageMenuFlyout_Closed(object sender, object e)
+    {
+        _pageMenuFlyoutOpen = false;
+        UpdateActionsVisibility();
     }
 
     private void IconAction_Click(object sender, RoutedEventArgs e) => IconFlyout.Hide();

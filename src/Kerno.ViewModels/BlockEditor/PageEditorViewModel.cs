@@ -61,6 +61,19 @@ public sealed partial class InlinePickerViewModel : ObservableObject
 }
 
 /// <summary>
+/// Extension helper methods on PageEditorViewModel for UI dismissal without direct view-model coupling.
+/// </summary>
+public partial class PageEditorViewModel
+{
+    /// <summary>Closes any open slash or mention inline picker menu cleanly (e.g. on outside light-dismiss clicks).</summary>
+    public void DismissPickers()
+    {
+        Slash.Close();
+        Mention.Close();
+    }
+}
+
+/// <summary>
 /// The block editor of one page. All editing behaviour lives here (and in Core's <see cref="BlockCommands"/>);
 /// the view only forwards text changes and keys. Typing is buffered and committed by <see cref="FlushPending"/>
 /// (the view calls it after ~400 ms of inactivity, on focus loss, and before structural edits), so one pause

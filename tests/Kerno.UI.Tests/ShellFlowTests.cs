@@ -154,6 +154,8 @@ public class ShellFlowTests
         Assert.Null(s.Find("PageIconButton"));
 
         s.ById("AddCoverButton").AsButton().Invoke(); // opens the unified appearance picker scrolled to cover
+        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
+        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "cover appears");
         s.ById("AddIconButton").AsButton().Invoke();

@@ -61,6 +61,8 @@ public class ThemeContrastUiTests
         // Give page a title and cover so both page ink and cover action plate are exercised
         s.ById("PageTitleBox").Patterns.Value.Pattern.SetValue("Contrast Verification Title");
         s.ById("AddCoverButton").AsButton().Invoke();
+        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
+        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 4));
         Thread.Sleep(350);
@@ -74,6 +76,10 @@ public class ThemeContrastUiTests
             $"Settings heading in Light theme has dark ink on light paper (minL={settingsTitle.MinLum:0.00}, maxL={settingsTitle.MaxLum:0.00})");
         SettingsHub.Close(s);
         Thread.Sleep(350);
+
+        // Focus PageColorButton so the hover-revealed PageActionsPlate is visible even under UIPI-restricted input tokens.
+        s.ById("PageColorButton").Focus();
+        Thread.Sleep(150);
 
         // Verify Light theme page title, caption buttons, sidebar icons, and cover scrim plate contrast
         foreach (var id in new[] { "PageTitleBox", "SidebarToggleButton", "SidebarSearchButton", "SettingsButton", "WindowMinimizeButton", "WindowMaximizeButton", "WindowCloseButton", "PageColorButton", "SaveButton" })
@@ -98,7 +104,9 @@ public class ThemeContrastUiTests
         // Now switch Light -> Dark: PageActionsPlate MUST switch to dark scrim without sticking in light!
         SelectTheme(s, "Dark");
         SettingsHub.Close(s);
-        Thread.Sleep(400);
+        Thread.Sleep(350);
+        s.ById("PageColorButton").Focus();
+        Thread.Sleep(250);
 
         var darkPlateColor = s.SampleRect(new Rectangle(R(s, "PageActionsPlate").Left + (int)(2 * k), R(s, "PageActionsPlate").Bottom - (int)(4 * k), 4, 3));
         Assert.True(Luminance(darkPlateColor) < 0.35, $"Dark theme cover plate switched cleanly from Light without sticking (lum={Luminance(darkPlateColor):0.00}, {darkPlateColor})");

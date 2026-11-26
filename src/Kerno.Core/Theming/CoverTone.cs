@@ -11,30 +11,44 @@ public readonly record struct CoverTone(double Mean, double Low, double High)
     public static CoverTone Uniform(double luminance) => new(luminance, luminance, luminance);
 }
 
-/// <summary>The 16 built-in cover gradients ("gradient:0" … "gradient:15"), top-left → bottom-right.</summary>
+/// <summary>The 16 curated calm cover gradients ("gradient:0" … "gradient:15"), top-left → bottom-right.</summary>
 public static class CoverGradients
 {
     public static readonly IReadOnlyList<(Rgb A, Rgb B)> All =
     [
-        (new(255, 154, 139), new(255, 106, 136)),
-        (new(132, 250, 176), new(143, 211, 244)),
-        (new(161, 140, 209), new(251, 194, 235)),
-        (new(246, 211, 101), new(253, 160, 133)),
-        (new(102, 126, 234), new(118, 75, 162)),
-        (new(67, 233, 123), new(56, 249, 215)),
-        (new(48, 207, 208), new(51, 8, 103)),
-        (new(224, 195, 252), new(142, 197, 252)),
-        (new(255, 236, 210), new(252, 182, 159)),
-        (new(168, 237, 234), new(254, 214, 227)),
-        (new(210, 153, 194), new(254, 249, 215)),
-        (new(137, 247, 254), new(102, 166, 255)),
-        (new(253, 251, 251), new(235, 237, 238)),
-        (new(245, 87, 108), new(240, 147, 251)),
-        (new(79, 172, 254), new(0, 242, 254)),
-        (new(43, 88, 118), new(78, 67, 118)),
+        // Calm warm & airy studio washes (natural dark ink >= 4.5:1 without dark scrims)
+        (new(236, 214, 206), new(226, 193, 184)), // 0: Soft Terracotta Mist
+        (new(210, 232, 222), new(194, 218, 226)), // 1: Sage & Seafoam
+        (new(222, 214, 235), new(235, 216, 226)), // 2: Dusty Lavender Rose
+        (new(241, 225, 198), new(236, 206, 186)), // 3: Warm Linen Dune
+        (new(198, 216, 236), new(212, 210, 232)), // 4: Nordic Morning Sky
+        (new(215, 229, 211), new(196, 218, 206)), // 5: Meadow Dew
+        (new(226, 222, 214), new(209, 214, 219)), // 6: Warm Pebble
+        (new(236, 220, 228), new(216, 222, 238)), // 7: Porcelain Petal
+        (new(242, 232, 216), new(235, 214, 199)), // 8: Oat & Peach Clay
+        (new(206, 228, 228), new(229, 221, 230)), // 9: Misty Lagoon
+        (new(225, 218, 208), new(240, 235, 222)), // 10: Limestone Cream
+        (new(204, 221, 236), new(191, 209, 230)), // 11: Harbor Fog
+        // Calm deep studio twilight washes (natural light ink >= 4.5:1 without dark scrims)
+        (new(54, 68, 86), new(68, 60, 88)),       // 12: Deep Slate Twilight
+        (new(46, 72, 68), new(56, 78, 92)),       // 13: Pine & Deep Tide
+        (new(84, 58, 64), new(66, 54, 72)),       // 14: Muted Burgundy Dusk
+        (new(50, 56, 66), new(70, 68, 78)),       // 15: Graphite Velvet
     ];
 
     public static (Rgb A, Rgb B) Get(int n) => All[((n % All.Count) + All.Count) % All.Count];
+
+    /// <summary>Samples points along the tab band of gradient <paramref name="n"/> over a page of width <paramref name="pageWidth"/>.</summary>
+    public static IReadOnlyList<Rgb> SampleTabBand(int n, double pageWidth = 1000, double coverHeight = 272)
+    {
+        var (a, b) = Get(n);
+        var line = CoverGeometry.GradientLine(Math.Max(200, pageWidth), coverHeight, CoverGeometry.TabReach);
+        var samples = new List<Rgb>(10);
+        foreach (var y in new[] { -CoverGeometry.TabReach + 4, -CoverGeometry.TabReach * 0.5, -4.0 })
+            for (var i = 0; i < 4; i++)
+                samples.Add(CoverGeometry.GradientAt(a, b, line, pageWidth * (i / 6.0), y));
+        return samples;
+    }
 }
 
 /// <summary>

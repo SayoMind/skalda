@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using Kerno.Core.Model;
+using Kerno.Core.Theming;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Controls;
 using Windows.UI;
@@ -28,8 +30,27 @@ public static class RichTextBridge
         ["purple"] = Color.FromArgb(255, 144, 101, 176), ["pink"] = Color.FromArgb(255, 193, 76, 138), ["red"] = Color.FromArgb(255, 212, 76, 71),
     };
 
-    /// <summary>Replaces the document with <paramref name="rt"/>.</summary>
-    public static void Load(RichEditBox box, RichText rt)
+    /// <summary>Per-box reverse table mapping rendered OKLCH-adapted colors back to canonical DB tokens ("red", "#RRGGBB") without overwriting storage.</summary>
+    private static readonly ConditionalWeakTable<RichEditBox, Dictionary<Color, string>> DisplayedTokenMaps = new();
+
+    internal static Rgb? TryResolveTokenRgb(string? colorToken)
+    {
+        if (string.IsNullOrWhiteSpace(colorToken)) return null;
+        if (TextColors.TryGetValue(colorToken, out var c)) return new Rgb(c.R, c.G, c.B);
+        return Rgb.TryParse(colorToken, out var hex) ? hex : null;
+    }
+
+    private static Rgb DefaultEffectiveBg(RichEditBox box)
+    {
+        var bg = PageSurface.Active.Color;
+        return new Rgb(bg.R, bg.G, bg.B);
+    }
+
+    /// <summary>Replaces the document with <paramref name="rt"/> using active surface contrast.</summary>
+    public static void Load(RichEditBox box, RichText rt) => Load(box, rt, DefaultEffectiveBg(box));
+
+    /// <summary>Replaces the document with <paramref name="rt"/> adapting user color marks dynamically against <paramref name="effectiveBg"/>.</summary>
+    public static void Load(RichEditBox box, RichText rt, Rgb effectiveBg)
     {
         var doc = box.Document;
         var visible = rt.PlainText.Replace('\n', '\v');
@@ -39,6 +60,9 @@ public static class RichTextBridge
         all.CharacterFormat.Italic = FormatEffect.Off;
         all.CharacterFormat.Underline = UnderlineType.None;
         all.CharacterFormat.Strikethrough = FormatEffect.Off;
+
+        var tokenMap = DisplayedTokenMaps.GetOrCreateValue(box);
+        tokenMap.Clear();
 
         // 1) character formats (positions are still 1:1 with visible text)
         var pos = 0;
@@ -57,7 +81,13 @@ public static class RichTextBridge
             if (m.Underline) cf.Underline = UnderlineType.Single;
             if (m.Strike) cf.Strikethrough = FormatEffect.On;
             if (m.Code) cf.Name = CodeFont;
-            if (m.Color is not null && TextColors.TryGetValue(m.Color, out var c)) cf.ForegroundColor = c;
+            if (m.Color is not null && TryResolveTokenRgb(m.Color) is { } rawRgb)
+            {
+                var adapted = AdaptiveContrastEngine.AdaptAccentForContrast(rawRgb, effectiveBg, Wcag.AaNormalText);
+                var rendered = Color.FromArgb(255, adapted.R, adapted.G, adapted.B);
+                cf.ForegroundColor = rendered;
+                tokenMap[rendered] = m.Color;
+            }
 
             var target = s.Mention is not null ? MentionPrefix + s.Mention
                 : s.Date is not null ? DatePrefix + s.Date
@@ -72,6 +102,38 @@ public static class RichTextBridge
             var (start, end, target) = links[i];
             try { doc.GetRange(start, end).Link = "\"" + target.Replace("\"", "%22") + "\""; }
             catch (ArgumentException) { /* invalid link target: keep the text */ }
+        }
+    }
+
+    /// <summary>Re-adapts existing colored spans in <paramref name="box"/> when the theme or page surface changes without reloading text.</summary>
+    public static void RefreshContrast(RichEditBox box, Rgb effectiveBg)
+    {
+        if (!DisplayedTokenMaps.TryGetValue(box, out var map) || map.Count == 0) return;
+        var doc = box.Document;
+        var end = doc.GetRange(0, int.MaxValue).EndPosition;
+        if (end <= 0) return;
+        var nextMap = new Dictionary<Color, string>(map.Count);
+        var pos = 0;
+        while (pos < end)
+        {
+            var r = doc.GetRange(pos, pos + 1);
+            r.Expand(TextRangeUnit.CharacterFormat);
+            var segEnd = Math.Min(Math.Max(r.EndPosition, pos + 1), end);
+            var seg = doc.GetRange(pos, segEnd);
+            var cf = seg.CharacterFormat;
+            if (map.TryGetValue(cf.ForegroundColor, out var token) && TryResolveTokenRgb(token) is { } rawRgb)
+            {
+                var adapted = AdaptiveContrastEngine.AdaptAccentForContrast(rawRgb, effectiveBg, Wcag.AaNormalText);
+                var rendered = Color.FromArgb(255, adapted.R, adapted.G, adapted.B);
+                if (cf.ForegroundColor != rendered) cf.ForegroundColor = rendered;
+                nextMap[rendered] = token;
+            }
+            pos = segEnd;
+        }
+        if (nextMap.Count > 0)
+        {
+            map.Clear();
+            foreach (var kv in nextMap) map[kv.Key] = kv.Value;
         }
     }
 
@@ -128,7 +190,7 @@ public static class RichTextBridge
                     Underline: link is null && cf.Underline is not UnderlineType.None and not UnderlineType.Undefined,
                     Strike: cf.Strikethrough == FormatEffect.On,
                     Code: string.Equals(cf.Name, CodeFont, StringComparison.OrdinalIgnoreCase),
-                    Color: link is null ? ColorName(cf.ForegroundColor) : null,
+                    Color: link is null ? ColorName(box, cf.ForegroundColor) : null,
                     Link: link is not null && !link.StartsWith("kerno:", StringComparison.Ordinal) ? link : null);
                 var t = text.ToString();
                 spans.Add(link switch
@@ -164,10 +226,14 @@ public static class RichTextBridge
         return RichText.From(result);
     }
 
-    internal static bool HasExplicitColor(Color c) => ColorName(c) is not null;
+    internal static bool HasExplicitColor(Color c) => HasExplicitColor(null, c);
 
-    private static string? ColorName(Color c)
+    internal static bool HasExplicitColor(RichEditBox? box, Color c) => ColorName(box, c) is not null;
+
+    private static string? ColorName(RichEditBox? box, Color c)
     {
+        if (box is not null && DisplayedTokenMaps.TryGetValue(box, out var map) && map.TryGetValue(c, out var token))
+            return token;
         foreach (var (name, color) in TextColors)
             if (color == c) return name;
         return null;

@@ -1165,5 +1165,13 @@
   "id.pinEnter": "PIN-код или пароль",
   "id.err.WrongPassword": "Неверный пароль или PIN-код. Попробуйте ещё раз.",
   "shell.topPlate": "Кнопки боковой панели и поиска",
-  "shell.rightPlate": "История действий и управление окном"
+  "shell.rightPlate": "История действий и управление окном",
+  "color.hex": "HEX",
+  "color.rgbR": "R",
+  "color.rgbG": "G",
+  "color.rgbB": "B",
+  "color.hue": "Тон",
+  "color.spectrum": "Палитра оттенков",
+  "cover.custom": "Свой цвет обложки",
+  "cover.previewSwatch": "Предпросмотр цвета"
 }

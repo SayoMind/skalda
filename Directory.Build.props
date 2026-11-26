@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>Kerno</Company>
     <Product>Kerno</Product>
-    <Version>0.6.3</Version>
+    <Version>0.6.4</Version>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Keep CLI builds deterministic and quiet -->
     <Deterministic>true</Deterministic>

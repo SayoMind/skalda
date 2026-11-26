@@ -13,12 +13,12 @@
     <x:Double x:Key="KernoSpaceM">12</x:Double>
     <x:Double x:Key="KernoSpaceL">16</x:Double>
 
-    <!-- the title strip: accommodates 8 DIP top inset + 44 DIP shell plates + 4 DIP sheet clearance -->
-    <x:Double x:Key="KernoTitleBarHeight">56</x:Double>
+    <!-- the title strip: 8 DIP top inset + 44 DIP shell plates + 8 DIP bottom sheet clearance (total 60 DIP) -->
+    <x:Double x:Key="KernoTitleBarHeight">60</x:Double>
     <!-- icon buttons of the shell (sidebar button, Undo / Redo, search in the rail, footer icons) -->
     <x:Double x:Key="KernoIconButtonSize">36</x:Double>
-    <!-- the closed sidebar: 6 + a 44 DIP plate (36 DIP button, 3 DIP padding, 1 DIP stroke) + 6 -->
-    <x:Double x:Key="KernoRailWidth">56</x:Double>
+    <!-- the closed sidebar rail: 8 DIP left inset + 44 DIP plate (52 DIP), leaving 8 DIP splitter gap before ContentSheet -->
+    <x:Double x:Key="KernoRailWidth">52</x:Double>
 
     <!-- the sheet floats 8 DIP away from the window's right and bottom edges and from the sidebar -->
     <Thickness x:Key="KernoWorkAreaMargin">0,0,8,8</Thickness>

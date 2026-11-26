@@ -64,8 +64,8 @@ public static class PageColors
         }
         else
         {
-            bg = ColorSpace.ToRgb(new Oklch(neutral ? 0.25 : 0.265, Math.Min(o.C * 0.35, 0.035), o.H));
-            inactive = ColorSpace.ToRgb(new Oklch(neutral ? 0.29 : 0.3, Math.Min(o.C * 0.45, 0.045), o.H));
+            bg = ColorSpace.ToRgb(new Oklch(neutral ? 0.265 : 0.305, Math.Min(o.C * 0.52, 0.058), o.H));
+            inactive = ColorSpace.ToRgb(new Oklch(neutral ? 0.30 : 0.335, Math.Min(o.C * 0.62, 0.068), o.H));
             strip = ColorSpace.ToRgb(new Oklch(0.72, neutral ? 0.01 : Math.Clamp(o.C * 1.2, 0.06, 0.13), o.H));
             text = Wcag.EnsureContrast(ColorSpace.ToRgb(new Oklch(0.95, Math.Min(o.C * 0.2, 0.015), o.H)), [bg], towardDark: false, minRatio: 7);
             secondary = Wcag.EnsureContrast(ColorSpace.ToRgb(new Oklch(0.78, Math.Min(o.C * 0.2, 0.015), o.H)), [bg], towardDark: false);

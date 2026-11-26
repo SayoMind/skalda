@@ -47,10 +47,10 @@ public class WorkspaceGeometrySymmetryUiTests
         foreach (var id in ids)
         {
             var r = R(s, id);
-            Assert.True(r.Bottom <= stripTop + 56 * k + 1.5 && r.Top >= stripTop - 1.5, $"{id} is inside the 56 DIP title strip ({r})");
+            Assert.True(r.Bottom <= stripTop + 60 * k + 1.5 && r.Top >= stripTop - 1.5, $"{id} is inside the 60 DIP title strip ({r})");
         }
         var tab = s.ById("PageTabs").FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TabItem))!.BoundingRectangle;
-        Assert.True(tab.Bottom <= stripTop + 56 * k + 1.5, $"the tabs are on the same line ({tab})");
+        Assert.True(tab.Bottom <= stripTop + 60 * k + 1.5, $"the tabs are on the same line ({tab})");
         // Undo / Redo and the sidebar button share the shell pills' vertical centre (8 + 22 = 30 DIP)
         var centre = stripTop + 30 * k;
         foreach (var id in new[] { "SidebarToggleButton", "UndoButton", "RedoButton" })
@@ -58,16 +58,16 @@ public class WorkspaceGeometrySymmetryUiTests
         Assert.Equal(R(s, "UndoButton").Height, R(s, "RedoButton").Height);
         // Undo / Redo sit left of the caption buttons, never under them
         Assert.True(R(s, "RedoButton").Right <= window.Right - 130 * k, "Redo leaves room for the caption buttons");
-        // no logo / app name / vault name in the corner; search lives right next to the sidebar toggle button in the top zone
+        // no logo / app name / vault name in the corner; search sits inside the top-left plate beside/opposite sidebar toggle
         Assert.Null(s.Find("VaultNameText"));
         Assert.Null(s.Find("TitleSearchButton"));
         var toggle = R(s, "SidebarToggleButton");
         var search = R(s, "SidebarSearchButton");
         var topPlate = R(s, "SidebarTogglePlate");
-        Assert.True(search.Left >= toggle.Right && search.Left - toggle.Right >= 5 * k && search.Left - toggle.Right <= 11 * k,
-            $"search sits cleanly beside sidebar toggle ({search.Left - toggle.Right:0.#} px gap)");
+        Assert.True(search.Left >= toggle.Right && search.Right <= topPlate.Right,
+            $"search ({search}) sits inside stretched SidebarTogglePlate ({topPlate}) right of toggle ({toggle})");
         Assert.True(Math.Abs(CentreY(search) - CentreY(toggle)) <= 1.5 * k, "toggle and search share top horizontal line");
-        Assert.True(search.Left >= topPlate.Left && search.Right <= topPlate.Right, "search sits inside top plate");
+        Assert.True(Math.Abs(topPlate.Right - R(s, "SidebarFooterCard").Right) <= 1.5 * k, "top plate and footer plate share right edge");
     }
 
     [Fact]
@@ -78,18 +78,26 @@ public class WorkspaceGeometrySymmetryUiTests
         var k = Scale(s);
         var client = ClientRect(s.Hwnd); // the window's client area (the app's root grid fills it)
         var tabs = R(s, "PageTabs");
-        // the sidebar's right edge: its footer card keeps 8 DIP padding from the splitter band
-        var sidebarRight = R(s, "SidebarFooterCard").Right + (int)Math.Round(8 * k);
+        var pageScroller = R(s, "PageScroller");
+        var sheet = R(s, "ContentSheet");
+        var sheetVisualTop = pageScroller.Top - 52.0 * k; // PageTopBar (52 DIP) starts directly at the top of the raised sheet
+        var footerRight = R(s, "SidebarFooterCard").Right;
+        var topPlateRight = R(s, "SidebarTogglePlate").Right;
+        var rightPlate = R(s, "TitleRightPlate");
         var right = (client.Right - tabs.Right) / k;
         var bottom = (client.Bottom - tabs.Bottom) / k;
-        var sheetLeft = R(s, "ContentSheet").Left;
-        var left = (sheetLeft - sidebarRight) / k;
+        var sheetLeft = sheet.Left;
+        var left = (sheetLeft - footerRight) / k;
+        var topPlateGap = (sheetLeft - topPlateRight) / k;
+        var rightPlateBottomGap = (sheetVisualTop - rightPlate.Bottom) / k;
         Assert.True(Math.Abs(right - 8) <= 1.5, $"right gap {right:0.#} DIP");
         Assert.True(Math.Abs(bottom - 8) <= 1.5, $"bottom gap {bottom:0.#} DIP");
-        Assert.True(Math.Abs(left - 8) <= 1.5, $"gap between sidebar and sheet {left:0.#} DIP");
+        Assert.True(Math.Abs(left - 8) <= 1.5, $"gap between footer card and sheet {left:0.#} DIP");
+        Assert.True(Math.Abs(topPlateGap - 8) <= 1.5, $"gap between top sidebar plate and sheet {topPlateGap:0.#} DIP");
+        Assert.True(Math.Abs(rightPlateBottomGap - 8) <= 1.5, $"bottom gap under TitleRightPlate above ContentSheet {rightPlateBottomGap:0.#} DIP");
         // the resize band is the gap itself (8 DIP), with nothing visible inside it
         var band = R(s, "SidebarSplitter");
-        Assert.True(Math.Abs(band.Width / k - 8) <= 1.5 && band.Left >= sidebarRight - 1 && band.Right <= sheetLeft + 1, $"resize band fills the gap ({band})");
+        Assert.True(Math.Abs(band.Width / k - 8) <= 1.5 && band.Left >= footerRight - 1 && band.Right <= sheetLeft + 1, $"resize band fills the gap ({band})");
         Assert.Empty(s.ById("SidebarSplitter").FindAllChildren());
     }
 
@@ -112,9 +120,9 @@ public class WorkspaceGeometrySymmetryUiTests
         var closed = Icons();
         var toggle = R(s, "SidebarToggleButton");
         var card = R(s, "SidebarFooterCard");
-        // the rail is 56 DIP (44 DIP plates centred, 6 DIP each side): the sheet starts 56 + 8 DIP from the window's left edge
+        // the rail is 52 DIP (8 DIP left inset + 44 DIP plates): sheet starts at 52 + 8 = 60 DIP from the window's left edge
         var railAndGap = (R(s, "ContentSheet").Left - ClientRect(s.Hwnd).Left) / k;
-        Assert.True(Math.Abs(railAndGap - 64) <= 1.5, $"rail 56 DIP + gap 8 DIP ({railAndGap:0.#})");
+        Assert.True(Math.Abs(railAndGap - 60) <= 1.5, $"rail 52 DIP + gap 8 DIP ({railAndGap:0.#})");
         Assert.True(Math.Abs((card.Left + card.Width / 2.0) - (toggle.Left + toggle.Width / 2.0)) <= 1.5 * k, $"the plate is on the sidebar button's axis ({card} vs {toggle})");
         foreach (var r in closed)
             Assert.True(Math.Abs((r.Left + r.Width / 2.0) - (card.Left + card.Width / 2.0)) <= 1.5 * k, "each icon is centred in the plate");

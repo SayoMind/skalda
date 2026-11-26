@@ -201,9 +201,33 @@ public static class Bind
         ["purple"] = Color.FromArgb(255, 144, 101, 176), ["pink"] = Color.FromArgb(255, 193, 76, 138), ["red"] = Color.FromArgb(255, 212, 76, 71),
     };
 
-    /// <summary>Text brush for a Notion block color ("red"); background variants keep the default text color.</summary>
+    /// <summary>Text brush for a Notion block color ("red" or "#RRGGBB"), adapted via OKLCH for >= 4.5:1 against the active page surface.</summary>
     public static Brush? BlockForeground(string color) =>
-        BlockColors.TryGetValue(color, out var c) ? new SolidColorBrush(c) : null;
+        BlockForeground(color, new Kerno.Core.Theming.Rgb(PageSurface.Active.Color.R, PageSurface.Active.Color.G, PageSurface.Active.Color.B));
+
+    /// <summary>OKLCH hue-locked WCAG-AA adapted foreground brush against <paramref name="effectiveBackground"/>.</summary>
+    public static Brush? BlockForeground(string color, Kerno.Core.Theming.Rgb effectiveBackground)
+    {
+        var rgb = TryBlockSeedRgb(color);
+        if (rgb is null) return null;
+        var adapted = Kerno.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(rgb.Value, effectiveBackground, Kerno.Core.Theming.Wcag.AaNormalText);
+        return new SolidColorBrush(Color.FromArgb(255, adapted.R, adapted.G, adapted.B));
+    }
+
+    /// <summary>Computes the composited effective background of a block (for callouts or tinted block backgrounds).</summary>
+    public static Kerno.Core.Theming.Rgb BlockEffectiveBackground(string color, Kerno.Core.Theming.Rgb pageSurface)
+    {
+        if (color.EndsWith("_background", StringComparison.Ordinal) && BlockColors.TryGetValue(color[..^11], out var c))
+            return Kerno.Core.Theming.AdaptiveContrastEngine.ComputeEffectiveBackground(pageSurface, (new Kerno.Core.Theming.Rgb(c.R, c.G, c.B), 48.0 / 255.0));
+        return pageSurface;
+    }
+
+    private static Kerno.Core.Theming.Rgb? TryBlockSeedRgb(string? color)
+    {
+        if (string.IsNullOrWhiteSpace(color)) return null;
+        if (BlockColors.TryGetValue(color, out var c)) return new Kerno.Core.Theming.Rgb(c.R, c.G, c.B);
+        return Kerno.Core.Theming.Rgb.TryParse(color, out var hex) ? hex : null;
+    }
 
     /// <summary>Background for "red_background" etc. (translucent so it works in both themes), or the selection highlight.</summary>
     public static Brush BlockBackground(string color, bool selected)

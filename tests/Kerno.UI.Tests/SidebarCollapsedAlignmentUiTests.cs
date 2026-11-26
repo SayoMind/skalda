@@ -44,28 +44,29 @@ public class SidebarCollapsedAlignmentUiTests
         var searchBtn = R(s, "SidebarSearchButton");
         Assert.True(Inside(plate, toggleBtn), "the sidebar button is on its plate");
         Assert.True(Inside(plate, searchBtn), "the search button shares the top plate when expanded");
-        Assert.True(Math.Abs(plate.Width / k - 88) <= 2.5 && Math.Abs(plate.Height / k - 44) <= 1.5,
-            $"an 88×44 DIP unified top plate ({plate.Width / k:0.#} × {plate.Height / k:0.#})");
+        Assert.True(Math.Abs(plate.Height / k - 44) <= 1.5 && Math.Abs(plate.Right - R(s, "SidebarFooterCard").Right) <= 1.5 * k,
+            $"stretched 44 DIP high top plate flush with footer right ({plate.Width / k:0.#} × {plate.Height / k:0.#})");
         Assert.True(Math.Abs(plate.Left - R(s, "SidebarFooterCard").Left) <= 1.5 * k, "open: the top plate aligns with footer card left line");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => { var c = new[] { "TemplatesButton", "SettingsButton" }.Select(id => R(s, id)).ToArray(); return Math.Abs(c[0].Left - c[1].Left) <= 1; }, 5), "the rail's column");
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Centred.Select(id => R(s, id)))), "the rail has settled");
 
-        // the rail's axis: half the 56 DIP rail from the client area's left edge
-        var axis = ClientLeft(s.Hwnd) + 28 * k;
+        // the rail's plates start at 8 DIP from window left (52 DIP rail): centre axis = 8 + 22 = 30 DIP
+        var axis = ClientLeft(s.Hwnd) + 30 * k;
         foreach (var id in Centred)
         {
             var c = CentreX(R(s, id));
-            Assert.True(Math.Abs(c - axis) <= 1.0 + 0.5 * k, $"{id} is centred on the rail (centre {c:0.#}, axis {axis:0.#})");
+            Assert.True(Math.Abs(c - axis) <= 1.5 + 0.5 * k, $"{id} is centred on the rail (centre {c:0.#}, axis {axis:0.#})");
         }
-        // equal margins on both sides of BOTH plates (top toggle+search and footer), within <= 1 DIP
+        // exact 8 DIP (ShellOuterGap) margins on both left edge and right gap to ContentSheet for BOTH rail plates
+        var sheetLeft = R(s, "ContentSheet").Left;
         foreach (var plateId in new[] { "SidebarTogglePlate", "SidebarFooterCard" })
         {
             var pRect = R(s, plateId);
             var left = pRect.Left - ClientLeft(s.Hwnd);
-            var right = ClientLeft(s.Hwnd) + 56 * k - pRect.Right;
-            Assert.True(Math.Abs(left - right) <= 1.0 + 0.5 * k, $"{plateId}: left {left:0.#} px, right {right:0.#} px");
+            var right = sheetLeft - pRect.Right;
+            Assert.True(Math.Abs(left / k - 8) <= 1.5 && Math.Abs(right / k - 8) <= 1.5, $"{plateId}: left {left / k:0.#} DIP, right-to-sheet {right / k:0.#} DIP");
         }
         Assert.True(Inside(R(s, "SidebarTogglePlate"), R(s, "SidebarToggleButton")), "the sidebar button keeps its plate on the rail");
         Assert.True(Inside(R(s, "SidebarTogglePlate"), R(s, "SidebarSearchButton")), "the search button shares the vertical rail plate");

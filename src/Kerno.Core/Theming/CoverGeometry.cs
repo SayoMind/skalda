@@ -18,8 +18,27 @@ public readonly record struct Box(double X, double Y, double Width, double Heigh
 /// </summary>
 public static class CoverGeometry
 {
-    /// <summary>The height of a tab: the virtual cover reaches this far above the page.</summary>
-    public const double TabReach = 48;
+    /// <summary>
+    /// Single-source-of-truth outer and inter-zone shell gap (DIP), matching the distance from the window's
+    /// bottom/right edges to ContentSheet. Every chrome inset, top/bottom title-plate gap, and sidebar spacing
+    /// aligns to this value.
+    /// </summary>
+    public const double ShellOuterGap = 8;
+
+    /// <summary>Height of the top shell plates (4 + 36 + 4 DIP) and single-row footer plate.</summary>
+    public const double TitleBarPlateHeight = 44;
+
+    /// <summary>Total height of the title strip: top ShellOuterGap + plate height + bottom ShellOuterGap (8 + 44 + 8 = 60 DIP).</summary>
+    public const double TitleBarHeight = ShellOuterGap + TitleBarPlateHeight + ShellOuterGap;
+
+    /// <summary>Width of a single-button collapsed rail plate (4 + 36 + 4 DIP).</summary>
+    public const double SidebarPlateWidth = 44;
+
+    /// <summary>Width of the collapsed sidebar column (ShellOuterGap + SidebarPlateWidth = 52 DIP), keeping 8 DIP on both sides via the 8 DIP splitter.</summary>
+    public const double CollapsedRailWidth = ShellOuterGap + SidebarPlateWidth;
+
+    /// <summary>The height of a tab: the virtual cover reaches this far above the page (60 − 8 = 52 DIP).</summary>
+    public const double TabReach = TitleBarHeight - ShellOuterGap;
 
     /// <summary>
     /// A picture (<paramref name="imageWidth"/> × <paramref name="imageHeight"/>) laid out like CSS <c>cover</c> over the virtual box

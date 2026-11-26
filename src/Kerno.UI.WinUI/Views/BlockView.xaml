@@ -9,7 +9,6 @@
     xmlns:be="using:Kerno.ViewModels.BlockEditor">
 
     <Grid x:Name="Root" AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop" DragLeave="Root_DragLeave"
-          PointerEntered="Root_PointerEntered" PointerExited="Root_PointerExited"
           Margin="{x:Bind h:Bind.TopGap(Block.HeadingGap), Mode=OneWay}"
           Background="{x:Bind h:Bind.BlockBackground(Block.Color, Block.IsSelected), Mode=OneWay}" CornerRadius="4">
         <Grid.ColumnDefinitions>
@@ -21,16 +20,19 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- Continuous zero-gap hit-test layer covering Row 0 (both gutter and content) for instant pointer-bounds hover -->
+        <Border x:Name="RowHitSurface" Grid.Row="0" Grid.ColumnSpan="2" Background="Transparent" />
+
         <!-- The row under the pointer gets a soft rounded tint (as in Notion): only this block's own row (row 0), never its
-             children, so nested blocks light up one at a time. Never takes clicks; fades with the app's animation speed. -->
+             children, so nested blocks light up one at a time. Never takes clicks. -->
         <Border x:Name="HoverPlate" Grid.Column="1" Grid.Row="0" CornerRadius="6" Margin="-4,0,0,0" Background="{ThemeResource KernoBlockHoverBrush}"
                 Opacity="0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
 
         <Border x:Name="DropLine" Grid.ColumnSpan="2" Height="2" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
 
-        <!-- Gutter (column 0, fixed width): + and drag handle, shown on hover. Continuous transparent background including the
-             8 DIP padding to column 1 prevents pointer-exit gaps when moving horizontally from text to +. -->
-        <Grid x:Name="Gutter" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="0,2,0,0" Padding="0,0,8,0"
+        <!-- Gutter (column 0, fixed width): + and drag handle, shown strictly on single-row cursor bounds hover.
+             Full-row continuous padding avoids top/bottom/inter-column dead zones between +, ⋮⋮, and text. -->
+        <Grid x:Name="Gutter" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Margin="0" Padding="0,2,8,2"
               Background="Transparent" Opacity="0" IsHitTestVisible="False"
               Visibility="{x:Bind h:Bind.Collapsed(Block.IsColumn), Mode=OneWay}">
             <Grid.ColumnDefinitions>

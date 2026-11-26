@@ -10,7 +10,7 @@
 
     <!-- The page is always opaque (the window material and the gradient are chrome only): the theme's page colour or the
          colour chosen for this page, adapted to the theme. The active tab has the same colour. -->
-    <Grid x:Name="PageRoot" Background="{StaticResource ActivePageSurfaceBrush}">
+    <Grid x:Name="PageRoot" AutomationProperties.AutomationId="PageRoot" Background="{StaticResource ActivePageSurfaceBrush}">
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -32,7 +32,7 @@
     <local:PaperLayer x:Name="TopBarPaper" Grid.Row="0" IsHitTestVisible="False" />
 
             <!-- Top bar: breadcrumbs and optional SMB badge. Transparent over a cover so the cover paints right up to the tab strip. -->
-            <Grid x:Name="PageTopBar" Padding="12,4,12,4" Height="52" SizeChanged="PageTopBar_SizeChanged">
+            <Grid x:Name="PageTopBar" AutomationProperties.AutomationId="PageTopBar" Padding="12,4,12,4" Height="52" SizeChanged="PageTopBar_SizeChanged">
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -219,108 +219,110 @@
                                  Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}" />
             </StackPanel>
             </h:CardGrid>
-
-            <!-- Vertical scrollable page actions: centered vertically on the cover (Row 0), or top-right when no cover (Row 1),
-                 and horizontally aligned directly beneath the window Maximize (□) button. Scrolls naturally with the page. -->
-            <Grid x:Name="PageActionsGrid" Grid.Row="0" Width="44" HorizontalAlignment="Right" VerticalAlignment="Center" Canvas.ZIndex="10">
-                <h:CardGrid x:Name="PageActionsPlate"
-                            AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
-                            CornerRadius="8" BorderThickness="0" IsHitTestVisible="False" />
-                <Grid x:Name="PageActionsButtons" Padding="4" RowSpacing="4">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="36" />
-                        <RowDefinition Height="36" />
-                        <RowDefinition Height="36" />
-                        <RowDefinition Height="36" />
-                        <RowDefinition Height="36" />
-                    </Grid.RowDefinitions>
-                    <Button x:Name="PageColorButton" Grid.Row="0" AutomationProperties.AutomationId="PageColorButton"
-                            h:Loc.AutomationName="page.appearance" h:Loc.Tooltip="page.appearance"
-                            Click="PageColorButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
-                    </Button>
-                    <Button x:Name="PageCommentsButton" Grid.Row="1" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
-                            Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Grid Width="36" Height="36">
-                            <PathIcon h:Icons.Name="comment" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Border x:Name="CommentCountBadge" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                    Margin="0,0,2,2" Padding="5,0" Height="14" CornerRadius="7"
-                                    Background="{ThemeResource AccentFillColorDefaultBrush}" IsHitTestVisible="False">
-                                <TextBlock x:Name="CommentCountText" AutomationProperties.AutomationId="CommentCountText" FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                        </Grid>
-                    </Button>
-                    <Button x:Name="PageHistoryButton" Grid.Row="2" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
-                            Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <PathIcon h:Icons.Name="history" Width="16" Height="16" />
-                    </Button>
-                    <!-- Save: an icon only; tooltip says when it was saved; a click writes everything now -->
-                    <Button x:Name="SaveButton" Grid.Row="3" AutomationProperties.AutomationId="SaveButton" h:Loc.AutomationName="save.button"
-                            Click="SaveButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <PathIcon x:Name="SaveIcon" h:Icons.Name="save-check" Width="16" Height="16" />
-                    </Button>
-                    <Button x:Name="PageMenuButton" Grid.Row="4" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
-                            h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <PathIcon h:Icons.Name="more" Width="16" Height="16" />
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="PageMenuFlyout_Opening">
-                                <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}">
-                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="star" Width="16" Height="16" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind Tab.AddSubpageCommand, Mode=OneWay}">
-                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="plus" Width="16" Height="16" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem h:Loc.Text="link.copy" AutomationProperties.AutomationId="PageCopyLink" Command="{x:Bind Tab.CopyLinkCommand, Mode=OneWay}">
-                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="link" Width="16" Height="16" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutSubItem h:Loc.Text="page.font">
-                                    <RadioMenuFlyoutItem h:Loc.Text="page.fontDefault" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'sans'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="sans" />
-                                    <RadioMenuFlyoutItem h:Loc.Text="page.fontSerif" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'serif'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="serif" />
-                                    <RadioMenuFlyoutItem h:Loc.Text="page.fontMono" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'mono'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="mono" />
-                                </MenuFlyoutSubItem>
-                                <MenuFlyoutItem h:Loc.Text="page.appearanceMenu" AutomationProperties.AutomationId="PageColorMenuItem" Click="PageColorMenu_Click">
-                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="palette" Width="16" Height="16" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSubItem h:Loc.Text="page.headingSpacing" AutomationProperties.AutomationId="HeadingSpacingMenu">
-                                    <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="type" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
-                                    <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingCompact" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_compact"
-                                                         IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'compact'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="compact" />
-                                    <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingStandard" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_standard"
-                                                         IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'standard'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="standard" />
-                                    <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingSpacious" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_spacious"
-                                                         IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'spacious'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="spacious" />
-                                </MenuFlyoutSubItem>
-                                <ToggleMenuFlyoutItem h:Loc.Text="page.smallText" IsChecked="{x:Bind Tab.SmallText, Mode=OneWay}" Command="{x:Bind Tab.ToggleSmallTextCommand, Mode=OneWay}" />
-                                <ToggleMenuFlyoutItem h:Loc.Text="page.fullWidth" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}" />
-                                <ToggleMenuFlyoutItem h:Loc.Text="page.lock" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem h:Loc.Text="md.export" AutomationProperties.AutomationId="PageExportMarkdown" Command="{x:Bind Tab.ExportMarkdownCommand, Mode=OneWay}">
-                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem h:Loc.Text="dbx.exportMenu" AutomationProperties.AutomationId="PageExportDatabase" Command="{x:Bind Tab.ExportDatabaseCommand, Mode=OneWay}"
-                                                Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}">
-                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="table" Width="16" Height="16" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSubItem h:Loc.Text="page.export">
-                                    <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="export" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
-                                    <MenuFlyoutItem h:Loc.Text="export.markdown" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="markdown" />
-                                    <MenuFlyoutItem h:Loc.Text="export.html" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="html" />
-                                    <MenuFlyoutItem h:Loc.Text="export.kerno" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="kerno" />
-                                    <MenuFlyoutItem h:Loc.Text="export.notionApi" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="notion-api" />
-                                </MenuFlyoutSubItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind Tab.DeleteCommand, Mode=OneWay}">
-                                    <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="trash" Width="16" Height="16" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-                </Grid>
-            </Grid>
         </Grid>
     </ScrollViewer>
+    </Grid>
+
+    <!-- Vertical page actions: centered strictly on the visible cover height (y=34..238) or top-right header zone without cover,
+         horizontally aligned under WindowMaximizeButton (□), and revealed strictly on cursor bounds (zero timers). -->
+    <Grid x:Name="PageActionsGrid" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Width="44"
+          HorizontalAlignment="Right" VerticalAlignment="Top" Canvas.ZIndex="10"
+          Opacity="0" IsHitTestVisible="False">
+        <h:CardGrid x:Name="PageActionsPlate"
+                    AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
+                    CornerRadius="8" BorderThickness="0" IsHitTestVisible="False" />
+        <Grid x:Name="PageActionsButtons" Padding="4" RowSpacing="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+            </Grid.RowDefinitions>
+            <Button x:Name="PageColorButton" Grid.Row="0" AutomationProperties.AutomationId="PageColorButton"
+                    h:Loc.AutomationName="page.appearance" h:Loc.Tooltip="page.appearance"
+                    Click="PageColorButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
+            </Button>
+            <Button x:Name="PageCommentsButton" Grid.Row="1" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
+                    Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid Width="36" Height="36">
+                    <PathIcon h:Icons.Name="comment" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border x:Name="CommentCountBadge" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Margin="0,0,2,2" Padding="5,0" Height="14" CornerRadius="7"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}" IsHitTestVisible="False">
+                        <TextBlock x:Name="CommentCountText" AutomationProperties.AutomationId="CommentCountText" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </Grid>
+            </Button>
+            <Button x:Name="PageHistoryButton" Grid.Row="2" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
+                    Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon h:Icons.Name="history" Width="16" Height="16" />
+            </Button>
+            <!-- Save: an icon only; tooltip says when it was saved; a click writes everything now -->
+            <Button x:Name="SaveButton" Grid.Row="3" AutomationProperties.AutomationId="SaveButton" h:Loc.AutomationName="save.button"
+                    Click="SaveButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon x:Name="SaveIcon" h:Icons.Name="save-check" Width="16" Height="16" />
+            </Button>
+            <Button x:Name="PageMenuButton" Grid.Row="4" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
+                    h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon h:Icons.Name="more" Width="16" Height="16" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="PageMenuFlyout_Opening" Closed="PageMenuFlyout_Closed">
+                        <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="star" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind Tab.AddSubpageCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="plus" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem h:Loc.Text="link.copy" AutomationProperties.AutomationId="PageCopyLink" Command="{x:Bind Tab.CopyLinkCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="link" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutSubItem h:Loc.Text="page.font">
+                            <RadioMenuFlyoutItem h:Loc.Text="page.fontDefault" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'sans'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="sans" />
+                            <RadioMenuFlyoutItem h:Loc.Text="page.fontSerif" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'serif'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="serif" />
+                            <RadioMenuFlyoutItem h:Loc.Text="page.fontMono" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'mono'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="mono" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutItem h:Loc.Text="page.appearanceMenu" AutomationProperties.AutomationId="PageColorMenuItem" Click="PageColorMenu_Click">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="palette" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSubItem h:Loc.Text="page.headingSpacing" AutomationProperties.AutomationId="HeadingSpacingMenu">
+                            <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="type" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
+                            <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingCompact" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_compact"
+                                                 IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'compact'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="compact" />
+                            <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingStandard" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_standard"
+                                                 IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'standard'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="standard" />
+                            <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingSpacious" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_spacious"
+                                                 IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'spacious'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="spacious" />
+                        </MenuFlyoutSubItem>
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.smallText" IsChecked="{x:Bind Tab.SmallText, Mode=OneWay}" Command="{x:Bind Tab.ToggleSmallTextCommand, Mode=OneWay}" />
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.fullWidth" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}" />
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.lock" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem h:Loc.Text="md.export" AutomationProperties.AutomationId="PageExportMarkdown" Command="{x:Bind Tab.ExportMarkdownCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem h:Loc.Text="dbx.exportMenu" AutomationProperties.AutomationId="PageExportDatabase" Command="{x:Bind Tab.ExportDatabaseCommand, Mode=OneWay}"
+                                        Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="table" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSubItem h:Loc.Text="page.export">
+                            <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="export" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
+                            <MenuFlyoutItem h:Loc.Text="export.markdown" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="markdown" />
+                            <MenuFlyoutItem h:Loc.Text="export.html" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="html" />
+                            <MenuFlyoutItem h:Loc.Text="export.kerno" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="kerno" />
+                            <MenuFlyoutItem h:Loc.Text="export.notionApi" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="notion-api" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind Tab.DeleteCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="trash" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
     </Grid>
 
     <!-- Side panel: comments or version history (built in code) -->

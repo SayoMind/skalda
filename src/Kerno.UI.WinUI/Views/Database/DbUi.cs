@@ -64,13 +64,24 @@ internal static class DbUi
         return p;
     }
 
-    public static Border Chip(string name, string color, double size = 12) => new()
+    public static Border Chip(string name, string color, double size = 12)
     {
-        Background = ChipBrush(color),
-        CornerRadius = new CornerRadius(3),
-        Padding = new Thickness(6, 1, 6, 1),
-        Child = Text(name, size),
-    };
+        var page = Helpers.PageSurface.Active.Color;
+        var pageRgb = new Kerno.Core.Theming.Rgb(page.R, page.G, page.B);
+        var (tint, alpha) = Colors.TryGetValue(color, out var c)
+            ? (new Kerno.Core.Theming.Rgb(c.R, c.G, c.B), 70.0 / 255.0)
+            : (new Kerno.Core.Theming.Rgb(128, 128, 128), 40.0 / 255.0);
+        var eff = Kerno.Core.Theming.AdaptiveContrastEngine.ComputeEffectiveBackground(pageRgb, (tint, alpha));
+        var ink = Kerno.Core.Theming.AdaptiveContrastEngine.SelectBestInk([eff], Kerno.Core.Theming.Wcag.AaNormalText);
+        var fg = new SolidColorBrush(Color.FromArgb(255, ink.R, ink.G, ink.B));
+        return new Border
+        {
+            Background = ChipBrush(color),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(6, 1, 6, 1),
+            Child = Text(name, size, fg),
+        };
+    }
 
     public static MenuFlyoutItem Item(string text, Action click, string? glyph = null)
     {

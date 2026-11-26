@@ -40,20 +40,23 @@ public sealed partial class BlockView : UserControl
     public BlockView()
     {
         InitializeComponent();
-        // the text editor inside marks pointer moves as handled: the row tint still has to follow the pointer
-        Root.AddHandler(PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { _pointerInRow = true; CancelGutterHide(); UpdateGutterVisibility(); UpdateHover(e); }), handledEventsToo: true);
-        Root.AddHandler(PointerEnteredEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { _pointerInRow = true; CancelGutterHide(); UpdateGutterVisibility(); UpdateHover(e); }), handledEventsToo: true);
-        Root.AddHandler(PointerCanceledEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { _pointerInRow = false; ScheduleGutterHide(); SetHover(false); }), handledEventsToo: true);
-        HookGutterPointer();
+        // Continuous Row-0 pointer tracking across gutter, padding and block content (zero timers, single active row).
+        var pointerTrack = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => HandleRowPointer(e));
+        Root.AddHandler(PointerEnteredEvent, pointerTrack, handledEventsToo: true);
+        Root.AddHandler(PointerMovedEvent, pointerTrack, handledEventsToo: true);
+        Root.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => HandleRowExited(e)), handledEventsToo: true);
+        Root.AddHandler(PointerCanceledEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { _pointerInRow = false; UpdateRowHoverVisuals(); }), handledEventsToo: true);
+        HookGutterFocus();
         // page links: a middle click on a link-to-page block opens it in a new tab
         Root.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(Root_PointerPressedLinks), handledEventsToo: true);
         // a click on a page mention in the text opens that page (Ctrl+click or a middle click: in a new tab)
         TextEditor.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(TextEditor_PointerPressed), handledEventsToo: true);
         TextEditor.AddHandler(PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(TextEditor_PointerReleased), handledEventsToo: true);
-        // A RichEditBox / TextBox consumes the pointer inside its text area: the row never hears it there (the gutter and the
-        // tint stayed off while the pointer was over the words). The text controls report it themselves.
+        // RichEditBox / TextBox swallow pointer moves natively; observe them directly on Row 0 too.
         HookTextPointer(TextEditor);
         HookTextPointer(ContentGrid);
+        HookTextPointer(Gutter);
+        HookTextPointer(RowHitSurface);
         Loaded += (_, _) =>
         {
             _host = FindHost();
@@ -73,8 +76,8 @@ public sealed partial class BlockView : UserControl
         ActualThemeChanged += (_, _) => ApplyColor();
         Unloaded += (_, _) =>
         {
-            _gutterHideTimer?.Stop();
             _host?.Unregister(this);
+            _host?.SetHoveredRow(null);
             if (Editor is { } ed)
             {
                 ed.Main.PropertyChanged -= Main_PropertyChanged;
@@ -148,8 +151,13 @@ public sealed partial class BlockView : UserControl
         if (Block is null) return;
         var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
         var palette = pagePaletteOverride ?? ResolvePagePalette();
-        var adaptive = palette is not null
-            ? Kerno.Core.Theming.Wcag.ComputeAdaptivePalette(palette.Background)
+        var baseSurfaceRgb = palette is not null
+            ? palette.Background
+            : (dark ? new Kerno.Core.Theming.Rgb(0x1E, 0x1E, 0x1E) : new Kerno.Core.Theming.Rgb(0xFF, 0xFF, 0xFF));
+        var effectiveBg = Bind.BlockEffectiveBackground(Block.Color, baseSurfaceRgb);
+        var hasCustomBg = palette is not null || Block.Color.EndsWith("_background", StringComparison.Ordinal);
+        var adaptive = hasCustomBg
+            ? Kerno.Core.Theming.Wcag.ComputeAdaptivePalette(effectiveBg)
             : null;
         var primaryBrush = adaptive is not null ? ThemeResolver.ToBrush(adaptive.PrimaryText) : ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         var secondaryBrush = adaptive is not null ? ThemeResolver.ToBrush(adaptive.SecondaryText) : ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
@@ -169,7 +177,7 @@ public sealed partial class BlockView : UserControl
         if (TextEditor is null) return;
         var color = Block.Color;
         var isCustomFg = color is not "default" && !color.EndsWith("_background", StringComparison.Ordinal);
-        var targetFg = isCustomFg ? Bind.BlockForeground(color) ?? primaryBrush : primaryBrush;
+        var targetFg = isCustomFg ? Bind.BlockForeground(color, effectiveBg) ?? primaryBrush : primaryBrush;
         TextEditor.Foreground = targetFg;
         TextEditor.Resources["TextControlForeground"] = Helpers.ThemeResolver.CloneBrush(targetFg);
         TextEditor.Resources["TextControlForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(targetFg);
@@ -178,13 +186,13 @@ public sealed partial class BlockView : UserControl
         TextEditor.Resources["TextControlPlaceholderForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(placeholderBrush);
         TextEditor.Resources["TextControlPlaceholderForegroundFocused"] = Helpers.ThemeResolver.CloneBrush(placeholderBrush);
 
-        if (!isCustomFg && targetFg is SolidColorBrush scb)
+        var wasLoading = _loading;
+        _loading = true;
+        try
         {
-            var wasLoading = _loading;
-            _loading = true;
-            try
+            var doc = TextEditor.Document;
+            if (!isCustomFg && targetFg is SolidColorBrush scb)
             {
-                var doc = TextEditor.Document;
                 var def = doc.GetDefaultCharacterFormat();
                 if (def.ForegroundColor != scb.Color)
                 {
@@ -193,7 +201,6 @@ public sealed partial class BlockView : UserControl
                 }
                 if (Block.IsText)
                 {
-                    // Re-color plain runs (without explicit RichText color mark) so existing text flips cleanly on theme switch
                     var end = doc.GetRange(0, int.MaxValue).EndPosition;
                     if (end > 0)
                     {
@@ -206,15 +213,17 @@ public sealed partial class BlockView : UserControl
                             var segEnd = Math.Min(Math.Max(r.EndPosition, pos + 1), end);
                             var seg = doc.GetRange(pos, segEnd);
                             var cf = seg.CharacterFormat;
-                            if (!RichTextBridge.HasExplicitColor(cf.ForegroundColor) && string.IsNullOrEmpty(seg.Link))
+                            if (!RichTextBridge.HasExplicitColor(TextEditor, cf.ForegroundColor) && string.IsNullOrEmpty(seg.Link))
                                 cf.ForegroundColor = scb.Color;
                             pos = segEnd;
                         }
                     }
                 }
             }
-            finally { _loading = wasLoading; }
+            if (Block.IsText)
+                RichTextBridge.RefreshContrast(TextEditor, effectiveBg);
         }
+        finally { _loading = wasLoading; }
     }
 
     private void ReloadAll()
@@ -328,7 +337,11 @@ public sealed partial class BlockView : UserControl
                 }
             }
             var caret = focused ? RichTextBridge.Selection(TextEditor, _map).Start : 0;
-            RichTextBridge.Load(TextEditor, Block.Content);
+            var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+            var baseSurface = ResolvePagePalette()?.Background
+                ?? (dark ? new Kerno.Core.Theming.Rgb(0x1E, 0x1E, 0x1E) : new Kerno.Core.Theming.Rgb(0xFF, 0xFF, 0xFF));
+            var effBg = Bind.BlockEffectiveBackground(Block.Color, baseSurface);
+            RichTextBridge.Load(TextEditor, Block.Content, effBg);
             RichTextBridge.Read(TextEditor, out _map);
             _lastSent = Block.Content; // the screen now matches the model (otherwise redo looked like typing)
             if (focused) RichTextBridge.SetCaret(TextEditor, _map, Math.Min(caret, _map.VisibleLength));
@@ -968,104 +981,73 @@ public sealed partial class BlockView : UserControl
     private void AddRow_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.AddTableRow(Block); }
     private void AddColumn_Click(object sender, RoutedEventArgs e) { if (Block is not null) Editor?.AddTableColumn(Block); }
 
-    // ------------------------------------------------------------------ gutter, menu, drag & drop
-
-    private const int GutterHideDelayMs = 150;
-
-    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        _pointerInRow = true;
-        CancelGutterHide();
-        UpdateGutterVisibility();
-        UpdateHover(e);
-    }
-
-    private void Root_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (IsPointerInside(Root, e)) return;
-        _pointerInRow = false;
-        ScheduleGutterHide();
-        SetHover(false);
-    }
+    // ------------------------------------------------------------------ gutter, menu, drag & drop (strict cursor-bounds, zero timers)
 
     private bool _gutterShown;
     private bool _pointerInRow;
-    private bool _pointerInGutter;
     private bool _gutterMenuOpen;
     private bool _gutterFocus;
     private bool _slashMenuTriggered;
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _gutterHideTimer;
+    private bool _hovered;
 
-    private void HookGutterPointer()
+    private bool IsInOwnRow(PointerRoutedEventArgs e)
     {
-        void EnterGutter()
-        {
-            _pointerInGutter = true;
-            CancelGutterHide();
-            UpdateGutterVisibility();
-        }
-        void LeaveGutter(PointerRoutedEventArgs e)
-        {
-            if (IsPointerInside(Gutter, e)) return;
-            _pointerInGutter = false;
-            ScheduleGutterHide();
-        }
+        if (Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return false;
+        var p = e.GetCurrentPoint(Root).Position;
+        var rowBottom = Root.RowDefinitions.Count > 0 ? Root.RowDefinitions[0].ActualHeight : Root.ActualHeight;
+        return p.X >= 0 && p.X < Root.ActualWidth && p.Y >= 0 && p.Y < rowBottom;
+    }
 
-        foreach (var el in new FrameworkElement[] { Gutter, PlusButton, Handle })
+    private void HandleRowPointer(PointerRoutedEventArgs e)
+    {
+        if (IsInOwnRow(e))
         {
-            el.AddHandler(PointerEnteredEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => EnterGutter()), handledEventsToo: true);
-            el.AddHandler(PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => EnterGutter()), handledEventsToo: true);
-            el.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => LeaveGutter(e)), handledEventsToo: true);
-            el.AddHandler(PointerCanceledEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { _pointerInGutter = false; ScheduleGutterHide(); }), handledEventsToo: true);
+            _pointerInRow = true;
+            _host?.SetHoveredRow(this);
+            UpdateRowHoverVisuals();
         }
+        else
+        {
+            _pointerInRow = false;
+            UpdateRowHoverVisuals();
+        }
+    }
 
+    private void HandleRowExited(PointerRoutedEventArgs e)
+    {
+        if (IsInOwnRow(e)) return;
+        _pointerInRow = false;
+        UpdateRowHoverVisuals();
+    }
+
+    /// <summary>Called synchronously by <see cref="PageEditorView"/> when cursor moves to a different row or leaves the editor.</summary>
+    internal void ForceClearHover()
+    {
+        _pointerInRow = false;
+        UpdateRowHoverVisuals();
+    }
+
+    private void HookGutterFocus()
+    {
         foreach (var btn in new FrameworkElement[] { PlusButton, Handle })
         {
-            btn.GotFocus += (_, _) => { _gutterFocus = true; CancelGutterHide(); UpdateGutterVisibility(); };
+            btn.GotFocus += (_, _) => { _gutterFocus = true; UpdateRowHoverVisuals(); };
             btn.LostFocus += (_, _) =>
             {
                 _gutterFocus = PlusButton.FocusState != FocusState.Unfocused || Handle.FocusState != FocusState.Unfocused;
-                if (!_gutterFocus) ScheduleGutterHide();
+                UpdateRowHoverVisuals();
             };
         }
-    }
-
-    private static bool IsPointerInside(FrameworkElement el, PointerRoutedEventArgs e)
-    {
-        if (el.ActualWidth <= 0 || el.ActualHeight <= 0) return false;
-        var p = e.GetCurrentPoint(el).Position;
-        return p.X >= 0 && p.Y >= 0 && p.X < el.ActualWidth && p.Y < el.ActualHeight;
     }
 
     private bool ShouldKeepGutter() =>
-        _pointerInRow || _pointerInGutter || _gutterMenuOpen || _gutterFocus || (_slashMenuTriggered && Editor?.Slash.IsOpen == true);
+        _pointerInRow || _gutterMenuOpen || _gutterFocus || (_slashMenuTriggered && Editor?.Slash.IsOpen == true);
 
-    private void CancelGutterHide() => _gutterHideTimer?.Stop();
-
-    private void ScheduleGutterHide()
+    private void UpdateRowHoverVisuals()
     {
-        if (ShouldKeepGutter()) return;
-        if (_gutterHideTimer is null)
-        {
-            _gutterHideTimer = DispatcherQueue.CreateTimer();
-            _gutterHideTimer.Interval = TimeSpan.FromMilliseconds(GutterHideDelayMs);
-            _gutterHideTimer.IsRepeating = false;
-            _gutterHideTimer.Tick += (_, _) =>
-            {
-                if (!ShouldKeepGutter()) SetGutter(false);
-            };
-        }
-        _gutterHideTimer.Stop();
-        _gutterHideTimer.Start();
-    }
-
-    private void UpdateGutterVisibility()
-    {
-        if (ShouldKeepGutter())
-        {
-            CancelGutterHide();
-            SetGutter(true);
-        }
+        var showGutter = ShouldKeepGutter();
+        SetGutter(showGutter);
+        SetHover(_pointerInRow && Block is { IsColumnList: false });
     }
 
     private void Slash_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -1074,73 +1056,37 @@ public sealed partial class BlockView : UserControl
         if (Editor?.Slash.IsOpen != true)
         {
             _slashMenuTriggered = false;
-            ScheduleGutterHide();
+            UpdateRowHoverVisuals();
         }
     }
 
-    /// <summary>The + and drag handles fade in while the pointer is on the block and stay until ~150 ms after it leaves.</summary>
+    /// <summary>Instant zero-timer gutter reveal/hide strictly bound to the single active row under cursor or open menu.</summary>
     private void SetGutter(bool show)
     {
         if (_gutterShown == show) return;
         _gutterShown = show;
-        Helpers.Motion.FadeTo(Gutter, show, show ? 90 : 160);
+        Gutter.Opacity = show ? 1 : 0;
+        Gutter.IsHitTestVisible = show;
     }
 
     /// <summary>For the UI tests: whether the + / drag handles are shown.</summary>
     internal bool IsGutterShown => _gutterShown;
 
-    private bool _hovered;
-
-    private void HookTextPointer(UIElement? text)
+    private void HookTextPointer(UIElement? target)
     {
-        if (text is null) return;
-        var onMove = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
-        {
-            _pointerInRow = true;
-            CancelGutterHide();
-            UpdateGutterVisibility();
-            UpdateHover(e);
-        });
-        text.AddHandler(PointerEnteredEvent, onMove, handledEventsToo: true);
-        text.AddHandler(PointerMovedEvent, onMove, handledEventsToo: true);
-        text.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
-        {
-            // left the text: still on the row (gutter, marker) or gone from the block altogether
-            if (!IsPointerInside(Root, e))
-            {
-                _pointerInRow = false;
-                ScheduleGutterHide();
-            }
-            UpdateHover(e);
-        }), handledEventsToo: true);
+        if (target is null) return;
+        var onEnterOrMove = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => HandleRowPointer(e));
+        target.AddHandler(PointerEnteredEvent, onEnterOrMove, handledEventsToo: true);
+        target.AddHandler(PointerMovedEvent, onEnterOrMove, handledEventsToo: true);
+        target.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => HandleRowExited(e)), handledEventsToo: true);
     }
 
-    /// <summary>Lit only while the pointer is over this block's own row (not over its nested children, which light up themselves).</summary>
-    private void UpdateHover(PointerRoutedEventArgs e)
-    {
-        var y = e.GetCurrentPoint(Root).Position.Y;
-        var rowBottom = Root.RowDefinitions.Count > 0 ? Root.RowDefinitions[0].ActualHeight : Root.ActualHeight;
-        SetHover(Block is { IsColumnList: false } && y >= 0 && y < rowBottom);
-    }
-
-    /// <summary>Fades the hover tint in or out (about 110 ms at normal speed, instant with animations off). Opacity never changes hit-testing.</summary>
+    /// <summary>Instant row background highlight without lingering fade timers.</summary>
     private void SetHover(bool on)
     {
         if (_hovered == on) return;
         _hovered = on;
-        var to = on ? 1f : 0f;
-        var duration = Services.AnimationConfigService.Duration(110);
-        if (duration == TimeSpan.Zero) { HoverPlate.Opacity = to; return; }
-        try
-        {
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(HoverPlate);
-            if (HoverPlate.Opacity < 1) { visual.Opacity = 0; HoverPlate.Opacity = 1; } // from now on the composition opacity does the fading
-            var anim = visual.Compositor.CreateScalarKeyFrameAnimation();
-            anim.InsertKeyFrame(1f, to);
-            anim.Duration = duration;
-            visual.StartAnimation("Opacity", anim);
-        }
-        catch (Exception) { HoverPlate.Opacity = to; }
+        HoverPlate.Opacity = on ? 1f : 0f;
     }
 
     /// <summary>For the UI tests: whether this block's row is lit.</summary>
@@ -1150,8 +1096,8 @@ public sealed partial class BlockView : UserControl
     {
         if (Block is null) return;
         _slashMenuTriggered = true;
-        CancelGutterHide();
-        UpdateGutterVisibility();
+        _host?.SetHoveredRow(this);
+        UpdateRowHoverVisuals();
         Editor?.InsertBelowWithMenu(Block);
     }
 
@@ -1160,16 +1106,15 @@ public sealed partial class BlockView : UserControl
         if (Block is null || Editor is null) return;
         if (Down(VirtualKey.Shift)) { Editor.Select(Block, extend: true); _host?.FocusSelectionMode(); return; }
         _gutterMenuOpen = true;
-        CancelGutterHide();
-        UpdateGutterVisibility();
+        _host?.SetHoveredRow(this);
+        UpdateRowHoverVisuals();
         BlockMenu.ShowAt(Handle);
     }
 
     private void BlockMenu_Opening(object sender, object e)
     {
         _gutterMenuOpen = true;
-        CancelGutterHide();
-        UpdateGutterVisibility();
+        UpdateRowHoverVisuals();
         BlockMenu.Items.Clear();
         if (Block is null || Editor is not { } ed) return;
         var b = Block;
@@ -1214,7 +1159,7 @@ public sealed partial class BlockView : UserControl
     private void BlockMenu_Closed(object sender, object e)
     {
         _gutterMenuOpen = false;
-        ScheduleGutterHide();
+        UpdateRowHoverVisuals();
     }
 
     private static string ColorLabel(string variant) =>

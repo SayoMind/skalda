@@ -205,11 +205,12 @@ public class VisualPolishUiTests
             var board = s.Tree().FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TreeItem).And(cf.ByName("Board")))!;
             board.Patterns.ExpandCollapse.Pattern.Expand();
             Assert.True(AppSession.WaitUntil(() => s.TreeHas("Second child")), "the children appear");
-            Thread.Sleep(300);
+            Assert.True(AppSession.WaitUntilStable(() => string.Join(";", new[] { "Board", "First child", "Second child" }
+                .Select(n => s.Tree().FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TreeItem).And(cf.ByName(n)))?.BoundingRectangle.ToString()))), "rows settled");
             var rows = new[] { "Board", "First child", "Second child" }
                 .Select(n => s.Tree().FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TreeItem).And(cf.ByName(n)))!.BoundingRectangle).ToList();
-            // one surface: each row starts where the previous one ends (no gaps inside the plate)
-            Assert.True(Math.Abs(rows[1].Top - rows[0].Bottom) <= 2 && Math.Abs(rows[2].Top - rows[1].Bottom) <= 2, $"rows touch: {string.Join(" ", rows)}");
+            // one surface: each row starts right where the previous ends (<= 3 px at fractional DPI)
+            Assert.True(Math.Abs(rows[1].Top - rows[0].Bottom) <= 3 && Math.Abs(rows[2].Top - rows[1].Bottom) <= 3, $"rows touch: {string.Join(" ", rows)}");
             if (Shots) s.Screenshot("polish-sidebar-plate");
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }

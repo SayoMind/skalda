@@ -25,15 +25,33 @@ public sealed partial class PageEditorView : UserControl
     // several views can show the same block for a moment (ItemsRepeater re-creates elements); focus goes to a loaded one
     private readonly Dictionary<string, List<BlockView>> _views = new(StringComparer.Ordinal);
     private BlockView? _active;
+    private BlockView? _hoveredRow;
     private BlockFocusRequest? _pendingFocus;
 
     public PageEditorView()
     {
         InitializeComponent();
         BlocksList.ItemTemplate = new BlockElementFactory();
+        // Enforce instant single-row hover: leaving editor area clears hovered handles immediately without timers
+        Root.AddHandler(PointerExitedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (ActualWidth <= 0 || ActualHeight <= 0) return;
+            var pt = e.GetCurrentPoint(Root).Position;
+            if (pt.X < 0 || pt.Y < 0 || pt.X >= ActualWidth || pt.Y >= ActualHeight) SetHoveredRow(null);
+        }), handledEventsToo: true);
+        Root.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => SetHoveredRow(null)), handledEventsToo: true);
         // typing is written by the main view model's AutoSaveCoordinator (350 ms after a pause, 2 s at the latest)
-        Unloaded += (_, _) => Editor?.FlushPending();
+        Unloaded += (_, _) => { SetHoveredRow(null); Editor?.FlushPending(); };
         ActualThemeChanged += (_, _) => RefreshTheme();
+    }
+
+    /// <summary>Maintains strictly one hovered block row at a time with zero delay timers.</summary>
+    internal void SetHoveredRow(BlockView? row)
+    {
+        if (ReferenceEquals(_hoveredRow, row)) return;
+        var previous = _hoveredRow;
+        _hoveredRow = row;
+        previous?.ForceClearHover();
     }
 
     internal void RefreshTheme(Kerno.Core.Theming.PagePalette? palette = null)
@@ -207,6 +225,30 @@ public sealed partial class PageEditorView : UserControl
     private void PickerList_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is PickerItem item) Editor?.AcceptPicker(item);
+    }
+
+    private void PickerPopup_Closed(object? sender, object e) => DismissPickerIfOpen();
+
+    internal void DismissPickerIfOpen()
+    {
+        if (PickerPopup.IsOpen) PickerPopup.IsOpen = false;
+        Editor?.DismissPickers();
+    }
+
+    internal void DismissPickerIfPointerOutside(PointerRoutedEventArgs e)
+    {
+        if (!PickerPopup.IsOpen) return;
+        if (PickerPopup.Child is FrameworkElement panel && panel.ActualWidth > 0 && panel.ActualHeight > 0 && panel.XamlRoot is not null)
+        {
+            try
+            {
+                var p = e.GetCurrentPoint(panel).Position;
+                if (p.X >= 0 && p.Y >= 0 && p.X <= panel.ActualWidth && p.Y <= panel.ActualHeight)
+                    return;
+            }
+            catch (ArgumentException) { }
+        }
+        DismissPickerIfOpen();
     }
 
     // ------------------------------------------------------------------ block selection mode

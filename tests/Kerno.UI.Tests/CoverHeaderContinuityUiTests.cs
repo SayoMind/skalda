@@ -91,6 +91,8 @@ public class CoverHeaderContinuityUiTests
         using var s = new AppSession();
         s.MainWindow.SetForeground();
         s.ById("AddCoverButton").AsButton().Invoke();
+        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
+        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "the gradient cover is applied");
         s.MainWindow.Focus();
@@ -143,13 +145,14 @@ public class CoverHeaderContinuityUiTests
         AddRedCover(s);
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 3), "over a cover the plates are the dense scrim");
 
-        Assert.True(AppSession.WaitUntilStable(() => s.ById("PageActionsPlate").BoundingRectangle + "|" + s.ById("CoverSpacer").BoundingRectangle), "cover plate settled");
-        var spacerRect = s.ById("CoverSpacer").BoundingRectangle;
+        Assert.True(AppSession.WaitUntilStable(() => s.ById("PageActionsPlate").BoundingRectangle + "|" + s.ById("CoverArea").BoundingRectangle), "cover plate settled");
+        var coverAreaRect = s.ById("CoverArea").BoundingRectangle;
         var coverPlate = s.ById("PageActionsPlate").BoundingRectangle;
         var coverPlateCenterX = coverPlate.Left + coverPlate.Width / 2.0;
-        var coverPlateCenterY = coverPlate.Top + coverPlate.Height / 2.0;
-        var spacerCenterY = spacerRect.Top + spacerRect.Height / 2.0;
+        var visibleCoverBottom = coverAreaRect.Top + 272.0 * k; // 52 top bar + 220 visible cover spacer
+        var topDist = coverPlate.Top - coverAreaRect.Top;
+        var bottomDist = visibleCoverBottom - coverPlate.Bottom;
         Assert.True(Math.Abs(coverPlateCenterX - maxCenter) <= 2.0 * k, $"cover plate aligns under □ ({coverPlateCenterX:0.#} vs {maxCenter:0.#})");
-        Assert.True(Math.Abs(coverPlateCenterY - spacerCenterY) <= 4.0 * k, $"cover plate centers vertically on cover ({coverPlateCenterY:0.#} vs {spacerCenterY:0.#})");
+        Assert.True(Math.Abs(topDist - bottomDist) <= 2.0 * k, $"cover plate centers strictly on visible cover ({topDist / k:0.#} DIP top vs {bottomDist / k:0.#} DIP bottom)");
     }
 }

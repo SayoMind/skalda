@@ -63,25 +63,16 @@ internal static class PageColorPicker
         }
         root.Children.Add(grid);
 
-        // any colour: picked in a compact colour picker or typed as HEX, then adapted to the theme like the presets
+        // any colour: interactive spectrum + manual HEX & R/G/B inputs, live preview + theme-adapted persistence
         var custom = new Expander { Header = L.T("pagecolor.custom"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetAutomationId(custom, "PageColorCustom");
-        var start = PageColors.Seed(tab.Background) is { } seed ? ToColor(seed) : Color.FromArgb(255, 0x9C, 0xC8, 0xEE);
-        var picker = new ColorPicker
-        {
-            Color = start, IsAlphaEnabled = false, IsMoreButtonVisible = false, IsColorSliderVisible = true, IsColorChannelTextInputVisible = false,
-            IsHexInputVisible = true, ColorSpectrumShape = ColorSpectrumShape.Ring, Width = 260,
-        };
-        AutomationProperties.SetAutomationId(picker, "PageColorPickerControl");
-        var apply = Toolbar.Accent(new Button { Content = L.T("pagecolor.apply") });
-        AutomationProperties.SetAutomationId(apply, "PageColorApply");
-        apply.Click += (_, _) =>
-        {
-            var c = picker.Color;
-            tab.SetBackgroundCommand.Execute(new Rgb(c.R, c.G, c.B).Hex);
-            flyout.Hide();
-        };
-        custom.Content = new StackPanel { Spacing = 8, Children = { picker, apply } };
+        var start = PageColors.Seed(tab.Background) is { } seed ? seed : Rgb.Parse("#9CC8EE");
+        custom.Content = CustomColorPicker.Create(
+            start,
+            onApply: rgb => { tab.SetBackgroundCommand.Execute(rgb.Hex); flyout.Hide(); },
+            onPreview: rgb => tab.SetBackgroundCommand.Execute(rgb.Hex),
+            hexAutomationId: "PageColorHexInput",
+            applyAutomationId: "PageColorApply");
         custom.IsExpanded = tab.Background is { } b && b.StartsWith('#');
         root.Children.Add(custom);
 

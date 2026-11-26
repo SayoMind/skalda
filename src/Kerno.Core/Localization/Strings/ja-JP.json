@@ -1132,5 +1132,13 @@
   "id.pinEnter": "PIN またはパスワード",
   "id.err.WrongPassword": "パスワードまたは PIN が正しくありません。もう一度お試しください。",
   "shell.topPlate": "サイドバーと検索の操作ボタン",
-  "shell.rightPlate": "操作履歴とウィンドウ操作"
+  "shell.rightPlate": "操作履歴とウィンドウ操作",
+  "color.hex": "HEX",
+  "color.rgbR": "R",
+  "color.rgbG": "G",
+  "color.rgbB": "B",
+  "color.hue": "色相",
+  "color.spectrum": "カラースペクトル",
+  "cover.custom": "カスタムカバー色",
+  "cover.previewSwatch": "色プレビュー"
 }
