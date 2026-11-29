@@ -5,10 +5,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>Kerno</Company>
     <Product>Kerno</Product>
-    <Version>0.6.5</Version>
+    <Version>0.7.0-alpha.1</Version>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Keep CLI builds deterministic and quiet -->
     <Deterministic>true</Deterministic>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <PathMap>$(MSBuildThisFileDirectory)=Kerno\</PathMap>
   </PropertyGroup>
 </Project>

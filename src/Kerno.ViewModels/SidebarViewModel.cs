@@ -170,11 +170,31 @@ public sealed partial class SidebarViewModel : ObservableObject
         foreach (var c in node.Children) SetGroup(c, TreeGroupPosition.None);
     }
 
+    private string? _lastActiveId;
+
     internal void UpdateActive()
     {
         var active = Main.SelectedTab?.PageId;
-        foreach (var n in _nodes.Values) n.IsActive = n.Id == active;
-        foreach (var n in _favoriteNodes.Values) n.IsActive = n.Id == active;
+        if (string.Equals(_lastActiveId, active, StringComparison.Ordinal))
+        {
+            if (active is not null)
+            {
+                if (_nodes.TryGetValue(active, out var cur)) cur.IsActive = true;
+                if (_favoriteNodes.TryGetValue(active, out var curFav)) curFav.IsActive = true;
+            }
+            return;
+        }
+        if (_lastActiveId is not null)
+        {
+            if (_nodes.TryGetValue(_lastActiveId, out var prev)) prev.IsActive = false;
+            if (_favoriteNodes.TryGetValue(_lastActiveId, out var prevFav)) prevFav.IsActive = false;
+        }
+        if (active is not null)
+        {
+            if (_nodes.TryGetValue(active, out var next)) next.IsActive = true;
+            if (_favoriteNodes.TryGetValue(active, out var nextFav)) nextFav.IsActive = true;
+        }
+        _lastActiveId = active;
     }
 
     private void Reconcile(ObservableCollection<PageNodeViewModel> target, List<PageTreeEntry> source,

@@ -23,14 +23,44 @@ public static class CoverPaint
         return cover.StartsWith("asset:", StringComparison.Ordinal) ? Kind.None : Kind.Color;
     }
 
-    /// <summary>The picture of an image or pattern cover (a pattern's shared rendering; a new bitmap for an uploaded picture).</summary>
+    private const int MaxBitmapCache = 24;
+    private static readonly object BitmapCacheLock = new();
+    private static readonly Dictionary<(string Path, int DecodeWidth, long Ticks), LinkedListNode<(string Path, int DecodeWidth, long Ticks, BitmapImage Image)>> BitmapCache = new();
+    private static readonly LinkedList<(string Path, int DecodeWidth, long Ticks, BitmapImage Image)> BitmapLru = new();
+
+    /// <summary>The picture of an image or pattern cover (a pattern's shared rendering; an LRU-cached bitmap for an uploaded picture).</summary>
     public static ImageSource? PictureSource(string? cover, string? imagePath, int decodeWidth = 0)
     {
         if (imagePath is not null && File.Exists(imagePath))
         {
+            long ticks = 0;
+            try { ticks = File.GetLastWriteTimeUtc(imagePath).Ticks; } catch (IOException) { }
+            var key = (imagePath, decodeWidth, ticks);
+            lock (BitmapCacheLock)
+            {
+                if (BitmapCache.TryGetValue(key, out var node))
+                {
+                    BitmapLru.Remove(node);
+                    BitmapLru.AddFirst(node);
+                    return node.Value.Image;
+                }
+            }
             var bmp = new BitmapImage();
             if (decodeWidth > 0) { bmp.DecodePixelWidth = decodeWidth; bmp.DecodePixelType = DecodePixelType.Logical; }
             bmp.UriSource = new Uri(imagePath);
+            lock (BitmapCacheLock)
+            {
+                if (!BitmapCache.ContainsKey(key))
+                {
+                    var node = BitmapLru.AddFirst((imagePath, decodeWidth, ticks, bmp));
+                    BitmapCache[key] = node;
+                    while (BitmapCache.Count > MaxBitmapCache && BitmapLru.Last is { } oldest)
+                    {
+                        BitmapLru.RemoveLast();
+                        BitmapCache.Remove((oldest.Value.Path, oldest.Value.DecodeWidth, oldest.Value.Ticks));
+                    }
+                }
+            }
             return bmp;
         }
         return cover is not null && cover.StartsWith("pattern:", StringComparison.Ordinal) && Bind.PatternBrush(cover[8..]) is ImageBrush { ImageSource: { } src } ? src : null;

@@ -29,6 +29,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 21. Matte glare-free `SidebarFooterCard` (`ΔRGB <= 1`), `8 DIP` symmetric `SidebarTogglePlate` top inset, `ΔX = 0` flush first tab/cover/`ContentSheet`, unified `TitleRightPlate` header pill (`Undo`/`Redo`/caption buttons) & Windows 11 Snap Layouts (`v0.6.3`) | ✅ Done (2026-11-26) |
 | 22. Unified `ShellOuterGap` (`8 DIP`), `AdaptiveContrastEngine` (WCAG + OKLCH), timerless cursor-bounds hover, `+` light-dismiss, centered hover cover actions, uniform uncolored/no-scrim tabs, `OverlayScrollBar`, HSV/HEX/RGB picker, Zen Settings sync & animated sidebar (`v0.6.4`) | ✅ Done (2026-11-26) |
 | 23. Short tab title visibility (`kzkz`), isolated coverless active tab fill, shadow-free left `ShellOuterGap` with `1 DIP` adaptive sheet contour & `AdaptiveContrastEngine` contrast on `Add icon` / `Add cover` (`v0.6.5`) | ✅ Done (2026-11-26) |
+| 24. Deep UI/Core performance optimization (LRU `PageView` pool, `LayoutUpdated` removal, LRU cover decode cache, memoized `AdaptiveContrastEngine`, `O(1)` sidebar sync), legal/privacy audit (`LICENSE`, `THIRD-PARTY-NOTICES.md`, deterministic Release `PathMap`), GitHub release cleanup & first public alpha (`v0.7.0-alpha.1`) | ✅ Done (2026-11-29) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -68,7 +69,26 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
   raw system exception texts and undo labels are not translated.
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
-**Repository:** private GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main` and tag `v0.0.1-mvp` pushed on 2026-11-23. On the new PC: install git and the GitHub CLI, `gh auth login`, `gh repo clone SayoMind/kerno`, then follow the setup steps above. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+**Repository:** public GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 24 — Deep performance optimization, legal/privacy audit & first public alpha (`v0.7.0-alpha.1`) ✅ (2026-11-29)
+
+1. **Instant tab switching & UI optimizations (`MainWindow.PageHost.cs`, `MainWindow.xaml`, `MainWindow.Surface.cs`, `CoverPaint.cs`, `PageView.xaml.cs`):**
+   - Replaced `TabView.TabItemTemplate`'s full `PageView` teardown/recreation on every tab switch with an LRU pool (`PageHost`, up to 12 cached `PageView` instances) toggling `Visibility`/`IsHitTestVisible` in 1 frame without `Loaded`/`Unloaded`, `ItemsRepeater` reconstruction, or `DatabaseView` rebuilds; closed/evicted tabs unhook `Tab = null` cleanly.
+   - Removed the global `PageTabs.LayoutUpdated` shadow/geometry storm in `MainWindow.Surface.cs`, keeping targeted `SizeChanged` / collection / selection updates.
+   - Added a 24-entry LRU decoded `BitmapImage` cache in `CoverPaint.PictureSource` and bounded `PageView` cover decoding to `decodeWidth: 1280`.
+2. **Core & ViewModel optimizations (`AdaptiveContrastEngine.cs`, `SidebarViewModel.cs`, `PerfProbe.cs`):**
+   - Added bounded memoization caches for `AdaptiveContrastEngine.SelectBestInk` and `AdaptAccentForContrast`.
+   - Replaced `O(N)` full-tree iteration in `SidebarViewModel.UpdateActive()` with `O(1)` old/new node updates.
+   - Added `PerfProbe.TabSwitchAndMemoryLeakCheck` verifying 100 VM tab switches (`0.001 ms/switch`) and 60 open/close cycles (`0/40` closed tabs retained).
+3. **Legal, privacy & deterministic build (`LICENSE`, `THIRD-PARTY-NOTICES.md`, `Directory.Build.props`, `README.md`):**
+   - Added root MIT `LICENSE` and complete `THIRD-PARTY-NOTICES.md` auditing all direct/transitive NuGet packages, Windows App SDK runtime, test-only packages, and original/procedural assets.
+   - Enabled `ContinuousIntegrationBuild=true` and `PathMap` for Release builds in `Directory.Build.props` so compiled binaries/PDBs contain zero local machine paths.
+   - Updated `README.md` for external users (system requirements, Installer/Portable steps, Public Alpha & AI-assisted development disclosures).
+4. **Verification & release:**
+   - Release build (`dotnet build Kerno.sln -c Release`): `0` warnings, `0` errors.
+   - `Kerno.Core.Tests`: **801 passed**; `Kerno.ViewModels.Tests`: **267 passed**; `Kerno.Setup.Tests`: **21 passed**; `Kerno.UI.Tests` non-`SendInput` UIA suite verified.
+   - Cleaned 15 prior internal/pre-alpha releases and tags on GitHub without altering `main` history, and published `v0.7.0-alpha.1`.
 
 ## Stage 23 — Short tab titles, isolated active tab fill, shadow-free left gap contour & header button contrast (`v0.6.5`) ✅ (2026-11-26)
 

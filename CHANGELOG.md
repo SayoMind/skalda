@@ -3,7 +3,23 @@
 All notable changes to Kerno. The format follows [Keep a Changelog](https://keepachangelog.com/);
 versions follow [Semantic Versioning](https://semver.org/) (pre-releases are `-pre-alpha.N`, then `-alpha.N`).
 
-Kerno is developed with the help of AI (Claude). It is pre-alpha software: keep backups of your notes.
+Kerno is developed with the help of AI. It is public alpha software: keep backups of your notes.
+
+## [0.7.0-alpha.1] - 2026-11-29
+
+*First Public Alpha — Developed with AI assistance.*
+
+### Performance
+- **Instant tab switching (`MainWindow.PageHost.cs`, `MainWindow.xaml`, `MainWindow.xaml.cs`):** Replaced `TabView.TabItemTemplate`'s full `PageView` teardown/rebuild on every tab click with an LRU pool (`PageHost`, up to 12 cached `PageView` instances) that toggles visibility in 1 frame without firing `Loaded`/`Unloaded`, `ItemsRepeater` reconstruction, or `DatabaseView` rebuilds; evicted/closed views cleanly unhook `Tab = null`.
+- **Eliminated `LayoutUpdated` storms (`MainWindow.Surface.cs`):** Replaced global `PageTabs.LayoutUpdated` shadow/geometry queuing with targeted `SizeChanged` and tab collection/selection updates.
+- **LRU decoded cover cache & bounded decode size (`Helpers/CoverPaint.cs`, `PageView.xaml.cs`):** Added a 24-entry LRU `BitmapImage` cache keyed by `(path, decodeWidth, mtime)` and capped `PageView` cover decoding to `decodeWidth: 1280` so 4K covers never load raw 4K bitmaps on every switch.
+- **Memoized OKLCH / WCAG contrast engine & `O(1)` sidebar active sync (`AdaptiveContrastEngine.cs`, `SidebarViewModel.cs`):** Added bounded memoization caches for `SelectBestInk` and `AdaptAccentForContrast`, and replaced `O(N)` full-tree iteration in `SidebarViewModel.UpdateActive()` with `O(1)` old/new node updates.
+- **Memory leak verification (`PerfProbe.TabSwitchAndMemoryLeakCheck`):** Added 100-switch VM timing (`0.001 ms/switch`) and 60-cycle open/close weak-reference leak verification (`0/40` closed tabs retained).
+
+### Legal, Privacy & Release Hygiene
+- **Licensing & notices (`LICENSE`, `THIRD-PARTY-NOTICES.md`):** Added root MIT `LICENSE` and complete `THIRD-PARTY-NOTICES.md` covering all direct and transitive NuGet dependencies, Windows App SDK runtime, test-only packages, and original/procedural assets.
+- **Deterministic Release builds (`Directory.Build.props`):** Added `ContinuousIntegrationBuild=true` and `PathMap` for Release builds so compiled binaries and PDBs contain zero local machine paths.
+- **Public Alpha documentation (`README.md`):** Updated with system requirements, Installer & Portable instructions, Public Alpha & AI-assisted development disclosures, and links to `LICENSE` and `THIRD-PARTY-NOTICES.md`.
 
 ## [0.6.5] - 2026-11-26
 

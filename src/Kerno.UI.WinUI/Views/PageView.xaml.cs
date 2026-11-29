@@ -319,6 +319,8 @@ public sealed partial class PageView : UserControl
             _subscribed.RowProperties.CollectionChanged -= RowProperties_CollectionChanged;
             _subscribed.PropertyChanged -= Tab_PropertyChanged;
             _subscribed.Comments.Reloaded -= Comments_Reloaded;
+            _subscribed.Main.AppearanceChanged -= Main_AppearanceChanged;
+            _subscribed.Main.AutoSave.StateChanged -= AutoSave_StateChanged;
         }
         _subscribed = Tab;
         if (Tab is not null)
@@ -326,6 +328,16 @@ public sealed partial class PageView : UserControl
             Tab.RowProperties.CollectionChanged += RowProperties_CollectionChanged;
             Tab.PropertyChanged += Tab_PropertyChanged;
             Tab.Comments.Reloaded += Comments_Reloaded;
+            Tab.Main.AppearanceChanged -= Main_AppearanceChanged;
+            Tab.Main.AppearanceChanged += Main_AppearanceChanged;
+            Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged;
+            Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged;
+            ShowSaveState(Tab.Main.AutoSave.State);
+        }
+        else
+        {
+            StopScrollRestore();
+            StopSavePulse();
         }
         Bindings.Update();
         BuildSidePanel();
@@ -485,7 +497,7 @@ public sealed partial class PageView : UserControl
             var key = Tab!.CoverImagePath ?? Tab.Cover;
             if (_coverSource != key)
             {
-                CoverImage.Source = Helpers.CoverPaint.PictureSource(Tab.Cover, Tab.CoverImagePath);
+                CoverImage.Source = Helpers.CoverPaint.PictureSource(Tab.Cover, Tab.CoverImagePath, decodeWidth: 1280);
                 _coverSource = key;
             }
             CoverImage.Visibility = Visibility.Visible;

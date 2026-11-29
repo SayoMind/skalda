@@ -422,11 +422,13 @@
                                     <TextBlock x:Name="TabTitleText" Grid.Column="1" Margin="6,0,0,0" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                 </Grid>
                             </TabViewItem.Header>
-                            <views:PageView Tab="{x:Bind}" />
                         </TabViewItem>
                     </DataTemplate>
                 </TabView.TabItemTemplate>
             </TabView>
+            <!-- Pooled PageView host: keeps up to 12 open tab views alive (Visibility-switched) for instant tab switching without teardown/rebuild -->
+            <Grid x:Name="PageHost" Margin="0,60,0,0" CornerRadius="0,8,8,8"
+                  Visibility="{x:Bind h:Bind.Collapsed(ViewModel.HasNoTabs), Mode=OneWay}" />
             <!-- the active tab's paper texture, continuing the page's (placed in code; never takes clicks) -->
             <views:PaperLayer x:Name="TabPaper" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
             <!-- clean 1 DIP adaptive sheet perimeter contour, leaving the active tab seam 0 px open -->

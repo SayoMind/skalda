@@ -171,4 +171,81 @@ public class PerfProbe(ITestOutputHelper output)
             if (keep is null) try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }
+
+    [Fact]
+    public void TabSwitchAndMemoryLeakCheck()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "kerno-perf-tabs-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var vault = Path.Combine(root, "vault");
+            var store = SettingsStore.InDirectory(Path.Combine(root, "settings"));
+            var settings = store.Load();
+            var ws = Workspace.Create(vault, "TabPerf");
+            var ed = ws.CreateEditor();
+            var pageIds = new List<string>();
+            for (var i = 0; i < 6; i++)
+            {
+                var p = Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), $"Page {i}");
+                ed.Commit(p);
+                if (i == 1)
+                {
+                    var keys = FractionalIndex.Sequence(null, null, 150);
+                    ed.Commit(keys.Select((k, idx) => Ops.Paragraph(p.Block.Id, k, $"Block {idx} content")).ToList());
+                }
+                pageIds.Add(p.Block.Id);
+            }
+
+            using var main = new MainViewModel(ws, settings, store, new FakeDialogs());
+            foreach (var id in pageIds) main.OpenPage(id);
+
+            // Warm-up + 100 tab switches across cached open tabs
+            var perSwitchMs = RunTabSwitchLoop(main);
+            output.WriteLine($"PERF 100 tab switches (VM): {perSwitchMs * 100.0:F1} ms total ({perSwitchMs:F3} ms/switch)");
+            Assert.True(perSwitchMs < 15.0, $"Expected < 15 ms per VM tab switch, got {perSwitchMs:F2} ms");
+
+            // 60 open/close cycles checking for ViewModel retention leaks
+            var weakTabs = RunOpenCloseCycles(main, pageIds);
+            GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+            var aliveIdx = Enumerable.Range(0, weakTabs.Count).Where(idx => weakTabs[idx].IsAlive).ToList();
+            var alive = aliveIdx.Count;
+            output.WriteLine($"LEAK closed tabs retained: {alive}/{weakTabs.Count} indices=[{string.Join(",", aliveIdx)}]");
+            Assert.Equal(0, alive);
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static double RunTabSwitchLoop(MainViewModel main)
+    {
+        for (var i = 0; i < 10; i++) main.SelectedTab = main.Tabs[i % main.Tabs.Count];
+        var sw = Stopwatch.StartNew();
+        for (var i = 0; i < 100; i++)
+            main.SelectedTab = main.Tabs[i % main.Tabs.Count];
+        sw.Stop();
+        return sw.Elapsed.TotalMilliseconds / 100.0;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static List<WeakReference> RunOpenCloseCycles(MainViewModel main, List<string> pageIds)
+    {
+        var weakTabs = new List<WeakReference>();
+        for (var i = 0; i < 60; i++)
+        {
+            var id = pageIds[i % pageIds.Count];
+            main.OpenPage(id);
+            var tab = main.SelectedTab!;
+            if (main.Tabs.Count > 2)
+            {
+                weakTabs.Add(new WeakReference(tab));
+                main.CloseTabCommand.Execute(tab);
+            }
+        }
+        return weakTabs;
+    }
 }

@@ -65,6 +65,7 @@ public sealed partial class MainWindow : Window
         ApplyTheme();
         ApplyAppearance();
         SyncSelectedTab();
+        InitPageHost();
         // the profile card opens the account switcher (Windows 11 Start menu style); the avatar shows the photo when there is one
         ProfileButton.Flyout = Views.AccountSwitcher.Create(ViewModel.Identity);
         UpdateSidebarToggleTip();
@@ -74,7 +75,7 @@ public sealed partial class MainWindow : Window
         ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
         Views.PageView.CoverLayoutChanged += PageView_CoverLayoutChanged;
         Sidebar.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
-        Closed += (_, _) => { StopSidebarWidthAnimation(); Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged; AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
+        Closed += (_, _) => { StopSidebarWidthAnimation(); DisposePageHost(); Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged; AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
         // Markdown notes and folders dragged in from Explorer (onto the sidebar or the work area) are imported as pages
         foreach (var target in new UIElement[] { Sidebar, WorkArea })
         {
@@ -95,7 +96,7 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
                 if (FocusManager.GetFocusedElement(RootGrid.XamlRoot) is not (null or Button)) return;
-                var title = Descendants(PageTabs).OfType<TextBox>().FirstOrDefault(t => t.Name == "TitleBox" && t.ActualWidth > 0);
+                var title = Descendants(PageHost).OfType<TextBox>().FirstOrDefault(t => t.Name == "TitleBox" && t.ActualWidth > 0);
                 title?.Focus(FocusState.Programmatic);
             });
             if (_maximizeOnShow && AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.Maximize();
@@ -646,6 +647,7 @@ public sealed partial class MainWindow : Window
         _syncingTabs = true;
         try { PageTabs.SelectedItem = ViewModel.SelectedTab; }
         finally { _syncingTabs = false; }
+        SyncPageHost();
     }
 
     private void PageTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -653,6 +655,7 @@ public sealed partial class MainWindow : Window
         // the view model first: the covers and colours below read ViewModel.SelectedTab (applied the other way round, a tab picked
         // with the mouse kept the inactive veil over its cover and the previous tab lost it)
         if (!_syncingTabs && PageTabs.SelectedItem is PageTabViewModel tab) ViewModel.SelectedTab = tab;
+        SyncPageHost();
         ApplySheetColour();
         if (ViewModel.SelectedTab is { } active && !_windowClosed)
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>

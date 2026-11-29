@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         _sheet.SizeChanged += (_, e) => { ClipSheet(e.NewSize); QueueSheetShadow(); UpdateSheetRim(); };
         ShadowReceiver.SizeChanged += (_, e) => ClipShadowReceiver(e.NewSize);
         ClipShadowReceiver(new Windows.Foundation.Size(ShadowReceiver.ActualWidth, ShadowReceiver.ActualHeight));
-        PageTabs.LayoutUpdated += (_, _) => { QueueSheetShadow(); QueueTabGeometry(); };
+        PageTabs.SizeChanged += (_, _) => { QueueSheetShadow(); QueueTabGeometry(); };
         ViewModel.Tabs.CollectionChanged += (_, _) => QueueTabGeometry();
         ClipSheet(new Windows.Foundation.Size(_sheet.ActualWidth, _sheet.ActualHeight));
         QueueSheetShadow();

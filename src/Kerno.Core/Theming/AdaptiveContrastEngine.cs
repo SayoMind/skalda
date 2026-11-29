@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Kerno.Core.Theming;
 
 /// <summary>
@@ -8,6 +10,13 @@ namespace Kerno.Core.Theming;
 /// </summary>
 public static class AdaptiveContrastEngine
 {
+    private const int MaxCacheEntries = 512;
+    private static readonly ConcurrentDictionary<(uint Accent, uint Bg, int RatioTenths), Rgb> AccentCache = new();
+    private static readonly ConcurrentDictionary<(uint Bg, int RatioTenths), Rgb> InkCache = new();
+
+    private static uint Pack(Rgb c) => ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
+    private static int RatioKey(double r) => (int)Math.Round(r * 10.0);
+
     /// <summary>Minimum WCAG 2.1 ratio for body/title text (4.5:1).</summary>
     public const double TextRatio = Wcag.AaNormalText;
 
@@ -34,6 +43,23 @@ public static class AdaptiveContrastEngine
     public static Rgb SelectBestInk(IReadOnlyCollection<Rgb> backgrounds, double minRatio = TextRatio)
     {
         if (backgrounds.Count == 0) return Wcag.DarkInk;
+        if (backgrounds.Count == 1)
+        {
+            foreach (var single in backgrounds)
+            {
+                var key = (Pack(single), RatioKey(minRatio));
+                if (InkCache.TryGetValue(key, out var cached)) return cached;
+                var computed = SelectBestInkCore(backgrounds, minRatio);
+                if (InkCache.Count >= MaxCacheEntries) InkCache.Clear();
+                InkCache.TryAdd(key, computed);
+                return computed;
+            }
+        }
+        return SelectBestInkCore(backgrounds, minRatio);
+    }
+
+    private static Rgb SelectBestInkCore(IReadOnlyCollection<Rgb> backgrounds, double minRatio)
+    {
         var darkMin = Wcag.MinContrast(Wcag.DarkInk, backgrounds);
         var lightMin = Wcag.MinContrast(Wcag.LightInk, backgrounds);
         var blackMin = Wcag.MinContrast(new Rgb(0, 0, 0), backgrounds);
@@ -73,8 +99,15 @@ public static class AdaptiveContrastEngine
     /// <paramref name="effectiveBackground"/> while strictly preserving its OKLCH Hue and choosing the
     /// nearest valid lightness (gamut-mapping chroma only as necessary inside sRGB).
     /// </summary>
-    public static Rgb AdaptAccentForContrast(Rgb rawAccent, Rgb effectiveBackground, double minRatio = TextRatio) =>
-        AdaptAccentForContrast(rawAccent, [effectiveBackground], minRatio);
+    public static Rgb AdaptAccentForContrast(Rgb rawAccent, Rgb effectiveBackground, double minRatio = TextRatio)
+    {
+        var key = (Pack(rawAccent), Pack(effectiveBackground), RatioKey(minRatio));
+        if (AccentCache.TryGetValue(key, out var cached)) return cached;
+        var computed = AdaptAccentForContrast(rawAccent, [effectiveBackground], minRatio);
+        if (AccentCache.Count >= MaxCacheEntries) AccentCache.Clear();
+        AccentCache.TryAdd(key, computed);
+        return computed;
+    }
 
     /// <summary>Multi-sample overload ensuring <paramref name="minRatio"/> against every sampled background point.</summary>
     public static Rgb AdaptAccentForContrast(Rgb rawAccent, IReadOnlyCollection<Rgb> effectiveBackgrounds, double minRatio = TextRatio)
