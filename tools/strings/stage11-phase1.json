@@ -1,5 +1,5 @@
 [
-  ["error.unexpected", "Something went wrong: {0}. Kerno kept running; details are in the log (Settings ▸ About).", "Произошла ошибка: {0}. Kerno продолжает работу; подробности в журнале (Настройки ▸ О программе)."],
+  ["error.unexpected", "Something went wrong: {0}. Skalda kept running; details are in the log (Settings ▸ About).", "Произошла ошибка: {0}. Skalda продолжает работу; подробности в журнале (Настройки ▸ О программе)."],
   ["about.logs", "Error log", "Журнал ошибок"],
   ["about.openLogs", "Open logs folder", "Открыть папку с логами"],
   ["about.copyError", "Copy last error", "Скопировать последнюю ошибку"],

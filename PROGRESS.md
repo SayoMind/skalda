@@ -1,4 +1,4 @@
-# Kerno — Progress Log
+# Skalda — Progress Log
 
 Update after every sub-stage. Newest entries at the top of each stage.
 
@@ -7,7 +7,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | Stage | State |
 |---|---|
 | 1. Environment audit and skeleton | ✅ Done (2026-11-23) |
-| 2. Core data layer (`Kerno.Core`) | ✅ Done (2026-11-23): 2a storage, 2b databases, 2c formulas |
+| 2. Core data layer (`Skalda.Core`) | ✅ Done (2026-11-23): 2a storage, 2b databases, 2c formulas |
 | 3. WinUI shell | ✅ Done (2026-11-23) |
 | 4. Block editor | ✅ Done (2026-11-23) |
 | 5. Database UI (6 views) | ✅ Done (2026-11-23) |
@@ -29,7 +29,8 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 21. Matte glare-free `SidebarFooterCard` (`ΔRGB <= 1`), `8 DIP` symmetric `SidebarTogglePlate` top inset, `ΔX = 0` flush first tab/cover/`ContentSheet`, unified `TitleRightPlate` header pill (`Undo`/`Redo`/caption buttons) & Windows 11 Snap Layouts (`v0.6.3`) | ✅ Done (2026-11-26) |
 | 22. Unified `ShellOuterGap` (`8 DIP`), `AdaptiveContrastEngine` (WCAG + OKLCH), timerless cursor-bounds hover, `+` light-dismiss, centered hover cover actions, uniform uncolored/no-scrim tabs, `OverlayScrollBar`, HSV/HEX/RGB picker, Zen Settings sync & animated sidebar (`v0.6.4`) | ✅ Done (2026-11-26) |
 | 23. Short tab title visibility (`kzkz`), isolated coverless active tab fill, shadow-free left `ShellOuterGap` with `1 DIP` adaptive sheet contour & `AdaptiveContrastEngine` contrast on `Add icon` / `Add cover` (`v0.6.5`) | ✅ Done (2026-11-26) |
-| 24. Deep UI/Core performance optimization (LRU `PageView` pool, `LayoutUpdated` removal, LRU cover decode cache, memoized `AdaptiveContrastEngine`, `O(1)` sidebar sync), legal/privacy audit (`LICENSE`, `THIRD-PARTY-NOTICES.md`, deterministic Release `PathMap`), GitHub release cleanup & first public alpha (`v0.7.0-alpha.1`) | ✅ Done (2026-11-29) |
+| 24. Deep UI/Core performance optimization (LRU `PageView` pool, `LayoutUpdated` removal, LRU cover decode cache, memoized `AdaptiveContrastEngine`, `O(1)` sidebar sync), legal/privacy audit (`LICENSE`, `THIRD-PARTY-NOTICES.md`, deterministic Release `PathMap`) | ✅ Done (2026-11-29) |
+| 25. Full rebrand to **Skalda**, AI-model mention cleanup, new geometric Skalda logo (`skalda-icon.svg` / `Skalda.ico`), zero-leak audit, GitHub repo rename & first public alpha (`v0.1.0-alpha.1`) | ✅ Done (2026-11-29) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -40,13 +41,13 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 **Set up on another PC**
 - Windows 10 1809+ or Windows 11, .NET SDK 10.0.404 (a `global.json` is not used, newer 10.x should do),
   Windows App SDK comes from NuGet (2.7.0). No other installs: the app is self-contained and unpackaged.
-- `dotnet build Kerno.sln`, `dotnet test Kerno.sln`, `dotnet publish src/Kerno.UI.WinUI -c Release -o dist/Kerno`.
+- `dotnet build Skalda.sln`, `dotnet test Skalda.sln`, `dotnet publish src/Skalda.UI.WinUI -c Release -o dist/Skalda`.
 - UI tests drive the real app through UI Automation: run them on an unlocked desktop and leave the mouse and
-  keyboard alone (`KERNO_UI_TEST_DIST=1` runs them against `dist/Kerno`). They use temp vaults and temp settings
-  folders and never touch `Documents\Kerno` or `%LOCALAPPDATA%\Kerno`.
-- Opt-in probes: `KERNO_PERF=1` (view-model `PerfProbe`, vault size with `KERNO_PERF_BLOCKS/ROWS/PAGES`,
-  keep the vault with `KERNO_PERF_VAULT=<new folder>`), `KERNO_PERF_VAULT=<folder> --filter PerfUiProbe`,
-  `KERNO_SCREENSHOTS=1` (screenshot probes, written to `%TEMP%\kerno-ui-screenshots`).
+  keyboard alone (`SKALDA_UI_TEST_DIST=1` runs them against `dist/Skalda`). They use temp vaults and temp settings
+  folders and never touch `Documents\Skalda` or `%LOCALAPPDATA%\Skalda`.
+- Opt-in probes: `SKALDA_PERF=1` (view-model `PerfProbe`, vault size with `SKALDA_PERF_BLOCKS/ROWS/PAGES`,
+  keep the vault with `SKALDA_PERF_VAULT=<new folder>`), `SKALDA_PERF_VAULT=<folder> --filter PerfUiProbe`,
+  `SKALDA_SCREENSHOTS=1` (screenshot probes, written to `%TEMP%\skalda-ui-screenshots`).
 - Git author is set per repository; commits end with a `Co-Authored-By` line.
 
 **Not done (ideas for a next round, none is blocking)**
@@ -58,18 +59,18 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
   edited in a plain prompt; `current.prop("x")` on related pages is not supported; non-table views show only
   the title until properties are switched on.
 - *Notion:* CSV import loses relation, rollup, formula and person types; Notion-hosted files in API JSON become
-  bookmarks (offline app); Markdown export drops underline and writes toggles as bullets (use the Kerno backup).
+  bookmarks (offline app); Markdown export drops underline and writes toggles as bullets (use the Skalda backup).
 - *Performance:* a database query still reads all rows (about 85 ms per 5,000); only the display is paged.
 - *Release:* no code signing (SmartScreen may warn), no auto-update. The installer is a web bootstrapper: it needs the release
   page to be downloadable without signing in, so a **private** repository only works for people who download the zip in a
-  browser and run `Kerno.Setup.exe --payload <zip>`. GitHub's `releases/latest/download/...` skips pre-releases.
+  browser and run `Skalda.Setup.exe --payload <zip>`. GitHub's `releases/latest/download/...` skips pre-releases.
 - *Stage 8 gaps:* translations were written with AI assistance and are not reviewed by native speakers; the 8K/16K layouts are
   simulated (no physical 8K/16K display, no FPS measurement); accounts / LAN collaboration / reminders / AI assistant only store
   preferences; the portable-archive fallback of `release-milestone.ps1` for git/gh was written but not exercised (both were installed);
   raw system exception texts and undo labels are not translated.
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
-**Repository:** public GitHub repository `SayoMind/kerno` (https://github.com/SayoMind/kerno), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+**Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
 
 ## Stage 24 — Deep performance optimization, legal/privacy audit & first public alpha (`v0.7.0-alpha.1`) ✅ (2026-11-29)
 
@@ -86,8 +87,8 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
    - Enabled `ContinuousIntegrationBuild=true` and `PathMap` for Release builds in `Directory.Build.props` so compiled binaries/PDBs contain zero local machine paths.
    - Updated `README.md` for external users (system requirements, Installer/Portable steps, Public Alpha & AI-assisted development disclosures).
 4. **Verification & release:**
-   - Release build (`dotnet build Kerno.sln -c Release`): `0` warnings, `0` errors.
-   - `Kerno.Core.Tests`: **801 passed**; `Kerno.ViewModels.Tests`: **267 passed**; `Kerno.Setup.Tests`: **21 passed**; `Kerno.UI.Tests` non-`SendInput` UIA suite verified.
+   - Release build (`dotnet build Skalda.sln -c Release`): `0` warnings, `0` errors.
+   - `Skalda.Core.Tests`: **801 passed**; `Skalda.ViewModels.Tests`: **267 passed**; `Skalda.Setup.Tests`: **21 passed**; `Skalda.UI.Tests` non-`SendInput` UIA suite verified.
    - Cleaned 15 prior internal/pre-alpha releases and tags on GitHub without altering `main` history, and published `v0.7.0-alpha.1`.
 
 ## Stage 23 — Short tab titles, isolated active tab fill, shadow-free left gap contour & header button contrast (`v0.6.5`) ✅ (2026-11-26)
@@ -95,19 +96,19 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 Visual craft and regression fixes published as **`v0.6.5`**:
 
 1. **Short tab title display & overflow adaptation (`MainWindow.TabScroll.cs`, `MainWindow.Surface.cs`, `MainWindow.xaml.cs`):** Replaced the self-locking `item.ActualWidth <= 92` rule in `UpdateCompactTabHeader` with strip-capacity overflow calculation (`_isTabStripCompact` true only when `available / count < 96 DIP`), raised comfortable minimum width to `104 DIP` when free strip space exists (never prematurely collapsing short titles like `kzkz` to `68 DIP`), kept `MaxWidth = 210 DIP` natural growth, and hooked title/size updates across tab renames and container binding.
-2. **Coverless uncolored active tab isolation (`MainWindow.Surface.cs`, `MainWindow.TabCover.cs`, `MainWindow.xaml.cs`):** Fixed `TabViewItem.Unloaded` and container recycling (`DataContextChanged`) so closed/recycled tabs cleanly remove `KernoTabCover` layers and `_coverPathFills` entries, wrote `TabViewItemHeaderBackground*` into container `ThemeDictionaries`, and painted uncovered active `TabContainer.Background` + `SelectedBackgroundPath.Fill` identically with opaque `PageSurface.Active` (zero Zen gradient or sibling cover bleed; `ΔRGB <= 1` vs `ContentSheet`).
+2. **Coverless uncolored active tab isolation (`MainWindow.Surface.cs`, `MainWindow.TabCover.cs`, `MainWindow.xaml.cs`):** Fixed `TabViewItem.Unloaded` and container recycling (`DataContextChanged`) so closed/recycled tabs cleanly remove `SkaldaTabCover` layers and `_coverPathFills` entries, wrote `TabViewItemHeaderBackground*` into container `ThemeDictionaries`, and painted uncovered active `TabContainer.Background` + `SelectedBackgroundPath.Fill` identically with opaque `PageSurface.Active` (zero Zen gradient or sibling cover bleed; `ΔRGB <= 1` vs `ContentSheet`).
 3. **Clean sheet separation without shadow bleeding into `ShellOuterGap` (`MainWindow.Surface.cs`, `MainWindow.xaml`, `AdaptiveContrastEngine.cs`):** Clipped `ShadowReceiver.Clip` strictly at `X >= 0` (`Rect(0, 56, ...)`), replaced omnidirectional `48 DIP` dark halos with subtle downward-only key elevation (`OffsetY = 2`, `Blur <= 6`, `Opacity <= 0.12` Dark / `0.05` Light), and added a subtle `1 DIP` adaptive perimeter contour (`SheetRimHost` / `SheetRimPath` computed by `AdaptiveContrastEngine.ComputeSheetBorderStroke`) notched cleanly under the active tab for `0 px` continuity.
 4. **Adaptive contrast on `Add icon` / `Add cover` (`PageView.xaml`, `PageView.xaml.cs`, `ThemeResolver.cs`, `Toolbar.cs`, `AdaptiveContrastEngine.cs`):** Computed resting secondary ink (`>= 4.5:1`) and hover/focus primary ink (`>= 7.0:1`) via `AdaptiveContrastEngine.ComputeHeaderActionControlPalette`, removed XAML `{ThemeResource}` freeze overrides, and kept inner glyphs/labels synchronized across Dark, Light, and custom page backgrounds. Also resolved an async continuation race in `IdentityViewModel.RefreshFromDirectoryAsync` (`OnUiAsync`).
 5. **Verification & Tests:**
-   - Release build (`dotnet build Kerno.sln -c Release --no-restore`): `0` warnings, `0` errors.
-   - `Kerno.Core.Tests`: **801 passed** (`0` failed, `0` skipped); `Kerno.ViewModels.Tests`: **266 passed** (`0` failed, `0` skipped); `Kerno.Setup.Tests`: **21 passed** (`0` failed, `0` skipped).
-   - `Kerno.UI.Tests` non-`SendInput` suite (`V065PolishUiTests` 3/3, `V064PolishUiTests` 6/6, `WorkspaceGeometrySymmetryUiTests` 3/3, `SidebarFooterCardUiTests` 4/4, `CoverHeaderContinuityUiTests` 3/3, `ThemeContrastUiTests` 3/3, `AlphaPolishUiTests` 5/5, `ContentFlowUiTests` 4/4, `WorkspaceCornerAndTabFlushUiTests` 5/5, `TabCoverRenderingUiTests` 3/3, `SidebarCollapsedAlignmentUiTests.TheRail*`, `LayoutOverlapUiTests.SidebarFooter*`, `SessionRestoreUiTests`, `StorageAndTransferUiTests` 2/2, `AccountSwitcherUiTests.ProtectedProfile_WrongPassword*`, `SettingsFlowTests` non-input 4/4, `ResolutionAuditTests.LayoutMode*` 7/7, `UiPolishRegressionTests` UIA 5/5, `VisualPolishUiTests` UIA 2/2): **63 passed** (`0` failed, `0` skipped). Hardware `SendInput` tests remain blocked by Windows UIPI (`Win32Exception: Отказано в доступе`) in this desktop token.
+   - Release build (`dotnet build Skalda.sln -c Release --no-restore`): `0` warnings, `0` errors.
+   - `Skalda.Core.Tests`: **801 passed** (`0` failed, `0` skipped); `Skalda.ViewModels.Tests`: **266 passed** (`0` failed, `0` skipped); `Skalda.Setup.Tests`: **21 passed** (`0` failed, `0` skipped).
+   - `Skalda.UI.Tests` non-`SendInput` suite (`V065PolishUiTests` 3/3, `V064PolishUiTests` 6/6, `WorkspaceGeometrySymmetryUiTests` 3/3, `SidebarFooterCardUiTests` 4/4, `CoverHeaderContinuityUiTests` 3/3, `ThemeContrastUiTests` 3/3, `AlphaPolishUiTests` 5/5, `ContentFlowUiTests` 4/4, `WorkspaceCornerAndTabFlushUiTests` 5/5, `TabCoverRenderingUiTests` 3/3, `SidebarCollapsedAlignmentUiTests.TheRail*`, `LayoutOverlapUiTests.SidebarFooter*`, `SessionRestoreUiTests`, `StorageAndTransferUiTests` 2/2, `AccountSwitcherUiTests.ProtectedProfile_WrongPassword*`, `SettingsFlowTests` non-input 4/4, `ResolutionAuditTests.LayoutMode*` 7/7, `UiPolishRegressionTests` UIA 5/5, `VisualPolishUiTests` UIA 2/2): **63 passed** (`0` failed, `0` skipped). Hardware `SendInput` tests remain blocked by Windows UIPI (`Win32Exception: Отказано в доступе`) in this desktop token.
 
 ## Stage 22 — Unified outer gaps, OKLCH AdaptiveContrastEngine, timerless hover, overlay scrollbar, HEX/RGB picker & Zen Settings (`v0.6.4`) ✅ (2026-11-26)
 
 Visual craft, interaction responsiveness, adaptive contrast, and shell geometry release published as **`v0.6.4`**:
 
-1. **Unified shell outer geometry (`CoverGeometry.ShellOuterGap = 8 DIP`):** Established `ShellOuterGap = 8` DIP (`KernoSpacing.xaml` `KernoShellOuterGap`) as the single source of truth across bottom, right, left, and top gaps around `ContentSheet`, `TitleRightPlate`, `SidebarTogglePlate`, `SidebarFooterCard`, and `Sidebar`. Raised `TitleBarHeight` / `KernoTitleBarHeight` to `60 DIP` (`8 + 44 + 8`), `TabReach` / `TabViewItemMinHeight` to `52 DIP`, and `CollapsedRailWidth` to `52 DIP` (`8 + 44`), stretched expanded `SidebarTogglePlate` symmetrically across `[8 .. SidebarWidth - 8]`, and updated `LayoutOverlapUiTests`.
+1. **Unified shell outer geometry (`CoverGeometry.ShellOuterGap = 8 DIP`):** Established `ShellOuterGap = 8` DIP (`SkaldaSpacing.xaml` `SkaldaShellOuterGap`) as the single source of truth across bottom, right, left, and top gaps around `ContentSheet`, `TitleRightPlate`, `SidebarTogglePlate`, `SidebarFooterCard`, and `Sidebar`. Raised `TitleBarHeight` / `SkaldaTitleBarHeight` to `60 DIP` (`8 + 44 + 8`), `TabReach` / `TabViewItemMinHeight` to `52 DIP`, and `CollapsedRailWidth` to `52 DIP` (`8 + 44`), stretched expanded `SidebarTogglePlate` symmetrically across `[8 .. SidebarWidth - 8]`, and updated `LayoutOverlapUiTests`.
 2. **Timerless cursor-bounds hover policy (`GEMINI.md`, `BlockView`, `PageEditorView`, `PageView`):** Added the project-wide zero-timer cursor-bounds hover rule to `GEMINI.md` (sole permitted timer: wheel post-scroll scrollbar fade). Removed `DispatcherQueueTimer` hide delays (`_gutterHideTimer`, `ScheduleGutterHide`) from `BlockView`, added continuous Row-0 `RowHitSurface` (`Border`), and added single-row pointer tracking (`_hoveredRow`) in `PageEditorView` so `+` / `⋮⋮` handles appear exclusively on the single hovered or menu-active row.
 3. **Guaranteed `+` block insert popup light-dismiss (`PageEditorView`, `PageEditorViewModel`):** Enabled `PickerPopup.IsLightDismissEnabled="True"`, synced `Closed` with `PageEditorViewModel.DismissPickers()`, and added root / `InputNonClientPointerSource` outside-bounds `PointerPressed` dismissal.
 4. **Hover-revealed centered cover/header actions (`PageView`):** Kept `PageActionsPlate` hidden at rest (`Opacity = 0, IsHitTestVisible = false`), revealing on live pointer hover over the visible cover (or upper header band without cover), open action Flyouts, or focus; centered vertically on the visible cover window (`34 DIP` top/bottom clear on `[0..272]`) and horizontally beneath `WindowMaximizeButton` (`□`), synced on scroll via `TranslateTransform.Y`.
@@ -117,29 +118,29 @@ Visual craft, interaction responsiveness, adaptive contrast, and shell geometry 
 8. **Palettes & HSV/HEX/RGB custom picker (`Views/CustomColorPicker.cs`, `CoverPicker`, `PageColorPicker`, `PageColors`, `CoverTone`):** Reordered `CoverPicker` (Colors tab before Gradients), softened 16 `CoverColors` and 16 `CoverGradients.All` presets, tuned Dark `PageColors` differentiation (`L = 0.305` / `0.265`, `C <= 0.058`), embedded `CustomColorPicker` (2D Spectrum + Hue + `#RRGGBB` + `R/G/B` inputs) into both pickers, and added 8 localization keys across all 12 languages.
 9. **Transparency, softened shadows, animated sidebar & Zen Settings (`MainWindow.Appearance.cs`, `MainWindow.Surface.cs`, `MainWindow.Sidebar.cs`, `SettingsView.xaml.cs`):** Balanced transparent acrylic clarity with `DisableTransparency` solid fallback, softened `ShadowSpecs` / `TabShadowSpecs`, smoothed sidebar open/close width transitions via `CompositionTarget.Rendering`, and synchronized Settings panels, cards (`StorageStatusCard`, `AnimationPreview`), toggles, sliders, buttons, and borders to the active Zen palette.
 10. **Verification & Tests:**
-    - Release build (`dotnet build Kerno.sln -c Release --no-restore`): `0` warnings, `0` errors.
-    - `Kerno.Core.Tests`: **793 passed** (`0` failed, `0` skipped); `Kerno.ViewModels.Tests`: **266 passed** (`0` failed, `0` skipped); `Kerno.Setup.Tests`: **21 passed** (`0` failed, `0` skipped).
-    - `Kerno.UI.Tests` non-`SendInput` suite (`V064PolishUiTests` 6/6, `WorkspaceGeometrySymmetryUiTests` 3/3, `SidebarFooterCardUiTests` 4/4, `CoverHeaderContinuityUiTests` 3/3, `ThemeContrastUiTests` 3/3, `AlphaPolishUiTests` 5/5, `ContentFlowUiTests` 4/4, `WorkspaceCornerAndTabFlushUiTests` 3/3, `TabCoverRenderingUiTests` 2/2, `SidebarCollapsedAlignmentUiTests.TheRail*`, `LayoutOverlapUiTests.SidebarFooter*`, `SessionRestoreUiTests`, `StorageAndTransferUiTests` 2/2, `AccountSwitcherUiTests.ProtectedProfile_WrongPassword*`, `SettingsFlowTests` non-input 4/4, `ResolutionAuditTests.LayoutMode*` 7/7, `UiPolishRegressionTests` UIA 4/4, `VisualPolishUiTests` UIA 2/2): **56 passed** (`0` failed, `0` skipped). Hardware `SendInput` (`Mouse.Click`/`Mouse.Scroll`/`Kbd.Type`) UI tests remain blocked in the restricted desktop token by Windows UIPI (`Win32Exception: Отказано в доступе`).
+    - Release build (`dotnet build Skalda.sln -c Release --no-restore`): `0` warnings, `0` errors.
+    - `Skalda.Core.Tests`: **793 passed** (`0` failed, `0` skipped); `Skalda.ViewModels.Tests`: **266 passed** (`0` failed, `0` skipped); `Skalda.Setup.Tests`: **21 passed** (`0` failed, `0` skipped).
+    - `Skalda.UI.Tests` non-`SendInput` suite (`V064PolishUiTests` 6/6, `WorkspaceGeometrySymmetryUiTests` 3/3, `SidebarFooterCardUiTests` 4/4, `CoverHeaderContinuityUiTests` 3/3, `ThemeContrastUiTests` 3/3, `AlphaPolishUiTests` 5/5, `ContentFlowUiTests` 4/4, `WorkspaceCornerAndTabFlushUiTests` 3/3, `TabCoverRenderingUiTests` 2/2, `SidebarCollapsedAlignmentUiTests.TheRail*`, `LayoutOverlapUiTests.SidebarFooter*`, `SessionRestoreUiTests`, `StorageAndTransferUiTests` 2/2, `AccountSwitcherUiTests.ProtectedProfile_WrongPassword*`, `SettingsFlowTests` non-input 4/4, `ResolutionAuditTests.LayoutMode*` 7/7, `UiPolishRegressionTests` UIA 4/4, `VisualPolishUiTests` UIA 2/2): **56 passed** (`0` failed, `0` skipped). Hardware `SendInput` (`Mouse.Click`/`Mouse.Scroll`/`Kbd.Type`) UI tests remain blocked in the restricted desktop token by Windows UIPI (`Win32Exception: Отказано в доступе`).
 
 ## Stage 21 — Sidebar glare fix, symmetric top plates, flush first tab & unified right header pill (`v0.6.3`) ✅ (2026-11-26)
 
 Visual-craft and layout pass closing right-edge glare on `SidebarFooterCard`, top-inset asymmetry on `SidebarTogglePlate`, the `1 DIP` step at the leftmost tab/sheet/cover seam, and unframed top-right chrome controls:
 
-1. **Matte glare-free `SidebarFooterCard` (`ΔRGB <= 1`):** Switched `SidebarFooterCard`, `SidebarTogglePlate`, and header chrome plates to opaque (`Alpha = 255`) `SolidColorBrush` fills via static `KernoShellPlateBackground` (`#FFEAEAEA` Light / `#FF2C2C2C` Dark in `App.xaml`) and region-averaged OKLCH `OpaquePlateForRegion` in Zen gradient palettes (`MainWindow.Appearance.cs`), hardened `ThemeResolver.RestoreThemedSurface` and `Toolbar.Subtle` (`Shell`) to zero out `ControlElevationBorderBrush`, reveal, and button border brushes across `ThemeDictionaries`, and clipped `ShadowReceiver` in `MainWindow.xaml` (`Rect(-8, -8, size.Width + 16, size.Height + 16)`) so `ContentSheet` `DropShadow` cannot bleed across `Splitter` near `SettingsButton`.
-2. **Symmetric `8 DIP` top-left pill & aligned `TitleBar` strip:** Increased `KernoTitleBarHeight` / `TitleBarHeight` (`48 -> 56 DIP`), `CoverGeometry.TabReach` (`40 -> 48 DIP`), and `TabViewItemMinHeight` (`48 DIP`), updating `SidebarTogglePlate` (`Margin="8,8,0,0"` open, `0,8,0,0` in top rail with `SidebarTopSpacer.Height = 40`) so top and left margins match `8 DIP` symmetrically at `44 DIP` pill height.
+1. **Matte glare-free `SidebarFooterCard` (`ΔRGB <= 1`):** Switched `SidebarFooterCard`, `SidebarTogglePlate`, and header chrome plates to opaque (`Alpha = 255`) `SolidColorBrush` fills via static `SkaldaShellPlateBackground` (`#FFEAEAEA` Light / `#FF2C2C2C` Dark in `App.xaml`) and region-averaged OKLCH `OpaquePlateForRegion` in Zen gradient palettes (`MainWindow.Appearance.cs`), hardened `ThemeResolver.RestoreThemedSurface` and `Toolbar.Subtle` (`Shell`) to zero out `ControlElevationBorderBrush`, reveal, and button border brushes across `ThemeDictionaries`, and clipped `ShadowReceiver` in `MainWindow.xaml` (`Rect(-8, -8, size.Width + 16, size.Height + 16)`) so `ContentSheet` `DropShadow` cannot bleed across `Splitter` near `SettingsButton`.
+2. **Symmetric `8 DIP` top-left pill & aligned `TitleBar` strip:** Increased `SkaldaTitleBarHeight` / `TitleBarHeight` (`48 -> 56 DIP`), `CoverGeometry.TabReach` (`40 -> 48 DIP`), and `TabViewItemMinHeight` (`48 DIP`), updating `SidebarTogglePlate` (`Margin="8,8,0,0"` open, `0,8,0,0` in top rail with `SidebarTopSpacer.Height = 40`) so top and left margins match `8 DIP` symmetrically at `44 DIP` pill height.
 3. **Flush leftmost tab spine (`ΔX = 0`, `<= 0.5 DIP`):** Eliminated the `1 DIP` horizontal sheet rim (`_sheet.BorderThickness = 0`, `TabViewItemBorderThickness = 0`, `TabViewSelectedItemBorderThickness = 0`), tightened `FlushTabStripStart` to `<= 0.1`, updated `PlaceTabPaper` and `TabCoverFrame` coordinates (`TabStripActions` `Margin="4,14,0,0"`), and exposed `CoverArea` and `ContentSheet` as `h:CardGrid` UIA peers in `Views/PageView.xaml`.
 4. **Unified right header button pill (`TitleRightPlate`):** Wrapped `Undo`, `Redo`, `WindowMinimizeButton`, `WindowMaximizeButton`, and `WindowCloseButton` in `TitleRightPlate` (`CardGrid`, `Margin="0,8,0,0"`, `Padding="4"`, `CornerRadius="8"`, `BorderThickness="0"`, `36×36 DIP` slots, `PageActionsPlate` centered under `WindowMaximizeButton`), added `shell.rightPlate` across all 12 languages via `tools/strings/v063-ui-polish.json`, and updated `MainWindow.TitleBar.cs` + `MainWindow.TabScroll.cs` so window dragging and Windows 11 Snap Layouts work via `InputNonClientPointerSource`.
 5. **Verification & Tests:**
-   - Release build (`dotnet build Kerno.sln -c Release`): `0` warnings, `0` errors.
-   - `Kerno.Core.Tests`: **771 passed** (`0` failed, `0` skipped); `Kerno.ViewModels.Tests`: **266 passed** (`0` failed, `0` skipped); `Kerno.Setup.Tests`: **21 passed** (`0` failed, `0` skipped).
-   - `Kerno.UI.Tests` targeted non-`SendInput` polish/pixel/geometry suite (`SidebarFooterCardUiTests` Dark/Light expanded & rail `ΔRGB <= 1`, `WorkspaceCornerAndTabFlushUiTests` `|FirstTab.Left - ContentSheet.Left| <= 0.5 DIP` & `CoverArea.Left`, `AlphaPolishUiTests`, `WorkspaceGeometrySymmetryUiTests`, `SidebarCollapsedAlignmentUiTests.TheRail*`, `ThemeContrastUiTests`, `CoverHeaderContinuityUiTests`, `TabCoverRenderingUiTests.TheCover*`, `UiPolishRegressionTests` UIA checks): **27 passed** (`0` failed, `0` skipped). Hardware `SendInput` input tests remain blocked only by OS UIPI under the automated agent token.
+   - Release build (`dotnet build Skalda.sln -c Release`): `0` warnings, `0` errors.
+   - `Skalda.Core.Tests`: **771 passed** (`0` failed, `0` skipped); `Skalda.ViewModels.Tests`: **266 passed** (`0` failed, `0` skipped); `Skalda.Setup.Tests`: **21 passed** (`0` failed, `0` skipped).
+   - `Skalda.UI.Tests` targeted non-`SendInput` polish/pixel/geometry suite (`SidebarFooterCardUiTests` Dark/Light expanded & rail `ΔRGB <= 1`, `WorkspaceCornerAndTabFlushUiTests` `|FirstTab.Left - ContentSheet.Left| <= 0.5 DIP` & `CoverArea.Left`, `AlphaPolishUiTests`, `WorkspaceGeometrySymmetryUiTests`, `SidebarCollapsedAlignmentUiTests.TheRail*`, `ThemeContrastUiTests`, `CoverHeaderContinuityUiTests`, `TabCoverRenderingUiTests.TheCover*`, `UiPolishRegressionTests` UIA checks): **27 passed** (`0` failed, `0` skipped). Hardware `SendInput` input tests remain blocked only by OS UIPI under the automated agent token.
 
 ## Stage 20 — Light theme, full top-bar Zen chrome, search button, vertical cover actions & password dialog (`v0.6.2`) ✅ (2026-11-26)
 
-Publishing via `scripts/release-milestone.ps1` as release `v0.6.2` on `SayoMind/kerno`.
+Publishing via `scripts/release-milestone.ps1` as release `v0.6.2` on `SayoMind/skalda`.
 
 **1. Light ↔ Dark synchronization, WCAG AA contrast & ResourceDictionary brush isolation:**
-- Added `ThemeResolver.cs` + explicit `Light`/`Dark` tokens (`TextFillColor*`, `ButtonForeground*`, `TextControl*`, `ApplicationForegroundThemeBrush`, matte `KernoPlateFill`) in `App.xaml` so dynamic Light ↔ Dark switches update immediately regardless of OS startup theme, without `StaticResource` freeze.
+- Added `ThemeResolver.cs` + explicit `Light`/`Dark` tokens (`TextFillColor*`, `ButtonForeground*`, `TextControl*`, `ApplicationForegroundThemeBrush`, matte `SkaldaPlateFill`) in `App.xaml` so dynamic Light ↔ Dark switches update immediately regardless of OS startup theme, without `StaticResource` freeze.
 - Eliminated WinUI 3 `ResourceDictionary` shared-`SolidColorBrush` ownership collisions (`COMException 0x800F0902` in `MainWindow.Surface`, `ThemeResolver`, `Toolbar`, `MainWindow.TabCover`, `MainWindow.TitleBar`, `PageView`, `BlockView`, `SettingsView`, `AccountSwitcher`, `MainWindow.xaml.cs`) by cloning per-slot brushes while preserving `PageSurface.Active` for `KeepSelectedFill`.
 - Added `Wcag` contrast helpers (`AaUiComponent = 3.0`, `CompositeOver`, `BestTextColor`, `ComputeAdaptivePalette`, `AdaptiveControlPalette`) across colored tabs, page backgrounds, covers, Zen gradients, `PageColorPicker`, `RichEditBox` TOM runs/placeholders, `DbUi`, `AccountSwitcher`, `AccountsPanel`, `ProfileEditorView`, `AvatarView`, `EmojiPicker`, `PhotoCropDialog`, and `SettingsView` (`SectionTitle` + `SyncThemeVisuals` + `NavPane`).
 
@@ -160,11 +161,11 @@ Publishing via `scripts/release-milestone.ps1` as release `v0.6.2` on `SayoMind/
 
 **7. Localization & verification:**
 - Added `id.pinEnter`, `id.err.WrongPassword`, `shell.topPlate` across all 12 languages via `tools/strings/v062-ui-polish.json`.
-- Verified before `0.6.2` version bump (`Kerno.sln -c Release`: 0 warnings, 0 errors): `Kerno.Core.Tests` 771/771, `Kerno.ViewModels.Tests` 266/266, `Kerno.Setup.Tests` 21/21, and non-`SendInput` UIA suites in `Kerno.UI.Tests` **72/72 passed** (Batch 1: 57/57 including `ResolutionAuditTests` 36/36, `ThemeContrastUiTests` 3/3, `CoverHeaderContinuityUiTests` 3/3, `AccountSwitcherUiTests.ProtectedProfile_WrongPassword`, `WorkspaceGeometrySymmetryUiTests` 3/3, `SidebarFooterCardUiTests` 2/2, `AlphaPolishUiTests` 4/4, `SidebarCollapsedAlignmentUiTests.TheRail*`, `UiPolishRegressionTests` 2/2, `SettingsFlowTests` 2/2; Batch 2: 15/18 passed with `LaunchTests`, `LanguageCycleTests`, and `AccessibilityTests.MainScreens_HaveNoUnnamedControls` blocked only by OS UIPI `SendInput` `Отказано в доступе` in the restricted agent token).
+- Verified before `0.6.2` version bump (`Skalda.sln -c Release`: 0 warnings, 0 errors): `Skalda.Core.Tests` 771/771, `Skalda.ViewModels.Tests` 266/266, `Skalda.Setup.Tests` 21/21, and non-`SendInput` UIA suites in `Skalda.UI.Tests` **72/72 passed** (Batch 1: 57/57 including `ResolutionAuditTests` 36/36, `ThemeContrastUiTests` 3/3, `CoverHeaderContinuityUiTests` 3/3, `AccountSwitcherUiTests.ProtectedProfile_WrongPassword`, `WorkspaceGeometrySymmetryUiTests` 3/3, `SidebarFooterCardUiTests` 2/2, `AlphaPolishUiTests` 4/4, `SidebarCollapsedAlignmentUiTests.TheRail*`, `UiPolishRegressionTests` 2/2, `SettingsFlowTests` 2/2; Batch 2: 15/18 passed with `LaunchTests`, `LanguageCycleTests`, and `AccessibilityTests.MainScreens_HaveNoUnnamedControls` blocked only by OS UIPI `SendInput` `Отказано в доступе` in the restricted agent token).
 
 ## Stage 19 — Post-Stage-4 UI/UX craft polish (`v0.6.1`) ✅ (2026-11-26)
 
-Published via `scripts/release-milestone.ps1` as release `v0.6.1` on `SayoMind/kerno`.
+Published via `scripts/release-milestone.ps1` as release `v0.6.1` on `SayoMind/skalda`.
 
 **1. Full-height continuous paper texture (`PaperLayer`, `PageView`):**
 - Replaced fixed/initial viewport height clipping with dynamic `UpdateContentSheetMinHeight()`, `Paper.EnsureCoverage(...)`, and incremental tile row growth in `PaperLayer.cs`, guaranteeing 100% continuous `256×256` tile coverage from top to bottom across short and multi-screen scrollable pages, covers, and window resizes.
@@ -190,37 +191,37 @@ Published via `scripts/release-milestone.ps1` as release `v0.6.1` on `SayoMind/k
 
 **8. Localization & verification:**
 - Added 9 localized keys (`win.*`, `page.appearance*`, `cover.*`) across all 12 supported languages and 7 end-to-end tests in `UiPolishRegressionTests.cs`.
-- Release build (`Kerno.sln -c Release`): 0 warnings, 0 errors. Tests after final code edit: `Kerno.Core.Tests` 767/767, `Kerno.ViewModels.Tests` 264/264, `Kerno.Setup.Tests` 21/21, and non-`SendInput` UIA suites in `Kerno.UI.Tests` 78/78 (`ResolutionAuditTests` 36/36 from 720p to 16K + 42 UIA polish/regression/continuity cases; `SendInput`-based UI flow tests require running outside the `exebox` isolated desktop).
+- Release build (`Skalda.sln -c Release`): 0 warnings, 0 errors. Tests after final code edit: `Skalda.Core.Tests` 767/767, `Skalda.ViewModels.Tests` 264/264, `Skalda.Setup.Tests` 21/21, and non-`SendInput` UIA suites in `Skalda.UI.Tests` 78/78 (`ResolutionAuditTests` 36/36 from 720p to 16K + 42 UIA polish/regression/continuity cases; `SendInput`-based UI flow tests require running outside the `exebox` isolated desktop).
 
 ## Stage 18 — Hybrid storage (Local chunk index + SMB/Samba) & standalone database transfer (`v0.6.0-alpha.1`) ✅ (2026-11-25)
 
-Published via `scripts/release-milestone.ps1` as pre-release `v0.6.0-alpha.1` on `SayoMind/kerno` (following explicit user choice of `v0.6.0-alpha.1` above the existing `v0.5.1-alpha.1` release tag).
+Published via `scripts/release-milestone.ps1` as pre-release `v0.6.0-alpha.1` on `SayoMind/skalda` (following explicit user choice of `v0.6.0-alpha.1` above the existing `v0.5.1-alpha.1` release tag).
 
 **1. Universal storage layer (`IWorkspaceStorageProvider`) & chunk-indexed local storage:**
-- Extracted `IWorkspaceStorageProvider` in `Kerno.Core/Storage/IWorkspaceStorageProvider.cs` with `LocalDiskStorageProvider` and `SmbNetworkStorageProvider`, preserving full SQLite v4+ schema compatibility and `ProfileVaultRouter` (`Users\<profile>\...`) per-profile isolation.
-- Added fixed-size (`256 KiB`) chunk indexing (`AssetChunker`, `<hash>.chunks.json` atomic manifests with per-chunk SHA-256 verification and corruption detection in `Kerno.Core/Assets/AssetChunking.cs`) integrated into `AssetStore` and workspace startup, preparing for Stage 5 direct P2P block exchange.
+- Extracted `IWorkspaceStorageProvider` in `Skalda.Core/Storage/IWorkspaceStorageProvider.cs` with `LocalDiskStorageProvider` and `SmbNetworkStorageProvider`, preserving full SQLite v4+ schema compatibility and `ProfileVaultRouter` (`Users\<profile>\...`) per-profile isolation.
+- Added fixed-size (`256 KiB`) chunk indexing (`AssetChunker`, `<hash>.chunks.json` atomic manifests with per-chunk SHA-256 verification and corruption detection in `Skalda.Core/Assets/AssetChunking.cs`) integrated into `AssetStore` and workspace startup, preparing for Stage 5 direct P2P block exchange.
 
 **2. Network storage over SMB / Samba / NAS (`SmbNetworkStorageProvider`):**
-- Added `SmbNetworkStorageProvider`, `IRemoteVaultChannel` / `FileSystemRemoteVaultChannel`, `DistributedVaultLock`, and `SmbCacheLayout` under `Kerno.Core/Storage/Smb/` supporting UNC (`\\server\share\vault`), mapped drives (`Z:\`), and DFS paths.
-- Keeps SQLite WAL strictly inside `%LOCALAPPDATA%\Kerno\SmbCache\<vault_hash>` (never WAL directly over SMB); synchronizes atomically via `.kerno.lock` (30 s TTL, owner heartbeat, stale TTL recovery), `PRAGMA wal_checkpoint(TRUNCATE)` + `SqliteConnection.BackupDatabase` snapshot staging on background threads, and incremental `/assets` sync.
-- Added Win32 `WindowsSmbConnector` (`WNetAddConnection2W`/`WNetCancelConnection2W`/`WNetGetConnectionW` + `CredWriteW`/`CredReadW`/`CredDeleteW` for Windows Credential Manager and current Windows / Samba AD session fallback), offline-cache fallback (`StorageSyncState.OfflineCache`) with automatic background recovery on reconnect and conflict preservation (`kerno.remote-conflict-*.db`), non-blocking status indicator badge (`SmbStatusBadge`) on `PageView`, and `StorageWizardView` in Settings → Storage (`Create on SMB`, `Connect SMB`, `Migrate workspace` via `StorageMigrationService` with R/W probe and copy progress).
+- Added `SmbNetworkStorageProvider`, `IRemoteVaultChannel` / `FileSystemRemoteVaultChannel`, `DistributedVaultLock`, and `SmbCacheLayout` under `Skalda.Core/Storage/Smb/` supporting UNC (`\\server\share\vault`), mapped drives (`Z:\`), and DFS paths.
+- Keeps SQLite WAL strictly inside `%LOCALAPPDATA%\Skalda\SmbCache\<vault_hash>` (never WAL directly over SMB); synchronizes atomically via `.skalda.lock` (30 s TTL, owner heartbeat, stale TTL recovery), `PRAGMA wal_checkpoint(TRUNCATE)` + `SqliteConnection.BackupDatabase` snapshot staging on background threads, and incremental `/assets` sync.
+- Added Win32 `WindowsSmbConnector` (`WNetAddConnection2W`/`WNetCancelConnection2W`/`WNetGetConnectionW` + `CredWriteW`/`CredReadW`/`CredDeleteW` for Windows Credential Manager and current Windows / Samba AD session fallback), offline-cache fallback (`StorageSyncState.OfflineCache`) with automatic background recovery on reconnect and conflict preservation (`skalda.remote-conflict-*.db`), non-blocking status indicator badge (`SmbStatusBadge`) on `PageView`, and `StorageWizardView` in Settings → Storage (`Create on SMB`, `Connect SMB`, `Migrate workspace` via `StorageMigrationService` with R/W probe and copy progress).
 
 **3. Standalone database transfer (`DatabaseTransferService`) & table attachments:**
-- Added `DatabaseTransferService`, `DatabaseTransferModels`, and `DatabaseTransferExcel` (MIT `ClosedXML 0.105.0` + `DocumentFormat.OpenXml` + `SixLabors.Fonts 1.0.1` Apache-2.0): export and import across `.kernodb.zip`, Notion `.zip` (CSV + Markdown cards + files), CSV (UTF-8 BOM), JSON, and Excel `.xlsx`.
+- Added `DatabaseTransferService`, `DatabaseTransferModels`, and `DatabaseTransferExcel` (MIT `ClosedXML 0.105.0` + `DocumentFormat.OpenXml` + `SixLabors.Fonts 1.0.1` Apache-2.0): export and import across `.skaldadb.zip`, Notion `.zip` (CSV + Markdown cards + files), CSV (UTF-8 BOM), JSON, and Excel `.xlsx`.
 - Entry points wired into database header `⋯` menu (`DatabaseHeaderMenuButton`), database page `⋯` menu (`PageExportDatabase`), `+ / ▾` → Database menu (`NewMenu_ImportDatabase`), and Settings → Storage (`SettingsImportDatabaseButton`, `SettingsExportDatabaseButton`).
 - Interactive `DatabaseImportMappingView` lets users toggle columns, rename properties, map column types (including `Relation` target selection and `Files`), enforces `ZipLimits` zip-bomb caps and `AttachmentSafety.IsRisky` executable warnings, packages attached `Files & Media` cells into `/files/<RecordId>_<Title>/...` with SHA-256 deduplication on import into `/assets`, and strictly blocks table attachment export/import on `SmbNetworkStorageProvider` (enforced in Core, ViewModels, and disabled UI checkbox with explanatory tooltip).
 
 **4. Localization, build & verification:**
 - Translated 76 new keys + updated `about.third` license notices across all 12 supported languages, passing `LocalizationTests` and `LocalizationCompletenessTests`.
-- Release build (`Kerno.sln -c Release`): 0 warnings, 0 errors. Tests: `Kerno.Core.Tests` 767/767, `Kerno.ViewModels.Tests` 264/264, `Kerno.Setup.Tests` 21/21; `Kerno.UI.Tests` UIA-pattern suites (`StorageAndTransferUiTests` 2/2, `ResolutionAuditTests` 36/36) passed (`SendInput`-based flow tests require an unlocked non-restricted desktop token).
+- Release build (`Skalda.sln -c Release`): 0 warnings, 0 errors. Tests: `Skalda.Core.Tests` 767/767, `Skalda.ViewModels.Tests` 264/264, `Skalda.Setup.Tests` 21/21; `Skalda.UI.Tests` UIA-pattern suites (`StorageAndTransferUiTests` 2/2, `ResolutionAuditTests` 36/36) passed (`SendInput`-based flow tests require an unlocked non-restricted desktop token).
 
 ## Stage 17 — Natural light, seamless cover, centred rail, one motion tempo, `GEMINI.md` (`v0.5.1-alpha.1`) ✅ (2026-11-25)
 
-Published via `scripts/release-milestone.ps1` as pre-release `v0.5.1-alpha.1` on `SayoMind/kerno` (`main` pushed + `Kerno.Setup-v0.5.1-alpha.1-win-x64.exe`, `Kerno-v0.5.1-alpha.1-win-x64.zip`, `SHA256SUMS.txt`, and `Kerno.Setup.exe`).
+Published via `scripts/release-milestone.ps1` as pre-release `v0.5.1-alpha.1` on `SayoMind/skalda` (`main` pushed + `Skalda.Setup-v0.5.1-alpha.1-win-x64.exe`, `Skalda-v0.5.1-alpha.1-win-x64.zip`, `SHA256SUMS.txt`, and `Skalda.Setup.exe`).
 
 **0. Permanent project rules (`GEMINI.md`).** Created [GEMINI.md](GEMINI.md) at the repository root documenting the actual pinned stack (**.NET 10 LTS** `net10.0` / `net10.0-windows10.0.19041.0`, originally scoped for .NET 8+, + **Windows App SDK 2.7.0**, SQLite + FTS5, strictly no WebView2), pre/post-task doc workflow, permissive clean-room & zero-stub rules, UI/toolbar (`32`/`36 DIP` `ShellGrid`)/icon/theming/motion/12-language i18n standards, and the Release verification gate.
 
-**1. The "glow" and active-tab shade parity (`ΔRGB <= 1`).** Found by screenshots of the running app (`AppSession.GrabRect`/`SampleRect` falls back to `PrintWindow(PW_RENDERFULLCONTENT)` when `CopyFromScreen` fails in restricted tokens, and `AppSession` filters explicitly for `Title == "Kerno"` to skip Windows 11 `UAC_InputIndicatorOverlayWnd`). Sources: WinUI's system focus visual (2 DIP white + 1 DIP black frame); the active tab's `TabViewSelectedItemBorderBrush` outline and semi-transparent `TabViewItemHeaderBackground` letting the dark title bar bleed through; late-loaded `SelectedBackgroundPath` (`x:Load="False"`) on inactive tabs missing the active-surface hook; `TabCoverStyles` enforcing `0.12` scrim on smooth `Color`/`Gradient` covers and non-zero bottom fade on active `ScrimBrush`; and `PageView`'s `PaperLayer` drawing texture over `CoverArea`/`PageTopBar` (`+2` RGB shift) while `TabPaper` disabled on covers. Fixed across `MainWindow.xaml`, `MainWindow.Surface.cs` (`_hookedSelectedPaths`, `SelectorItem.IsSelectedProperty`, `TabHighlightHeight = 2`), `Core/Theming/CoverTone.cs` (`textured` flag), `MainWindow.TabCover.cs` (bottom `ScrimBrush` fade to `0`), `PageView.xaml` + `PageView.xaml.cs` (`TopBarPaper` row-0 isolation and `Paper` inside `PaperClipHost` with rounded top Composition clip when covered), and `Helpers/Bind.cs` / `Helpers/ShellGrid.cs` (`PageSurface.ThemeBrush`, `ActualThemeChanged`, `RefreshTreePlates`). Both plain (Light/Dark, multi-tab), colored (`sky`), solid-cover (`color:#E03E3E`), and gradient-cover (`gradient:0`) tabs now match the upper page surface pixel-for-pixel (`ΔRGB <= 1`).
+**1. The "glow" and active-tab shade parity (`ΔRGB <= 1`).** Found by screenshots of the running app (`AppSession.GrabRect`/`SampleRect` falls back to `PrintWindow(PW_RENDERFULLCONTENT)` when `CopyFromScreen` fails in restricted tokens, and `AppSession` filters explicitly for `Title == "Skalda"` to skip Windows 11 `UAC_InputIndicatorOverlayWnd`). Sources: WinUI's system focus visual (2 DIP white + 1 DIP black frame); the active tab's `TabViewSelectedItemBorderBrush` outline and semi-transparent `TabViewItemHeaderBackground` letting the dark title bar bleed through; late-loaded `SelectedBackgroundPath` (`x:Load="False"`) on inactive tabs missing the active-surface hook; `TabCoverStyles` enforcing `0.12` scrim on smooth `Color`/`Gradient` covers and non-zero bottom fade on active `ScrimBrush`; and `PageView`'s `PaperLayer` drawing texture over `CoverArea`/`PageTopBar` (`+2` RGB shift) while `TabPaper` disabled on covers. Fixed across `MainWindow.xaml`, `MainWindow.Surface.cs` (`_hookedSelectedPaths`, `SelectorItem.IsSelectedProperty`, `TabHighlightHeight = 2`), `Core/Theming/CoverTone.cs` (`textured` flag), `MainWindow.TabCover.cs` (bottom `ScrimBrush` fade to `0`), `PageView.xaml` + `PageView.xaml.cs` (`TopBarPaper` row-0 isolation and `Paper` inside `PaperClipHost` with rounded top Composition clip when covered), and `Helpers/Bind.cs` / `Helpers/ShellGrid.cs` (`PageSurface.ThemeBrush`, `ActualThemeChanged`, `RefreshTreePlates`). Both plain (Light/Dark, multi-tab), colored (`sky`), solid-cover (`color:#E03E3E`), and gradient-cover (`gradient:0`) tabs now match the upper page surface pixel-for-pixel (`ΔRGB <= 1`).
 
 **2. Cover up to the tab.** `CoverArea` moved out of the page body to the top of the page (`Grid.RowSpan=2`, 252 DIP: the 52 DIP top
 bar + 200), behind the top bar. One layout for page and tab (`Core/Theming/CoverGeometry`): pictures (uploads and patterns) are laid
@@ -251,7 +252,7 @@ pointer is over the cover, while a cover flyout is open or while the keyboard is
 `AnimationConfigService` (`WindowEntranceAnimation`, `OverlayTransitionPreset`, `Durations(preset)`) and scaled by the one multiplier.
 `Motion.Overlay` plays the preset on the scrim and the panel on the composition thread; `Motion.Prewarm` pre-layouts Settings / Trash / Search while idle (`1.2 s` after startup); `Motion.Pop` and hover fills follow the speed tokens; `Motion.CancelHide` / `Motion.ResetVisual` reset composition `Translation` cleanly, and `ResponsiveDatabaseToolbar.OpenSearch` skips animations when `IsEnabled == false`.
 
-**9. Tests, build, and `./dist`.** 13 new strings in all 12 languages (`tools/strings/stage17-polish.json`). Release verification (`dotnet build Kerno.sln -c Release`): **0 errors, 0 warnings**; `Kerno.Core.Tests` **755/755**, `Kerno.ViewModels.Tests` **261/261**, `Kerno.Setup.Tests` **21/21**; UI polish/parity tests (`AlphaPolishUiTests` 5/5, `SidebarCollapsedAlignmentUiTests` 2/2, `TabCoverRenderingUiTests` 2/2, `WorkspaceCornerAndTabFlushUiTests` 3/3, `CoverHeaderContinuityUiTests` gradient & top-bar plates 2/2, `SidebarFooterCardUiTests` 3/3, `WorkspaceGeometrySymmetryUiTests` 3/3) all pass headless via UIA/`PrintWindow` (**20/20** non-`SendInput`; `LayoutOverlapUiTests` 5/5 and `TheCover_Runs...` hover step require interactive desktop `SendInput` unavailable in the sandboxed agent token); published `dist/Kerno` via `dotnet publish -c Release -o dist/Kerno`.
+**9. Tests, build, and `./dist`.** 13 new strings in all 12 languages (`tools/strings/stage17-polish.json`). Release verification (`dotnet build Skalda.sln -c Release`): **0 errors, 0 warnings**; `Skalda.Core.Tests` **755/755**, `Skalda.ViewModels.Tests` **261/261**, `Skalda.Setup.Tests` **21/21**; UI polish/parity tests (`AlphaPolishUiTests` 5/5, `SidebarCollapsedAlignmentUiTests` 2/2, `TabCoverRenderingUiTests` 2/2, `WorkspaceCornerAndTabFlushUiTests` 3/3, `CoverHeaderContinuityUiTests` gradient & top-bar plates 2/2, `SidebarFooterCardUiTests` 3/3, `WorkspaceGeometrySymmetryUiTests` 3/3) all pass headless via UIA/`PrintWindow` (**20/20** non-`SendInput`; `LayoutOverlapUiTests` 5/5 and `TheCover_Runs...` hover step require interactive desktop `SendInput` unavailable in the sandboxed agent token); published `dist/Skalda` via `dotnet publish -c Release -o dist/Skalda`.
 ## Stage 16 — Covers on tabs, session restore, Markdown, footer plate (`v0.5.0-alpha.1`) ✅ (2026-11-25)
 
 **Version.** The task named the release `v0.4.3-alpha.1` in its title and `v0.5.0-alpha.1` for the tag, the installer and the link;
@@ -316,7 +317,7 @@ updated footer / rail geometry tests. Totals are in the release notes of the run
 **Not done / to watch.** Horizontal scroll inside wide tables is not part of the session (the page scroller's horizontal offset is
 stored, tables keep their own). The cover tone of a picture is cached per run (memory, by SHA-256), not on disk. Underline is still not
 written to Markdown (no standard syntax). Importing a database exported as Markdown gives a page with a table and card subpages, not
-a database (use the Kerno backup format for a lossless round trip).
+a database (use the Skalda backup format for a lossless round trip).
 
 ## Stage 15 — Alpha polish, page links, springs (`v0.4.0-alpha.1`) ✅ (2026-11-25)
 
@@ -347,14 +348,14 @@ keyboard focus; `Motion.FadeTo` with a 4 DIP spring rise.
 
 **6.** `shell.pages` = "Workspace" / "Рабочее пространство" (+ `welcome.todo1`) in 12 languages.
 
-**7. Page links** (`Core/Model/PageLinks`): `kerno://page/<id>`, `BlockTypes.LinkToPage` (props `{"page": id}`) indexed into `links`
+**7. Page links** (`Core/Model/PageLinks`): `skalda://page/<id>`, `BlockTypes.LinkToPage` (props `{"page": id}`) indexed into `links`
 with mentions (one backlink per source page). Editor: `[[` and `@` open the page picker (`InlinePickerViewModel.Trigger`; `[[` lists
 pages only); mention text = icon + current title, refreshed on every refresh (`LiveMentions`), so renames / new icons update all
-chips; `/link` → `InsertLinkToPageAsync` (page chooser with a filter box); pasting a `kerno://page` link inserts a mention;
+chips; `/link` → `InsertLinkToPageAsync` (page chooser with a filter box); pasting a `skalda://page` link inserts a mention;
 `OpenPageLink(id, newTab)` — plain click = `MainViewModel.NavigateCurrentTab` (replaces the current tab, or selects the target's
 existing tab), Ctrl/middle click = new tab. View: `BlockView` hit-tests the RichEdit link under the pointer
 (`GetRangeFromPoint`) on press/release. Backlinks: `PageTabViewModel.Backlinks` under the title. Copy link: tree context menu and the
-page ⋯ menu. Tests: `Kerno.Core.Tests/Search/PageLinksTests`, `Kerno.ViewModels.Tests/PageLinksTests`.
+page ⋯ menu. Tests: `Skalda.Core.Tests/Search/PageLinksTests`, `Skalda.ViewModels.Tests/PageLinksTests`.
 
 **8. Heading spacing**: `PageMeta.HeadingSpacing` (schema v4 column `heading_spacing`), `HeadingSpacing.Gap` (24/18/12 standard,
 12/8/6 compact, 32/24/16 spacious), `BlockViewModel.HeadingGap` (0 for the first block of a list) bound to the block's top margin;
@@ -398,12 +399,12 @@ Fix: every interactive move is a XAML translation (`UIElement.Translation` + `Ve
 (`TransformToVisual` × `RasterizationScale`, including the 8K/16K root zoom).
 
 **2. One title strip (48 DIP, `TitleBarHeightOption.Tall`).** Sidebar button over the sidebar; tabs, +, drag area, Undo / Redo and
-the caption buttons on one line (`TabStripFooter`). Logo, "Kerno" and the vault name removed. `MainWindow.TitleBar.cs`:
+the caption buttons on one line (`TabStripFooter`). Logo, "Skalda" and the vault name removed. `MainWindow.TitleBar.cs`:
 `SetTitleBar(AppTitleBar)` for the whole strip, `InputNonClientPointerSource` pass-through for the controls, room for the caption
 buttons from `AppWindow.TitleBar.RightInset`.
 
 **3. Seamless tab, no dividers, elevation.** `TabViewBorderBrush`/`TabViewItemSeparator` transparent; the sheet rim is 1 DIP on
-the sides and bottom only (`KernoSheetRimBrush`, white 7 % dark / black 9 % light) and the active tab uses the same rim. Inactive
+the sides and bottom only (`SkaldaSheetRimBrush`, white 7 % dark / black 9 % light) and the active tab uses the same rim. Inactive
 tabs: `ChromeSeparation` keeps ≥ 5 % OKLCH ΔL from the page (pure black / pure white pages included). Layered shadow
 (`MainWindow.Surface.cs`): ambient halo + key shadow (dark 0.30/0.58, blur 36/32, Y 0/6; light 0.08/0.17).
 
@@ -416,22 +417,22 @@ Settings → Storage & Backups with *Open database folder* (checks the folder ex
 the attached property `h:Icons.Name`. (An x:Bind function call such as `{x:Bind h:Bind.Icon('plus')}` is evaluated once and its
 geometry is shared by every PathIcon with the same call — one geometry can only have one parent, which crashed the start.)
 
-**8. Row hover** (`BlockView`): `HoverPlate` (radius 6, `KernoBlockHoverBrush` ≈ 3.5 %) behind the block's own row only, fading
+**8. Row hover** (`BlockView`): `HoverPlate` (radius 6, `SkaldaBlockHoverBrush` ≈ 3.5 %) behind the block's own row only, fading
 with `AnimationConfigService` (110 ms). A RichEditBox / TextBox consumes the pointer inside its text area, so the row listens on the text controls too (`HookTextPointer`); before that, neither the tint nor the + / drag gutter appeared while the pointer was over the words.
 
 **9. Code blocks.** Header: language, Copy (check mark for 1.5 s), Run (split: Run here / Run in terminal); 32 DIP high (the
-app-wide minimum click target, `UiHygieneTests`). Engine: `Kerno.Core.CodeExecution` (`RunnableLanguages`, `CodeRunner`,
-`RunConsent`, `ToolLocator`), scripts in `%TEMP%\Kerno\Runs` (cleaned after 2 days). UI: `BlockView.Code.cs`, `CodeOutputPanel`.
+app-wide minimum click target, `UiHygieneTests`). Engine: `Skalda.Core.CodeExecution` (`RunnableLanguages`, `CodeRunner`,
+`RunConsent`, `ToolLocator`), scripts in `%TEMP%\Skalda\Runs` (cleaned after 2 days). UI: `BlockView.Code.cs`, `CodeOutputPanel`.
 
-**10. Geometry.** `Themes/KernoSpacing.xaml` tokens; `WorkspaceGeometrySymmetryUiTests` checks one strip line and centre band,
+**10. Geometry.** `Themes/SkaldaSpacing.xaml` tokens; `WorkspaceGeometrySymmetryUiTests` checks one strip line and centre band,
 8/8/8 DIP gaps, the 52 DIP rail and the row ↔ column footer in the running app.
 
 **11. Localization, tests, build.** 27 new keys in all 12 languages (`LocalizationCompletenessTests`; "{0} ms" and Italian
-"Output" are identical by design). Build: 0 warnings, 0 errors. Tests: Core 680, ViewModels 238, Setup 21, UI 110 (1,049; `CodeBlockUiTests` added after the last full run: Copy, Run here with PowerShell, row hover). In the last full UI run 105/107 passed; the two others (`AppearanceFlowTests.The_material_can_be_changed_and_is_saved`, the maximized case of the hover test) pass when run alone: the material test is timing-sensitive in the 15-minute run, and the hover test was fixed to skip disabled controls (a third-party FPS overlay prints changing numbers over the disabled Redo button in a maximized window). Release build in `dist/Kerno` (0.4.2-pre-alpha.7); zip/installer were not rebuilt (`scripts/release-milestone.ps1` also publishes to GitHub).
+"Output" are identical by design). Build: 0 warnings, 0 errors. Tests: Core 680, ViewModels 238, Setup 21, UI 110 (1,049; `CodeBlockUiTests` added after the last full run: Copy, Run here with PowerShell, row hover). In the last full UI run 105/107 passed; the two others (`AppearanceFlowTests.The_material_can_be_changed_and_is_saved`, the maximized case of the hover test) pass when run alone: the material test is timing-sensitive in the 15-minute run, and the hover test was fixed to skip disabled controls (a third-party FPS overlay prints changing numbers over the disabled Redo button in a maximized window). Release build in `dist/Skalda` (0.4.2-pre-alpha.7); zip/installer were not rebuilt (`scripts/release-milestone.ps1` also publishes to GitHub).
 
 **Not done / to watch.** The persistent offset could not be reproduced on this PC (see 1): if it still happens, note the display
 scale, window state and where on screen, and run `PointerHitTestAccuracyUiTests` there. During this stage the desktop stopped
-presenting WinUI content for a while (every Kerno build, also the old release, drew black) — a machine/session state, not the app.
+presenting WinUI content for a while (every Skalda build, also the old release, drew black) — a machine/session state, not the app.
 
 ## Stage 13 — Visual polish: floating work area, cover layering, paper, page colours, no-transparency mode ✅ (2026-11-24)
 
@@ -445,7 +446,7 @@ presenting WinUI content for a while (every Kerno build, also the old release, d
    12 DIP rounded top corners, a soft upward shadow onto the cover and a 24 DIP overlap, so it slides over the cover and hides
    it. The page emoji straddles the edge and scrolls away with the page. The body is clipped, so the drifting cover never
    draws over the top bar (found on a screenshot).
-3. **Paper texture** (`Kerno.Core/Theming/PaperTexture`, `Views/PaperLayer`): a seamless 256×256 tile generated at start
+3. **Paper texture** (`Skalda.Core/Theming/PaperTexture`, `Views/PaperLayer`): a seamless 256×256 tile generated at start
    (fine periodic pulp, blurred micro-grain, a few hundred wrap-around fibres; no image files), painted as dark ink at 3 %
    (light theme) or light ink at 2 % (dark theme) by a grid of images sharing one bitmap; never hit-testable. Settings →
    Appearance → "Paper effect on the page" (on by default, per person, instant). A first version had visible blotches on
@@ -486,11 +487,11 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
   8 DIP corners, pop-in): 48 DIP avatar, name, `CRB\sayo · sayo@crb.tih`, job title · department, **Edit profile** and
   **Sign out**; the other profiles one click away (a PIN is asked in a password box); **Create profile**, **Sign in to
   domain** (the Windows account when the PC is joined, else the form in Settings) and a gear for Settings → Accounts.
-- **A vault per person** (`Kerno.Core/Storage/ProfileVaultRouter`, `Kerno.ViewModels/UserVaults`): `Users\local_<id>\Default`,
+- **A vault per person** (`Skalda.Core/Storage/ProfileVaultRouter`, `Skalda.ViewModels/UserVaults`): `Users\local_<id>\Default`,
   `Users\CRB_sayo\Default` (sanitized `DOMAIN_user`, no path tricks), `Users\guest\Default`, each with its own SQLite
   database and assets, and its own settings file `settings\users\<folder>\settings.json` (open tabs, language, theme,
   materials, recent emoji), started as a copy of the shared one. `vaults.json` keeps the bindings. **Migration**: the vault
-  used before (Documents\Kerno\Default or the last vault opened) is adopted by the first person who signs in, so no data is
+  used before (Documents\Skalda\Default or the last vault opened) is adopted by the first person who signs in, so no data is
   lost; a folder opened by hand (Settings → Storage) is remembered for that person. **Switching**: `IdentityViewModel`
   notices that the signed-in person changed → `MainViewModel.UserSwitchRequested` (auto-save flushed, settings saved) →
   the app opens that person's vault in a new window and closes the old one (its view model writes everything and closes
@@ -514,21 +515,21 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
   website; directory values show as placeholders and local values win); for a domain user the block "Data from the domain"
   with **Update from domain**, login, UPN, title, department, mail, phones, office, SID and the groups. No Save button: the
   fields are written by the auto-save coordinator. Opens from the switcher and from Settings → Accounts.
-- **Emoji library** (`Kerno.Core/Content/Emoji/EmojiCatalog`, data built by `tools/build-emoji.py` from the official Unicode
+- **Emoji library** (`Skalda.Core/Content/Emoji/EmojiCatalog`, data built by `tools/build-emoji.py` from the official Unicode
   `emoji-test.txt` and CLDR annotations, ~500 KB gzip): 1,898 emoji (RGI up to Emoji 15.1, what the Windows 11 font shows) in
   nine categories, 315 with five skin tones, names and keywords in all 12 languages; search matches the interface language
   and English. `Views/EmojiPicker`: search, categories + Recent (per person), skin tone, localized names as tooltips and
   automation names. Used for profile avatars, page icons and callouts.
 
 ### Phase 3 — Notion-like auto-save, GPU animations with a speed setting ✅
-- **`AutoSaveCoordinator`** (`Kerno.Core/Saving`): sources register "has pending" + flush; `MarkDirty` writes 350 ms after the
+- **`AutoSaveCoordinator`** (`Skalda.Core/Saving`): sources register "has pending" + flush; `MarkDirty` writes 350 ms after the
   last change and never later than 2 s after the first unsaved one (continuous typing is written too); `FlushNow` on tab
   switch, page switch, user switch, window deactivated or minimized, window closed and `ProcessExit`. Sources: the typing
   buffer of every page editor, a page title being typed (saved without trimming the text box), the profile card. Immediate
   commits (cells, drag and drop, covers, icons) are reported as saved. The 400 ms timer of the editor view is gone.
 - **Save indicator**: "Saving…" → "Saved" in the page top bar, fading out after 1.5 s; fixed width, only the opacity changes,
   so the bar never shifts; "Not saved: see the log" on failure.
-- **`AnimationConfigService`** (`AnimationSpeedMultiplier` = 0 / 0.5 / 1 / 1.5 / 2; 0 when Kerno or Windows "Animation
+- **`AnimationConfigService`** (`AnimationSpeedMultiplier` = 0 / 0.5 / 1 / 1.5 / 2; 0 when Skalda or Windows "Animation
   effects" turns animations off) and **`Motion`** (composition animations off the UI thread, Fluent decelerate curve,
   120–180 ms bases): the database view pill glides to the new view (its last position is remembered per database); pages,
   tabs and settings categories enter with a fade and a 6–8 DIP rise; the account switcher, cover picker, emoji picker, slash
@@ -548,7 +549,7 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
   skin tones, auto-save, animation speeds) are translated into all 12 languages (`tools/strings/translate-*.json`,
   `stage12-phase2.json`; `tools/add-strings.py` takes rows of 10 or 12 languages).
 - **`LocalizationCompletenessTests`**: no non-English dictionary may keep an English phrase (a text identical to en-US),
-  except international terms (Kerno, OK, SQLite, SID, PIN, Email, URL, Windows…), acronyms, texts without letters and the
+  except international terms (Skalda, OK, SQLite, SID, PIN, Email, URL, Windows…), acronyms, texts without letters and the
   reviewed `identical-by-design.json` (words that are the same in that language such as German "Status", French "Date",
   Italian "Password", formula keywords, a sample host name); stale entries fail too; placeholders must match.
   `tools/untranslated.py` applies the same rule, `tools/missing-strings.py` lists keys used in code but missing in the dictionaries.
@@ -560,7 +561,7 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
   own vault; editor autosave and emoji search); `LayoutOverlapUiTests` now covers 1920/1600/1280/1100/1024/960/860/760/720/680/560/480.
 
 ### Phase 1 — geometry: no overlaps, one 32 DIP height, adaptive database toolbar, text that fits ✅
-- **Adaptive database header** (`Views/Database/ResponsiveDatabaseToolbar`, rules in `Kerno.ViewModels/Layout/DatabaseToolbarLayout`):
+- **Adaptive database header** (`Views/Database/ResponsiveDatabaseToolbar`, rules in `Skalda.ViewModels/Layout/DatabaseToolbarLayout`):
   view tabs, `+`, search, Filter / Sort / Group / Properties and New in one row. The cascade as the width drops:
   (1) the search box (200 DIPs) folds into a 32×32 magnifier that grows back into the field on click (160 ms animation) and
   folds again when it loses focus empty; (2) the tools lose their labels (icon + tooltip, an accent dot when filter / sort /
@@ -602,7 +603,7 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
 ## Stage 11 — Audit: crashes, themes, layout, databases, demo content ✅ (2026-11-24, `v0.3.1-pre-alpha.4`, built locally, not published)
 
 ### Phase 1 — logging, crashes, dead buttons ✅
-- **Log** (`Kerno.Core/Diagnostics/Log`): `kerno-YYYY-MM-DD.log` next to `settings.json` (`%LOCALAPPDATA%\Kerno\logs`, or `<--settings-dir>\logs`),
+- **Log** (`Skalda.Core/Diagnostics/Log`): `skalda-YYYY-MM-DD.log` next to `settings.json` (`%LOCALAPPDATA%\Skalda\logs`, or `<--settings-dir>\logs`),
   Info/Warning/Error/Fatal, errors carry version, OS, runtime, language, theme, backdrop and the full exception; rolls over at 10 MB
   (`.1.log`…), keeps 14 days, never throws. `App` hooks `Application.UnhandledException` (logs, keeps running and shows the error
   bar; more than 10 errors a minute ends the process), `AppDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`.
@@ -637,8 +638,8 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
 - **Dark-theme gradient looked switched off:** the dark lightness band (10–22%) was filled in reverse order, so light hues (yellow,
   cyan) landed at 10% where the gamut leaves no chroma (black), and chroma was scaled down twice. The order is kept now and each
   colored stop keeps ≥ 50% of the chroma the gamut allows (`DarkGradientTests`). The palette is applied to the settings menu too.
-- **Transparency only on chrome:** the page (`PageView` root) and the active tab use the opaque `KernoPageBackground`
-  (#FFFFFF / #1E1E1E); the settings content uses `KernoSettingsContentBackground`; material and gradient show only in the title bar,
+- **Transparency only on chrome:** the page (`PageView` root) and the active tab use the opaque `SkaldaPageBackground`
+  (#FFFFFF / #1E1E1E); the settings content uses `SkaldaSettingsContentBackground`; material and gradient show only in the title bar,
   sidebar, tab strip, settings menu and popups. Found on the way: the `TabView` was 103 px shorter than its area (default
   `VerticalAlignment` Top), so the window background showed under every page; it is stretched now (the contrast test checks the
   page reaches the window bottom and is the exact page color).
@@ -653,7 +654,7 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
   heading sit on one centre line.
 
 ### Phase 3 — page header, covers, databases, templates, examples ✅
-- **Cover picker** (`CoverPicker`): tabs Gradients (16), Colors (16), Patterns (6 procedural, `Kerno.Core.Theming.CoverPattern`, no
+- **Cover picker** (`CoverPicker`): tabs Gradients (16), Colors (16), Patterns (6 procedural, `Skalda.Core.Theming.CoverPattern`, no
   third-party images), Upload (image, reposition slider that previews while dragging and saves on release, remove). "Add cover"
   opens it too. Image covers are an `Image` moved by `CoverOffset` (it used to be a centered brush).
 - **Header:** breadcrumbs and page actions moved to a top bar above the cover; the page icon overlaps the cover's lower edge by half.
@@ -664,9 +665,9 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
   11 style accent pill under the active view and a short neutral pill on hover; `+` adds views (it existed, unchanged).
 - **Template gallery** (sidebar *Templates*, *From template…*): task tracker (all six views, formula, filtered view), content
   calendar, knowledge base (with subpages), meeting notes, project timeline, to-dos & habits (inline habit database).
-- **Examples** (`DemoContent`): "Kerno examples" section with *Welcome to Kerno* (formatted text, callout, to-dos, toggle, code,
+- **Examples** (`DemoContent`): "Skalda examples" section with *Welcome to Skalda* (formatted text, callout, to-dos, toggle, code,
   quote, columns), *Task tracker (database example)* (8 rows in the current month, 7 views, formula, filter) and *Calendar and plan
-  for the month* (linked calendar view + goals). Created in every new vault (`--no-demo` / `KERNO_NO_DEMO=1` skip it; UI tests pass
+  for the month* (linked calendar view + goals). Created in every new vault (`--no-demo` / `SKALDA_NO_DEMO=1` skip it; UI tests pass
   it unless they ask for `--demo`) and from Settings ▸ General ▸ *Add example pages*.
 - Strings: `tools/add-strings.py` + `tools/strings/*.json` (English everywhere, Russian translated).
 
@@ -690,7 +691,7 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
 - `Revisions`: `RevisionService` (log written from `Workspace.ApplyRecorded`, grouping window 30 s, signature per entry,
   `RestoreBlockVersion`, `RestorePageVersion`), `TextDiff`.
 
-**Windows / UI** (`Kerno.UI.WinUI`): `DpapiSecretProtector`, `WindowsDomainProvider` (`NetGetJoinInformation`, Windows token,
+**Windows / UI** (`Skalda.UI.WinUI`): `DpapiSecretProtector`, `WindowsDomainProvider` (`NetGetJoinInformation`, Windows token,
 `System.DirectoryServices.AccountManagement` 11.0.0 for details and `ValidateCredentials`), `AccountsPanel` (Settings ▸ Accounts),
 sidebar status button, `CommentsPanel`, `HistoryPanel`, comment badge + pop-over + soft marker in `BlockView`, page header buttons.
 View models: `IdentityViewModel`, `PageCommentsViewModel`, `PageHistoryViewModel`, `PageTabViewModel.SidePanel`.
@@ -715,14 +716,14 @@ Core and the view models); translations of the new strings exist for Russian onl
 
 ## Stage 9 — Materials and gradient themes ✅ (2026-11-24, `v0.2.0-pre-alpha.2`)
 
-**Core (`Kerno.Core/Theming`)**: `ColorSpace` (sRGB ⇄ OKLab ⇄ OKLCH, gamut mapping by chroma reduction, OKLab mixing), `Wcag`, `ThemeSpec` +
-`ThemeSerializer` (`kerno-theme` JSON, validated), `Harmony` (analogous, complementary, split-complementary, triadic, custom), `GradientEngine`
+**Core (`Skalda.Core/Theming`)**: `ColorSpace` (sRGB ⇄ OKLab ⇄ OKLCH, gamut mapping by chroma reduction, OKLab mixing), `Wcag`, `ThemeSpec` +
+`ThemeSerializer` (`skalda-theme` JSON, validated), `Harmony` (analogous, complementary, split-complementary, triadic, custom), `GradientEngine`
 (light: lightness 88–97%, soft chroma; dark: inverted into 10–22%, hue kept; text/accent pushed to ≥4.5:1 on every stop), `ColorWheel`, `Grain`, presets.
 
 **View models**: `AppearanceSettings` (backdrop, tint, luminosity, translucent sidebar/popups, active gradient, saved themes),
 `SettingsViewModel.Theming.cs`, `MainViewModel.AppearanceChanged`. Dragging a point previews live and saves on release.
 
-**WinUI**: `KernoBackdrop` (Mica / Mica Alt / Acrylic controllers, `IsSupported()` checks, solid fallback plus a notice), `MainWindow.Appearance.cs`
+**WinUI**: `SkaldaBackdrop` (Mica / Mica Alt / Acrylic controllers, `IsSupported()` checks, solid fallback plus a notice), `MainWindow.Appearance.cs`
 (gradient layer, grain, sidebar brush, acrylic or solid popups), `ColorWheelView` (native disc, 1–3 draggable points, keyboard, HEX boxes, +/−),
 sliders, presets, JSON save/export/import, live light/dark preview with measured contrast.
 
@@ -745,18 +746,18 @@ reviewed by eye on screen; the wheel's drag was not UI-tested (no UIA peer), onl
 **Toolchain note:** the PC had no .NET SDK (only the runtime); .NET SDK 10.0.404 was installed with
 `winget install Microsoft.DotNet.SDK.10`. Git 2.56 and GitHub CLI 2.105 were already present.
 
-**1. Settings hub** (`Kerno.ViewModels/Settings/SettingsViewModel`, `Views/SettingsView`)
+**1. Settings hub** (`Skalda.ViewModels/Settings/SettingsViewModel`, `Views/SettingsView`)
 - Overlay over the window (like search/trash), so open tabs are never touched. Opens from the sidebar button and
   `Ctrl+,` (raw key 188: it has no `VirtualKey` name), `Esc` closes. Left menu with the 8 categories; below 760 DIPs the menu
   becomes a drop-down and the panel fills the window.
 - All values live in `AppSettings` (`settings.json`): `language`, `appearance`, `account`, `backup`, `collaboration`,
   `calendar`, `ai`. Each setter saves at once through `MainViewModel.SaveSettings()` and applies at once.
 - **Functional:** language, theme, density, text-width limit, start-collapsed sidebar, backup now / on start
-  (`BackupService`: Kerno archive of all root pages, interval + retention, runs 5 s after start), backup folder,
+  (`BackupService`: Skalda archive of all root pages, interval + retention, runs 5 s after start), backup folder,
   open/create vault, imports. **Stored only (feature missing):** accounts and domain, LAN collaboration, calendars and
   reminders, AI assistant; the page shows an info bar saying so.
 
-**2. Localization** (`Kerno.Core/Localization`)
+**2. Localization** (`Skalda.Core/Localization`)
 - `ILocalizationService` + `LocalizationService`: embedded JSON dictionaries (`Strings/<tag>.json`, 489 keys), plain keys and
   plural objects (CLDR categories), fallback to en-US, culture-aware dates/numbers/file sizes, Arabic uses the Gregorian calendar.
   `L` is the ambient accessor for code without an instance (`L.T("key")`, `L.Plural("key", n)`); the app sets `L.Service` at startup.
@@ -764,7 +765,7 @@ reviewed by eye on screen; the wheel's drag was not UI-tested (no UIA peer), onl
   Elements are tracked weakly and re-translated on `LanguageChanged`; view models re-translate what they hold and raise
   `LocalizationRefreshed` (database views, which are built in code, rebuild on it).
 - Language is `auto` by default (the system language is detected at every start; `zh-TW`→`zh-CN`, `pt-PT`→`pt-BR`,
-  anything unknown→`en-US`). `--language <tag>` / `KERNO_LANGUAGE` override it for one run (UI tests use `en-US`).
+  anything unknown→`en-US`). `--language <tag>` / `SKALDA_LANGUAGE` override it for one run (UI tests use `en-US`).
 - Arabic: `RootGrid.FlowDirection = RightToLeft`; the title bar stays left-to-right (caption buttons stay on the right);
   the splitter drag direction is inverted.
 - **Guards:** `DictionaryTests` (12 languages: same keys as en-US, no empty values, same `{n}` placeholders, right plural
@@ -772,7 +773,7 @@ reviewed by eye on screen; the wheel's drag was not UI-tested (no UIA peer), onl
   no literal messages in `ShowError`/dialogs).
 - Not translated by design: page/database names typed by the user, undo-history labels, raw system exception texts.
 
-**3. Adaptive layout** (`Kerno.ViewModels/Layout/AdaptiveLayoutManager`)
+**3. Adaptive layout** (`Skalda.ViewModels/Layout/AdaptiveLayoutManager`)
 - Breakpoints in DIPs (Windows scaling is already folded in): **Compact** < 1366 wide or < 760 high; **Standard** < 2200;
   **Expanded** < 3200; **Ultra** ≥ 3200. Above 3840 DIPs the root is magnified (`UiZoom` = width/3840, max 4) so an 8K/16K screen
   at low scaling is not microscopic. `MainViewModel.Metrics` is bound by the views.
@@ -791,25 +792,25 @@ reviewed by eye on screen; the wheel's drag was not UI-tested (no UIA peer), onl
   (`Services/LayoutAuditRunner`). Checks: `OFFSCREEN`, `CLIPPED_TEXT`, `CLIPPED_BY_PARENT`, `TRIMMED_UI_TEXT`, `OVERLAP`, `SMALL_TARGET`.
 - `ResolutionAuditTests` runs it at 1024×600, 1280×720, 1920×1080, 3840×2160, 7680×4320, 15360×8640 at DPI 100–400% and in
   ru/de/ar/ja/fr: 36 tests, zero findings. The seeded vault has a Tasks database in all six views and a page with
-  most block types, three columns and a table. `KERNO_SEED_AUDIT=1` writes that vault to `%TEMP%\kerno-audit-seed`.
+  most block types, three columns and a table. `SKALDA_SEED_AUDIT=1` writes that vault to `%TEMP%\skalda-audit-seed`.
 - Bugs this audit found and fixed: tab titles clipped without an ellipsis (StackPanel instead of Grid), settings menu text cut
   in Russian, table/cell buttons 30 px high, accent buttons 27 px high, the TabView "+" button 24 px high, OS-language
   "On/Off" labels on toggles (hidden).
 - **Honest limit:** 7680×4320 and 15360×8640 are simulated layouts (the window is a normal one); nothing was rendered on an
   8K/16K display.
 
-**4. Installer and release** (`src/Kerno.Setup`, `scripts/release-milestone.ps1`)
-- `Kerno.Setup.exe`: WinForms, self-contained single file, about 47 MB. Downloads `Kerno-v<ver>-win-x64.zip` from the release,
+**4. Installer and release** (`src/Skalda.Setup`, `scripts/release-milestone.ps1`)
+- `Skalda.Setup.exe`: WinForms, self-contained single file, about 47 MB. Downloads `Skalda-v<ver>-win-x64.zip` from the release,
   verifies SHA-256 (baked in at build time), extracts to a staging folder and swaps it in (the old version comes back if the swap
   fails), copies itself as the uninstaller, adds Desktop/Start-menu shortcuts and an HKCU "Apps & features" entry. Refuses
   system and personal folders, protects against zip-slip, only https (or loopback) downloads. Per-user, no UAC.
   CLI: `--silent --dir --payload --sha256 --no-launch --uninstall --lang --log`.
-- `Kerno.Setup.Tests`: 21 tests (engine against a fake package in temp folders and a temp registry key, a local HTTP server, the
+- `Skalda.Setup.Tests`: 21 tests (engine against a fake package in temp folders and a temp registry key, a local HTTP server, the
   real exe's exit codes).
 - Release script steps and safety: see its header. `-NoPublish` builds everything without touching git.
 
 **Tests at the end of this stage:** Core 343, ViewModels 156, Setup 21, UI 72 — 592 green. The release dry run (`-NoPublish`)
-built the 105 MB app zip and the 46.9 MB installer; the installer was run silently on that zip and the installed `Kerno.exe` passed the
+built the 105 MB app zip and the 46.9 MB installer; the installer was run silently on that zip and the installed `Skalda.exe` passed the
 layout audit; the uninstall removed it.
 
 ## Stage 7 — Test, audit, release build ✅ (2026-11-23)
@@ -839,12 +840,12 @@ attachments (`SafeOpen`).
 settings buttons, add icon and add cover, the code box and the block-selection helper); all are named now
 and `AccessibilityTests` keeps it that way.
 
-**Release build:** `dotnet publish src/Kerno.UI.WinUI -c Release -o dist/Kerno` (self-contained,
-ReadyToRun, 284 MB, 443 files, `dist/Kerno/Kerno.exe`). The whole UI suite also ran against that build
-(`KERNO_UI_TEST_DIST=1`): 29/29.
+**Release build:** `dotnet publish src/Skalda.UI.WinUI -c Release -o dist/Skalda` (self-contained,
+ReadyToRun, 284 MB, 443 files, `dist/Skalda/Skalda.exe`). The whole UI suite also ran against that build
+(`SKALDA_UI_TEST_DIST=1`): 29/29.
 
 **Tests:** 318 green on the Debug build, twice in a row: Core 221, ViewModels 68, UI 29. Build: 0 warnings,
-0 errors. The real vault (`Documents\Kerno`) and settings were never touched.
+0 errors. The real vault (`Documents\Skalda`) and settings were never touched.
 
 **Not covered / known limitations:**
 - Drag-and-drop (tree, blocks, board cards, file drop) was not checked by hand: synthetic drag through UIA is
@@ -856,7 +857,7 @@ ReadyToRun, 284 MB, 443 files, `dist/Kerno/Kerno.exe`). The whole UI suite also 
 - No code signing and no installer: the build is a portable folder.
 ## Stage 6 — Notion compatibility ✅ (2026-11-23)
 
-**Added (`Kerno.Core/NotionCompat`):**
+**Added (`Skalda.Core/NotionCompat`):**
 - `NotionImporter` imports Notion's **Markdown & CSV** export from a .zip (including the nested
   "Export-…-Part-N.zip"), an unzipped folder, or a single .md/.csv/.html file:
   - Page tree from "Title &lt;32-hex id&gt;" names and their sibling folders.
@@ -880,7 +881,7 @@ ReadyToRun, 284 MB, 443 files, `dist/Kerno/Kerno.exe`). The whole UI suite also 
 - `MarkdownExporter` / `HtmlExporter` write the same layout as Notion: "Title id.md/.html", databases as
   CSV, row pages with property lines/table, attachments copied next to the page, mentions as relative
   links, to a folder or a .zip.
-- `KernoJson` is a lossless .zip with `kerno.json` and `assets/`: every row of the exported subtrees
+- `SkaldaJson` is a lossless .zip with `skalda.json` and `assets/`: every row of the exported subtrees
   (blocks, page meta, schema, values, views, templates). Import gives everything new ids, remaps
   references inside the subtree, can run twice, and is one undoable `InsertSubtree`. Only real columns
   (`PRAGMA table_info`) ever reach SQL; a hostile column name is dropped (tested).
@@ -889,8 +890,8 @@ ReadyToRun, 284 MB, 443 files, `dist/Kerno/Kerno.exe`). The whole UI suite also 
   synced blocks, child pages/databases), property schemas (status groups included) and page property
   values. It imports a saved page response, block list, or a database with "rows", and exports
   `ExportPage`/`ExportDatabase`.
-- **UI:** Settings ▸ "Import from Notion or Kerno…" (the format is detected: Kerno zip, API .json, or
-  Notion export) and "Import a Notion export folder…"; page menu ▸ Export (Markdown & CSV, HTML, Kerno
+- **UI:** Settings ▸ "Import from Notion or Skalda…" (the format is detected: Skalda zip, API .json, or
+  Notion export) and "Import a Notion export folder…"; page menu ▸ Export (Markdown & CSV, HTML, Skalda
   backup, Notion API JSON) via the new `IDialogService.PickSaveFileAsync`. A success notice shows the
   import summary. A `--import <path>` launch option imports at startup.
 
@@ -905,10 +906,10 @@ ReadyToRun, 284 MB, 443 files, `dist/Kerno/Kerno.exe`). The whole UI suite also 
   wrapper brings the app window back before every keystroke. This is a test-only change; afterwards three
   full UI runs in a row were green.
 
-**Tests:** `dotnet test Kerno.sln` gave 310/310 green:
+**Tests:** `dotnet test Skalda.sln` gave 310/310 green:
 - Core 220 (+18 NotionCompat): a realistic Markdown/CSV zip with a nested zip, CSV type inference and
-  row content, one-step undo, group rollback, an HTML export, zip-slip, Markdown/HTML/Kerno round-trips,
-  Kerno JSON safety, API rich text/blocks/database/page.
+  row content, one-step undo, group rollback, an HTML export, zip-slip, Markdown/HTML/Skalda round-trips,
+  Skalda JSON safety, API rich text/blocks/database/page.
 - ViewModels 65 (+7): import command, error, export in all four formats with re-import, launch option.
 - UI 25 (+1): `--import` of a Notion zip shows the page, the database rows and the summary.
 
@@ -918,7 +919,7 @@ ReadyToRun, 284 MB, 443 files, `dist/Kerno/Kerno.exe`). The whole UI suite also 
 - Page icons and covers are not in Notion's Markdown export (the HTML export has icons).
 - Notion-hosted files in API JSON become bookmarks (the app is offline, nothing is downloaded).
 - The Markdown export keeps toggles as bulleted items and drops underline (the Notion format can't hold
-  them). Use the Kerno backup for a lossless copy.
+  them). Use the Skalda backup for a lossless copy.
 
 **Next:** Stage 7 (done, see above).
 
@@ -965,10 +966,10 @@ ReadyToRun, 284 MB, 443 files, `dist/Kerno/Kerno.exe`). The whole UI suite also 
   system culture.
 - Full-page tables were clipped at the 900 px text width.
 
-**Tests:** `dotnet test Kerno.sln` gave 283/283 green, twice in a row: Core 201, ViewModels 58 (+17
+**Tests:** `dotnet test Skalda.sln` gave 283/283 green, twice in a row: Core 201, ViewModels 58 (+17
 database view tests), UI 24 (+5 `DatabaseFlowTests` that verify stored data: new row title and number
 cell, select option create, board/calendar/timeline render, row page property edit, inline database
-from the slash menu). `DatabaseProbe` writes screenshots of all six views (`KERNO_SCREENSHOTS=1`).
+from the slash menu). `DatabaseProbe` writes screenshots of all six views (`SKALDA_SCREENSHOTS=1`).
 
 **Known limitations (to revisit):**
 - Database views are rebuilt in code on every change and are not virtualised. Fine for hundreds of rows;
@@ -1016,7 +1017,7 @@ tests.
   - `PageEditorView`: flush timer (400 ms), focus requests, the slash/mention popup, selection keys and
     file drops.
   - `RichTextBridge`: RichEditBox ⇄ `RichText` without loss. Marks become formatting; mentions, dates and
-    equations become `kerno:` links; a position map hides link targets from caret positions.
+    equations become `skalda:` links; a position map hides link targets from caret positions.
 
 **Bugs found with FlaUI and fixed** (the rules are in ARCHITECTURE.md → Editor text and focus):
 - A `BlockView` template inside `BlockView` XAML overflowed the stack, and `{Binding}` templates passed
@@ -1032,10 +1033,10 @@ tests.
   now forwarded to the code block.
 - Typing continued in bold after `**bold**`. The typing marks are reset.
 
-**Tests:** `dotnet test Kerno.sln` gave 260/260 green, twice in a row: Core 201, ViewModels 41, UI 18.
+**Tests:** `dotnet test Skalda.sln` gave 260/260 green, twice in a row: Core 201, ViewModels 41, UI 18.
 New UI tests: `EditorFlowTests` (shortcuts, lists and marks persisted; slash menu and to-do; undo/redo
 and Backspace merge; Tab nesting and block-menu delete). `VaultReader` checks what was stored after the
-app closes. `EditorProbe` writes screenshots with `KERNO_SCREENSHOTS=1`.
+app closes. `EditorProbe` writes screenshots with `SKALDA_SCREENSHOTS=1`.
 
 **Known limitations (to revisit):**
 - Block drag-and-drop and file drop are implemented but not covered by UI tests (synthetic drag through
@@ -1052,13 +1053,13 @@ app closes. `EditorProbe` writes screenshots with `KERNO_SCREENSHOTS=1`.
 and linked views inside pages.
 ## Stage 3 — WinUI shell ✅ (2026-11-23)
 
-**Decision:** the view models live in a new platform-neutral project, `src/Kerno.ViewModels`
+**Decision:** the view models live in a new platform-neutral project, `src/Skalda.ViewModels`
 (net10.0 + CommunityToolkit.Mvvm), instead of a folder inside the WinUI app. The shell's behaviour
 is unit-tested without a window, and `ArchitectureTests` keep the project free of WinUI.
 ARCHITECTURE.md is updated.
 
 **Added:**
-- `Kerno.ViewModels`:
+- `Skalda.ViewModels`:
   - `MainViewModel`: tabs, undo/redo, theme, sidebar width and collapse, vault switching, errors
   - `SidebarViewModel`/`PageNodeViewModel`: tree and favorites reconciled in place, drag-and-drop move,
     rename, favorite, delete, add subpage
@@ -1067,8 +1068,8 @@ ARCHITECTURE.md is updated.
   - `TrashViewModel`: filter, undoable restore, confirmed purge and empty
   - `AppSettings`/`SettingsStore`: atomic writes; a corrupt file is kept as `.bad`
   - `LaunchOptions`, `VaultLauncher` (vault choice and welcome seed), `IDialogService`
-- `Kerno.Core`: `BlockStore.GetPageTree()` (the whole sidebar in one query; database rows excluded).
-- `Kerno.UI.WinUI`:
+- `Skalda.Core`: `BlockStore.GetPageTree()` (the whole sidebar in one query; database rows excluded).
+- `Skalda.UI.WinUI`:
   - `MainWindow`: title bar with search/undo/redo; sidebar with search, favorites, page tree, trash,
     settings (theme, open/create vault, recent vaults) and storage status; resize splitter; `TabView`;
     error InfoBar; search and trash overlays; shortcuts
@@ -1078,8 +1079,8 @@ ARCHITECTURE.md is updated.
 - UI test infrastructure:
   - `AppSession` launches the real exe with `--vault`/`--settings-dir` in a temp folder, so tests never
     touch the user's vault or settings.
-  - `Screenshot()` uses `PrintWindow(PW_RENDERFULLCONTENT)` and works even when other windows cover Kerno.
-  - `ScreenshotProbe` runs only with `KERNO_SCREENSHOTS=1` and writes to `%TEMP%\kerno-ui-screenshots`.
+  - `Screenshot()` uses `PrintWindow(PW_RENDERFULLCONTENT)` and works even when other windows cover Skalda.
+  - `ScreenshotProbe` runs only with `SKALDA_SCREENSHOTS=1` and writes to `%TEMP%\skalda-ui-screenshots`.
 
 **Bugs found and fixed during the stage:**
 - Setting `Theme` in the `MainViewModel` constructor saved settings before the tabs were loaded and
@@ -1088,7 +1089,7 @@ ARCHITECTURE.md is updated.
 - The tab icon did not update after the page icon changed. The emoji now lives in the tab header.
 - `Ctrl+\` was not matched by `KeyboardAccelerator` (VK 220 has no name). It is now a raw `KeyDown` handler.
 
-**Tests:** `dotnet test Kerno.sln` gave 193/193 green:
+**Tests:** `dotnet test Skalda.sln` gave 193/193 green:
 - Core 163
 - ViewModels 17: seeding, create/rename/undo, subpages, drag-and-drop including cycle rejection,
   favorites, header options, trash, purge confirmation, prompt rename, search, tabs, restart
@@ -1098,7 +1099,7 @@ ARCHITECTURE.md is updated.
   Ctrl+W empty state. The 13th is the screenshot probe, which does nothing unless enabled.
 
 Build: 0 warnings, 0 errors. Checked visually through screenshots (welcome page, cover and icon,
-search overlay, trash). After the runs, `Documents\Kerno` and `%LOCALAPPDATA%\Kerno` do not exist.
+search overlay, trash). After the runs, `Documents\Skalda` and `%LOCALAPPDATA%\Skalda` do not exist.
 
 **Known limitations (to revisit):**
 - Drag-and-drop in the tree is implemented and its logic is unit-tested, but there is no automated
@@ -1122,7 +1123,7 @@ Split into sub-stages: **2a** storage foundation ✅ · **2b** database engine �
 
 ### 2c — Formula language ✅ (2026-11-23)
 
-**Added `Kerno.Core/Formulas`:**
+**Added `Skalda.Core/Formulas`:**
 - `Syntax`: the lexer, AST and Pratt parser.
   - Literals: numbers (including `1e3` and `.5`), strings in `"…"` / `'…'` / curly quotes with escapes,
     `true`/`false`, and lists `[…]`.
@@ -1156,7 +1157,7 @@ Split into sub-stages: **2a** storage foundation ✅ · **2b** database engine �
   relations (as page lists), and can be filtered, sorted and converted to text. Circular formulas give
   an error value.
 
-**Tests:** `dotnet test Kerno.sln` gave 165/165 green (Core 163, UI 2). Build: 0 warnings, 0 errors.
+**Tests:** `dotnet test Skalda.sln` gave 165/165 green (Core 163, UI 2). Build: 0 warnings, 0 errors.
 
 **Known limitations (to revisit):**
 - `current.prop("x")` on related pages is not supported yet (Notion 2.0 allows it). It needs
@@ -1165,7 +1166,7 @@ Split into sub-stages: **2a** storage foundation ✅ · **2b** database engine �
   is plain text).
 
 **Next (Stage 3):** the WinUI shell on top of `Workspace`:
-- Vault open/create, with app settings in `%LOCALAPPDATA%\Kerno\settings.json` (recent vaults, theme)
+- Vault open/create, with app settings in `%LOCALAPPDATA%\Skalda\settings.json` (recent vaults, theme)
 - Sidebar page tree: favorites, add page, drag to reorder and nest, trash panel
 - `TabView` of pages with breadcrumbs, and page header (icon, cover, title)
 - Search dialog (Ctrl+P), global Undo/Redo, theme switching
@@ -1173,7 +1174,7 @@ Split into sub-stages: **2a** storage foundation ✅ · **2b** database engine �
 
 ### 2b — Database engine ✅ (2026-11-23)
 
-**Added `Kerno.Core/Databases` (`Workspace.Databases`):**
+**Added `Skalda.Core/Databases` (`Workspace.Databases`):**
 - `Value`: the runtime value model, shared with formulas in 2c. Kinds: null, text, number, bool,
   date (start/end/has-time), page, list, error. `ValueComparer` orders values across kinds; text
   comparison ignores case (invariant culture).
@@ -1212,7 +1213,7 @@ Split into sub-stages: **2a** storage foundation ✅ · **2b** database engine �
 restoring the parent also restored a child trashed separately. `DeleteBlock` now makes the timestamp
 unique within the subtree (regression test added).
 
-**Tests:** `dotnet test Kerno.sln` gave 118/118 green (Core 116, UI 2). Build: 0 warnings, 0 errors.
+**Tests:** `dotnet test Skalda.sln` gave 118/118 green (Core 116, UI 2). Build: 0 warnings, 0 errors.
 
 **Known limitations (to revisit):**
 - Number grouping uses exact values (no ranges). There is no sub-grouping.
@@ -1220,13 +1221,13 @@ unique within the subtree (regression test added).
 - No query caching yet: each query reloads the involved databases (fine for thousands of rows; measure
   in Stage 7). `DatabaseService.OnSchemaOrValuesChanged` is the hook for a cache.
 
-**Next (2c):** the formula language in `Kerno.Core/Formulas`: lexer → Pratt parser → AST → evaluator
+**Next (2c):** the formula language in `Skalda.Core/Formulas`: lexer → Pratt parser → AST → evaluator
 over `Value`, with Notion 2.0 syntax and the functions listed in ARCHITECTURE.md. Plug it in as
 `DatabaseService.FormulaEngine` by default, with error messages that give positions. Tests for each.
 
 ### 2a — Storage foundation ✅ (2026-11-23)
 
-**Added to `Kerno.Core`:**
+**Added to `Skalda.Core`:**
 - `Storage/Migrations`: schema v1 exactly as in ARCHITECTURE.md, tracked with `PRAGMA user_version`;
   a newer schema is refused.
 - `Storage/Vault`: create / open / open-or-create, `vault.json`, WAL and `foreign_keys`. Pooling is off,
@@ -1261,7 +1262,7 @@ over `Value`, with Notion 2.0 syntax and the functions listed in ARCHITECTURE.md
   extensions. GC also scans trashed blocks and snapshot payloads.
 - `Workspace`: facade that wires all services and raises a `Changed` event with the touched blocks and pages.
 
-**Tests:** `dotnet test Kerno.sln` gave 75/75 green (Core 73, UI 2). Build: 0 warnings, 0 errors.
+**Tests:** `dotnet test Skalda.sln` gave 75/75 green (Core 73, UI 2). Build: 0 warnings, 0 errors.
 
 **Known limitations (to revisit):**
 - "Turn into page" (content block ↔ page) is not supported by `UpdateBlock`. It needs its own op (Stage 4).
@@ -1288,22 +1289,22 @@ Visual Studio / Build Tools, and the project folder was empty.
 > `$env:PATH = "C:\Program Files\dotnet;$env:PATH"` in an old one.
 
 **Created:**
-- `Kerno.sln` with `src/Kerno.Core`, `src/Kerno.UI.WinUI`, `tests/Kerno.Core.Tests`, `tests/Kerno.UI.Tests`
+- `Skalda.sln` with `src/Skalda.Core`, `src/Skalda.UI.WinUI`, `tests/Skalda.Core.Tests`, `tests/Skalda.UI.Tests`
 - `Directory.Build.props` and `Directory.Packages.props` (central package versions)
 - WinUI 3 app: unpackaged and self-contained, Mica backdrop, custom title bar, original generated icon
-  (`tools/make-icon.ps1`), crash log to `%LOCALAPPDATA%\Kerno\logs`
-- `Kerno.Core.Storage.SqliteCapabilities`: runtime probe for FTS5, WAL and JSON1. The window shows its result.
+  (`tools/make-icon.ps1`), crash log to `%LOCALAPPDATA%\Skalda\logs`
+- `Skalda.Core.Storage.SqliteCapabilities`: runtime probe for FTS5, WAL and JSON1. The window shows its result.
 - `ARCHITECTURE.md`: layers, vault layout, full DB schema, key mechanisms
 
-**Build:** `dotnet build Kerno.sln` gave 0 warnings and 0 errors.
+**Build:** `dotnet build Skalda.sln` gave 0 warnings and 0 errors.
 
-**Tests:** `dotnet test Kerno.sln` gave 6/6 green.
+**Tests:** `dotnet test Skalda.sln` gave 6/6 green.
 - Core (4): Core has no Windows/WinUI references; Core TFM is plain `net10.0`; SQLite has FTS5+WAL+JSON1;
   FTS5 unicode/diacritics/prefix matching (Cyrillic, accented Latin)
-- UI (2, FlaUI driving the real `Kerno.exe`): the window launches with title "Kerno" and storage
+- UI (2, FlaUI driving the real `Skalda.exe`): the window launches with title "Skalda" and storage
   "ready · FTS5 on"; maximize/restore works
 
-**Next (Stage 2):** in `Kerno.Core`, add the migration runner and schema v1, the vault open/create
+**Next (Stage 2):** in `Skalda.Core`, add the migration runner and schema v1, the vault open/create
 code, block repository with fractional indexing, rich-text model, operations and Undo/Redo, trash,
 snapshots, asset store, FTS indexer and search, and backlinks. Then the database engine: property
 types, values, filters, sorts, grouping, relations, rollups and the formula language. Tests for

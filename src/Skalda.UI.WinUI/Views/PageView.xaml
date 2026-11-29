@@ -1,0 +1,330 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Skalda.UI.WinUI.Views.PageView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:h="using:Skalda.UI.WinUI.Helpers"
+    xmlns:vm="using:Skalda.ViewModels"
+    xmlns:local="using:Skalda.UI.WinUI.Views"
+    xmlns:db="using:Skalda.UI.WinUI.Views.Database">
+
+    <!-- The page is always opaque (the window material and the gradient are chrome only): the theme's page colour or the
+         colour chosen for this page, adapted to the theme. The active tab has the same colour. -->
+    <Grid x:Name="PageRoot" AutomationProperties.AutomationId="PageRoot" Background="{StaticResource ActivePageSurfaceBrush}">
+    <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- Cover layer: from the very top of the sheet (y = 0, right under the active tab) down behind the top bar and the cover area,
+         so the tab, the top bar and the cover read as one surface. -->
+    <h:CardGrid x:Name="CoverArea" Grid.RowSpan="2" AutomationProperties.AutomationId="CoverArea" h:Loc.AutomationName="cover.sectionTitle" Height="296" VerticalAlignment="Top"
+          Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
+        <!-- a Canvas: the picture is larger than the box (it reaches up under the tab and past the sides) and must not be layout-clipped -->
+        <Canvas><Image x:Name="CoverImage" Stretch="Fill" ImageOpened="CoverImage_ImageOpened" /></Canvas>
+    </h:CardGrid>
+
+    <!-- Paper over the fixed top bar (only when the page has no cover; a cover replaces the paper on the top area) -->
+    <local:PaperLayer x:Name="TopBarPaper" Grid.Row="0" IsHitTestVisible="False" />
+
+            <!-- Top bar: breadcrumbs and optional SMB badge. Transparent over a cover so the cover paints right up to the tab strip. -->
+            <Grid x:Name="PageTopBar" AutomationProperties.AutomationId="PageTopBar" Padding="12,4,12,4" Height="52" SizeChanged="PageTopBar_SizeChanged">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="BreadcrumbBar" AutomationProperties.AutomationId="BreadcrumbBar" h:Loc.AutomationName="page.breadcrumbs"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="8" Padding="6,2" BorderThickness="0"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.HasBreadcrumbs), Mode=OneWay}" Margin="0">
+                        <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Horizontal" Spacing="2" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BreadcrumbItem">
+                                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                        <HyperlinkButton Click="Breadcrumb_Click" Tag="{x:Bind PageId}" h:Toolbar.Kind="Breadcrumb"
+                                                         AutomationProperties.Name="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}">
+                                            <!-- A Grid, not a StackPanel: only a constrained column lets a long title end in an ellipsis -->
+                                            <Grid ColumnSpacing="5" VerticalAlignment="Center">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{x:Bind Icon}" FontSize="14" FontFamily="{StaticResource SkaldaEmojiFont}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Title}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </HyperlinkButton>
+                                        <Viewbox Width="10" Height="10" VerticalAlignment="Center" Margin="1,1,1,0" Opacity="0.55" IsHitTestVisible="False"
+                                                 Visibility="{x:Bind h:Bind.Visible(ShowSeparator)}">
+                                            <PathIcon h:Icons.Name="chevron-right" Width="16" Height="16" />
+                                        </Viewbox>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </Border>
+                    <Button x:Name="SmbStatusBadge" Grid.Column="1" AutomationProperties.AutomationId="SmbStatusBadge"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.Main.IsSmbVault), Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind Tab.Main.StorageIndicatorTooltip, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind Tab.Main.StorageIndicatorText, Mode=OneWay}"
+                            Click="SmbStatusBadge_Click" h:Toolbar.Kind="Subtle" VerticalAlignment="Center" Padding="10,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind Tab.Main.StorageIndicatorText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Grid>
+
+    <!-- Body: the cover is the bottom layer; the sheet with the title, text and vertical page actions scrolls inside Scroller -->
+    <Grid x:Name="PageBody" Grid.Row="1">
+
+    <ScrollViewer x:Name="Scroller" AutomationProperties.AutomationId="PageScroller" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="SheetHost" SizeChanged="SheetHost_SizeChanged">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Over the cover: 220 DIP window onto the cover area (total 296 = 52 top bar + 220 spacer + 24 behind sheet) -->
+            <Grid x:Name="CoverSpacer" AutomationProperties.AutomationId="CoverSpacer" h:Loc.AutomationName="cover.sectionTitle" Height="220" Background="Transparent" Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}">
+                <!-- the sheet's soft shadow, cast upwards onto the cover -->
+                <Rectangle Height="18" VerticalAlignment="Bottom" Margin="0,0,0,-6" IsHitTestVisible="False">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Offset="0" Color="#00000000" />
+                            <GradientStop Offset="1" Color="#26000000" />
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+            </Grid>
+
+            <!-- The content sheet: above the cover, rounded top corners, the page colour; it slides over the cover as you scroll -->
+            <h:CardGrid x:Name="ContentSheet" Grid.Row="1" AutomationProperties.AutomationId="ContentSheet" h:Loc.AutomationName="shell.pages" SizeChanged="ContentSheet_SizeChanged">
+                <!-- the sheet's surface is its own layer, so the rounded corners never clip the icon that rises onto the cover -->
+                <Border x:Name="SheetSurface" Background="{StaticResource ActivePageSurfaceBrush}"
+                        CornerRadius="{x:Bind h:Bind.SheetCorners(Tab.HasCover), Mode=OneWay}" IsHitTestVisible="False" />
+                <!-- Paper: a faint procedural texture over the content sheet (never over the cover); Settings → Appearance turns it off -->
+                <Grid x:Name="PaperClipHost" IsHitTestVisible="False">
+                    <local:PaperLayer x:Name="Paper" IsHitTestVisible="False" />
+                </Grid>
+            <StackPanel x:Name="ContentStack" Padding="{x:Bind h:Bind.PagePadding(Tab.Main.Metrics), Mode=OneWay}" HorizontalAlignment="Stretch"
+                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.Main.Metrics), Mode=OneWay}">
+
+                <!-- Header: icon, "Add icon" / "Add cover" and the title. The add buttons stay hidden until the pointer is over the header
+                     (or the keyboard reaches them), then fade in with a small rise. -->
+                <StackPanel x:Name="PageHeader" Background="Transparent">
+                <!-- Icon -->
+                <Button x:Name="IconButton" AutomationProperties.AutomationId="PageIconButton" h:Loc.AutomationName="page.icon"
+                        Visibility="{x:Bind h:Bind.Visible(Tab.HasIcon), Mode=OneWay}"
+                        Background="Transparent" BorderThickness="0" Padding="4" Margin="{x:Bind h:Bind.IconMargin(Tab.HasCover), Mode=OneWay}" Canvas.ZIndex="2">
+                    <TextBlock Text="{x:Bind Tab.DisplayIcon, Mode=OneWay}" FontSize="64" FontFamily="{StaticResource SkaldaEmojiFont}" />
+                    <Button.Flyout>
+                        <Flyout x:Name="IconFlyout" Opening="IconFlyout_Opening">
+                            <StackPanel Width="360" Spacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button h:Loc.Content="page.randomIcon" AutomationProperties.AutomationId="RandomIconButton" Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" Click="IconAction_Click" />
+                                    <Button h:Loc.Content="common.remove" AutomationProperties.AutomationId="RemoveIconButton" Command="{x:Bind Tab.RemoveIconCommand, Mode=OneWay}" Click="IconAction_Click" />
+                                </StackPanel>
+                                <!-- the full emoji picker (all categories, skin tones, search), built when the flyout opens -->
+                                <Border x:Name="IconPickerHost" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <!-- Add icon / add cover -->
+                <StackPanel x:Name="HeaderActions" AutomationProperties.AutomationId="HeaderActions" Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0" Opacity="0" IsHitTestVisible="False">
+                    <Button x:Name="AddIconButton" AutomationProperties.AutomationId="AddIconButton" h:Loc.AutomationName="page.addIcon" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
+                            Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon x:Name="AddIconGlyph" h:Icons.Name="smile" Width="16" Height="16" /><TextBlock x:Name="AddIconLabel" h:Loc.Text="page.addIcon" /></StackPanel>
+                    </Button>
+                    <Button x:Name="AddCoverButton" AutomationProperties.AutomationId="AddCoverButton" h:Loc.AutomationName="page.addCover" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
+                            Click="AddCover_Click" h:Toolbar.Kind="Subtle">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon x:Name="AddCoverGlyph" h:Icons.Name="image" Width="16" Height="16" /><TextBlock x:Name="AddCoverLabel" h:Loc.Text="page.addCover" /></StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Title -->
+                <TextBox x:Name="TitleBox" AutomationProperties.AutomationId="PageTitleBox" h:Loc.AutomationName="page.title"
+                         Text="{x:Bind Tab.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         h:Loc.Placeholder="common.untitled" TextWrapping="Wrap" AcceptsReturn="False"
+                         IsReadOnly="{x:Bind Tab.Locked, Mode=OneWay}"
+                         FontSize="{x:Bind h:Bind.TitleSize(Tab.SmallText), Mode=OneWay}"
+                         FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
+                         FontWeight="Bold" BorderThickness="0" Background="Transparent" Padding="0,4" Margin="0,4,0,16"
+                         GotFocus="TitleBox_GotFocus" LostFocus="TitleBox_LostFocus" KeyDown="TitleBox_KeyDown">
+                    <!-- The title edits in place: no text-box chrome in any state. -->
+                    <TextBox.Resources>
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundReadOnly" Color="Transparent" />
+                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                    </TextBox.Resources>
+                </TextBox>
+                </StackPanel>
+
+                <!-- Backlinks: the pages that link here (mentions and link-to-page blocks); folded by default -->
+                <StackPanel x:Name="BacklinksPanel" AutomationProperties.AutomationId="BacklinksPanel" Spacing="2" Margin="-8,-8,0,12"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.HasBacklinks), Mode=OneWay}">
+                    <Button x:Name="BacklinksButton" AutomationProperties.AutomationId="BacklinksButton" Command="{x:Bind Tab.ToggleBacklinksCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle"
+                            AutomationProperties.Name="{x:Bind Tab.BacklinksLabel, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon h:Icons.Name="link" Width="16" Height="16" />
+                            <TextBlock Text="{x:Bind Tab.BacklinksLabel, Mode=OneWay}" VerticalAlignment="Center" />
+                            <PathIcon x:Name="BacklinksChevron" h:Icons.Name="chevron-right" Width="16" Height="16" />
+                        </StackPanel>
+                    </Button>
+                    <ItemsRepeater x:Name="BacklinksList" AutomationProperties.AutomationId="BacklinksList" ItemsSource="{x:Bind Tab.Backlinks, Mode=OneWay}" Margin="8,0,0,0"
+                                   Visibility="{x:Bind h:Bind.Visible(Tab.BacklinksExpanded), Mode=OneWay}">
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BacklinkItem">
+                                <Button Tag="{x:Bind PageId}" Click="Backlink_Click" h:Toolbar.Kind="Subtle" HorizontalAlignment="Left" AutomationProperties.Name="{x:Bind Title}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{x:Bind Icon}" FontFamily="{StaticResource SkaldaEmojiFont}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Bind Title}" TextDecorations="Underline" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+
+                <!-- Properties of a database row (built in code) -->
+                <StackPanel x:Name="RowPropertiesPanel" AutomationProperties.AutomationId="RowProperties" Spacing="2" Margin="0,0,0,16"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.IsRow), Mode=OneWay}" />
+
+                <!-- A new, empty page offers to become a database or a template -->
+                <StackPanel x:Name="QuickStart" AutomationProperties.AutomationId="QuickStart" Spacing="6" Margin="0,0,0,12"
+                            Visibility="{x:Bind h:Bind.Visible(Tab.IsEmptyPage), Mode=OneWay}">
+                    <TextBlock x:Name="QuickStartTitle" h:Loc.Text="quick.title" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel x:Name="QuickStartButtons" Orientation="Horizontal" Spacing="4" />
+                </StackPanel>
+
+                <!-- Block editor -->
+                <local:PageEditorView x:Name="EditorView" Editor="{x:Bind Tab.Editor, Mode=OneWay}"
+                                      Margin="{x:Bind h:Bind.EditorMargin(Tab.Main.Metrics), Mode=OneWay}"
+                                      FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
+                                      Visibility="{x:Bind h:Bind.Collapsed(Tab.IsDatabase), Mode=OneWay}" />
+
+                <!-- Full-page database -->
+                <db:DatabaseView x:Name="DatabaseHost" Database="{x:Bind Tab.Database, Mode=OneWay}"
+                                 Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}" />
+            </StackPanel>
+            </h:CardGrid>
+        </Grid>
+    </ScrollViewer>
+    </Grid>
+
+    <!-- Vertical page actions: centered strictly on the visible cover height (y=34..238) or top-right header zone without cover,
+         horizontally aligned under WindowMaximizeButton (□), and revealed strictly on cursor bounds (zero timers). -->
+    <Grid x:Name="PageActionsGrid" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Width="44"
+          HorizontalAlignment="Right" VerticalAlignment="Top" Canvas.ZIndex="10"
+          Opacity="0" IsHitTestVisible="False">
+        <h:CardGrid x:Name="PageActionsPlate"
+                    AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
+                    CornerRadius="8" BorderThickness="0" IsHitTestVisible="False" />
+        <Grid x:Name="PageActionsButtons" Padding="4" RowSpacing="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+            </Grid.RowDefinitions>
+            <Button x:Name="PageColorButton" Grid.Row="0" AutomationProperties.AutomationId="PageColorButton"
+                    h:Loc.AutomationName="page.appearance" h:Loc.Tooltip="page.appearance"
+                    Click="PageColorButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
+            </Button>
+            <Button x:Name="PageCommentsButton" Grid.Row="1" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
+                    Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid Width="36" Height="36">
+                    <PathIcon h:Icons.Name="comment" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border x:Name="CommentCountBadge" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Margin="0,0,2,2" Padding="5,0" Height="14" CornerRadius="7"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}" IsHitTestVisible="False">
+                        <TextBlock x:Name="CommentCountText" AutomationProperties.AutomationId="CommentCountText" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </Grid>
+            </Button>
+            <Button x:Name="PageHistoryButton" Grid.Row="2" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
+                    Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon h:Icons.Name="history" Width="16" Height="16" />
+            </Button>
+            <!-- Save: an icon only; tooltip says when it was saved; a click writes everything now -->
+            <Button x:Name="SaveButton" Grid.Row="3" AutomationProperties.AutomationId="SaveButton" h:Loc.AutomationName="save.button"
+                    Click="SaveButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon x:Name="SaveIcon" h:Icons.Name="save-check" Width="16" Height="16" />
+            </Button>
+            <Button x:Name="PageMenuButton" Grid.Row="4" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
+                    h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon h:Icons.Name="more" Width="16" Height="16" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="PageMenuFlyout_Opening" Closed="PageMenuFlyout_Closed">
+                        <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="star" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind Tab.AddSubpageCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="plus" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem h:Loc.Text="link.copy" AutomationProperties.AutomationId="PageCopyLink" Command="{x:Bind Tab.CopyLinkCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="link" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutSubItem h:Loc.Text="page.font">
+                            <RadioMenuFlyoutItem h:Loc.Text="page.fontDefault" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'sans'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="sans" />
+                            <RadioMenuFlyoutItem h:Loc.Text="page.fontSerif" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'serif'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="serif" />
+                            <RadioMenuFlyoutItem h:Loc.Text="page.fontMono" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'mono'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="mono" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutItem h:Loc.Text="page.appearanceMenu" AutomationProperties.AutomationId="PageColorMenuItem" Click="PageColorMenu_Click">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="palette" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSubItem h:Loc.Text="page.headingSpacing" AutomationProperties.AutomationId="HeadingSpacingMenu">
+                            <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="type" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
+                            <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingCompact" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_compact"
+                                                 IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'compact'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="compact" />
+                            <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingStandard" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_standard"
+                                                 IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'standard'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="standard" />
+                            <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingSpacious" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_spacious"
+                                                 IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'spacious'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="spacious" />
+                        </MenuFlyoutSubItem>
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.smallText" IsChecked="{x:Bind Tab.SmallText, Mode=OneWay}" Command="{x:Bind Tab.ToggleSmallTextCommand, Mode=OneWay}" />
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.fullWidth" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}" />
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.lock" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem h:Loc.Text="md.export" AutomationProperties.AutomationId="PageExportMarkdown" Command="{x:Bind Tab.ExportMarkdownCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem h:Loc.Text="dbx.exportMenu" AutomationProperties.AutomationId="PageExportDatabase" Command="{x:Bind Tab.ExportDatabaseCommand, Mode=OneWay}"
+                                        Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="table" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSubItem h:Loc.Text="page.export">
+                            <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="export" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
+                            <MenuFlyoutItem h:Loc.Text="export.markdown" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="markdown" />
+                            <MenuFlyoutItem h:Loc.Text="export.html" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="html" />
+                            <MenuFlyoutItem h:Loc.Text="export.skalda" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="skalda" />
+                            <MenuFlyoutItem h:Loc.Text="export.notionApi" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="notion-api" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind Tab.DeleteCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="trash" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+    </Grid>
+
+    <!-- Side panel: comments or version history (built in code) -->
+    <Border x:Name="SidePanelHost" Grid.Column="1" Grid.RowSpan="2" Width="380" BorderThickness="1,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="Collapsed" />
+    </Grid>
+</UserControl>

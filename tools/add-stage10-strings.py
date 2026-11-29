@@ -86,7 +86,7 @@ S = [
 ("his.legend", "Red: removed · Green: added", "Красное: удалено · Зелёное: добавлено"),
 ]
 
-d = 'src/Kerno.Core/Localization/Strings/'
+d = 'src/Skalda.Core/Localization/Strings/'
 for tag in ["ar-SA", "de-DE", "en-US", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "pt-BR", "ru-RU", "tr-TR", "zh-CN"]:
     data = json.loads(open(d + tag + '.json', encoding='utf-8-sig').read(), object_pairs_hook=D)
     for k, en, ru in S:

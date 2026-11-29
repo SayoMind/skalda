@@ -1,15 +1,15 @@
-# Builds Kerno's emoji data from the official Unicode files.
+# Builds Skalda's emoji data from the official Unicode files.
 # Usage: python -I tools/build-emoji.py <folder with emoji-test.txt, ann-<lang>.json, der-<lang>.json>
 #   emoji-test.txt  https://unicode.org/Public/emoji/latest/emoji-test.txt
 #   ann-<lang>.json https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-annotations-full/annotations/<lang>/annotations.json
 #   der-<lang>.json https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-annotations-derived-full/annotationsDerived/<lang>/annotations.json
-# Writes src/Kerno.Core/Content/Emoji/emoji.json.gz and emoji-kw.<lang>.json.gz (embedded resources).
+# Writes src/Skalda.Core/Content/Emoji/emoji.json.gz and emoji-kw.<lang>.json.gz (embedded resources).
 # Only emoji up to MAX_VERSION are kept: newer ones are not in the Windows 11 emoji font and would show as boxes.
 import gzip, json, os, re, sys
 
 MAX_VERSION = 15.1
 LANGS = ['en', 'ru', 'zh', 'es', 'de', 'fr', 'ja', 'ko', 'pt', 'ar', 'tr', 'it']
-GROUPS = {  # emoji-test group -> Kerno category id
+GROUPS = {  # emoji-test group -> Skalda category id
     'Smileys & Emotion': 'smileys', 'People & Body': 'people', 'Animals & Nature': 'animals', 'Food & Drink': 'food',
     'Activities': 'activities', 'Travel & Places': 'travel', 'Objects': 'objects', 'Symbols': 'symbols', 'Flags': 'flags',
 }
@@ -17,7 +17,7 @@ ORDER = ['smileys', 'people', 'animals', 'food', 'activities', 'travel', 'object
 TONES = ['\U0001F3FB', '\U0001F3FC', '\U0001F3FD', '\U0001F3FE', '\U0001F3FF']
 
 src = sys.argv[1]
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Kerno.Core', 'Content', 'Emoji')
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Skalda.Core', 'Content', 'Emoji')
 os.makedirs(out, exist_ok=True)
 
 items = []          # [char, category index, tones or None]

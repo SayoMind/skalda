@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Cross-platform core. MUST NOT reference Windows / WinUI packages or use a -windows TFM. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Skalda.Core</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="ClosedXML" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Skalda.Core.Tests" />
+    <EmbeddedResource Include="Localization\Strings\*.json" />
+    <!-- Unicode emoji list and CLDR keywords in 12 languages, built by tools/build-emoji.py -->
+    <EmbeddedResource Include="Content\Emoji\*.json.gz" LogicalName="Skalda.Core.Emoji.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

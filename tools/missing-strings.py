@@ -3,7 +3,7 @@
 import glob, json, os, re
 
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
-en = json.load(open(os.path.join(root, 'Kerno.Core', 'Localization', 'Strings', 'en-US.json'), encoding='utf-8-sig'))
+en = json.load(open(os.path.join(root, 'Skalda.Core', 'Localization', 'Strings', 'en-US.json'), encoding='utf-8-sig'))
 keys = set()
 for f in glob.glob(os.path.join(root, '**', '*.cs'), recursive=True) + glob.glob(os.path.join(root, '**', '*.xaml'), recursive=True):
     parts = os.path.normpath(f).split(os.sep)

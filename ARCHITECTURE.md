@@ -1,6 +1,6 @@
-# Kerno — Architecture
+# Skalda — Architecture
 
-Kerno is a local-first, 100% offline block-based workspace for Windows with a native WinUI 3 UI.
+Skalda is a local-first, 100% offline block-based workspace for Windows with a native WinUI 3 UI.
 The domain lives in a portable .NET core so it can later be hosted on Linux/macOS/Android.
 
 ## Toolchain (pinned)
@@ -19,9 +19,9 @@ Package versions are central (`Directory.Packages.props`). Shared build settings
 ## Solution layout
 
 ```
-Kerno.sln
+Skalda.sln
 ├─ src/
-│  ├─ Kerno.Core/            net10.0 — NO Windows/WinUI references (enforced by ArchitectureTests)
+│  ├─ Skalda.Core/            net10.0 — NO Windows/WinUI references (enforced by ArchitectureTests)
 │  │  ├─ Storage/            SQLite connection, migrations, repositories, FTS5 indexer
 │  │  ├─ Model/              Block, Page, RichText (spans + marks), Database schema types
 │  │  ├─ Editing/            Operations (insert/delete/update/move), Undo/Redo stack, block transforms
@@ -33,27 +33,27 @@ Kerno.sln
 │  │  ├─ NotionCompat/       Notion export ZIP import/export, Markdown/CSV/HTML/JSON, Notion API JSON
 │  │  ├─ Theming/            OKLCH color space, WCAG, harmony, gradient engine, color wheel geometry, grain, theme JSON, presets
 │  │  └─ Localization/       ILocalizationService, plural rules, Strings/<tag>.json (12 embedded dictionaries)
-│  ├─ Kerno.ViewModels/      net10.0, CommunityToolkit.Mvvm — platform-neutral view models (no WinUI;
+│  ├─ Skalda.ViewModels/      net10.0, CommunityToolkit.Mvvm — platform-neutral view models (no WinUI;
 │  │                         enforced by its ArchitectureTests): MainViewModel, sidebar tree, tabs,
 │  │                         search, trash, AppSettings/SettingsStore, LaunchOptions, VaultLauncher,
 │  │                         IDialogService (implemented by the UI layer), Settings/ (settings hub),
 │  │                         Layout/ (AdaptiveLayoutManager), BackupService
-│  └─ Kerno.UI.WinUI/        net10.0-windows10.0.19041.0, WinUI 3 — a thin view layer that binds (x:Bind)
+│  └─ Skalda.UI.WinUI/        net10.0-windows10.0.19041.0, WinUI 3 — a thin view layer that binds (x:Bind)
 │     ├─ Views/              PageView, PageEditorView, BlockView, Database/ (DatabaseView, CellView)
 │     ├─ Helpers/            x:Bind functions (Bind), Loc (localized XAML text), RichTextBridge, splitter
 │     └─ Services/           Windows-only adapters (ContentDialog, folder picker), LayoutAuditRunner
-│  └─ Kerno.Setup/           net10.0-windows WinForms web installer (single file, ~47 MB)
+│  └─ Skalda.Setup/           net10.0-windows WinForms web installer (single file, ~47 MB)
 └─ tests/
-   ├─ Kerno.Core.Tests/       xUnit: storage, formulas, DB engine, undo, trash, FTS, Notion round-trip
-   ├─ Kerno.ViewModels.Tests/ xUnit: shell behaviour without a window (fake dialogs, temp vaults), settings, layout
-   ├─ Kerno.Setup.Tests/      xUnit: installer engine against a fake package, temp folders and a temp registry key
-   └─ Kerno.UI.Tests/         FlaUI drives the real Kerno.exe through UI Automation; layout audit at 720p–16K
+   ├─ Skalda.Core.Tests/       xUnit: storage, formulas, DB engine, undo, trash, FTS, Notion round-trip
+   ├─ Skalda.ViewModels.Tests/ xUnit: shell behaviour without a window (fake dialogs, temp vaults), settings, layout
+   ├─ Skalda.Setup.Tests/      xUnit: installer engine against a fake package, temp folders and a temp registry key
+   └─ Skalda.UI.Tests/         FlaUI drives the real Skalda.exe through UI Automation; layout audit at 720p–16K
 scripts/release-milestone.ps1  build, test, package, installer, tag, push, GitHub release
 ```
 
 ### Dependency rule
 
-`Kerno.UI.WinUI → Kerno.ViewModels → Kerno.Core → Microsoft.Data.Sqlite`. Core never references the UI,
+`Skalda.UI.WinUI → Skalda.ViewModels → Skalda.Core → Microsoft.Data.Sqlite`. Core never references the UI,
 and the view models never reference WinUI. Platform services
 (clipboard, dialogs, OS theme) are defined as interfaces in Core where Core needs them, and are
 implemented in the UI layer. `ArchitectureTests` fails the build if Core picks up a Windows/WinUI
@@ -65,16 +65,16 @@ A vault is a plain folder. To move or back up a workspace, copy the folder.
 
 ```
 <Vault>/
-├─ kerno.db          SQLite, journal_mode=WAL, foreign_keys=ON
-├─ kerno.db-wal/-shm (transient)
+├─ skalda.db          SQLite, journal_mode=WAL, foreign_keys=ON
+├─ skalda.db-wal/-shm (transient)
 ├─ vault.json        { "formatVersion": 1, "name": "...", "id": "..." }
 └─ assets/
    └─ ab/abcdef…(sha256).ext    content-addressed, deduplicated
 ```
 
-Default vault: `%USERPROFILE%\Documents\Kerno\Default`. The user can create or open other vaults.
-The app-level settings (recent vaults, theme) live in `%LOCALAPPDATA%\Kerno\settings.json`.
-Crash logs go to `%LOCALAPPDATA%\Kerno\logs`.
+Default vault: `%USERPROFILE%\Documents\Skalda\Default`. The user can create or open other vaults.
+The app-level settings (recent vaults, theme) live in `%LOCALAPPDATA%\Skalda\settings.json`.
+Crash logs go to `%LOCALAPPDATA%\Skalda\logs`.
 
 ## Data model
 
@@ -231,7 +231,7 @@ search the trash.
 ## UI layer (WinUI 3)
 
 - **Startup**: `App` parses `--vault <folder>` and `--settings-dir <folder>` (`LaunchOptions`; the
-  `KERNO_SETTINGS_DIR` env var also works). It loads `settings.json` and opens the `--vault`, else the
+  `SKALDA_SETTINGS_DIR` env var also works). It loads `settings.json` and opens the `--vault`, else the
   last vault, else the default vault. A new vault gets a "Getting started" page (not undoable). If a
   vault cannot be opened, the app falls back to the default vault and shows the reason in an InfoBar.
 - **Window**: one `MainWindow` with a custom title bar. Only `TitleDragArea` is the drag region, so the
@@ -254,21 +254,21 @@ search the trash.
   Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo/redo (text boxes keep their own undo), Esc closes overlays.
 - **Block editor**: `PageEditorView` hosts an `ItemsControl` of `BlockView`s. The template is set from
   code because a XAML self-reference does not compile. Each `BlockView` renders one block, its children
-  and its gutter. All editing decisions are made in `Kerno.ViewModels.BlockEditor.PageEditorViewModel`,
+  and its gutter. All editing decisions are made in `Skalda.ViewModels.BlockEditor.PageEditorViewModel`,
   which uses Core's `BlockCommands` and `MarkdownShortcuts`; the view only forwards text changes and keys.
   Text blocks are `RichEditBox`es converted by `Helpers/RichTextBridge`.
-- **Database UI**: `Kerno.ViewModels.Databases.DatabaseViewModel` owns everything about one database
+- **Database UI**: `Skalda.ViewModels.Databases.DatabaseViewModel` owns everything about one database
   view surface (full page, inline block or linked view). Every edit goes through `DatabaseService` on the
   window's editor, so it is undoable, and the model refreshes from `Workspace.Changed` through its tab or
   page editor. `Views/Database/DatabaseView` is built in code from the view model and rebuilt when
   `Version` changes (columns, groups and cards are data-driven). `CellView` is shared by tables, cards and
   row pages. Note for UI tests: panels such as the table `Grid` have no UIA peer, so tests target headers,
   cells and buttons (their automation names are `"<Property>: <value>"`).
-- **Notion compatibility** (`Kerno.Core/NotionCompat`): importers build `ImportBlock` trees
+- **Notion compatibility** (`Skalda.Core/NotionCompat`): importers build `ImportBlock` trees
   (`NotionMarkdown`, `NotionHtml`, `NotionApi.FromBlocks`) and `NotionImporter` writes them. It plans
   every file first and assigns ids up front, so links between pages become mentions. Each import or
   restore runs inside `Editor.Group`: one undo step, rolled back if anything throws. Exporters share
-  `ExportPlan` (Notion's "Title id" layout). `KernoJson` is the lossless format, built on
+  `ExportPlan` (Notion's "Title id" layout). `SkaldaJson` is the lossless format, built on
   `SubtreeCapture` + `InsertSubtree` with id remapping and a column whitelist.
 - **Editor text and focus rules** (each one was a real bug):
   1. The view reports text to the model synchronously from `TextChanging` (`TextChanged` is coalesced),
@@ -283,11 +283,11 @@ search the trash.
      (```` ``` ```` → code) and are otherwise ignored.
 - **UI test hooks**: important elements set `AutomationProperties.AutomationId`. Collapsed elements
   and panels with no automation peer don't appear in UIA, and `TreeView` replaces its own
-  AutomationId. `AppSession` always launches Kerno on a temp vault and temp settings folder.
+  AutomationId. `AppSession` always launches Skalda on a temp vault and temp settings folder.
 
 ## Localization, settings and adaptive layout
 
-- **Strings.** All user-visible text is in `Kerno.Core/Localization/Strings/<tag>.json` (en-US is the master; a key is a plain
+- **Strings.** All user-visible text is in `Skalda.Core/Localization/Strings/<tag>.json` (en-US is the master; a key is a plain
   string or an object of CLDR plural forms). `ILocalizationService` formats text, numbers, dates and file sizes for the
   active language; `LocalizationService.Resolve` maps any culture name to the closest of the 12 supported tags. XAML uses
   `h:Loc.Text="key"` (also `Content`, `Header`, `Placeholder`, `Tooltip`, `AutomationName`); code uses `L.T("key")`,
@@ -303,14 +303,14 @@ search the trash.
   the size of `ZoomHost` (or the simulated one) and applies the result; views bind to `MainViewModel.Metrics`.
   Rules: every clickable control ≥ 32×32 DIPs; text wraps or ends in an ellipsis inside a constrained `Grid` column, never a `StackPanel`;
   icons are vectors (`FontIcon`/`PathIcon`).
-- **Audit.** `Kerno.exe --viewport 7680x4320@250 --audit-out report.json` lays the app out at that size, walks every screen and
+- **Audit.** `Skalda.exe --viewport 7680x4320@250 --audit-out report.json` lays the app out at that size, walks every screen and
   reports defects; `ResolutionAuditTests` runs it over the resolution/DPI/language matrix.
 
 ## Appearance: materials and gradient themes
 
-- **Core (`Kerno.Core/Theming`, no UI):** `ColorSpace` (sRGB ⇄ OKLab ⇄ OKLCH, gamut mapping that keeps lightness and hue, OKLab mixing),
+- **Core (`Skalda.Core/Theming`, no UI):** `ColorSpace` (sRGB ⇄ OKLab ⇄ OKLCH, gamut mapping that keeps lightness and hue, OKLab mixing),
   `Wcag` (contrast, `EnsureContrast`), `ThemeSpec` (1–3 HEX colors, harmony, angle, spread, intensity, grain 0–15%, zone; `Normalize()`
-  makes any input valid), `ThemeSerializer` (the `kerno-theme` JSON, validated, 64 KB limit), `ThemePresets`, `Harmony` (offsets, anchor
+  makes any input valid), `ThemeSerializer` (the `skalda-theme` JSON, validated, 64 KB limit), `ThemePresets`, `Harmony` (offsets, anchor
   re-targeting while dragging, add/remove), `GradientEngine` (palette for light or dark, see below), `ColorWheel` (disc geometry and
   pixels), `Grain` (deterministic noise tile).
 - **Palette rules (`GradientEngine.Generate`):** hue is kept; lightness is replaced. Light: 88–97%, chroma soft (relative to what the gamut
@@ -319,14 +319,14 @@ search the trash.
 - **View model:** `AppearanceSettings` holds the backdrop kind, tint/luminosity, the two translucency switches, the active `ThemeSpec` and the
   user's saved themes. `SettingsViewModel.Theming.cs` edits them; every change raises `MainViewModel.AppearanceChanged` (live preview), and a
   drag on the wheel writes to disk only on release (`MovePoint(..., commit:false)` then `CommitTheme()`).
-- **WinUI:** `Services/KernoBackdrop` (a `SystemBackdrop` that hosts `MicaController`/`DesktopAcrylicController` with live tint). `MainWindow.Appearance.cs`
+- **WinUI:** `Services/SkaldaBackdrop` (a `SystemBackdrop` that hosts `MicaController`/`DesktopAcrylicController` with live tint). `MainWindow.Appearance.cs`
   applies everything: the backdrop (an unsupported one becomes a solid color plus a notice), the gradient layer behind the title bar and sidebar
   (opacity 1 for the frame zone, 0.6 for the workspace zone; in the frame zone `ContentVeil` keeps the page opaque), the grain image (one noise
   bitmap, the slider is its opacity), the sidebar brush and acrylic or solid popups. `Views/ColorWheelView` is the interactive disc.
 
 ## Identity, comments and the revision log (schema v2)
 
-**Who is editing** (`Kerno.Core/Identity`, `IIdentityService`): profiles live in `profiles.json` next to `settings.json`
+**Who is editing** (`Skalda.Core/Identity`, `IIdentityService`): profiles live in `profiles.json` next to `settings.json`
 (not in the vault: they belong to the PC user). A profile is *local* (name, nickname, emoji avatar, optional PIN stored as
 PBKDF2-SHA256) or *domain* (`DOMAIN\user`, UPN, SID, security groups). Every profile owns an **Ed25519** key pair
 (`Ed25519`, RFC 8032 on `BigInteger`, tested against the RFC vectors). The private seed is stored only through
@@ -350,7 +350,7 @@ status is Open or Resolved. Comments are not part of Undo.
 `RevisionEntry` (Created, Updated, Moved, Deleted, PropertyChanged for page meta / database properties / values,
 Commented). States are JSON (`BlockState`). An `Updated` entry by the same author on the same block that follows the
 latest entry of the page within `GroupingWindow` (30 s) is merged into it (typing becomes one entry; another block, another
-author or a pause starts a new one). Each entry is signed (`kerno-revision-v1` payload: id, page, block, action, author id,
+author or a pause starts a new one). Each entry is signed (`skalda-revision-v1` payload: id, page, block, action, author id,
 time, SHA-256 of both states); `RevisionService.Verify` reports Valid / Invalid / Unsigned. Restore:
 `RestoreBlockVersion` (one block to the state after an entry) and `RestorePageVersion` (the state at a point = the *previous*
 state of the first later change of every block; blocks created later go to the trash, deleted ones come back; a
@@ -363,7 +363,7 @@ commented fragments (a background colour only — `RichTextBridge.Read` ignores 
 
 ## Diagnostics, themes, starter content (stage 11)
 
-**Log** (`Kerno.Core/Diagnostics/Log`): static, thread-safe, never throws. `App` points it at `<settings dir>\logs` and sets
+**Log** (`Skalda.Core/Diagnostics/Log`): static, thread-safe, never throws. `App` points it at `<settings dir>\logs` and sets
 `Log.Context` (language, theme, backdrop, gradient). Global handlers: `Application.UnhandledException` (logged; kept running and shown
 in the error bar unless > 10 errors per minute), `AppDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`. Code that
 can fail for outside reasons (directory, files, user content) logs with `Log.Error/Warning` before turning the failure into a message.
@@ -372,14 +372,14 @@ can fail for outside reasons (directory, files, user content) logs with `Log.Err
 (a window closed after a vault switch must not be called). `LocalizationService` invokes each listener separately and logs a failure.
 A view that rebuilds itself creates new elements: an element can have one parent only.
 
-**Theme resources:** `App.xaml` theme dictionaries hold `KernoPageBackground` (opaque page and active tab),
-`KernoInactiveTabBackground(…PointerOver)` and `KernoSettingsContentBackground`. Never alias a theme brush with `StaticResource` in a
+**Theme resources:** `App.xaml` theme dictionaries hold `SkaldaPageBackground` (opaque page and active tab),
+`SkaldaInactiveTabBackground(…PointerOver)` and `SkaldaSettingsContentBackground`. Never alias a theme brush with `StaticResource` in a
 local dictionary (it freezes the theme at load time). The app starts in the saved theme (`Application.RequestedTheme`), later
 switches go to the window root (`RequestedTheme`) and to every dialog (`DialogService` factory); menu/flyout backgrounds are written
 per theme dictionary. Material and gradient are chrome only (title bar, sidebar, tab strip, settings menu, popups).
 
-**Starter content** (`Kerno.Core/Content`): `DatabaseKit` (database with a ready first view, or an empty page converted in place),
-`StarterTemplates` (six templates built from operations and `DatabaseService`, one undo step each) and `DemoContent` (the "Kerno
+**Starter content** (`Skalda.Core/Content`): `DatabaseKit` (database with a ready first view, or an empty page converted in place),
+`StarterTemplates` (six templates built from operations and `DatabaseService`, one undo step each) and `DemoContent` (the "Skalda
 examples" section, created in new vaults unless `--no-demo`). Texts come from the dictionaries (`kit.*`, `tpl.*`, `demo.*`).
 Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, procedural), `asset:<hash>` (image, `cover_offset`).
 
@@ -388,7 +388,7 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
 - **One toolbar style** — `Helpers/Toolbar` (`h:Toolbar.Kind="Subtle|Accent|Field"` in XAML, `Toolbar.Subtle(...)` in code):
   32 DIPs high (`Height` = `MinHeight` = `MaxHeight`), centred, 6 DIP corners, transparent at rest with a subtle fill on
   hover (lightweight `ButtonBackground*` resources on the control). The accent action uses `AccentButtonStyle` at the same size.
-- **Adaptive database header** — the rules are pure arithmetic in `Kerno.ViewModels/Layout/DatabaseToolbarLayout`
+- **Adaptive database header** — the rules are pure arithmetic in `Skalda.ViewModels/Layout/DatabaseToolbarLayout`
   (`Compute(input, width)` → level 0–5: full, magnifier, icon tools, view overflow `+N`, tools in `…`, second line), unit
   tested. `ResponsiveDatabaseToolbar` (a `Grid`) measures each control's text once, gives every control an explicit width,
   and applies a level in `MeasureOverride` from the width actually offered, never from `ActualWidth` (an element wider than
@@ -403,9 +403,9 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
 
 ## People, saving and motion (stage 12)
 
-- **A vault per person** — `Kerno.Core/Storage/ProfileVaultRouter` maps a profile to a key (`guest`, `local_<id>`,
+- **A vault per person** — `Skalda.Core/Storage/ProfileVaultRouter` maps a profile to a key (`guest`, `local_<id>`,
   `domain_<DOMAIN>_<user>`) and a folder under `<vault parent>\Users` (sanitized; bindings in `settings\vaults.json`; the
-  pre-existing vault goes to the first person who signs in). `Kerno.ViewModels/UserVaultResolver` adds the settings file
+  pre-existing vault goes to the first person who signs in). `Skalda.ViewModels/UserVaultResolver` adds the settings file
   (`settings\users\<folder>\settings.json`, copied from the shared one the first time; nobody signed in uses the shared
   file). `App` opens the window for the current person; `IdentityViewModel.Reload` detects a change of person and
   `MainViewModel.UserSwitchRequested` makes `App` open the new person's window and close the old one (dispose = auto-save
@@ -415,7 +415,7 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
   profile writes (sign-ins and refreshes run on worker threads). Avatars live in `avatars/<profile id>/` next to profiles.json
   (`photo-256.png`, `photo-64.png`, `directory.jpg`).
 - **Emoji** — `EmojiCatalog` reads embedded gzip JSON built by `tools/build-emoji.py` (Unicode emoji-test + CLDR annotations).
-- **Auto-save** — `Kerno.Core/Saving/AutoSaveCoordinator` (debounce 350 ms, max wait 2 s, `FlushNow`, `ReportSaved`, states)
+- **Auto-save** — `Skalda.Core/Saving/AutoSaveCoordinator` (debounce 350 ms, max wait 2 s, `FlushNow`, `ReportSaved`, states)
   with an `ISaveScheduler`: `SyncContextSaveScheduler` posts to the UI thread; tests use `ManualSaveScheduler`. Owned by
   `MainViewModel.AutoSave`; tabs register their editor buffer and title; the profile editor registers its card.
 - **Motion** — `Services/AnimationConfigService` (speed multiplier, Windows animation setting) and `Helpers/Motion` (Enter, Pop,
@@ -429,7 +429,7 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
   `GetScrollViewerManipulationPropertySet` + `ExpressionAnimation`) and the `Scroller` with `CoverSpacer` (transparent window on
   the cover, cover actions) and `ContentSheet` (`SheetSurface` rounded background as its own layer so the icon is never
   clipped). `PaperLayer` sits over the page, not hit-testable.
-- **Page colours** — `Kerno.Core/Theming/PageColors.Adapt(value, dark)` → `PagePalette` (background, text, secondary,
+- **Page colours** — `Skalda.Core/Theming/PageColors.Adapt(value, dark)` → `PagePalette` (background, text, secondary,
   inactive-tab tint, strip). Stored in `pages.background` (schema v3). Tabs: per-item resources
   (`TabViewItemHeaderBackground*`) + a RequestedTheme flip to re-resolve the visual-state brushes.
 - **Transparency off** — `AppearanceSettings.DisableTransparency`: `ApplyBackdrop` forces Solid, popup and sidebar brushes are
@@ -447,7 +447,7 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
   its selected margin `0,0,-1,1`, its fill's outer curve clipped, sheet corners `0,8,8,8` while it is active.
 - **Right-hand grid** — `Helpers/ShellGrid.Slot` = one caption button (`AppWindow.TitleBar.RightInset / 3`). Undo / Redo columns
   and the page actions' slots and right padding follow it.
-- **Page links** — `Core/Model/PageLinks` (`kerno://page/<id>`, `TargetOf(link_to_page)`), the `links` table indexes mention spans
+- **Page links** — `Core/Model/PageLinks` (`skalda://page/<id>`, `TargetOf(link_to_page)`), the `links` table indexes mention spans
   and `link_to_page` blocks. The editor shows mention text as icon + current title (`PageEditorViewModel.LiveMentions`, recomputed on
   each refresh, so renames update every link), opens links with `OpenPageLink(id, newTab)` (`MainViewModel.NavigateCurrentTab` or
   `OpenPage`). `PageTabViewModel.Backlinks` lists linking pages. Picker triggers: `/`, `@`, `[[` (`InlinePickerViewModel.Trigger`).
@@ -460,9 +460,9 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
 
 ## Light, cover continuity, motion tempo (stage 17)
 
-- **Plates and light** — theme tokens `KernoPlateFill` / `KernoPlateFillHover` / `KernoPlateStroke` (App.xaml) for every sidebar plate and
+- **Plates and light** — theme tokens `SkaldaPlateFill` / `SkaldaPlateFillHover` / `SkaldaPlateStroke` (App.xaml) for every sidebar plate and
   `Toolbar.Kind="Plate"` buttons; `Toolbar.CalmFocus` gives buttons and tabs a 1.5 DIP focus line (`SystemControlFocusVisual*` overridden).
-  Tabs: no outline, `KernoTabHighlight` (top highlight) and `TabShadowSpecs` (contact shadow) in `MainWindow.Surface.cs`.
+  Tabs: no outline, `SkaldaTabHighlight` (top highlight) and `TabShadowSpecs` (contact shadow) in `MainWindow.Surface.cs`.
 - **Cover continuity** — `Core/Theming/CoverGeometry` (one layout over the cover box extended up by the tab's height) used by
   `Helpers/CoverPaint` for the page (`PageView.UpdateCover` / `LayoutCover`) and the tab (`MainWindow.TabCover.PlaceTabCover`, including
   the template's selected fill). `HeaderPlates` holds the top bar plates' scrim (AA over any cover).
@@ -510,9 +510,9 @@ Covers: `gradient:n` (16), `color:#RRGGBB`, `pattern:<name>` (`CoverPattern`, pr
 ## Build and run
 
 ```powershell
-dotnet build Kerno.sln
-dotnet test Kerno.sln
-dotnet publish src/Kerno.UI.WinUI -c Release -o dist/Kerno
+dotnet build Skalda.sln
+dotnet test Skalda.sln
+dotnet publish src/Skalda.UI.WinUI -c Release -o dist/Skalda
 ```
 
 Release (needs git, GitHub CLI and a GitHub sign-in; the script installs/asks for what is missing):
@@ -522,5 +522,5 @@ Release (needs git, GitHub CLI and a GitHub sign-in; the script installs/asks fo
 .\scripts\release-milestone.ps1 -NoPublish                            # build and package only, git untouched
 ```
 
-It always refreshes `dist\Kerno.Setup-v<version>-win-x64.exe` and `dist\latest\Kerno.Setup.exe`. The installer is a web
-bootstrapper: it downloads `Kerno-v<version>-win-x64.zip` from the release and checks its SHA-256.
+It always refreshes `dist\Skalda.Setup-v<version>-win-x64.exe` and `dist\latest\Skalda.Setup.exe`. The installer is a web
+bootstrapper: it downloads `Skalda-v<version>-win-x64.zip` from the release and checks its SHA-256.

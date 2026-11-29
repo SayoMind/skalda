@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FlaUI.UIA3" />
+  </ItemGroup>
+
+  <!-- Core lets tests inspect the vault the app wrote (after closing it). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Skalda.Core\Skalda.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Build order only: ensures Skalda.exe is built before UI tests run. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Skalda.UI.WinUI\Skalda.UI.WinUI.csproj"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="TargetFramework;RuntimeIdentifier;SelfContained" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

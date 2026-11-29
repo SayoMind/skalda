@@ -1,15 +1,15 @@
 <#
 .SYNOPSIS
-  Builds, packages and publishes a Kerno milestone (pre-release) on GitHub.
+  Builds, packages and publishes a Skalda milestone (pre-release) on GitHub.
 
 .DESCRIPTION
   1. Checks the tools: .NET SDK, git, GitHub CLI (gh). git and gh are installed silently with winget when missing
-     (or, without winget, from their portable archives into %LOCALAPPDATA%\Kerno\tools).
+     (or, without winget, from their portable archives into %LOCALAPPDATA%\Skalda\tools).
   2. Makes sure GitHub is connected: an existing gh session, else a Git Credential Manager / GitHub Desktop token,
      else `gh auth login --web` (a browser opens; the script waits until you confirm there).
   3. Creates the GitHub repository (if it does not exist), initializes git, sets the remote.
   4. Builds, runs the tests, publishes the app and zips it, builds the web installer around that zip.
-  5. Always refreshes BOTH ./dist/Kerno.Setup-v<version>-win-x64.exe and the fixed-name copy ./dist/latest/Kerno.Setup.exe.
+  5. Always refreshes BOTH ./dist/Skalda.Setup-v<version>-win-x64.exe and the fixed-name copy ./dist/latest/Skalda.Setup.exe.
   6. Commits (if needed), tags v<version>, pushes main and the tag, creates/updates the GitHub release with the notes from
      CHANGELOG.md and uploads the installer, the zip and SHA256SUMS.txt.
 
@@ -31,7 +31,7 @@
 [CmdletBinding()]
 param(
     [string]$Version,
-    [string]$RepoName = 'kerno',
+    [string]$RepoName = 'skalda',
     [string]$CommitMessage,
     [ValidateSet('public', 'private')][string]$Visibility = 'public',
     [switch]$SkipTests,
@@ -44,7 +44,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 $Dist = Join-Path $Root 'dist'
-$ToolsDir = Join-Path $env:LOCALAPPDATA 'Kerno\tools'
+$ToolsDir = Join-Path $env:LOCALAPPDATA 'Skalda\tools'
 
 function Step($text) { Write-Host ''; Write-Host "==> $text" -ForegroundColor Cyan }
 function Info($text) { Write-Host "    $text" -ForegroundColor Gray }
@@ -74,7 +74,7 @@ function Test-Tool($name) { return [bool](Get-Command $name -ErrorAction Silentl
 
 function Install-PortableGh {
     Info 'Downloading the portable GitHub CLI...'
-    $release = Invoke-RestMethod 'https://api.github.com/repos/cli/cli/releases/latest' -Headers @{ 'User-Agent' = 'kerno-release' }
+    $release = Invoke-RestMethod 'https://api.github.com/repos/cli/cli/releases/latest' -Headers @{ 'User-Agent' = 'skalda-release' }
     $asset = $release.assets | Where-Object { $_.name -like 'gh_*_windows_amd64.zip' } | Select-Object -First 1
     if (-not $asset) { throw 'Could not find the gh portable archive.' }
     $zip = Join-Path $env:TEMP $asset.name
@@ -87,7 +87,7 @@ function Install-PortableGh {
 
 function Install-PortableGit {
     Info 'Downloading portable Git for Windows...'
-    $release = Invoke-RestMethod 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers @{ 'User-Agent' = 'kerno-release' }
+    $release = Invoke-RestMethod 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers @{ 'User-Agent' = 'skalda-release' }
     $asset = $release.assets | Where-Object { $_.name -like 'PortableGit-*-64-bit.7z.exe' } | Select-Object -First 1
     if (-not $asset) { throw 'Could not find the PortableGit archive.' }
     $sfx = Join-Path $env:TEMP $asset.name
@@ -157,9 +157,9 @@ if (-not $Version) {
 $Version = $Version.TrimStart('v')
 $Tag = "v$Version"
 $IsPrerelease = $Version.Contains('-')
-$ZipName = "Kerno-$Tag-win-x64.zip"
-$SetupName = "Kerno.Setup-$Tag-win-x64.exe"
-Write-Host "Kerno release $Tag ($(if ($IsPrerelease) { 'pre-release' } else { 'release' }))" -ForegroundColor Green
+$ZipName = "Skalda-$Tag-win-x64.zip"
+$SetupName = "Skalda.Setup-$Tag-win-x64.exe"
+Write-Host "Skalda release $Tag ($(if ($IsPrerelease) { 'pre-release' } else { 'release' }))" -ForegroundColor Green
 
 Step 'Checking the tools'
 Update-SessionPath
@@ -179,16 +179,16 @@ if (-not $NoPublish) {
 # --------------------------------------------------------------------------- build and test
 
 Step 'Building (Release)'
-Invoke-Native 'dotnet' @('build', 'Kerno.sln', '-c', 'Release', '--nologo', '-v', 'q')
+Invoke-Native 'dotnet' @('build', 'Skalda.sln', '-c', 'Release', '--nologo', '-v', 'q')
 
 if (-not $SkipTests) {
     Step 'Running the unit tests'
-    foreach ($project in @('tests/Kerno.Core.Tests', 'tests/Kerno.ViewModels.Tests', 'tests/Kerno.Setup.Tests')) {
+    foreach ($project in @('tests/Skalda.Core.Tests', 'tests/Skalda.ViewModels.Tests', 'tests/Skalda.Setup.Tests')) {
         Invoke-Native 'dotnet' @('test', $project, '-c', 'Release', '--nologo', '-v', 'q')
     }
     if ($RunUiTests) {
         Step 'Running the UI tests (do not touch the mouse or keyboard)'
-        Invoke-Native 'dotnet' @('test', 'tests/Kerno.UI.Tests', '-c', 'Release', '--nologo', '-v', 'q')
+        Invoke-Native 'dotnet' @('test', 'tests/Skalda.UI.Tests', '-c', 'Release', '--nologo', '-v', 'q')
     }
 }
 
@@ -196,10 +196,10 @@ if (-not $SkipTests) {
 
 Step 'Publishing the app (self-contained, ReadyToRun)'
 New-Item -ItemType Directory -Path $Dist -Force | Out-Null
-$AppDir = Join-Path $Dist 'Kerno'
+$AppDir = Join-Path $Dist 'Skalda'
 if (Test-Path $AppDir) { Remove-Item $AppDir -Recurse -Force }
-Invoke-Native 'dotnet' @('publish', 'src/Kerno.UI.WinUI', '-c', 'Release', '-o', $AppDir, '--nologo', '-v', 'q')
-if (-not (Test-Path (Join-Path $AppDir 'Kerno.exe'))) { Fail 'Publishing did not produce Kerno.exe.' }
+Invoke-Native 'dotnet' @('publish', 'src/Skalda.UI.WinUI', '-c', 'Release', '-o', $AppDir, '--nologo', '-v', 'q')
+if (-not (Test-Path (Join-Path $AppDir 'Skalda.exe'))) { Fail 'Publishing did not produce Skalda.exe.' }
 
 Step "Zipping the app: $ZipName"
 $ZipPath = Join-Path $Dist $ZipName
@@ -210,20 +210,20 @@ $ZipHash = (Get-FileHash $ZipPath -Algorithm SHA256).Hash
 Info ("{0:N1} MB  sha256 {1}" -f ((Get-Item $ZipPath).Length / 1MB), $ZipHash)
 
 Step "Building the web installer: $SetupName"
-if (-not $Owner) { $Owner = if ($env:KERNO_GITHUB_OWNER) { $env:KERNO_GITHUB_OWNER } else { 'OWNER' } }
+if (-not $Owner) { $Owner = if ($env:SKALDA_GITHUB_OWNER) { $env:SKALDA_GITHUB_OWNER } else { 'OWNER' } }
 $PayloadUrl = "https://github.com/$Owner/$RepoName/releases/download/$Tag/$ZipName"
 $SetupOut = Join-Path $Dist 'setup-build'
 if (Test-Path $SetupOut) { Remove-Item $SetupOut -Recurse -Force }
-Invoke-Native 'dotnet' @('publish', 'src/Kerno.Setup', '-c', 'Release', '-o', $SetupOut, '--nologo', '-v', 'q',
+Invoke-Native 'dotnet' @('publish', 'src/Skalda.Setup', '-c', 'Release', '-o', $SetupOut, '--nologo', '-v', 'q',
     "-p:Version=$Version", "-p:PayloadUrl=$PayloadUrl", "-p:PayloadSha256=$ZipHash")
 $SetupPath = Join-Path $Dist $SetupName
 $LatestDir = Join-Path $Dist 'latest'
 New-Item -ItemType Directory -Path $LatestDir -Force | Out-Null
-Copy-Item (Join-Path $SetupOut 'Kerno.Setup.exe') $SetupPath -Force
-Copy-Item $SetupPath (Join-Path $LatestDir 'Kerno.Setup.exe') -Force   # always refreshed: the fixed-name copy
+Copy-Item (Join-Path $SetupOut 'Skalda.Setup.exe') $SetupPath -Force
+Copy-Item $SetupPath (Join-Path $LatestDir 'Skalda.Setup.exe') -Force   # always refreshed: the fixed-name copy
 Remove-Item $SetupOut -Recurse -Force
 Info ("{0}  {1:N1} MB" -f $SetupPath, ((Get-Item $SetupPath).Length / 1MB))
-Info ("{0}  (fixed-name copy)" -f (Join-Path $LatestDir 'Kerno.Setup.exe'))
+Info ("{0}  (fixed-name copy)" -f (Join-Path $LatestDir 'Skalda.Setup.exe'))
 
 $SumsPath = Join-Path $Dist 'SHA256SUMS.txt'
 @(
@@ -253,7 +253,7 @@ $footer = @"
 
 
 ---
-**About this build.** Kerno is developed with the help of AI (Claude). It is pre-alpha software: expect rough edges and keep
+**About this build.** Skalda is developed with AI assistance. It is public alpha software: expect rough edges and keep
 backups of your notes. The installer downloads ``$ZipName`` from this release and checks its SHA-256 before installing
 (per user, no administrator rights). Checksums: see ``SHA256SUMS.txt``.
 "@
@@ -263,7 +263,7 @@ Set-Content $NotesPath ($notes + $footer) -Encoding UTF8
 # --------------------------------------------------------------------------- repository
 
 Step 'Preparing the GitHub repository'
-$Description = 'Kerno: a local-first, offline notes and databases workspace for Windows (WinUI 3, .NET 10). Pre-alpha. Developed with the help of AI (Claude); keep backups.'
+$Description = 'Skalda: a local-first, offline notes and databases workspace for Windows (WinUI 3, .NET 10). Pre-alpha. Developed with the help of AI; keep backups.'
 $ErrorActionPreference = 'Continue'   # native tools write progress to stderr; PS 5.1 would turn that into errors
 & gh repo view "$Owner/$RepoName" --json name *> $null
 if ($LASTEXITCODE -ne 0) {
@@ -322,15 +322,15 @@ if ($tagExists -and -not $Force) {
     if ($tagCommit -ne $headCommit) { Fail "Tag $Tag already points to another commit. Use -Force to move it." }
 } else {
     if ($tagExists) { Invoke-Native 'git' @('tag', '-d', $Tag) }
-    Invoke-Native 'git' @('tag', '-a', $Tag, '-m', "Kerno $Version")
+    Invoke-Native 'git' @('tag', '-a', $Tag, '-m', "Skalda $Version")
 }
 Invoke-Native 'git' @('push', '-u', 'origin', 'main')
 if ($Force) { Invoke-Native 'git' @('push', 'origin', $Tag, '--force') } else { Invoke-Native 'git' @('push', 'origin', $Tag) }
 
 Step "Publishing the GitHub release $Tag"
 $assets = @($SetupPath, $ZipPath, $SumsPath)
-$fixedCopy = Join-Path $Dist 'Kerno.Setup.exe'
-Copy-Item (Join-Path $LatestDir 'Kerno.Setup.exe') $fixedCopy -Force
+$fixedCopy = Join-Path $Dist 'Skalda.Setup.exe'
+Copy-Item (Join-Path $LatestDir 'Skalda.Setup.exe') $fixedCopy -Force
 $assets += $fixedCopy
 $ErrorActionPreference = 'Continue'
 & gh release view $Tag --repo "$Owner/$RepoName" *> $null
@@ -338,9 +338,9 @@ $ErrorActionPreference = 'Stop'
 if ($LASTEXITCODE -eq 0) {
     Info 'The release exists: updating notes and assets.'
     Invoke-Native 'gh' (@('release', 'upload', $Tag, '--repo', "$Owner/$RepoName", '--clobber') + $assets)
-    Invoke-Native 'gh' @('release', 'edit', $Tag, '--repo', "$Owner/$RepoName", '--notes-file', $NotesPath, '--title', "Kerno $Version")
+    Invoke-Native 'gh' @('release', 'edit', $Tag, '--repo', "$Owner/$RepoName", '--notes-file', $NotesPath, '--title', "Skalda $Version")
 } else {
-    $args2 = @('release', 'create', $Tag, '--repo', "$Owner/$RepoName", '--title', "Kerno $Version", '--notes-file', $NotesPath, '--verify-tag')
+    $args2 = @('release', 'create', $Tag, '--repo', "$Owner/$RepoName", '--title', "Skalda $Version", '--notes-file', $NotesPath, '--verify-tag')
     if ($IsPrerelease) { $args2 += '--prerelease' }
     Invoke-Native 'gh' ($args2 + $assets)
 }
@@ -350,4 +350,4 @@ $url = (& gh release view $Tag --repo "$Owner/$RepoName" --json url --jq .url).T
 Step 'Done'
 Write-Host "Release:   $url" -ForegroundColor Green
 Write-Host "Installer: $SetupPath" -ForegroundColor Green
-Write-Host "Fixed copy: $(Join-Path $LatestDir 'Kerno.Setup.exe')" -ForegroundColor Green
+Write-Host "Fixed copy: $(Join-Path $LatestDir 'Skalda.Setup.exe')" -ForegroundColor Green

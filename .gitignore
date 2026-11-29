@@ -28,7 +28,7 @@ TestResults/
 *.log
 *.cache
 .cache/
-kerno-perf/
+skalda-perf/
 perfvault/
 
 # Temporary files
@@ -37,7 +37,6 @@ perfvault/
 ~$*
 
 # Local tool state
-.claude/settings.local.json
 
 # OS
 Thumbs.db

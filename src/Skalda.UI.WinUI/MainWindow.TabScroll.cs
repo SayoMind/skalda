@@ -1,0 +1,157 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+
+namespace Skalda.UI.WinUI;
+
+/// <summary>
+/// Browser-style tab strip scrolling and adaptive compact headers:
+/// hides built-in arrow buttons and scrollbar track completely, scrolls horizontally via vertical/horizontal mouse wheel
+/// or trackpad gesture, and hides tab titles smoothly when narrowed down to the 68 DIP emoji + × minimum.
+/// </summary>
+public sealed partial class MainWindow
+{
+    private ScrollViewer? _tabScroller;
+    private ScrollContentPresenter? _tabScrollContent;
+    private const double MinTabWidth = 68;
+    private const double ComfortableMinTabWidth = 104;
+    private const double MaxTabWidth = 210;
+    private const double CompactTabTitleCutoff = 96;
+    private bool _isTabStripCompact;
+
+    /// <summary>Hooks the tab list's ScrollViewer for seamless wheel scrolling and compact width adaptation.</summary>
+    private void SetUpTabScroll()
+    {
+        if (_tabScroller is not null) return;
+        _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
+        if (_tabList is null) return;
+        _tabScroller = Descendants(_tabList).OfType<ScrollViewer>().FirstOrDefault();
+        if (_tabScroller is null) return;
+
+        _tabScroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        _tabScrollContent = Descendants(_tabScroller).OfType<ScrollContentPresenter>().FirstOrDefault();
+
+        foreach (var b in Descendants(_tabScroller).OfType<RepeatButton>()
+            .Where(b => b.Name is "ScrollDecreaseButton" or "ScrollIncreaseButton")
+            .ToList())
+        {
+            HideTemplateScrollElement(b);
+            b.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollElement(b));
+        }
+        foreach (var c in Descendants(_tabScroller).OfType<Border>()
+            .Where(b => b.Name is "ScrollDecreaseButtonContainer" or "ScrollIncreaseButtonContainer")
+            .ToList())
+        {
+            c.Width = 0;
+            c.MaxWidth = 0;
+            c.Padding = new Thickness(0);
+            c.Margin = new Thickness(0);
+            c.IsHitTestVisible = false;
+            HideTemplateScrollElement(c);
+            c.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollElement(c));
+        }
+
+        var wheelHandler = new PointerEventHandler(TabStrip_PointerWheelChanged);
+        _tabList.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
+        _tabScroller.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
+
+        PageTabs.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
+        TabStripActions.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
+        TitleRightPlate.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
+        _tabScroller.SizeChanged += (_, _) => { UpdateAllTabCompactHeaders(); QueueEnsureActiveTabInView(); };
+        if (_tabScrollContent is not null)
+            _tabScrollContent.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
+        if (Descendants(_tabScroller).OfType<ItemsPresenter>().FirstOrDefault() is { } presenter)
+            presenter.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
+        _tabList.SizeChanged += (_, _) => { UpdateTabAdaptiveBounds(); QueueTabGeometry(); QueueEnsureActiveTabInView(); };
+        ViewModel.Tabs.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateTabAdaptiveBounds);
+        UpdateTabAdaptiveBounds();
+    }
+
+    private static void HideTemplateScrollElement(FrameworkElement e)
+    {
+        if (e.Visibility != Visibility.Collapsed) e.Visibility = Visibility.Collapsed;
+    }
+
+    private void TabStrip_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        if (_tabScroller is null || _tabScroller.ScrollableWidth <= 0.5) return;
+        var props = e.GetCurrentPoint(_tabScroller).Properties;
+        var delta = props.MouseWheelDelta;
+        if (delta == 0) return;
+        var step = (props.IsHorizontalMouseWheel ? delta : -delta) * 0.75;
+        var target = Math.Clamp(_tabScroller.HorizontalOffset + step, 0, _tabScroller.ScrollableWidth);
+        _tabScroller.ChangeView(target, null, null, disableAnimation: !Services.AnimationConfigService.IsEnabled);
+        e.Handled = true;
+    }
+
+    internal void UpdateTabAdaptiveBounds()
+    {
+        var count = ViewModel.Tabs.Count;
+        var stripWidth = PageTabs.ActualWidth;
+        var targetMax = MaxTabWidth;
+        if (count > 0 && stripWidth > 0)
+        {
+            var reserved = Math.Max(260, TabStripActions.ActualWidth + TitleRightPlate.ActualWidth + 48);
+            var available = Math.Max(MinTabWidth, stripWidth - reserved);
+            targetMax = Math.Clamp(Math.Floor(available / count), MinTabWidth, MaxTabWidth);
+        }
+        _isTabStripCompact = targetMax < CompactTabTitleCutoff;
+        var targetMin = _isTabStripCompact ? MinTabWidth : Math.Min(targetMax, ComfortableMinTabWidth);
+
+        foreach (var item in _tabItems.Keys)
+        {
+            if (Math.Abs(item.MinWidth - targetMin) > 0.5)
+                item.MinWidth = targetMin;
+            if (Math.Abs(item.MaxWidth - targetMax) > 0.5)
+                item.MaxWidth = targetMax;
+            UpdateCompactTabHeader(item);
+        }
+        QueueEnsureActiveTabInView();
+    }
+
+    internal void QueueEnsureActiveTabInView()
+    {
+        if (_tabScroller is null || _windowClosed) return;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_windowClosed || _tabScroller is null || ViewModel.SelectedTab is not { } active
+                || PageTabs.ContainerFromItem(active) is not TabViewItem item || item.ActualWidth <= 0 || _tabScroller.ViewportWidth <= 0)
+                return;
+            try
+            {
+                UIElement viewport = _tabScrollContent ?? (UIElement)_tabScroller;
+                var viewportWidth = _tabScrollContent is { ActualWidth: > 0 } scp ? scp.ActualWidth : _tabScroller.ViewportWidth;
+                var r = item.TransformToVisual(viewport).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
+                var offset = _tabScroller.HorizontalOffset;
+                if (r.Right > viewportWidth - 0.5)
+                    offset = Math.Min(_tabScroller.ScrollableWidth, offset + (r.Right - viewportWidth) + 2);
+                else if (r.Left < 0.5)
+                    offset = Math.Max(0, offset + r.Left - 2);
+                if (Math.Abs(offset - _tabScroller.HorizontalOffset) > 0.5)
+                    _tabScroller.ChangeView(offset, null, null, disableAnimation: !Services.AnimationConfigService.IsEnabled);
+            }
+            catch (ArgumentException) { }
+        });
+    }
+
+    internal void UpdateAllTabCompactHeaders()
+    {
+        foreach (var item in _tabItems.Keys)
+            UpdateCompactTabHeader(item);
+    }
+
+    internal void UpdateCompactTabHeader(TabViewItem item)
+    {
+        var target = _isTabStripCompact ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var tb in Descendants(item).OfType<TextBlock>())
+        {
+            if (tb.Name == "TabTitleText" && tb.Visibility != target)
+                tb.Visibility = target;
+        }
+    }
+
+    /// <summary>For UI tests: whether the tab strip has horizontal scrollable overflow.</summary>
+    internal bool TabStripOverflows => _tabScroller is { ScrollableWidth: > 0.5 };
+}

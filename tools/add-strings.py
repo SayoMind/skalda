@@ -13,7 +13,7 @@ ORDER = ['en-US', 'ru-RU', 'zh-CN', 'es-ES', 'de-DE', 'fr-FR', 'ja-JP', 'ko-KR',
 TEN = ORDER[2:]
 
 spec = json.load(open(sys.argv[1], encoding='utf-8'))
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Kerno.Core', 'Localization', 'Strings')
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Skalda.Core', 'Localization', 'Strings')
 count = 0
 for name in sorted(os.listdir(root)):
     if not name.endswith('.json'):

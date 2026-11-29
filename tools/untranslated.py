@@ -1,13 +1,13 @@
 # Lists strings that a non-English dictionary still has in English (the same text as en-US).
 # Usage: python tools/untranslated.py [lang]        prints counts, or the keys and texts of one language
 #        python tools/untranslated.py --export DIR   writes DIR/<lang>.json with {key: english} to translate
-# Short international terms (Kerno, OK, PIN, SQLite, URL…) and texts without letters are not counted;
+# Short international terms (Skalda, OK, PIN, SQLite, URL…) and texts without letters are not counted;
 # the same rule is applied by LocalizationCompletenessTests.
 import json, os, re, sys
 
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Kerno.Core', 'Localization', 'Strings')
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'Skalda.Core', 'Localization', 'Strings')
 ALLOWED = {
-    'kerno', 'ok', 'sqlite', 'sid', 'pin', 'email', 'e-mail', 'url', 'windows', 'upn', 'fts5', 'html', 'markdown', 'notion',
+    'skalda', 'ok', 'sqlite', 'sid', 'pin', 'email', 'e-mail', 'url', 'windows', 'upn', 'fts5', 'html', 'markdown', 'notion',
     'csv', 'json', 'pdf', 'zip', 'mica', 'mica alt', 'acrylic', 'ldap', 'kerberos', 'ntlm', 'dpapi', 'ed25519', 'samba',
     'active directory', 'oklch', 'tex', 'id', 'api', 'ai', 'lan', 'utc', 'wal', 'gif', 'png', 'jpg', 'webp', 'telegram',
 }

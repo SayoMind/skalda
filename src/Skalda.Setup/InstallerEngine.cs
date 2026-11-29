@@ -1,0 +1,253 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Reflection;
+using System.Security.Cryptography;
+using Microsoft.Win32;
+
+namespace Skalda.Setup;
+
+/// <summary>Everything a run of the installer needs. The folders and the registry key can be redirected (tests do).</summary>
+internal sealed record InstallOptions
+{
+    public string InstallDir { get; init; } = DefaultInstallDir;
+    public bool DesktopShortcut { get; init; } = true;
+    public bool StartMenuShortcut { get; init; } = true;
+    public bool Launch { get; init; } = true;
+    /// <summary>An https URL, or the path of a local Skalda-win-x64.zip.</summary>
+    public string PayloadSource { get; init; } = "";
+    /// <summary>Expected SHA-256 (hex) of the payload. Empty = not checked (only allowed for local files).</summary>
+    public string Sha256 { get; init; } = "";
+    public string Version { get; init; } = "0.0.0";
+    public string? DesktopDir { get; init; }
+    public string? StartMenuDir { get; init; }
+    public string UninstallKey { get; init; } = DefaultUninstallKey;
+    /// <summary>The file copied into the install folder as the uninstaller (default: this exe).</summary>
+    public string? SetupExePath { get; init; } = Environment.ProcessPath;
+
+    public const string DefaultUninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Skalda";
+    public static string DefaultInstallDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Skalda");
+}
+
+/// <summary>A failure with a message the person can act on. <see cref="Key"/> picks the translated text.</summary>
+internal sealed class InstallException(string key, string detail = "", Exception? inner = null) : Exception(key + (detail.Length > 0 ? ": " + detail : ""), inner)
+{
+    public string Key { get; } = key;
+    public string Detail { get; } = detail;
+}
+
+internal sealed record Progress(double Fraction, string Phase);
+
+/// <summary>Download, verify, unpack, shortcuts and "Apps &amp; features" entry; and the reverse.</summary>
+internal sealed class InstallerEngine(HttpClient? http = null)
+{
+    public const string AppExe = "Skalda.exe", UninstallerName = "Skalda.Setup.exe";
+    private readonly HttpClient _http = http ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+
+    public async Task InstallAsync(InstallOptions o, IProgress<Progress>? progress = null, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(o.PayloadSource)) throw new InstallException("noPayload");
+        var dir = Path.GetFullPath(o.InstallDir);
+        if (IsDangerous(dir)) throw new InstallException("badFolder", dir);
+
+        var work = Path.Combine(Path.GetTempPath(), "SkaldaSetup", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        var staging = dir.TrimEnd('\\', '/') + ".setup-new";
+        var backup = dir.TrimEnd('\\', '/') + ".setup-old";
+        try
+        {
+            // 1. get the zip
+            var zip = Path.Combine(work, "payload.zip");
+            if (Uri.TryCreate(o.PayloadSource, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            {
+                if (uri.Scheme != Uri.UriSchemeHttps && !uri.IsLoopback) throw new InstallException("insecure", o.PayloadSource);
+                await DownloadAsync(uri, zip, progress, ct);
+            }
+            else
+            {
+                if (!File.Exists(o.PayloadSource)) throw new InstallException("noFile", o.PayloadSource);
+                File.Copy(o.PayloadSource, zip);
+                progress?.Report(new Progress(0.7, "downloading"));
+            }
+
+            // 2. verify
+            progress?.Report(new Progress(0.7, "verifying"));
+            if (!string.IsNullOrWhiteSpace(o.Sha256))
+            {
+                var actual = await HashAsync(zip, ct);
+                if (!actual.Equals(o.Sha256.Trim(), StringComparison.OrdinalIgnoreCase)) throw new InstallException("hash", $"expected {o.Sha256.Trim()}, got {actual}");
+            }
+
+            // 3. unpack next to the target, then swap, so a failed install never leaves half an app behind
+            progress?.Report(new Progress(0.75, "extracting"));
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            Extract(zip, staging, progress, ct);
+            if (!File.Exists(Path.Combine(staging, AppExe))) throw new InstallException("badPayload", AppExe + " is missing");
+
+            progress?.Report(new Progress(0.95, "finishing"));
+            if (Directory.Exists(backup)) Directory.Delete(backup, true);
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Move(dir, backup);
+            }
+            catch (IOException ex) { throw new InstallException("running", dir, ex); }
+            catch (UnauthorizedAccessException ex) { throw new InstallException("running", dir, ex); }
+            try { Directory.Move(staging, dir); }
+            catch
+            {
+                if (Directory.Exists(backup) && !Directory.Exists(dir)) Directory.Move(backup, dir); // put the old version back
+                throw;
+            }
+            if (Directory.Exists(backup)) TryDelete(backup);
+
+            // 4. the uninstaller, shortcuts, registry
+            if (o.SetupExePath is { } self && File.Exists(self))
+                File.Copy(self, Path.Combine(dir, UninstallerName), overwrite: true);
+            var exe = Path.Combine(dir, AppExe);
+            if (o.DesktopShortcut) ShellLink.Create(Path.Combine(DesktopDir(o), "Skalda.lnk"), exe, dir);
+            if (o.StartMenuShortcut) ShellLink.Create(Path.Combine(StartMenuDir(o), "Skalda.lnk"), exe, dir);
+            WriteUninstallEntry(o, dir);
+            progress?.Report(new Progress(1, "done"));
+
+            if (o.Launch) Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = true });
+        }
+        finally
+        {
+            TryDelete(work);
+            if (Directory.Exists(staging)) TryDelete(staging);
+        }
+    }
+
+    /// <summary>Removes the program, shortcuts and the registry entry. Notes and vaults are the person's data and stay.</summary>
+    public void Uninstall(InstallOptions o)
+    {
+        string? dir = null;
+        using (var key = Registry.CurrentUser.OpenSubKey(o.UninstallKey)) dir = key?.GetValue("InstallLocation") as string;
+        dir ??= o.InstallDir;
+        dir = Path.GetFullPath(dir);
+        if (IsDangerous(dir)) throw new InstallException("badFolder", dir);
+
+        TryDeleteFile(Path.Combine(DesktopDir(o), "Skalda.lnk"));
+        TryDeleteFile(Path.Combine(StartMenuDir(o), "Skalda.lnk"));
+        Registry.CurrentUser.DeleteSubKeyTree(o.UninstallKey, throwOnMissingSubKey: false);
+        if (!Directory.Exists(dir)) return;
+        TryDelete(dir);
+        if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
+        {
+            // this very exe is inside the folder: let a hidden shell remove it a moment after we exit
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 3 /nobreak >nul & rmdir /s /q \"{dir}\"") { CreateNoWindow = true, UseShellExecute = false });
+        }
+    }
+
+    // ------------------------------------------------------------------ pieces
+
+    private async Task DownloadAsync(Uri uri, string target, IProgress<Progress>? progress, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!response.IsSuccessStatusCode) throw new InstallException("http", $"{(int)response.StatusCode} {response.ReasonPhrase} — {uri}");
+            var total = response.Content.Headers.ContentLength ?? 0;
+            await using var input = await response.Content.ReadAsStreamAsync(ct);
+            await using var output = File.Create(target);
+            var buffer = new byte[256 * 1024];
+            long read = 0;
+            int n;
+            var lastReport = Stopwatch.StartNew();
+            while ((n = await input.ReadAsync(buffer, ct)) > 0)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, n), ct);
+                read += n;
+                if (lastReport.ElapsedMilliseconds > 100)
+                {
+                    lastReport.Restart();
+                    progress?.Report(new Progress(total > 0 ? 0.7 * read / total : 0.35, $"downloading|{read}|{total}"));
+                }
+            }
+        }
+        catch (HttpRequestException ex) { throw new InstallException("network", ex.Message, ex); }
+    }
+
+    internal static async Task<string> HashAsync(string path, CancellationToken ct)
+    {
+        await using var s = File.OpenRead(path);
+        return Convert.ToHexString(await SHA256.HashDataAsync(s, ct));
+    }
+
+    /// <summary>Unpacks without trusting entry names: nothing may land outside <paramref name="target"/>.</summary>
+    internal static void Extract(string zipPath, string target, IProgress<Progress>? progress, CancellationToken ct)
+    {
+        Directory.CreateDirectory(target);
+        var root = Path.GetFullPath(target).TrimEnd('\\') + Path.DirectorySeparatorChar;
+        using var zip = ZipFile.OpenRead(zipPath);
+        var done = 0;
+        foreach (var entry in zip.Entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            var dest = Path.GetFullPath(Path.Combine(target, entry.FullName));
+            if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InstallException("badPayload", "unsafe path " + entry.FullName);
+            if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(dest); continue; }
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            entry.ExtractToFile(dest, overwrite: true);
+            if (++done % 25 == 0) progress?.Report(new Progress(0.75 + 0.2 * done / Math.Max(1, zip.Entries.Count), "extracting"));
+        }
+    }
+
+    private static void WriteUninstallEntry(InstallOptions o, string dir)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(o.UninstallKey);
+        var exe = Path.Combine(dir, AppExe);
+        key.SetValue("DisplayName", "Skalda");
+        key.SetValue("DisplayVersion", o.Version);
+        key.SetValue("Publisher", "Skalda");
+        key.SetValue("InstallLocation", dir);
+        key.SetValue("DisplayIcon", exe);
+        key.SetValue("UninstallString", $"\"{Path.Combine(dir, UninstallerName)}\" --uninstall");
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        key.SetValue("EstimatedSize", (int)(DirSize(dir) / 1024), RegistryValueKind.DWord);
+    }
+
+    private static string DesktopDir(InstallOptions o) => o.DesktopDir ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+    private static string StartMenuDir(InstallOptions o) => o.StartMenuDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs));
+
+    /// <summary>Refuses roots, drive letters, the user profile itself and the system folders.</summary>
+    internal static bool IsDangerous(string dir)
+    {
+        var full = Path.GetFullPath(dir).TrimEnd('\\', '/');
+        if (full.Length <= 3) return true; // "C:" / "C:\"
+        var guarded = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        };
+        return guarded.Any(g => g.Length > 0 && string.Equals(Path.GetFullPath(g).TrimEnd('\\', '/'), full, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static long DirSize(string dir) =>
+        Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+
+    private static void TryDelete(string dir)
+    {
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try { File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The build-time settings baked in by the release script.</summary>
+    public static (string Url, string Sha256, string Version) Baked()
+    {
+        var asm = typeof(InstallerEngine).Assembly;
+        string Meta(string key) => asm.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == key)?.Value ?? "";
+        var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
+        return (Meta("PayloadUrl"), Meta("PayloadSha256"), info.Split('+')[0]);
+    }
+}

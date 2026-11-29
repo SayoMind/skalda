@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Skalda.Setup: a small web bootstrapper. It downloads Skalda-win-x64.zip from the GitHub release (checking its SHA-256),
+    unpacks it into the chosen folder, adds shortcuts and an "Apps & features" entry. Per-user: no administrator rights.
+
+    The release script passes PayloadUrl / PayloadSha256 / SkaldaVersion:
+      dotnet publish src/Skalda.Setup -c Release -p:PayloadUrl=... -p:PayloadSha256=...
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Skalda.Setup</AssemblyName>
+    <RootNamespace>Skalda.Setup</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\Skalda.UI.WinUI\Assets\Skalda.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ForceDesignerDpiUnaware>true</ForceDesignerDpiUnaware>
+    <PayloadUrl Condition="'$(PayloadUrl)' == ''"></PayloadUrl>
+    <PayloadSha256 Condition="'$(PayloadSha256)' == ''"></PayloadSha256>
+  </PropertyGroup>
+
+  <!-- On publish only: one self-contained exe, compressed. The .NET runtime is inside, so it runs on a clean Windows.
+       (A normal build stays framework-dependent so the tests can run the exe.) -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(_IsPublishing)' == 'true'">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>PayloadUrl</_Parameter1>
+      <_Parameter2>$(PayloadUrl)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>PayloadSha256</_Parameter1>
+      <_Parameter2>$(PayloadSha256)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="skalda-icon-64.png" LogicalName="Skalda.Setup.skalda-icon-64.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Skalda.Setup.Tests" />
+  </ItemGroup>
+
+</Project>
