@@ -17,6 +17,7 @@ public sealed class P2PCoordinator : IAsyncDisposable
     ];
 
     private readonly ConcurrentDictionary<string, SharePolicy> _sharedSections = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SectionTreeSyncPayload> _remoteSections = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ActiveSessionEntry> _sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingRequestEntry> _pendingRequests = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PeerPresenceState> _presenceByPeer = new(StringComparer.Ordinal);
@@ -44,6 +45,8 @@ public sealed class P2PCoordinator : IAsyncDisposable
 
     public CrdtDocumentEngine Crdt { get; }
     public P2PChunkSyncService? ChunkSync { get; set; }
+    public Func<string, IReadOnlyList<RemotePageNode>>? LocalSectionTreeProvider { get; set; }
+    public Func<string, bool, SectionForkResponsePayload>? LocalSectionForkProvider { get; set; }
 
     public bool IsRunning => _host is not null;
     public int BoundPort => _host?.BoundPort ?? 0;
@@ -54,6 +57,8 @@ public sealed class P2PCoordinator : IAsyncDisposable
     public event Action<IReadOnlyList<DiscoveredPeer>>? DiscoveredPeersChanged;
     public event Action<IReadOnlyList<PeerPresenceState>>? PresenceChanged;
     public event Action<CrdtOperation>? RemoteOperationApplied;
+    public event Action<SectionTreeSyncPayload>? SectionTreeReceived;
+    public event Action<string>? SectionDisconnected;
     public event Action<string, string>? KickedFromHost;
 
     public P2PCoordinator(string localPeerId)
@@ -72,6 +77,10 @@ public sealed class P2PCoordinator : IAsyncDisposable
     {
         _author = author;
         _authorGroups = groups ?? [];
+        if (IsAnonymousAuthor(_author) && _host is not null)
+        {
+            _ = StopHostAsync();
+        }
         StateChanged?.Invoke();
     }
 
@@ -350,6 +359,24 @@ public sealed class P2PCoordinator : IAsyncDisposable
                     PresenceChanged?.Invoke(_presenceByPeer.Values.ToList());
                     break;
                 }
+                case P2PMessageType.SectionTreeSync:
+                {
+                    var tree = msg.Deserialize<SectionTreeSyncPayload>();
+                    if (tree is null) return;
+                    _remoteSections[tree.SectionPageId] = tree;
+                    SectionTreeReceived?.Invoke(tree);
+                    StateChanged?.Invoke();
+                    break;
+                }
+                case P2PMessageType.SectionForkRequest when LocalSectionForkProvider is not null:
+                {
+                    if (!_sessions.TryGetValue(conn.ConnectionId, out var session)) return;
+                    var req = msg.Deserialize<SectionForkRequestPayload>();
+                    if (req is null) return;
+                    var resp = LocalSectionForkProvider(req.PageId, req.IncludeSubpages);
+                    await conn.SendAsync(P2PMessage.Create(P2PMessageType.SectionForkResponse, resp, msg.CorrelationId)).ConfigureAwait(false);
+                    break;
+                }
                 case P2PMessageType.ChunkManifestRequest when ChunkSync is not null:
                 {
                     var req = msg.Deserialize<ChunkManifestRequestPayload>();
@@ -468,6 +495,22 @@ public sealed class P2PCoordinator : IAsyncDisposable
             new AccessDecisionPayload(sectionPageId, true, access, null),
             correlationId)).ConfigureAwait(false);
 
+        // Send section tree metadata for guest sidebar ("Shared over network")
+        if (LocalSectionTreeProvider is not null && _sharedSections.TryGetValue(sectionPageId, out var policy))
+        {
+            var nodes = LocalSectionTreeProvider(sectionPageId);
+            await conn.SendAsync(P2PMessage.Create(
+                P2PMessageType.SectionTreeSync,
+                new SectionTreeSyncPayload(
+                    sectionPageId,
+                    policy.SectionTitle,
+                    _author.Id,
+                    _author.Name,
+                    Environment.MachineName,
+                    access,
+                    nodes))).ConfigureAwait(false);
+        }
+
         // Send initial CRDT log snapshot for this section
         var ops = Crdt.OperationLog.Where(o => o.SectionPageId == sectionPageId).ToList();
         if (ops.Count > 0)
@@ -477,6 +520,107 @@ public sealed class P2PCoordinator : IAsyncDisposable
                 new CrdtOperationsPayload(sectionPageId, ops))).ConfigureAwait(false);
         }
 
+        StateChanged?.Invoke();
+    }
+
+    public bool IsSectionSharedOrRemote(string pageId, out string sectionPageId)
+    {
+        if (_sharedSections.ContainsKey(pageId))
+        {
+            sectionPageId = pageId;
+            return true;
+        }
+        foreach (var (secId, tree) in _remoteSections)
+        {
+            if (secId == pageId || tree.Pages.Any(p => p.PageId == pageId))
+            {
+                sectionPageId = secId;
+                return true;
+            }
+        }
+        foreach (var (secId, _) in _sharedSections)
+        {
+            if (LocalSectionTreeProvider?.Invoke(secId).Any(p => p.PageId == pageId) == true)
+            {
+                sectionPageId = secId;
+                return true;
+            }
+        }
+        sectionPageId = "";
+        return false;
+    }
+
+    public IReadOnlyList<SectionTreeSyncPayload> GetRemoteSections() => _remoteSections.Values.ToList();
+
+    public void SyncTextDelta(string sectionPageId, string pageId, string blockId, string oldText, string newText)
+    {
+        if (IsAnonymousAuthor(_author) || string.Equals(oldText, newText, StringComparison.Ordinal)) return;
+
+        var prefix = 0;
+        var minLen = Math.Min(oldText.Length, newText.Length);
+        while (prefix < minLen && oldText[prefix] == newText[prefix]) prefix++;
+
+        var oldEnd = oldText.Length;
+        var newEnd = newText.Length;
+        while (oldEnd > prefix && newEnd > prefix && oldText[oldEnd - 1] == newText[newEnd - 1])
+        {
+            oldEnd--;
+            newEnd--;
+        }
+
+        var delCount = oldEnd - prefix;
+        if (delCount > 0)
+            Crdt.CreateTextDelete(sectionPageId, pageId, blockId, prefix, delCount, _author.Id, _author.Name, _author.DomainAccount, _author.PublicKey);
+
+        var insText = newText[prefix..newEnd];
+        if (!string.IsNullOrEmpty(insText))
+            Crdt.CreateTextInsert(sectionPageId, pageId, blockId, prefix, insText, _author.Id, _author.Name, _author.DomainAccount, _author.PublicKey);
+    }
+
+    public async Task<SectionForkResponsePayload?> RequestSectionForkAsync(string sectionPageId, string pageId, bool includeSubpages, CancellationToken ct = default)
+    {
+        var entry = _sessions.Values.FirstOrDefault(s => !s.Info.IsIncoming && s.SectionPageId == sectionPageId && s.Connection.IsOpen);
+        if (entry is null) return null;
+        var resp = await entry.Connection.RequestAsync(
+            P2PMessage.Create(P2PMessageType.SectionForkRequest, new SectionForkRequestPayload(pageId, includeSubpages)),
+            TimeSpan.FromSeconds(30),
+            ct).ConfigureAwait(false);
+        return resp.Deserialize<SectionForkResponsePayload>();
+    }
+
+    public async Task<bool> DownloadAssetFromSectionAsync(string sectionPageId, string assetHash, CancellationToken ct = default)
+    {
+        if (ChunkSync is null) return false;
+        var entry = _sessions.Values.FirstOrDefault(s => !s.Info.IsIncoming && s.SectionPageId == sectionPageId && s.Connection.IsOpen);
+        if (entry is null) return false;
+        var asset = await ChunkSync.SyncAssetAsync(
+            assetHash,
+            async (req, token) =>
+            {
+                var resp = await entry.Connection.RequestAsync(P2PMessage.Create(P2PMessageType.ChunkManifestRequest, req), TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
+                return resp.Deserialize<ChunkManifestResponsePayload>() ?? new ChunkManifestResponsePayload(req.AssetHash, false, null, null, null, null);
+            },
+            async (req, token) =>
+            {
+                var resp = await entry.Connection.RequestAsync(P2PMessage.Create(P2PMessageType.ChunkDataRequest, req), TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
+                return resp.Deserialize<ChunkDataResponsePayload>() ?? new ChunkDataResponsePayload(req.AssetHash, req.ChunkIndex, false, null, null);
+            },
+            ct).ConfigureAwait(false);
+        return asset is not null;
+    }
+
+    public async Task DisconnectFromSectionAsync(string sectionPageId)
+    {
+        _remoteSections.TryRemove(sectionPageId, out _);
+        foreach (var (sid, entry) in _sessions.ToList())
+        {
+            if (!entry.Info.IsIncoming && entry.SectionPageId == sectionPageId)
+            {
+                _sessions.TryRemove(sid, out _);
+                await entry.Connection.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        SectionDisconnected?.Invoke(sectionPageId);
         StateChanged?.Invoke();
     }
 

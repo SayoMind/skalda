@@ -160,6 +160,12 @@ public sealed partial class PageEditorView : UserControl
     /// Makes sure the top-level block holding <paramref name="blockId"/> has a view (blocks far from the viewport
     /// are virtualized away) and scrolls it into view, so a caret can be placed in it.
     /// </summary>
+    internal BlockView? FindBlock(string blockId)
+    {
+        Realize(blockId);
+        return FindInTree(BlocksList, blockId);
+    }
+
     private void Realize(string blockId)
     {
         if (Editor is null) return;

@@ -55,6 +55,7 @@ public sealed partial class PageTabViewModel : ObservableObject
         ];
         Editor.PendingChanged += (_, _) => _main.AutoSave.MarkDirty();
         Editor.FocusedBlockChanged += (_, id) => ReportFocus(id);
+        SyncRemoteStatus();
     }
 
     private readonly IDisposable[] _saveSources;
@@ -158,6 +159,51 @@ public sealed partial class PageTabViewModel : ObservableObject
     public bool IsCommentsOpen => SidePanel == SidePanelKind.Comments;
     public bool IsHistoryOpen => SidePanel == SidePanelKind.History;
     public bool IsSidePanelOpen => SidePanel != SidePanelKind.None;
+
+    [ObservableProperty] public partial bool IsRemote { get; set; }
+    [ObservableProperty] public partial string RemoteSectionId { get; set; } = "";
+    [ObservableProperty] public partial string RemoteHostDisplay { get; set; } = "";
+    [ObservableProperty] public partial string RemoteAccessLabel { get; set; } = "";
+    [ObservableProperty] public partial bool IsRemoteReadOnly { get; set; }
+    [ObservableProperty] public partial string RemoteBannerText { get; set; } = "";
+
+    public void SyncRemoteStatus()
+    {
+        var info = _main.P2P?.GetRemoteInfoForPage(PageId);
+        if (info is { IsRemote: true } r)
+        {
+            IsRemote = true;
+            RemoteSectionId = r.SectionId;
+            RemoteHostDisplay = r.HostDisplay;
+            IsRemoteReadOnly = r.AccessLevel == Skalda.Core.P2P.ShareAccessLevel.ReadOnly;
+            RemoteAccessLabel = IsRemoteReadOnly ? L.T("p2p.access.readOnly") : L.T("p2p.access.edit");
+            RemoteBannerText = L.T("p2p.remoteBanner", r.HostDisplay);
+            if (Editor is not null) Editor.IsReadOnly = Locked || IsRemoteReadOnly;
+            if (Database is not null) Database.IsReadOnly = Locked || IsRemoteReadOnly;
+        }
+        else
+        {
+            IsRemote = false;
+            RemoteSectionId = "";
+            RemoteHostDisplay = "";
+            IsRemoteReadOnly = false;
+            RemoteAccessLabel = "";
+            RemoteBannerText = "";
+        }
+    }
+
+    [RelayCommand]
+    private void SaveRemoteCopy()
+    {
+        if (IsRemote) _main.P2P.RequestSaveRemoteCopy(RemoteSectionId, PageId);
+    }
+
+    [RelayCommand]
+    private async Task DisconnectRemoteAsync()
+    {
+        if (IsRemote)
+            await _main.P2P.Coordinator.DisconnectFromSectionAsync(RemoteSectionId).ConfigureAwait(false);
+    }
 
     [RelayCommand]
     private void ToggleComments()
@@ -274,12 +320,13 @@ public sealed partial class PageTabViewModel : ObservableObject
             Editor.HeadingSpacingMode = m.HeadingSpacing;
             RefreshBacklinks();
 
-            Editor.IsReadOnly = Locked;
+            SyncRemoteStatus();
+            Editor.IsReadOnly = Locked || IsRemoteReadOnly;
             if (IsDatabase)
             {
                 if (Database is null) Database = new Databases.DatabaseViewModel(_main, PageId); // queries once
                 else if (Database.IsAffectedBy(_main.CurrentChange)) Database.Refresh();
-                Database.IsReadOnly = Locked;
+                Database.IsReadOnly = Locked || IsRemoteReadOnly;
                 Placeholder = "";
             }
             else

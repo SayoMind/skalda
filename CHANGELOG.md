@@ -5,6 +5,21 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 Skalda is developed with AI assistance. It is public alpha software: keep regular backups of your notes.
 
+## [0.2.1-alpha.1] - 2026-11-29
+
+*Public Alpha — Developed with AI assistance.*
+
+### Fixed
+- **P2P Profile Authorization:** `IdentityViewModel.Reload()` and `MainViewModel.SyncP2PAuthor()` now push the active `AuthorInfo` (including Ed25519 keys for any local or domain profile) immediately into `P2PCoordinator` without requiring an app restart, and `ShareDialog` automatically unlocks/reopens after signing in from the dialog.
+- **ShareDialog Title:** `MainViewModel.RequestShareSection` now reads `pages.title` via `Workspace.Blocks.GetPageMeta(targetId)?.Title` instead of empty `blocks.content`, displaying the actual page name instead of "Untitled".
+- **Borderless `ContentSheet` & Flush First Tab (`ΔX = 0`):** Removed `SheetRimHost`/`SheetRimPath`/`UpdateSheetRim`, enforced `BorderThickness="0"` and `BorderBrush="Transparent"` across `_sheet`, `ContentSheet`, `SheetSurface`, `CoverArea`, and `PageRoot` (updated `DESIGN_SYSTEM.md`), and aligned `TabViewSelectedItemHeaderMargin` (`-4,0,-1,0`) with the `X=4` clip on `SelectedBackgroundPath` so the leftmost tab sits strictly flush (`<= 0.5 DIP`).
+
+### Added
+- **Wi-Fi / Hotspot / QR / Windows Nearby Share:** Added `P2PNetworkInterfaceHelper` (ranking Wi-Fi, Ethernet, and Mobile Hotspot IPv4 addresses while filtering virtual adapters), clean-room `QrCodeEncoder` + `QrCodeView` (`skalda-p2p://connect?...` URIs), and `WindowsShareService` (`IDataTransferManagerInterop`) for native Windows Share / Nearby Share of `.skalda.zip` packages.
+- **Live Bidirectional CRDT & Google Docs Presence:** Wired `CrdtWorkspaceBridge` (`Workspace ↔ CrdtDocumentEngine ↔ P2PTransport`) without echo loops, plus interactive `PresenceAvatars` (click to scroll to peer's block) and live colored block accent + caret flag in `BlockView`.
+- **Remote Pages & "Save Local Copy":** Added the separate **Shared over network** sidebar section, network indicator on remote tabs, `RemotePageBanner` with strict read-only enforcement, and `SaveRemoteCopyDialog` + `P2PForkService` (lossless page/branch snapshot, SHA-256 chunk download, `skalda://page/<id>` link remapping, autonomous offline copy).
+- **Real Two-Node E2E Suite (`P2PRealNetworkE2ETests`):** Verified local profile P2P auth, real TCP/TLS/WebSocket/Ed25519 handshake, bidirectional CRDT + Presence, `ReadOnly` rejection + `SaveLocalCopy` offline autonomy, and `Kick/Revoke`.
+
 ## [0.2.0-alpha.1] - 2026-11-29
 
 *Public Alpha — Developed with AI assistance.*

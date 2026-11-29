@@ -14,6 +14,11 @@ public static class Bind
 {
     public static Brush ThemeBrush(string key, bool dark) => ThemeResolver.Brush(key, dark);
 
+    public static Brush HexBrush(string? hex) =>
+        Skalda.Core.Theming.Rgb.TryParse(hex, out var rgb)
+            ? new SolidColorBrush(Color.FromArgb(255, rgb.R, rgb.G, rgb.B))
+            : new SolidColorBrush(Colors.Transparent);
+
     public static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Collapsed(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility VisibleIfText(string? value) => string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;

@@ -6,6 +6,7 @@
     xmlns:h="using:Skalda.UI.WinUI.Helpers"
     xmlns:views="using:Skalda.UI.WinUI.Views"
     xmlns:vm="using:Skalda.ViewModels"
+    xmlns:collab="using:Skalda.ViewModels.Collaboration"
     Title="Skalda">
 
     <Window.SystemBackdrop>
@@ -102,6 +103,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <!-- Favorites -->
                 <StackPanel Grid.Row="0" Visibility="{x:Bind h:Bind.Visible(ViewModel.Sidebar.HasFavorites), Mode=OneWay}" Margin="0,0,0,8">
@@ -249,6 +251,55 @@
                         </DataTemplate>
                     </TreeView.ItemTemplate>
                 </TreeView>
+
+                <!-- Shared over network ("Общие по сети"): strictly separated from local Workspace -->
+                <StackPanel x:Name="RemoteSectionsPanel" Grid.Row="3" Spacing="4" Margin="0,8,0,0" MaxHeight="200"
+                            Visibility="{x:Bind h:Bind.Visible(ViewModel.P2P.HasRemoteSections), Mode=OneWay}"
+                            AutomationProperties.AutomationId="RemoteSectionsPanel">
+                    <TextBlock h:Loc.Text="p2p.remoteSectionHeader" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,2" />
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.P2P.RemoteSections, Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="6" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="collab:RemoteSectionViewModel">
+                                <StackPanel Spacing="2">
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="8" Height="8" Fill="{ThemeResource SystemFillColorSuccessBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind HostSummary}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind StatusLabel, Mode=OneWay}" FontSize="11"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <ItemsRepeater ItemsSource="{x:Bind Pages}">
+                                        <ItemsRepeater.ItemTemplate>
+                                            <DataTemplate x:DataType="collab:RemotePageItem">
+                                                <Button Command="{x:Bind OpenCommand}" h:Toolbar.Kind="Subtle" HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Left" Height="32" Padding="6,0">
+                                                    <Button.ContextFlyout>
+                                                        <MenuFlyout>
+                                                            <MenuFlyoutItem h:Loc.Text="p2p.saveLocalCopy" Command="{x:Bind SaveCopyCommand}" />
+                                                        </MenuFlyout>
+                                                    </Button.ContextFlyout>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <TextBlock Text="{x:Bind DisplayIcon}" FontFamily="{StaticResource SkaldaEmojiFont}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsRepeater.ItemTemplate>
+                                    </ItemsRepeater>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
             </Grid>
 
             <!-- Footer: four equal 36×36 buttons — the avatar (account switcher), Templates, Trash, Settings — in one row that starts on
@@ -419,10 +470,13 @@
                                 <Grid VerticalAlignment="Center">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{x:Bind DisplayIcon, Mode=OneWay}" FontSize="14" FontFamily="{StaticResource SkaldaEmojiFont}" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="TabTitleText" Grid.Column="1" Margin="6,0,0,0" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                    <PathIcon Grid.Column="1" h:Icons.Name="network" Width="12" Height="12" Margin="4,0,0,0" VerticalAlignment="Center"
+                                              Visibility="{x:Bind h:Bind.Visible(IsRemote), Mode=OneWay}" />
+                                    <TextBlock x:Name="TabTitleText" Grid.Column="2" Margin="6,0,0,0" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                 </Grid>
                             </TabViewItem.Header>
                         </TabViewItem>
@@ -434,11 +488,6 @@
                   Visibility="{x:Bind h:Bind.Collapsed(ViewModel.HasNoTabs), Mode=OneWay}" />
             <!-- the active tab's paper texture, continuing the page's (placed in code; never takes clicks) -->
             <views:PaperLayer x:Name="TabPaper" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
-            <!-- clean 1 DIP adaptive sheet perimeter contour, leaving the active tab seam 0 px open -->
-            <Canvas x:Name="SheetRimHost" Margin="0,60,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
-                    Visibility="{x:Bind h:Bind.Collapsed(ViewModel.HasNoTabs), Mode=OneWay}">
-                <Path x:Name="SheetRimPath" StrokeThickness="1" IsHitTestVisible="False" />
-            </Canvas>
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
                         Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}">
                 <TextBlock x:Name="NoTabsText" AutomationProperties.AutomationId="NoTabsText" h:Loc.Text="shell.noPage"

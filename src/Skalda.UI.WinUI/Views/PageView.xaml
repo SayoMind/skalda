@@ -6,7 +6,8 @@
     xmlns:h="using:Skalda.UI.WinUI.Helpers"
     xmlns:vm="using:Skalda.ViewModels"
     xmlns:local="using:Skalda.UI.WinUI.Views"
-    xmlns:db="using:Skalda.UI.WinUI.Views.Database">
+    xmlns:db="using:Skalda.UI.WinUI.Views.Database"
+    xmlns:collab="using:Skalda.ViewModels.Collaboration">
 
     <!-- The page is always opaque (the window material and the gradient are chrome only): the theme's page colour or the
          colour chosen for this page, adapted to the theme. The active tab has the same colour. -->
@@ -23,6 +24,7 @@
     <!-- Cover layer: from the very top of the sheet (y = 0, right under the active tab) down behind the top bar and the cover area,
          so the tab, the top bar and the cover read as one surface. -->
     <h:CardGrid x:Name="CoverArea" Grid.RowSpan="2" AutomationProperties.AutomationId="CoverArea" h:Loc.AutomationName="cover.sectionTitle" Height="296" VerticalAlignment="Top"
+          BorderThickness="0" BorderBrush="Transparent"
           Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
         <!-- a Canvas: the picture is larger than the box (it reaches up under the tab and past the sides) and must not be layout-clipped -->
         <Canvas><Image x:Name="CoverImage" Stretch="Fill" ImageOpened="CoverImage_ImageOpened" /></Canvas>
@@ -74,6 +76,25 @@
                             <ItemsRepeater.Layout>
                                 <StackLayout Orientation="Horizontal" Spacing="-6" />
                             </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="collab:PresenceBadgeItem">
+                                    <Button Click="PresenceAvatar_Click" Tag="{x:Bind PeerId}"
+                                            Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" CornerRadius="16"
+                                            Background="Transparent" BorderThickness="0"
+                                            AutomationProperties.Name="{x:Bind DisplayName}">
+                                        <ToolTipService.ToolTip>
+                                            <TextBlock Text="{x:Bind DisplayName}" />
+                                        </ToolTipService.ToolTip>
+                                        <Border Width="26" Height="26" CornerRadius="13"
+                                                Background="{x:Bind h:Bind.HexBrush(BackgroundHex)}"
+                                                BorderThickness="2" BorderBrush="{StaticResource ActivePageSurfaceBrush}">
+                                            <TextBlock Text="{x:Bind Initials}" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{x:Bind h:Bind.HexBrush(ForegroundHex)}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
                     </StackPanel>
                     <Button x:Name="SmbStatusBadge" Grid.Column="1" AutomationProperties.AutomationId="SmbStatusBadge"
@@ -113,9 +134,11 @@
             </Grid>
 
             <!-- The content sheet: above the cover, rounded top corners, the page colour; it slides over the cover as you scroll -->
-            <h:CardGrid x:Name="ContentSheet" Grid.Row="1" AutomationProperties.AutomationId="ContentSheet" h:Loc.AutomationName="shell.pages" SizeChanged="ContentSheet_SizeChanged">
+            <h:CardGrid x:Name="ContentSheet" Grid.Row="1" AutomationProperties.AutomationId="ContentSheet" h:Loc.AutomationName="shell.pages"
+                        BorderThickness="0" BorderBrush="Transparent" SizeChanged="ContentSheet_SizeChanged">
                 <!-- the sheet's surface is its own layer, so the rounded corners never clip the icon that rises onto the cover -->
                 <Border x:Name="SheetSurface" Background="{StaticResource ActivePageSurfaceBrush}"
+                        BorderThickness="0" BorderBrush="Transparent"
                         CornerRadius="{x:Bind h:Bind.SheetCorners(Tab.HasCover), Mode=OneWay}" IsHitTestVisible="False" />
                 <!-- Paper: a faint procedural texture over the content sheet (never over the cover); Settings → Appearance turns it off -->
                 <Grid x:Name="PaperClipHost" IsHitTestVisible="False">
@@ -123,6 +146,35 @@
                 </Grid>
             <StackPanel x:Name="ContentStack" Padding="{x:Bind h:Bind.PagePadding(Tab.Main.Metrics), Mode=OneWay}" HorizontalAlignment="Stretch"
                         MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.Main.Metrics), Mode=OneWay}">
+
+                <!-- Remote shared page banner: host, access badge, Save Copy, Disconnect -->
+                <Border x:Name="RemotePageBanner" AutomationProperties.AutomationId="RemotePageBanner"
+                        Visibility="{x:Bind h:Bind.Visible(Tab.IsRemote), Mode=OneWay}"
+                        CornerRadius="8" Padding="12,8" Margin="0,0,0,12"
+                        Background="{ThemeResource SkaldaPlateFill}" BorderThickness="0">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Tab.RemoteBannerText, Mode=OneWay}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
+                        <Border Grid.Column="2" CornerRadius="4" Padding="8,2" VerticalAlignment="Center"
+                                Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                            <TextBlock Text="{x:Bind Tab.RemoteAccessLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                        </Border>
+                        <Button Grid.Column="3" AutomationProperties.AutomationId="SaveRemoteCopyButton"
+                                h:Loc.Content="p2p.saveLocalCopy" Command="{x:Bind Tab.SaveRemoteCopyCommand, Mode=OneWay}"
+                                h:Toolbar.Kind="Accent" Height="32" />
+                        <Button Grid.Column="4" AutomationProperties.AutomationId="DisconnectRemoteButton"
+                                h:Loc.Content="p2p.disconnect" Command="{x:Bind Tab.DisconnectRemoteCommand, Mode=OneWay}"
+                                h:Toolbar.Kind="Subtle" Height="32" />
+                    </Grid>
+                </Border>
 
                 <!-- Header: icon, "Add icon" / "Add cover" and the title. The add buttons stay hidden until the pointer is over the header
                      (or the keyboard reaches them), then fade in with a small rise. -->

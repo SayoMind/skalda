@@ -13,6 +13,8 @@ namespace Skalda.UI.WinUI.Views;
 /// </summary>
 public sealed class ShareDialog : ContentDialog
 {
+    public bool SignInClicked { get; private set; }
+
     public ShareDialog(P2PViewModel p2p, string sectionPageId, string sectionTitle, XamlRoot xamlRoot, ElementTheme theme)
     {
         XamlRoot = xamlRoot;
@@ -21,6 +23,19 @@ public sealed class ShareDialog : ContentDialog
         CloseButtonText = L.T("common.close");
         DefaultButton = ContentDialogButton.Close;
 
+        BuildContent(p2p, sectionPageId, sectionTitle, theme);
+        System.ComponentModel.PropertyChangedEventHandler onP2PChanged = (_, e) =>
+        {
+            if (e.PropertyName is nameof(P2PViewModel.IsAuthenticated) or nameof(P2PViewModel.IsAnonymousBlocked))
+                DispatcherQueue.TryEnqueue(() => BuildContent(p2p, sectionPageId, sectionTitle, theme));
+        };
+        p2p.PropertyChanged += onP2PChanged;
+        Closed += (_, _) => p2p.PropertyChanged -= onP2PChanged;
+    }
+
+    private void BuildContent(P2PViewModel p2p, string sectionPageId, string sectionTitle, ElementTheme theme)
+    {
+        var dark = theme == ElementTheme.Dark;
         var root = new StackPanel { Spacing = 12, MinWidth = 420 };
 
         if (p2p.IsAnonymousBlocked)
@@ -29,8 +44,8 @@ public sealed class ShareDialog : ContentDialog
             {
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12),
-                Background = Application.Current.Resources["CardBackgroundFillColorDefaultBrush"] as Microsoft.UI.Xaml.Media.Brush,
-                BorderBrush = Application.Current.Resources["CardStrokeColorDefaultBrush"] as Microsoft.UI.Xaml.Media.Brush,
+                Background = ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark),
+                BorderBrush = ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark),
                 BorderThickness = new Thickness(1)
             };
             var stack = new StackPanel { Spacing = 8 };
@@ -39,6 +54,7 @@ public sealed class ShareDialog : ContentDialog
             var signInBtn = new Button { Content = L.T("p2p.signInAction"), Height = 32 };
             signInBtn.Click += (_, _) =>
             {
+                SignInClicked = true;
                 Hide();
                 p2p.OpenAccountSwitcherCommand.Execute(null);
             };
@@ -103,11 +119,12 @@ public sealed class ShareDialog : ContentDialog
 
         var errorText = new TextBlock
         {
-            Foreground = Application.Current.Resources["SystemFillColorCriticalBrush"] as Microsoft.UI.Xaml.Media.Brush,
+            Foreground = ThemeResolver.Brush("SystemFillColorCriticalBrush", dark),
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed
         };
 
+        var actionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var shareBtn = new Button { Content = L.T("p2p.publishSection"), Height = 32 };
         shareBtn.Click += (_, _) =>
         {
@@ -123,15 +140,52 @@ public sealed class ShareDialog : ContentDialog
             }
             errorText.Visibility = Visibility.Collapsed;
             p2p.ShareSection(sectionPageId, sectionTitle, mode, access, domainBox.Text.Trim(), groupBox.Text.Trim());
-            Hide();
+            BuildContent(p2p, sectionPageId, sectionTitle, theme);
         };
+        var nearbyBtn = new Button { Content = L.T("p2p.shareNearby"), Height = 32 };
+        nearbyBtn.Click += (_, _) =>
+        {
+            Hide();
+            p2p.RequestShareNearby(sectionPageId, sectionTitle);
+        };
+        actionsRow.Children.Add(shareBtn);
+        actionsRow.Children.Add(nearbyBtn);
 
         root.Children.Add(modeBox);
         root.Children.Add(accessBox);
         root.Children.Add(domainBox);
         root.Children.Add(groupBox);
         root.Children.Add(errorText);
-        root.Children.Add(shareBtn);
+        root.Children.Add(actionsRow);
+
+        if (p2p.HostRunning)
+        {
+            var qrPayload = p2p.BuildQrPayload(sectionPageId, sectionTitle);
+            var qrCard = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12),
+                Background = ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark),
+                BorderBrush = ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark),
+                BorderThickness = new Thickness(1)
+            };
+            var qrGrid = new Grid { ColumnSpacing = 12 };
+            qrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            qrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var qrVisual = QrCodeView.Create(qrPayload, 132);
+            qrGrid.Children.Add(qrVisual);
+
+            var infoStack = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            infoStack.Children.Add(new TextBlock { Text = L.T("p2p.qrTitle"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            infoStack.Children.Add(new TextBlock { Text = p2p.LocalEndpointsSummary, TextWrapping = TextWrapping.Wrap, Opacity = 0.85, FontSize = 12 });
+            var copyQrBtn = new Button { Content = L.T("p2p.copyQrLink"), Height = 32 };
+            copyQrBtn.Click += (_, _) => p2p.CopyQrLink(qrPayload);
+            infoStack.Children.Add(copyQrBtn);
+            Grid.SetColumn(infoStack, 1);
+            qrGrid.Children.Add(infoStack);
+            qrCard.Child = qrGrid;
+            root.Children.Add(qrCard);
+        }
 
         Content = root;
     }

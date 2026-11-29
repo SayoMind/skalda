@@ -68,8 +68,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Identity = new IdentityViewModel(this, idSvc);
         var p2pCoordinator = new Skalda.Core.P2P.P2PCoordinator(idSvc.Current?.Id ?? Guid.NewGuid().ToString("N"))
         {
-            ChunkSync = new Skalda.Core.P2P.P2PChunkSyncService(workspace.Assets, workspace.Vault.AssetsDir)
+            ChunkSync = new Skalda.Core.P2P.P2PChunkSyncService(workspace.Assets, workspace.Vault.AssetsDir),
+            LocalSectionTreeProvider = secId => Skalda.Core.P2P.P2PForkService.BuildSectionTree(workspace, secId),
+            LocalSectionForkProvider = (pageId, includeSub) => Skalda.Core.P2P.P2PForkService.BuildForkResponse(workspace, pageId, includeSub)
         };
+        _crdtBridge = new Skalda.Core.P2P.CrdtWorkspaceBridge(workspace, p2pCoordinator);
         P2P = new Collaboration.P2PViewModel(
             p2pCoordinator,
             firewall,
@@ -117,6 +120,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public Workspace Workspace { get; }
     /// <summary>Writes every edit without a Save button (see <see cref="Skalda.Core.Saving.AutoSaveCoordinator"/>).</summary>
     public Skalda.Core.Saving.AutoSaveCoordinator AutoSave { get; }
+    private readonly Skalda.Core.P2P.CrdtWorkspaceBridge _crdtBridge;
     public Editor Editor { get; }
     public IDialogService Dialogs { get; }
     /// <summary>Who is signed in (local profile or domain user); stamps comments and the revision log.</summary>
@@ -130,8 +134,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var targetId = pageId ?? SelectedTab?.PageId;
         if (string.IsNullOrEmpty(targetId)) return;
-        var title = Workspace.Blocks.Get(targetId)?.Content.PlainText;
+        var metaTitle = Workspace.Blocks.GetPageMeta(targetId)?.Title;
+        var title = !string.IsNullOrWhiteSpace(metaTitle)
+            ? metaTitle
+            : Tabs.FirstOrDefault(t => t.PageId == targetId)?.Title;
         ShareDialogRequested?.Invoke(targetId, string.IsNullOrWhiteSpace(title) ? L.T("common.untitled") : title);
+    }
+
+    internal void SyncP2PAuthor()
+    {
+        if (P2P is null) return;
+        P2P.SetAuthor(Workspace.Author, Identity?.Service.Current?.Groups);
+        if (_settings.Collaboration.Enabled && P2P.IsAuthenticated && !P2P.HostRunning)
+        {
+            try { P2P.StartHost(_settings.Collaboration.Port, _settings.Collaboration.Discoverable); }
+            catch { /* keep app resilient if port is busy */ }
+        }
     }
     public SidebarViewModel Sidebar { get; }
     public SearchViewModel Search { get; }
@@ -1221,6 +1239,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        _crdtBridge.Dispose();
         _smbHeartbeatTimer?.Dispose();
         _smbHeartbeatTimer = null;
         Workspace.Vault.StorageProvider.StatusChanged -= OnStorageProviderStatusChanged;

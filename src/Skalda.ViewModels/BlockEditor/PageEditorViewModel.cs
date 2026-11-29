@@ -340,7 +340,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
 
     public BlockViewModel? Find(string id) => AllBlocks().FirstOrDefault(b => b.Id == id);
 
-    private IEnumerable<BlockViewModel> AllBlocks()
+    public IEnumerable<BlockViewModel> AllBlocks()
     {
         var stack = new Stack<BlockViewModel>(Blocks.Reverse());
         while (stack.Count > 0)

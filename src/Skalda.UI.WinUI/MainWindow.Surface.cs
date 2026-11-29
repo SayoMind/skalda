@@ -39,14 +39,13 @@ public sealed partial class MainWindow
         PageSurface.SetTheme(dark);
         _sheet.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         _sheet.Background = PageSurface.Active;
-        _sheet.SizeChanged += (_, e) => { ClipSheet(e.NewSize); QueueSheetShadow(); UpdateSheetRim(); };
+        _sheet.SizeChanged += (_, e) => { ClipSheet(e.NewSize); QueueSheetShadow(); };
         ShadowReceiver.SizeChanged += (_, e) => ClipShadowReceiver(e.NewSize);
         ClipShadowReceiver(new Windows.Foundation.Size(ShadowReceiver.ActualWidth, ShadowReceiver.ActualHeight));
         PageTabs.SizeChanged += (_, _) => { QueueSheetShadow(); QueueTabGeometry(); };
         ViewModel.Tabs.CollectionChanged += (_, _) => QueueTabGeometry();
         ClipSheet(new Windows.Foundation.Size(_sheet.ActualWidth, _sheet.ActualHeight));
         QueueSheetShadow();
-        UpdateSheetRim();
     }
 
     /// <summary>Strictly confines DropShadow to X &gt;= 0 and below the tab strip so zero shadow ever enters the 8 DIP left ShellOuterGap.</summary>
@@ -109,7 +108,6 @@ public sealed partial class MainWindow
                 tab = item.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight + WorkAreaRadius));
             var page = PageSurface.Active.Color;
             PlaceTabPaper(tab.IsEmpty ? tab : new Windows.Foundation.Rect(tab.X, tab.Y, tab.Width, Math.Max(0, tab.Height - WorkAreaRadius)), sheet);
-            UpdateSheetRim();
             if (_shadowRoot is not null && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && page == _lastShadowFill) return;
             _lastSheetRect = sheet; _lastTabRect = tab; _lastShadowDark = dark; _lastShadowFill = page;
 
@@ -155,82 +153,6 @@ public sealed partial class MainWindow
             }
         }
         catch (Exception ex) { Skalda.Core.Diagnostics.Log.Info($"Sheet shadow not available: {ex.Message}"); }
-    }
-
-    private void UpdateSheetRim()
-    {
-        if (_sheet is null || _sheet.XamlRoot is null || _sheet.ActualWidth < 20 || _sheet.ActualHeight < 20)
-        {
-            SheetRimPath.Visibility = Visibility.Collapsed;
-            return;
-        }
-        var w = _sheet.ActualWidth;
-        var h = _sheet.ActualHeight;
-        SheetRimHost.Width = w;
-        SheetRimHost.Height = h;
-        SheetRimHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, w, h) };
-
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        var page = PageSurface.Active.Color;
-        var chromeAccent = ViewModel.Appearance.Gradient.Enabled && _topCenterPalette is { } p ? p.Border : (Rgb?)null;
-        var (strokeRgb, strokeAlpha) = AdaptiveContrastEngine.ComputeSheetBorderStroke(new Rgb(page.R, page.G, page.B), dark, chromeAccent);
-        SheetRimPath.Stroke = new SolidColorBrush(Color.FromArgb(strokeAlpha, strokeRgb.R, strokeRgb.G, strokeRgb.B));
-
-        bool hasGap = false;
-        double tabL = 0, tabR = 0;
-        if (PageTabs.SelectedItem is { } selected && PageTabs.ContainerFromItem(selected) is TabViewItem active && active.ActualWidth > 0)
-        {
-            try
-            {
-                var tl = active.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0));
-                var stripMaxRight = w - Math.Max(0, TabStripActions.ActualWidth + TitleRightPlate.ActualWidth);
-                if (tl.X < stripMaxRight && tl.X + active.ActualWidth > 0)
-                {
-                    tabL = Math.Clamp(tl.X, 0, w);
-                    tabR = Math.Clamp(tl.X + active.ActualWidth, tabL, w);
-                    hasGap = tabR - tabL > 1;
-                }
-            }
-            catch (ArgumentException) { }
-        }
-
-        const double x0 = 0.5, y0 = 0.5;
-        var x1 = w - 0.5;
-        var y1 = h - 0.5;
-        var cr = Math.Clamp(WorkAreaRadius - 0.5, 1, Math.Min(w, h) / 2 - 1);
-        var startX = hasGap ? Math.Clamp(tabR, x0, x1 - cr) : x0;
-
-        var fig = new PathFigure { StartPoint = new Windows.Foundation.Point(startX, y0), IsClosed = false, IsFilled = false };
-        if (startX < x1 - cr - 0.25)
-            fig.Segments.Add(new LineSegment { Point = new Windows.Foundation.Point(x1 - cr, y0) });
-        fig.Segments.Add(new ArcSegment
-        {
-            Point = new Windows.Foundation.Point(x1, y0 + cr),
-            Size = new Windows.Foundation.Size(cr, cr),
-            SweepDirection = SweepDirection.Clockwise,
-        });
-        fig.Segments.Add(new LineSegment { Point = new Windows.Foundation.Point(x1, y1 - cr) });
-        fig.Segments.Add(new ArcSegment
-        {
-            Point = new Windows.Foundation.Point(x1 - cr, y1),
-            Size = new Windows.Foundation.Size(cr, cr),
-            SweepDirection = SweepDirection.Clockwise,
-        });
-        fig.Segments.Add(new LineSegment { Point = new Windows.Foundation.Point(x0 + cr, y1) });
-        fig.Segments.Add(new ArcSegment
-        {
-            Point = new Windows.Foundation.Point(x0, y1 - cr),
-            Size = new Windows.Foundation.Size(cr, cr),
-            SweepDirection = SweepDirection.Clockwise,
-        });
-        fig.Segments.Add(new LineSegment { Point = new Windows.Foundation.Point(x0, y0) });
-        if (hasGap && tabL > x0 + 0.5)
-            fig.Segments.Add(new LineSegment { Point = new Windows.Foundation.Point(Math.Min(tabL, x1 - cr), y0) });
-
-        var geom = new PathGeometry();
-        geom.Figures.Add(fig);
-        SheetRimPath.Data = geom;
-        SheetRimPath.Visibility = Visibility.Visible;
     }
 
     private static void Place(Microsoft.UI.Composition.SpriteVisual v, Windows.Foundation.Rect r)
@@ -312,7 +234,6 @@ public sealed partial class MainWindow
                 {
                     KeepContainerClear(item, container);
                     EnsureSelectedPathHooked(item);
-                    UpdateSheetRim();
                 });
             }
         }
@@ -457,8 +378,10 @@ public sealed partial class MainWindow
         item.Resources["TabViewItemHeaderForegroundPressed"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
         item.Resources["TabViewItemHeaderPressedCloseButtonForeground"] = Helpers.ThemeResolver.CloneBrush(selectedFg);
 
-        // the first tab's selected container does not reach 1 DIP past its left edge, and sits flush (0 bottom gap) onto the sheet
-        if (IsFirstTab(tab)) item.Resources["TabViewSelectedItemHeaderMargin"] = new Thickness(0, 0, -1, 0);
+        // the first tab's selected container places its 4 DIP outward arc in [-4, 0] so the clip at X=4 lands flush at X=0 on the sheet
+        item.Resources["TabViewSelectedItemHeaderMargin"] = IsFirstTab(tab)
+            ? new Thickness(-4, 0, -1, 0)
+            : new Thickness(-1, 0, -1, 0);
         item.Background = inactive;
         var targetTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         item.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
@@ -556,7 +479,6 @@ public sealed partial class MainWindow
         }
         RefreshTabCovers(); // the active tab shows its cover at full strength, the others under the veil
         QueueSheetShadow();
-        UpdateSheetRim();
         QueueTabGeometry();
         if (_sheet is null) return;
         _sheet.BorderThickness = new Thickness(0);
@@ -627,7 +549,6 @@ public sealed partial class MainWindow
         var c = _sheet.CornerRadius;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PageTabs, FormattableString.Invariant($"sheetCorners={c.TopLeft},{c.TopRight},{c.BottomRight},{c.BottomLeft}"));
         PlaceTabCovers();
-        UpdateSheetRim();
         _tabsReady = true;
     }
 

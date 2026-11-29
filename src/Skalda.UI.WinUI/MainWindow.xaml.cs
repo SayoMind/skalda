@@ -22,6 +22,16 @@ public sealed partial class MainWindow : Window
     private bool _resizing;
     private double _resizeStartX, _resizeStartWidth;
     private bool _syncingTabs;
+    private (string SectionId, string SectionTitle)? _pendingShareAfterSignIn;
+
+    private async Task ShowShareDialogAsync(string sectionId, string sectionTitle)
+    {
+        if (_windowClosed || RootGrid.XamlRoot is null) return;
+        var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, RootGrid.ActualTheme);
+        await dlg.ShowAsync();
+        if (dlg.SignInClicked && !ViewModel.P2P.IsAuthenticated)
+            _pendingShareAfterSignIn = (sectionId, sectionTitle);
+    }
 
     internal MainWindow(MainViewModel viewModel, DialogService dialogs, LaunchOptions? options = null)
     {
@@ -72,9 +82,16 @@ public sealed partial class MainWindow : Window
         {
             DispatcherQueue.TryEnqueue(async () =>
             {
-                var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, RootGrid.ActualTheme);
-                await dlg.ShowAsync();
+                await ShowShareDialogAsync(sectionId, sectionTitle);
             });
+        };
+        ViewModel.Identity.Reloaded += (_, _) =>
+        {
+            if (_pendingShareAfterSignIn is { } pending && ViewModel.P2P.IsAuthenticated)
+            {
+                _pendingShareAfterSignIn = null;
+                DispatcherQueue.TryEnqueue(async () => await ShowShareDialogAsync(pending.SectionId, pending.SectionTitle));
+            }
         };
         ViewModel.P2P.OpenAccountSwitcherRequested += () =>
         {
@@ -91,6 +108,40 @@ public sealed partial class MainWindow : Window
                 var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
                 pkg.SetText(text);
                 Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+            });
+        };
+        ViewModel.P2P.ShareNearbyRequested += (sectionId, sectionTitle) =>
+        {
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    var safeTitle = string.Concat((sectionTitle ?? "page").Where(c => !Path.GetInvalidFileNameChars().Contains(c))).Trim();
+                    if (string.IsNullOrWhiteSpace(safeTitle)) safeTitle = "page";
+                    var tempDir = Path.Combine(Path.GetTempPath(), "SkaldaShare");
+                    Directory.CreateDirectory(tempDir);
+                    var zipPath = Path.Combine(tempDir, $"{safeTitle}.skalda.zip");
+                    await Task.Run(() => Skalda.Core.NotionCompat.SkaldaJson.Export(ViewModel.Workspace, [sectionId], zipPath));
+                    var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                    await Services.WindowsShareService.ShareFileAsync(hwnd, zipPath, sectionTitle ?? "Skalda", L.T("p2p.shareNearbyDesc"));
+                }
+                catch (Exception ex)
+                {
+                    ViewModel.ShowError(ex.Message);
+                }
+            });
+        };
+        ViewModel.P2P.OpenRemotePageRequested += (secId, pageId) =>
+        {
+            DispatcherQueue.TryEnqueue(() => ViewModel.OpenPage(pageId));
+        };
+        ViewModel.P2P.SaveRemoteCopyRequested += (secId, pageId) =>
+        {
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                if (_windowClosed || RootGrid.XamlRoot is null) return;
+                var dlg = new Views.SaveRemoteCopyDialog(ViewModel, secId, pageId, RootGrid.XamlRoot, RootGrid.ActualTheme);
+                await dlg.ShowAsync();
             });
         };
         ViewModel.P2P.Coordinator.AccessRequested += req =>

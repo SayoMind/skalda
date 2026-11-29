@@ -60,7 +60,8 @@ public enum CrdtOpKind
     TextDelete = 6,
     DatabasePropertyUpsert = 7,
     DatabaseCellSet = 8,
-    CommentAdd = 9
+    CommentAdd = 9,
+    PageMetaUpdate = 10
 }
 
 public sealed record CrdtOperation(
@@ -89,5 +90,7 @@ public sealed record CrdtOperation(
     public string? CellValueJson { get; init; }
     public string? CommentId { get; init; }
     public string? CommentBody { get; init; }
+    public string? MetaKey { get; init; }
+    public string? MetaValue { get; init; }
     public Dictionary<string, long>? VectorClock { get; init; }
 }

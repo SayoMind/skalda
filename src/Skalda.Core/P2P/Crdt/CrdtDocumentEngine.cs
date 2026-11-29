@@ -209,6 +209,35 @@ public sealed class CrdtDocumentEngine
     public long LamportClock { get { lock (_gate) return _lamport; } }
     public IReadOnlyList<CrdtOperation> OperationLog { get { lock (_gate) return _opLog.ToList(); } }
 
+    public string GetBlockText(string blockId)
+    {
+        lock (_gate)
+            return _blocks.TryGetValue(blockId, out var b) ? b.Text.GetText() : "";
+    }
+
+    public CrdtOperation CreatePageMetaUpdate(
+        string sectionPageId,
+        string pageId,
+        string metaKey,
+        string? metaValue,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        var id = NextOpId();
+        var op = new CrdtOperation(id, CrdtOpKind.PageMetaUpdate, sectionPageId, pageId, pageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            MetaKey = metaKey,
+            MetaValue = metaValue,
+            VectorClock = _vectorClock.Snapshot()
+        };
+        var dummy = 0;
+        ApplyOperation(op, isRemote: false, ref dummy);
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
     public CrdtOpId NextOpId()
     {
         lock (_gate)
@@ -558,6 +587,11 @@ public sealed class CrdtDocumentEngine
                             b.Text.DrainPending(ref localCaretForBlock);
                     }
                     revision = MakeRevision(op, RevisionAction.Updated, prevText, b.Text.GetText());
+                    break;
+                }
+                case CrdtOpKind.PageMetaUpdate:
+                {
+                    revision = MakeRevision(op, RevisionAction.PropertyChanged, op.MetaKey, op.MetaValue);
                     break;
                 }
                 case CrdtOpKind.DatabasePropertyUpsert:

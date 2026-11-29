@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>Skalda</Company>
     <Product>Skalda</Product>
-    <Version>0.2.0-alpha.1</Version>
+    <Version>0.2.1-alpha.1</Version>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Keep CLI builds deterministic and quiet -->
     <Deterministic>true</Deterministic>

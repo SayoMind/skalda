@@ -32,6 +32,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 24. Deep UI/Core performance optimization (LRU `PageView` pool, `LayoutUpdated` removal, LRU cover decode cache, memoized `AdaptiveContrastEngine`, `O(1)` sidebar sync), legal/privacy audit (`LICENSE`, `THIRD-PARTY-NOTICES.md`, deterministic Release `PathMap`) | ✅ Done (2026-11-29) |
 | 25. Full rebrand to **Skalda**, AI-model mention cleanup, new geometric Skalda logo (`skalda-icon.svg` / `Skalda.ico`), zero-leak audit, GitHub repo rename & first public alpha (`v0.1.0-alpha.1`) | ✅ Done (2026-11-29) |
 | 26. `DESIGN_SYSTEM.md`, Stage 5 LAN P2P collaboration (mDNS, TLS+Ed25519, CRDT, Presence, SHA-256 chunk sync, Windows Firewall integration) (`v0.2.0-alpha.1`) | ✅ Done (2026-11-29) |
+| 27. P2P profile auth fix, `ShareDialog` title fix, borderless `ContentSheet`, flush first tab (`ΔX=0`), Wi-Fi/Hotspot/QR/Nearby Share, live `CrdtWorkspaceBridge` + Presence, Remote Pages + Save Local Copy, `P2PRealNetworkE2ETests` (`v0.2.1-alpha.1`) | ✅ Done (2026-11-29) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 

@@ -43,6 +43,10 @@ public sealed partial class BlockViewModel : ObservableObject
     [ObservableProperty] public partial string Type { get; set; }
     [ObservableProperty] public partial RichText Content { get; set; } = RichText.Empty;
     [ObservableProperty] public partial int ContentVersion { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPresence))] public partial string? PresencePeerName { get; set; }
+    [ObservableProperty] public partial string? PresenceBackgroundHex { get; set; }
+    [ObservableProperty] public partial string? PresenceForegroundHex { get; set; }
+    public bool HasPresence => !string.IsNullOrEmpty(PresencePeerName);
     [ObservableProperty] public partial bool Checked { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowChildren), nameof(ToggleGlyph))] public partial bool IsOpen { get; set; }
     [ObservableProperty] public partial string Color { get; set; } = "default";

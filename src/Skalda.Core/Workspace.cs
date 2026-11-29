@@ -120,5 +120,11 @@ public sealed class Workspace : IDisposable
         Changed?.Invoke(this, new ChangeSet(new HashSet<string>(), new HashSet<string>()));
     }
 
+    public void NotifyExternalChange(IReadOnlySet<string> blocks, IReadOnlySet<string> pages)
+    {
+        Vault.InTransaction(() => Indexer.Reindex(blocks));
+        Changed?.Invoke(this, new ChangeSet(blocks, pages));
+    }
+
     public void Dispose() => Vault.Dispose();
 }

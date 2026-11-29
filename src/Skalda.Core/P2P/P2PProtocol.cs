@@ -16,6 +16,9 @@ public enum P2PMessageType
     CrdtOperations = 20,
     CrdtSnapshotRequest = 21,
     CrdtSnapshotResponse = 22,
+    SectionTreeSync = 23,
+    SectionForkRequest = 24,
+    SectionForkResponse = 25,
     PresenceUpdate = 30,
     ChunkManifestRequest = 40,
     ChunkManifestResponse = 41,
@@ -111,3 +114,72 @@ public sealed record KickRevokePayload(
 public sealed record P2PErrorPayload(
     string Code,
     string Message);
+
+public sealed record SectionTreeSyncPayload(
+    string SectionPageId,
+    string SectionTitle,
+    string HostPeerId,
+    string HostDisplayName,
+    string HostMachineName,
+    ShareAccessLevel AccessLevel,
+    IReadOnlyList<RemotePageNode> Pages);
+
+public sealed record SectionForkRequestPayload(
+    string PageId,
+    bool IncludeSubpages);
+
+public sealed record SectionForkPageDto(
+    string Id,
+    string Title,
+    string? Icon,
+    string? Cover,
+    double CoverOffset,
+    string Font,
+    bool SmallText,
+    bool FullWidth,
+    string? Background,
+    string HeadingSpacing);
+
+public sealed record SectionForkBlockDto(
+    string Id,
+    string Type,
+    string? ParentId,
+    string? PageId,
+    string SortKey,
+    string ContentJson,
+    string PropsJson,
+    long CreatedAt,
+    long UpdatedAt);
+
+public sealed record SectionForkDbPropDto(
+    string Id,
+    string DatabaseId,
+    string Name,
+    string Type,
+    string ConfigJson,
+    string SortKey);
+
+public sealed record SectionForkDbViewDto(
+    string Id,
+    string DatabaseId,
+    string? OwnerBlock,
+    string Name,
+    string Type,
+    string ConfigJson,
+    string SortKey);
+
+public sealed record SectionForkDbValDto(
+    string PageId,
+    string PropertyId,
+    string ValueJson);
+
+public sealed record SectionForkResponsePayload(
+    string RootPageId,
+    bool Found,
+    IReadOnlyList<SectionForkPageDto> Pages,
+    IReadOnlyList<SectionForkBlockDto> Blocks,
+    IReadOnlyList<SectionForkDbPropDto> DbProperties,
+    IReadOnlyList<SectionForkDbViewDto> DbViews,
+    IReadOnlyList<SectionForkDbValDto> DbValues,
+    IReadOnlyList<string> AssetHashes,
+    string? Error = null);

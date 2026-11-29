@@ -524,3 +524,13 @@ Release (needs git, GitHub CLI and a GitHub sign-in; the script installs/asks fo
 
 It always refreshes `dist\Skalda.Setup-v<version>-win-x64.exe` and `dist\latest\Skalda.Setup.exe`. The installer is a web
 bootstrapper: it downloads `Skalda-v<version>-win-x64.zip` from the release and checks its SHA-256.
+
+## P2P Wire Protocol (`P2PProtocol.cs`, Android-Compatible)
+
+- **Transport & Auth:** TLS 1.2/1.3 + WebSocket (`subProtocol: "skalda-p2p"`, max frame `8 MiB`), JSON camelCase envelopes (`{ type, corr, payload }`), mutual Ed25519 challenge-response (`HandshakeHello` → `HandshakeChallenge` → `HandshakeProof` → `HandshakeComplete`).
+- **QR Pairing URI:** `skalda-p2p://connect?host=<ip>&port=<port>&fp=<sha256_fp>&section=<pageId>&name=<title>`
+- **CRDT & Presence:** `CrdtOperations (20)`, `CrdtSnapshotRequest (21)`, `CrdtSnapshotResponse (22)`, `PresenceUpdate (30)`. `CrdtOpKind.PageMetaUpdate (10)` carries `{ metaKey: "title"|"icon"|"cover", metaValue }`.
+- **Remote Sections & Local Fork (`v0.2.1-alpha.1`):**
+  - `SectionTreeSync (23)`: `{ sectionPageId, sectionTitle, hostPeerId, hostDisplayName, hostMachineName, accessLevel, pages: [{ pageId, parentPageId, title, icon, cover, sortKey, isDatabase }] }`
+  - `SectionForkRequest (24)`: `{ pageId, includeSubpages }`
+  - `SectionForkResponse (25)`: `{ rootPageId, found, pages, blocks, dbProperties, dbViews, dbValues, assetHashes, error }` followed by `ChunkManifestRequest (40)` / `ChunkDataRequest (42)` for missing SHA-256 assets.

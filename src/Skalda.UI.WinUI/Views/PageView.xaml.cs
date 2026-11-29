@@ -322,6 +322,8 @@ public sealed partial class PageView : UserControl
             _subscribed.Main.AppearanceChanged -= Main_AppearanceChanged;
             _subscribed.Main.AutoSave.StateChanged -= AutoSave_StateChanged;
             _subscribed.Main.P2P.Coordinator.PresenceChanged -= OnPresenceChanged;
+            _subscribed.Main.P2P.NavigateToBlockRequested -= OnNavigateToBlockRequested;
+            _subscribed.Editor.FocusedBlockChanged -= Editor_FocusedBlockChanged;
         }
         _subscribed = Tab;
         if (Tab is not null)
@@ -335,6 +337,10 @@ public sealed partial class PageView : UserControl
             Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged;
             Tab.Main.P2P.Coordinator.PresenceChanged -= OnPresenceChanged;
             Tab.Main.P2P.Coordinator.PresenceChanged += OnPresenceChanged;
+            Tab.Main.P2P.NavigateToBlockRequested -= OnNavigateToBlockRequested;
+            Tab.Main.P2P.NavigateToBlockRequested += OnNavigateToBlockRequested;
+            Tab.Editor.FocusedBlockChanged -= Editor_FocusedBlockChanged;
+            Tab.Editor.FocusedBlockChanged += Editor_FocusedBlockChanged;
             ShowSaveState(Tab.Main.AutoSave.State);
         }
         else
@@ -359,6 +365,32 @@ public sealed partial class PageView : UserControl
     private void OnPresenceChanged(IReadOnlyList<Skalda.Core.P2P.PeerPresenceState> _) =>
         DispatcherQueue.TryEnqueue(UpdatePresenceStack);
 
+    private void Editor_FocusedBlockChanged(object? sender, string blockId)
+    {
+        if (Tab is { Main.P2P.IsAuthenticated: true } tab)
+            _ = tab.Main.P2P.Coordinator.BroadcastPresenceAsync(tab.PageId, blockId, 0);
+    }
+
+    private void OnNavigateToBlockRequested(string pageId, string? blockId)
+    {
+        if (Tab is null || Tab.PageId != pageId || string.IsNullOrEmpty(blockId)) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (EditorView.FindBlock(blockId) is { } view)
+                view.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+        });
+    }
+
+    private void PresenceAvatar_Click(object sender, RoutedEventArgs e)
+    {
+        if (Tab is null || sender is not FrameworkElement { Tag: string peerId }) return;
+        if (PresenceAvatars.ItemsSource is IEnumerable<Skalda.ViewModels.Collaboration.PresenceBadgeItem> items &&
+            items.FirstOrDefault(i => i.PeerId == peerId) is { } badge)
+        {
+            Tab.Main.P2P.JumpToPeerBlock(badge);
+        }
+    }
+
     private void UpdatePresenceStack()
     {
         if (Tab is null)
@@ -371,6 +403,26 @@ public sealed partial class PageView : UserControl
         var badges = Tab.Main.P2P.GetPresenceBadges(Tab.PageId, bg);
         PresenceStackHost.Visibility = badges.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PresenceAvatars.ItemsSource = badges;
+
+        var byBlock = badges
+            .Where(b => !string.IsNullOrEmpty(b.BlockId))
+            .GroupBy(b => b.BlockId!)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var b in Tab.Editor.AllBlocks())
+        {
+            if (byBlock.TryGetValue(b.Id, out var badge))
+            {
+                b.PresencePeerName = badge.DisplayName;
+                b.PresenceBackgroundHex = badge.BackgroundHex;
+                b.PresenceForegroundHex = badge.ForegroundHex;
+            }
+            else if (b.HasPresence)
+            {
+                b.PresencePeerName = null;
+                b.PresenceBackgroundHex = null;
+                b.PresenceForegroundHex = null;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ scroll position (session restore)

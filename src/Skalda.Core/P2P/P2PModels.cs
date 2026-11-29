@@ -14,6 +14,22 @@ public enum ShareAdmissionMode
     AdDomainOrGroup = 1
 }
 
+public enum RemoteSectionStatus
+{
+    Online = 0,
+    Reconnecting = 1,
+    Offline = 2
+}
+
+public sealed record RemotePageNode(
+    string PageId,
+    string? ParentPageId,
+    string Title,
+    string? Icon,
+    string? Cover,
+    string SortKey,
+    bool IsDatabase);
+
 /// <summary>Cryptographically authenticated identity of a Skalda peer.</summary>
 public sealed record PeerIdentity(
     string PeerId,

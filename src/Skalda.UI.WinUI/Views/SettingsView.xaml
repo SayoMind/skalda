@@ -510,10 +510,13 @@
                                 <!-- Authenticated LAN node controls -->
                                 <StackPanel Spacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAuthenticated), Mode=OneWay}">
                                     <ToggleSwitch AutomationProperties.AutomationId="CollabSwitch" h:Loc.Header="p2p.enable" IsOn="{x:Bind Vm.CollabEnabled, Mode=TwoWay}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HostRunning), Mode=OneWay}">
-                                        <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointDisplay, Mode=OneWay}" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                        <Button AutomationProperties.AutomationId="CopyLocalEndpointButton" h:Loc.Content="p2p.copyEndpoint"
-                                                Command="{x:Bind Vm.P2P.CopyLocalEndpointCommand}" Height="32" />
+                                    <StackPanel Spacing="4" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HostRunning), Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointDisplay, Mode=OneWay}" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <Button AutomationProperties.AutomationId="CopyLocalEndpointButton" h:Loc.Content="p2p.copyEndpoint"
+                                                    Command="{x:Bind Vm.P2P.CopyLocalEndpointCommand}" Height="32" />
+                                        </StackPanel>
+                                        <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointsSummary, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <TextBox AutomationProperties.AutomationId="DeviceNameBox" h:Loc.Header="p2p.deviceName" Text="{x:Bind Vm.DeviceName, Mode=TwoWay}" Width="320" HorizontalAlignment="Left" />
                                     <NumberBox AutomationProperties.AutomationId="PortBox" h:Loc.Header="p2p.port" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline" Value="{x:Bind Vm.Port, Mode=TwoWay}" Width="160" HorizontalAlignment="Left" />

@@ -164,6 +164,7 @@ public sealed partial class IdentityViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(HasUser));
         _main.Workspace.Author = _service.CurrentAuthor;
+        _main.SyncP2PAuthor();
         if (_domainChecked) RefreshDomainText();
         Reloaded?.Invoke(this, EventArgs.Empty);
         if (changed) _main.OnSignedInUserChanged();
