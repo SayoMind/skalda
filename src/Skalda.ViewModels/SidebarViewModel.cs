@@ -48,6 +48,8 @@ public sealed partial class PageNodeViewModel : ObservableObject
     [RelayCommand] private Task Rename() => _sidebar.Main.RenamePageAsync(Id);
     [RelayCommand] private void Delete() => _sidebar.Main.DeletePage(Id);
     [RelayCommand] private void CopyLink() => _sidebar.Main.CopyPageLink(Id);
+    /// <summary>Tree menu → "Share on LAN": shares this section over peer-to-peer LAN.</summary>
+    [RelayCommand] private void ShareSection() => _sidebar.Main.RequestShareSection(Id);
     /// <summary>Tree menu → "Export to Markdown (.md)": this page only.</summary>
     [RelayCommand] private Task ExportMarkdown() => _sidebar.Main.ExportPageMarkdownAsync(Id);
     /// <summary>Tree menu → "Export section to Markdown": the page with all its subpages.</summary>

@@ -81,7 +81,13 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var options = _options = LaunchOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToList());
+        var cliArgs = Environment.GetCommandLineArgs().Skip(1).ToArray();
+        if (TryHandleFirewallConfigureCli(cliArgs, out var exitCode))
+        {
+            Environment.Exit(exitCode);
+            return;
+        }
+        var options = _options = LaunchOptions.Parse(cliArgs);
         var settingsDir = options.SettingsDir ?? SettingsStore.DefaultDirectory;
         // logs live next to settings.json: %LOCALAPPDATA%\Skalda\logs, or the private folder a test passes with --settings-dir
         Log.Directory = Path.Combine(Path.GetFullPath(settingsDir), "logs");
@@ -142,7 +148,12 @@ public partial class App : Application
         }
 
         var dialogs = new DialogService();
-        var vm = new MainViewModel(ws, _settings, _store, dialogs, _loc, identity, smbConnector: _smbConnector);
+        var firewall = new WindowsFirewallCoordinator();
+        var vm = new MainViewModel(
+            ws, _settings, _store, dialogs, _loc, identity,
+            smbConnector: _smbConnector,
+            firewall: firewall,
+            elevateFirewallAsync: WindowsFirewallCoordinator.RequestElevatedConfigureAsync);
         if (error is not null) vm.ShowError(error);
         vm.VaultSwitchRequested += (_, path) =>
         {
@@ -154,6 +165,29 @@ public partial class App : Application
 
         _window = new MainWindow(vm, dialogs, _options);
         _window.Activate();
+    }
+
+    internal static bool TryHandleFirewallConfigureCli(string[] args, out int exitCode)
+    {
+        exitCode = 0;
+        if (!args.Any(a => string.Equals(a, "--configure-firewall", StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        var port = WindowsFirewallCoordinator.DefaultP2PTcpPort;
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--port", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(args[i + 1], out var parsed) && parsed is >= 1024 and <= 65535)
+            {
+                port = parsed;
+                break;
+            }
+        }
+
+        var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Skalda.exe");
+        var res = new WindowsFirewallCoordinator().TryConfigureRules(exePath, port);
+        exitCode = res.Success ? 0 : 1;
+        return true;
     }
 
     /// <summary>

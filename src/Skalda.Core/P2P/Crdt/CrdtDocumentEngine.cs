@@ -1,0 +1,686 @@
+using System.Text;
+using Skalda.Core.Revisions;
+
+namespace Skalda.Core.P2P.Crdt;
+
+/// <summary>
+/// Replicated Growable Array (RGA) character buffer for convergent concurrent text editing
+/// with local caret preservation.
+/// </summary>
+public sealed class RgaTextBuffer
+{
+    private sealed class Node
+    {
+        public required CrdtOpId Id { get; init; }
+        public required char Ch { get; init; }
+        public bool Deleted { get; set; }
+    }
+
+    private readonly List<Node> _nodes = [];
+    private readonly Dictionary<CrdtOpId, int> _indexById = [];
+    private readonly List<CrdtOperation> _pendingOrphans = [];
+
+    public string GetText()
+    {
+        var sb = new StringBuilder(_nodes.Count);
+        foreach (var n in _nodes)
+        {
+            if (!n.Deleted) sb.Append(n.Ch);
+        }
+        return sb.ToString();
+    }
+
+    public int VisibleLength => _nodes.Count(n => !n.Deleted);
+
+    public CrdtOpId? GetOpIdAtVisibleIndex(int visibleIndex)
+    {
+        if (visibleIndex < 0) return null;
+        var seen = 0;
+        foreach (var n in _nodes)
+        {
+            if (n.Deleted) continue;
+            if (seen == visibleIndex) return n.Id;
+            seen++;
+        }
+        return null;
+    }
+
+    public bool ApplyInsert(CrdtOpId id, CrdtOpId? anchorOpId, char ch, ref int localCaret)
+    {
+        if (_indexById.ContainsKey(id)) return false;
+
+        int insertAt;
+        if (anchorOpId is null)
+        {
+            insertAt = 0;
+        }
+        else if (_indexById.TryGetValue(anchorOpId.Value, out var anchorIdx))
+        {
+            insertAt = anchorIdx + 1;
+        }
+        else
+        {
+            // Anchor hasn't arrived yet (out-of-order delivery)
+            return false;
+        }
+
+        // Standard RGA tie-breaking: scan past nodes with higher OpId inserted at the same anchor
+        while (insertAt < _nodes.Count && _nodes[insertAt].Id > id)
+            insertAt++;
+
+        var visibleBeforeInsert = 0;
+        for (var i = 0; i < insertAt; i++)
+        {
+            if (!_nodes[i].Deleted) visibleBeforeInsert++;
+        }
+
+        _nodes.Insert(insertAt, new Node { Id = id, Ch = ch });
+        RebuildIndex();
+
+        if (visibleBeforeInsert <= localCaret)
+            localCaret++;
+
+        return true;
+    }
+
+    public bool ApplyDelete(CrdtOpId targetOpId, ref int localCaret)
+    {
+        if (!_indexById.TryGetValue(targetOpId, out var idx)) return false;
+        var node = _nodes[idx];
+        if (node.Deleted) return true;
+
+        var visibleBeforeDelete = 0;
+        for (var i = 0; i < idx; i++)
+        {
+            if (!_nodes[i].Deleted) visibleBeforeDelete++;
+        }
+
+        node.Deleted = true;
+        if (visibleBeforeDelete < localCaret && localCaret > 0)
+            localCaret--;
+
+        return true;
+    }
+
+    private void RebuildIndex()
+    {
+        _indexById.Clear();
+        for (var i = 0; i < _nodes.Count; i++)
+            _indexById[_nodes[i].Id] = i;
+    }
+
+    internal void QueuePending(CrdtOperation op) => _pendingOrphans.Add(op);
+
+    internal void DrainPending(ref int localCaret)
+    {
+        if (_pendingOrphans.Count == 0) return;
+        bool progressed;
+        do
+        {
+            progressed = false;
+            for (var i = _pendingOrphans.Count - 1; i >= 0; i--)
+            {
+                var op = _pendingOrphans[i];
+                var ok = op.Kind == CrdtOpKind.TextInsert && op.TextValue is { Length: > 0 }
+                    ? ApplyInsert(op.Id, op.AnchorOpId, op.TextValue[0], ref localCaret)
+                    : op.Kind == CrdtOpKind.TextDelete && op.TargetOpId is not null
+                        && ApplyDelete(op.TargetOpId.Value, ref localCaret);
+                if (ok)
+                {
+                    _pendingOrphans.RemoveAt(i);
+                    progressed = true;
+                }
+            }
+        } while (progressed);
+    }
+}
+
+public sealed class CrdtBlockState
+{
+    public string BlockId { get; init; } = "";
+    public string PageId { get; set; } = "";
+    public string? ParentId { get; set; }
+    public string SortKey { get; set; } = "a0";
+    public string BlockType { get; set; } = "paragraph";
+    public string PropsJson { get; set; } = "{}";
+    public bool IsDeleted { get; set; }
+    public RgaTextBuffer Text { get; } = new();
+
+    internal CrdtOpId InsertClock { get; set; }
+    internal CrdtOpId MoveClock { get; set; }
+    internal CrdtOpId TypeClock { get; set; }
+    internal CrdtOpId DeleteClock { get; set; }
+}
+
+public sealed record CrdtDbPropertyState(
+    string PropertyId,
+    string DatabaseId,
+    string Name,
+    string Type,
+    string ConfigJson,
+    CrdtOpId Clock);
+
+public sealed record CrdtDbCellState(
+    string PageId,
+    string PropertyId,
+    string ValueJson,
+    CrdtOpId Clock);
+
+public sealed record CrdtCommentState(
+    string CommentId,
+    string PageId,
+    string? BlockId,
+    string AuthorId,
+    string AuthorName,
+    string? AuthorDomainAccount,
+    string Body,
+    long TimestampUtcMs);
+
+/// <summary>
+/// Operational CRDT engine (VectorClock + Lamport + deterministic PeerId tie-breaker)
+/// supporting blocks, RGA rich text, database properties/cells, comments, deduplication,
+/// caret preservation, and RevisionEntry author attribution.
+/// </summary>
+public sealed class CrdtDocumentEngine
+{
+    private readonly string _localPeerId;
+    private readonly VectorClock _vectorClock = new();
+    private readonly HashSet<CrdtOpId> _seenOps = [];
+    private readonly List<CrdtOperation> _opLog = [];
+    private readonly Dictionary<string, CrdtBlockState> _blocks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CrdtDbPropertyState> _dbProperties = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string PageId, string PropId), CrdtDbCellState> _dbCells = [];
+    private readonly Dictionary<string, CrdtCommentState> _comments = new(StringComparer.Ordinal);
+    private readonly object _gate = new();
+
+    private long _lamport;
+    private long _seq;
+
+    public CrdtDocumentEngine(string localPeerId)
+    {
+        if (string.IsNullOrWhiteSpace(localPeerId))
+            throw new ArgumentException("Local peer ID is required.", nameof(localPeerId));
+        _localPeerId = localPeerId;
+    }
+
+    public event Action<RevisionEntry>? RevisionRecorded;
+    public event Action<IReadOnlyList<CrdtOperation>>? LocalOperationsGenerated;
+
+    public long LamportClock { get { lock (_gate) return _lamport; } }
+    public IReadOnlyList<CrdtOperation> OperationLog { get { lock (_gate) return _opLog.ToList(); } }
+
+    public CrdtOpId NextOpId()
+    {
+        lock (_gate)
+        {
+            _lamport++;
+            _seq++;
+            _vectorClock.Increment(_localPeerId);
+            return new CrdtOpId(_lamport, _localPeerId, _seq);
+        }
+    }
+
+    public CrdtOperation CreateBlockInsert(
+        string sectionPageId,
+        string pageId,
+        string blockId,
+        string? parentId,
+        string sortKey,
+        string blockType,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null,
+        string? propsJson = null)
+    {
+        var id = NextOpId();
+        var op = new CrdtOperation(id, CrdtOpKind.BlockInsert, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            ParentId = parentId,
+            SortKey = sortKey,
+            BlockType = blockType,
+            PropsJson = propsJson ?? "{}",
+            VectorClock = _vectorClock.Snapshot()
+        };
+        var dummy = 0;
+        ApplyOperation(op, isRemote: false, ref dummy);
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
+    public CrdtOperation CreateBlockMove(
+        string sectionPageId,
+        string pageId,
+        string blockId,
+        string? parentId,
+        string sortKey,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        var id = NextOpId();
+        var op = new CrdtOperation(id, CrdtOpKind.BlockMove, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            ParentId = parentId,
+            SortKey = sortKey,
+            VectorClock = _vectorClock.Snapshot()
+        };
+        var dummy = 0;
+        ApplyOperation(op, isRemote: false, ref dummy);
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
+    public CrdtOperation CreateBlockDelete(
+        string sectionPageId,
+        string pageId,
+        string blockId,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        var id = NextOpId();
+        var op = new CrdtOperation(id, CrdtOpKind.BlockDelete, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            VectorClock = _vectorClock.Snapshot()
+        };
+        var dummy = 0;
+        ApplyOperation(op, isRemote: false, ref dummy);
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
+    public CrdtOperation CreateBlockTypeChange(
+        string sectionPageId,
+        string pageId,
+        string blockId,
+        string blockType,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        var id = NextOpId();
+        var op = new CrdtOperation(id, CrdtOpKind.BlockTypeChange, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            BlockType = blockType,
+            VectorClock = _vectorClock.Snapshot()
+        };
+        var dummy = 0;
+        ApplyOperation(op, isRemote: false, ref dummy);
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
+    public IReadOnlyList<CrdtOperation> CreateTextInsert(
+        string sectionPageId,
+        string pageId,
+        string blockId,
+        int visibleIndex,
+        string text,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        if (string.IsNullOrEmpty(text)) return [];
+        var generated = new List<CrdtOperation>(text.Length);
+        lock (_gate)
+        {
+            var block = GetOrCreateBlock(pageId, blockId);
+            var anchor = visibleIndex <= 0 ? null : block.Text.GetOpIdAtVisibleIndex(visibleIndex - 1);
+            var dummyCaret = visibleIndex;
+            foreach (var ch in text)
+            {
+                var id = NextOpId();
+                var op = new CrdtOperation(id, CrdtOpKind.TextInsert, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                {
+                    AnchorOpId = anchor,
+                    TextValue = ch.ToString(),
+                    VectorClock = _vectorClock.Snapshot()
+                };
+                ApplyOperation(op, isRemote: false, ref dummyCaret);
+                generated.Add(op);
+                anchor = id;
+            }
+        }
+        LocalOperationsGenerated?.Invoke(generated);
+        return generated;
+    }
+
+    public IReadOnlyList<CrdtOperation> CreateTextDelete(
+        string sectionPageId,
+        string pageId,
+        string blockId,
+        int visibleIndex,
+        int length,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        if (length <= 0) return [];
+        var generated = new List<CrdtOperation>(length);
+        lock (_gate)
+        {
+            var block = GetOrCreateBlock(pageId, blockId);
+            var dummyCaret = visibleIndex;
+            for (var i = 0; i < length; i++)
+            {
+                var target = block.Text.GetOpIdAtVisibleIndex(visibleIndex);
+                if (target is null) break;
+                var id = NextOpId();
+                var op = new CrdtOperation(id, CrdtOpKind.TextDelete, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                {
+                    TargetOpId = target,
+                    VectorClock = _vectorClock.Snapshot()
+                };
+                ApplyOperation(op, isRemote: false, ref dummyCaret);
+                generated.Add(op);
+            }
+        }
+        if (generated.Count > 0)
+            LocalOperationsGenerated?.Invoke(generated);
+        return generated;
+    }
+
+    public CrdtOperation CreateDatabasePropertyUpsert(
+        string sectionPageId,
+        string databaseId,
+        string propertyId,
+        string propertyName,
+        string propertyType,
+        string configJson,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        var id = NextOpId();
+        var op = new CrdtOperation(id, CrdtOpKind.DatabasePropertyUpsert, sectionPageId, databaseId, databaseId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            PropertyId = propertyId,
+            PropertyName = propertyName,
+            PropertyType = propertyType,
+            PropertyConfigJson = configJson,
+            VectorClock = _vectorClock.Snapshot()
+        };
+        var dummy = 0;
+        ApplyOperation(op, isRemote: false, ref dummy);
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
+    public CrdtOperation CreateDatabaseCellSet(
+        string sectionPageId,
+        string rowPageId,
+        string propertyId,
+        string valueJson,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        var id = NextOpId();
+        var op = new CrdtOperation(id, CrdtOpKind.DatabaseCellSet, sectionPageId, rowPageId, rowPageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            PropertyId = propertyId,
+            CellValueJson = valueJson,
+            VectorClock = _vectorClock.Snapshot()
+        };
+        var dummy = 0;
+        ApplyOperation(op, isRemote: false, ref dummy);
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
+    public CrdtOperation CreateCommentAdd(
+        string sectionPageId,
+        string pageId,
+        string? blockId,
+        string commentId,
+        string body,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        var id = NextOpId();
+        var op = new CrdtOperation(id, CrdtOpKind.CommentAdd, sectionPageId, pageId, blockId ?? pageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            CommentId = commentId,
+            CommentBody = body,
+            VectorClock = _vectorClock.Snapshot()
+        };
+        var dummy = 0;
+        ApplyOperation(op, isRemote: false, ref dummy);
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
+    /// <summary>
+    /// Applies an incoming or local CRDT operation idempotently (no echo loops).
+    /// Returns true if the operation was newly applied, false if already seen.
+    /// </summary>
+    public bool ApplyOperation(CrdtOperation op, bool isRemote, ref int localCaretForBlock)
+    {
+        RevisionEntry? revision = null;
+        lock (_gate)
+        {
+            if (!_seenOps.Add(op.Id))
+                return false;
+
+            _lamport = Math.Max(_lamport, op.Id.Lamport) + 1;
+            _vectorClock.Merge(op.VectorClock);
+            _opLog.Add(op);
+
+            switch (op.Kind)
+            {
+                case CrdtOpKind.BlockInsert:
+                {
+                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    if (op.Id >= b.InsertClock)
+                    {
+                        b.PageId = op.PageId;
+                        b.ParentId = op.ParentId;
+                        b.SortKey = op.SortKey ?? b.SortKey;
+                        b.BlockType = op.BlockType ?? b.BlockType;
+                        b.PropsJson = op.PropsJson ?? b.PropsJson;
+                        b.InsertClock = op.Id;
+                        b.MoveClock = op.Id;
+                        b.TypeClock = op.Id;
+                        if (op.Id > b.DeleteClock) b.IsDeleted = false;
+                    }
+                    revision = MakeRevision(op, RevisionAction.Created, null, b.BlockType);
+                    break;
+                }
+                case CrdtOpKind.BlockMove:
+                {
+                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    if (op.Id >= b.MoveClock)
+                    {
+                        b.ParentId = op.ParentId;
+                        b.SortKey = op.SortKey ?? b.SortKey;
+                        b.MoveClock = op.Id;
+                    }
+                    revision = MakeRevision(op, RevisionAction.Moved, null, b.SortKey);
+                    break;
+                }
+                case CrdtOpKind.BlockDelete:
+                {
+                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    if (op.Id >= b.DeleteClock)
+                    {
+                        b.IsDeleted = true;
+                        b.DeleteClock = op.Id;
+                    }
+                    revision = MakeRevision(op, RevisionAction.Deleted, null, null);
+                    break;
+                }
+                case CrdtOpKind.BlockTypeChange:
+                {
+                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var prev = b.BlockType;
+                    if (op.Id >= b.TypeClock && op.BlockType is not null)
+                    {
+                        b.BlockType = op.BlockType;
+                        b.TypeClock = op.Id;
+                    }
+                    revision = MakeRevision(op, RevisionAction.Updated, prev, b.BlockType);
+                    break;
+                }
+                case CrdtOpKind.TextInsert:
+                {
+                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var prevText = b.Text.GetText();
+                    if (op.TextValue is { Length: > 0 })
+                    {
+                        var ch = op.TextValue[0];
+                        if (!b.Text.ApplyInsert(op.Id, op.AnchorOpId, ch, ref localCaretForBlock))
+                            b.Text.QueuePending(op);
+                        else
+                            b.Text.DrainPending(ref localCaretForBlock);
+                    }
+                    revision = MakeRevision(op, RevisionAction.Updated, prevText, b.Text.GetText());
+                    break;
+                }
+                case CrdtOpKind.TextDelete:
+                {
+                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var prevText = b.Text.GetText();
+                    if (op.TargetOpId is not null)
+                    {
+                        if (!b.Text.ApplyDelete(op.TargetOpId.Value, ref localCaretForBlock))
+                            b.Text.QueuePending(op);
+                        else
+                            b.Text.DrainPending(ref localCaretForBlock);
+                    }
+                    revision = MakeRevision(op, RevisionAction.Updated, prevText, b.Text.GetText());
+                    break;
+                }
+                case CrdtOpKind.DatabasePropertyUpsert:
+                {
+                    if (op.PropertyId is not null)
+                    {
+                        if (!_dbProperties.TryGetValue(op.PropertyId, out var existing) || op.Id >= existing.Clock)
+                        {
+                            _dbProperties[op.PropertyId] = new CrdtDbPropertyState(
+                                op.PropertyId,
+                                op.PageId,
+                                op.PropertyName ?? "",
+                                op.PropertyType ?? "text",
+                                op.PropertyConfigJson ?? "{}",
+                                op.Id);
+                        }
+                        revision = MakeRevision(op, RevisionAction.PropertyChanged, existing?.Name, op.PropertyName);
+                    }
+                    break;
+                }
+                case CrdtOpKind.DatabaseCellSet:
+                {
+                    if (op.PropertyId is not null)
+                    {
+                        var key = (op.PageId, op.PropertyId);
+                        if (!_dbCells.TryGetValue(key, out var existing) || op.Id >= existing.Clock)
+                        {
+                            _dbCells[key] = new CrdtDbCellState(op.PageId, op.PropertyId, op.CellValueJson ?? "null", op.Id);
+                        }
+                        revision = MakeRevision(op, RevisionAction.PropertyChanged, existing?.ValueJson, op.CellValueJson);
+                    }
+                    break;
+                }
+                case CrdtOpKind.CommentAdd:
+                {
+                    if (op.CommentId is not null && !_comments.ContainsKey(op.CommentId))
+                    {
+                        _comments[op.CommentId] = new CrdtCommentState(
+                            op.CommentId,
+                            op.PageId,
+                            op.BlockId == op.PageId ? null : op.BlockId,
+                            op.AuthorId,
+                            op.AuthorName,
+                            op.AuthorDomainAccount,
+                            op.CommentBody ?? "",
+                            op.TimestampUtcMs);
+                        revision = MakeRevision(op, RevisionAction.Commented, null, op.CommentBody);
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (isRemote && revision is not null)
+            RevisionRecorded?.Invoke(revision);
+
+        return true;
+    }
+
+    public CrdtBlockState? GetBlock(string blockId)
+    {
+        lock (_gate) return _blocks.TryGetValue(blockId, out var b) ? b : null;
+    }
+
+    public IReadOnlyList<CrdtBlockState> GetOrderedBlocks(string pageId)
+    {
+        lock (_gate)
+        {
+            return _blocks.Values
+                .Where(b => b.PageId == pageId && !b.IsDeleted)
+                .OrderBy(b => b.SortKey, StringComparer.Ordinal)
+                .ThenBy(b => b.BlockId, StringComparer.Ordinal)
+                .ToList();
+        }
+    }
+
+    public CrdtDbPropertyState? GetDatabaseProperty(string propertyId)
+    {
+        lock (_gate) return _dbProperties.TryGetValue(propertyId, out var p) ? p : null;
+    }
+
+    public CrdtDbCellState? GetDatabaseCell(string pageId, string propertyId)
+    {
+        lock (_gate) return _dbCells.TryGetValue((pageId, propertyId), out var c) ? c : null;
+    }
+
+    public IReadOnlyList<CrdtCommentState> GetComments(string pageId)
+    {
+        lock (_gate)
+        {
+            return _comments.Values
+                .Where(c => c.PageId == pageId)
+                .OrderBy(c => c.TimestampUtcMs)
+                .ThenBy(c => c.CommentId, StringComparer.Ordinal)
+                .ToList();
+        }
+    }
+
+    private CrdtBlockState GetOrCreateBlock(string pageId, string blockId)
+    {
+        if (!_blocks.TryGetValue(blockId, out var b))
+        {
+            b = new CrdtBlockState { BlockId = blockId, PageId = pageId };
+            _blocks[blockId] = b;
+        }
+        return b;
+    }
+
+    private static RevisionEntry MakeRevision(CrdtOperation op, RevisionAction action, string? prev, string? next)
+    {
+        var ts = DateTimeOffset.FromUnixTimeMilliseconds(op.TimestampUtcMs);
+        return new RevisionEntry(
+            RevisionId: $"{op.Id.Lamport}-{op.Id.PeerId}-{op.Id.Seq}",
+            PageId: op.PageId,
+            BlockId: op.BlockId,
+            ActionType: action,
+            AuthorId: op.AuthorId,
+            AuthorName: op.AuthorName,
+            AuthorDomainAccount: op.AuthorDomainAccount,
+            TimestampUtc: ts,
+            GroupStartUtc: ts,
+            PreviousContentJson: prev,
+            NewContentJson: next,
+            AuthorPublicKey: op.AuthorPublicKey);
+    }
+}

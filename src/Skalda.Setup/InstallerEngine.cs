@@ -13,6 +13,7 @@ internal sealed record InstallOptions
     public bool DesktopShortcut { get; init; } = true;
     public bool StartMenuShortcut { get; init; } = true;
     public bool Launch { get; init; } = true;
+    public bool AddFirewallException { get; init; } = true;
     /// <summary>An https URL, or the path of a local Skalda-win-x64.zip.</summary>
     public string PayloadSource { get; init; } = "";
     /// <summary>Expected SHA-256 (hex) of the payload. Empty = not checked (only allowed for local files).</summary>
@@ -38,10 +39,15 @@ internal sealed class InstallException(string key, string detail = "", Exception
 internal sealed record Progress(double Fraction, string Phase);
 
 /// <summary>Download, verify, unpack, shortcuts and "Apps &amp; features" entry; and the reverse.</summary>
-internal sealed class InstallerEngine(HttpClient? http = null)
+internal sealed class InstallerEngine(
+    HttpClient? http = null,
+    Func<string, int, bool>? configureFirewall = null,
+    Func<string, bool>? removeFirewall = null)
 {
     public const string AppExe = "Skalda.exe", UninstallerName = "Skalda.Setup.exe";
     private readonly HttpClient _http = http ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly Func<string, int, bool> _configureFirewall = configureFirewall ?? SetupFirewallHelper.TryConfigureRules;
+    private readonly Func<string, bool> _removeFirewall = removeFirewall ?? SetupFirewallHelper.TryRemoveRules;
 
     public async Task InstallAsync(InstallOptions o, IProgress<Progress>? progress = null, CancellationToken ct = default)
     {
@@ -105,6 +111,7 @@ internal sealed class InstallerEngine(HttpClient? http = null)
             var exe = Path.Combine(dir, AppExe);
             if (o.DesktopShortcut) ShellLink.Create(Path.Combine(DesktopDir(o), "Skalda.lnk"), exe, dir);
             if (o.StartMenuShortcut) ShellLink.Create(Path.Combine(StartMenuDir(o), "Skalda.lnk"), exe, dir);
+            if (o.AddFirewallException) _configureFirewall(exe, SetupFirewallHelper.DefaultP2PTcpPort);
             WriteUninstallEntry(o, dir);
             progress?.Report(new Progress(1, "done"));
 
@@ -128,6 +135,7 @@ internal sealed class InstallerEngine(HttpClient? http = null)
 
         TryDeleteFile(Path.Combine(DesktopDir(o), "Skalda.lnk"));
         TryDeleteFile(Path.Combine(StartMenuDir(o), "Skalda.lnk"));
+        _removeFirewall(Path.Combine(dir, AppExe));
         Registry.CurrentUser.DeleteSubKeyTree(o.UninstallKey, throwOnMissingSubKey: false);
         if (!Directory.Exists(dir)) return;
         TryDelete(dir);

@@ -14,6 +14,7 @@ internal sealed class SetupForm : Form
     private readonly CheckBox _desktop = new() { AutoSize = true, Checked = true };
     private readonly CheckBox _startMenu = new() { AutoSize = true, Checked = true };
     private readonly CheckBox _launch = new() { AutoSize = true, Checked = true };
+    private readonly CheckBox _firewall = new() { AutoSize = true, Checked = true };
     private readonly ProgressBar _bar = new() { Dock = DockStyle.Fill, Minimum = 0, Maximum = 1000, Visible = false };
     private readonly Label _status = new() { AutoSize = true, MaximumSize = new Size(500, 0) };
     private readonly Button _install = new() { AutoSize = true, MinimumSize = new Size(110, 32) };
@@ -55,7 +56,7 @@ internal sealed class SetupForm : Form
         buttons.Controls.Add(_install);
 
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(24, 20, 24, 16) };
-        layout.Controls.AddRange([headerRow, intro, folderLabel, folderRow, _desktop, _startMenu, _launch, new Label { Height = 12 }, _bar, _status]);
+        layout.Controls.AddRange([headerRow, intro, folderLabel, folderRow, _desktop, _startMenu, _firewall, _launch, new Label { Height = 12 }, _bar, _status]);
         _bar.Width = 510; _bar.Height = 18; _folder.Width = 400; folderRow.Width = 510;
         Controls.Add(layout);
         Controls.Add(buttons);
@@ -69,6 +70,7 @@ internal sealed class SetupForm : Form
             _browse.Text = Strings.T("browse");
             _desktop.Text = Strings.T("desktop");
             _startMenu.Text = Strings.T("startMenu");
+            _firewall.Text = Strings.T("firewall");
             _launch.Text = Strings.T("launch");
             _install.Text = Strings.T("install");
             _cancel.Text = Strings.T("cancel");
@@ -89,8 +91,8 @@ internal sealed class SetupForm : Form
     private async Task RunAsync()
     {
         if (_finished) { Close(); return; }
-        _options = _options with { InstallDir = _folder.Text.Trim(), DesktopShortcut = _desktop.Checked, StartMenuShortcut = _startMenu.Checked, Launch = _launch.Checked };
-        foreach (Control c in new Control[] { _folder, _browse, _desktop, _startMenu, _launch, _install }) c.Enabled = false;
+        _options = _options with { InstallDir = _folder.Text.Trim(), DesktopShortcut = _desktop.Checked, StartMenuShortcut = _startMenu.Checked, AddFirewallException = _firewall.Checked, Launch = _launch.Checked };
+        foreach (Control c in new Control[] { _folder, _browse, _desktop, _startMenu, _firewall, _launch, _install }) c.Enabled = false;
         _bar.Visible = true;
         _bar.Value = 0;
         _status.ForeColor = SystemColors.ControlText;

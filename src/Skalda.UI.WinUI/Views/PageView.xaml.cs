@@ -321,6 +321,7 @@ public sealed partial class PageView : UserControl
             _subscribed.Comments.Reloaded -= Comments_Reloaded;
             _subscribed.Main.AppearanceChanged -= Main_AppearanceChanged;
             _subscribed.Main.AutoSave.StateChanged -= AutoSave_StateChanged;
+            _subscribed.Main.P2P.Coordinator.PresenceChanged -= OnPresenceChanged;
         }
         _subscribed = Tab;
         if (Tab is not null)
@@ -332,6 +333,8 @@ public sealed partial class PageView : UserControl
             Tab.Main.AppearanceChanged += Main_AppearanceChanged;
             Tab.Main.AutoSave.StateChanged -= AutoSave_StateChanged;
             Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged;
+            Tab.Main.P2P.Coordinator.PresenceChanged -= OnPresenceChanged;
+            Tab.Main.P2P.Coordinator.PresenceChanged += OnPresenceChanged;
             ShowSaveState(Tab.Main.AutoSave.State);
         }
         else
@@ -348,8 +351,26 @@ public sealed partial class PageView : UserControl
         ApplyHeaderPlates();
         BuildQuickStart();
         BuildRowProperties();
+        UpdatePresenceStack();
         FocusTitleIfNew();
         if (IsLoaded) BeginScrollRestore();
+    }
+
+    private void OnPresenceChanged(IReadOnlyList<Skalda.Core.P2P.PeerPresenceState> _) =>
+        DispatcherQueue.TryEnqueue(UpdatePresenceStack);
+
+    private void UpdatePresenceStack()
+    {
+        if (Tab is null)
+        {
+            PresenceStackHost.Visibility = Visibility.Collapsed;
+            PresenceAvatars.ItemsSource = null;
+            return;
+        }
+        var bg = ActualTheme == ElementTheme.Dark ? new Skalda.Core.Theming.Rgb(32, 32, 32) : new Skalda.Core.Theming.Rgb(255, 255, 255);
+        var badges = Tab.Main.P2P.GetPresenceBadges(Tab.PageId, bg);
+        PresenceStackHost.Visibility = badges.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PresenceAvatars.ItemsSource = badges;
     }
 
     // ------------------------------------------------------------------ scroll position (session restore)

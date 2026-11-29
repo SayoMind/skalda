@@ -5,6 +5,21 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 Skalda is developed with AI assistance. It is public alpha software: keep regular backups of your notes.
 
+## [0.2.0-alpha.1] - 2026-11-29
+
+*Public Alpha — Developed with AI assistance.*
+
+### Added
+- **Design System (`DESIGN_SYSTEM.md`):** Documented all Skalda layout (`ShellOuterGap`, `36×36` shell slots, `32 DIP` toolbar controls, `68–210 DIP` wheel-scroll tabs), `AdaptiveContrastEngine` (WCAG AA + OKLCH), matte surface, timerless hover, GPU motion, LRU `PageView` pool, and 12-language localization invariants, enforced in `GEMINI.md`.
+- **LAN Peer-to-Peer Collaboration (`Skalda.Core.P2P`):**
+  - Automatic LAN peer discovery via mDNS / DNS-SD (`_skalda-p2p._tcp.local`, UDP `5353`) plus direct `IP:Port` connections for segmented VLANs.
+  - Encrypted TLS + WebSocket transport with mutual **Ed25519** challenge-response authentication and AD domain/group verification (anonymous P2P strictly prohibited).
+  - Section-level sharing (`ShareDialog` in page `⋯` menu and workspace tree context menu) with manual approval popups (`Allow Edit` / `Read-Only` / `Decline`) or AD domain/security group auto-admission, plus instant `Kick / Revoke` and protocol-level `ReadOnly` enforcement.
+  - Operational CRDT (`Skalda.Core.P2P.Crdt`) with vector clocks, Lamport timestamps, and RGA concurrent text editing (zero echo loops, local caret preservation, and real author attribution in `RevisionEntry`).
+  - Live Presence avatar stack in the breadcrumb header row (left of `PageActionsPlate`) with `AdaptiveContrastEngine` WCAG AA (`>= 4.5:1`) contrast-safe badges.
+  - SHA-256 content-addressed P2P asset chunk transfer (`P2PChunkSyncService`) with per-chunk and full-file verification.
+- **Native Windows Firewall Integration (`WindowsFirewallCoordinator`):** COM `HNetCfg.FwPolicy2` integration scoping `Inbound` rules strictly to `Private` and `Domain` profiles (never `Public`), with installer checkbox + uninstall cleanup (`Skalda.Setup`) and one-click `--configure-firewall` UAC elevation + admin parameter copy in Portable mode.
+
 ## [0.1.0-alpha.1] - 2026-11-29
 
 *First Public Alpha — Developed with AI assistance.*

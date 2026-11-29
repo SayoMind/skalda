@@ -66,6 +66,16 @@
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
                     </Border>
+                    <!-- Presence avatar stack on the breadcrumb line, right-aligned with safe clearance left of PageActionsPlate (under □) -->
+                    <StackPanel x:Name="PresenceStackHost" Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                VerticalAlignment="Center" Margin="0,0,52,0" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="PresenceStackHost">
+                        <ItemsRepeater x:Name="PresenceAvatars" AutomationProperties.AutomationId="PresenceAvatars">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Horizontal" Spacing="-6" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
+                    </StackPanel>
                     <Button x:Name="SmbStatusBadge" Grid.Column="1" AutomationProperties.AutomationId="SmbStatusBadge"
                             Visibility="{x:Bind h:Bind.Visible(Tab.Main.IsSmbVault), Mode=OneWay}"
                             ToolTipService.ToolTip="{x:Bind Tab.Main.StorageIndicatorTooltip, Mode=OneWay}"
@@ -276,6 +286,9 @@
                         </MenuFlyoutItem>
                         <MenuFlyoutItem h:Loc.Text="link.copy" AutomationProperties.AutomationId="PageCopyLink" Command="{x:Bind Tab.CopyLinkCommand, Mode=OneWay}">
                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="link" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem h:Loc.Text="p2p.shareAction" AutomationProperties.AutomationId="PageShareLan" Command="{x:Bind Tab.ShareSectionCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="network" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutSeparator />
                         <MenuFlyoutSubItem h:Loc.Text="page.font">

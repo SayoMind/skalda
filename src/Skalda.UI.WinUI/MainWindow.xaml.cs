@@ -68,6 +68,64 @@ public sealed partial class MainWindow : Window
         InitPageHost();
         // the profile card opens the account switcher (Windows 11 Start menu style); the avatar shows the photo when there is one
         ProfileButton.Flyout = Views.AccountSwitcher.Create(ViewModel.Identity);
+        ViewModel.ShareDialogRequested += (sectionId, sectionTitle) =>
+        {
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, RootGrid.ActualTheme);
+                await dlg.ShowAsync();
+            });
+        };
+        ViewModel.P2P.OpenAccountSwitcherRequested += () =>
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                ViewModel.Settings.IsOpen = false;
+                ProfileButton.Flyout?.ShowAt(ProfileButton);
+            });
+        };
+        ViewModel.P2P.CopyTextRequested += text =>
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                pkg.SetText(text);
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+            });
+        };
+        ViewModel.P2P.Coordinator.AccessRequested += req =>
+        {
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                if (_windowClosed || RootGrid.XamlRoot is null) return;
+                var dlg = new ContentDialog
+                {
+                    XamlRoot = RootGrid.XamlRoot,
+                    RequestedTheme = RootGrid.ActualTheme,
+                    Title = L.T("p2p.incomingRequestTitle"),
+                    Content = new StackPanel
+                    {
+                        Spacing = 6,
+                        Children =
+                        {
+                            new TextBlock { Text = $"{req.Peer.DisplayName} ({req.Peer.DomainAccount ?? req.Peer.KeyFingerprint})", TextWrapping = TextWrapping.Wrap },
+                            new TextBlock { Text = req.SectionTitle, Opacity = 0.8 },
+                            new TextBlock { Text = req.Peer.Groups.Count > 0 ? string.Join(", ", req.Peer.Groups.Take(4)) : "", FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap }
+                        }
+                    },
+                    PrimaryButtonText = L.T("p2p.allowEdit"),
+                    SecondaryButtonText = L.T("p2p.allowReadOnly"),
+                    CloseButtonText = L.T("p2p.decline")
+                };
+                var res = await dlg.ShowAsync();
+                if (res == ContentDialogResult.Primary)
+                    await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, true, Skalda.Core.P2P.ShareAccessLevel.Edit);
+                else if (res == ContentDialogResult.Secondary)
+                    await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, true, Skalda.Core.P2P.ShareAccessLevel.ReadOnly);
+                else
+                    await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, false);
+            });
+        };
         UpdateSidebarToggleTip();
         ViewModel.Identity.PropertyChanged += Identity_PropertyChanged;
         UpdateProfileAvatar();

@@ -1,0 +1,423 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+
+namespace Skalda.Core.P2P;
+
+/// <summary>
+/// Zero-dependency mDNS / DNS-SD announcer and browser for <c>_skalda-p2p._tcp.local</c>
+/// over multicast UDP <c>224.0.0.251:5353</c>.
+/// </summary>
+public sealed class MdnsPeerDiscovery : IAsyncDisposable
+{
+    public const string ServiceType = "_skalda-p2p._tcp.local";
+    public static readonly IPAddress MulticastAddress = IPAddress.Parse("224.0.0.251");
+    public const int MdnsPort = 5353;
+
+    private readonly ConcurrentDictionary<string, DiscoveredPeer> _peers = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource _cts = new();
+    private UdpClient? _udp;
+    private Task? _listenTask;
+    private Task? _announceTask;
+    private Func<PeerIdentity?>? _identityProvider;
+    private Func<int>? _portProvider;
+    private Func<IReadOnlyList<string>>? _sectionsProvider;
+
+    public event Action<IReadOnlyList<DiscoveredPeer>>? PeersChanged;
+
+    public IReadOnlyList<DiscoveredPeer> Peers => _peers.Values.OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+
+    public void Start(
+        Func<PeerIdentity?> identityProvider,
+        Func<int> portProvider,
+        Func<IReadOnlyList<string>> sectionsProvider)
+    {
+        _identityProvider = identityProvider;
+        _portProvider = portProvider;
+        _sectionsProvider = sectionsProvider;
+
+        try
+        {
+            _udp = new UdpClient(AddressFamily.InterNetwork);
+            _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            _udp.ExclusiveAddressUse = false;
+            _udp.Client.Bind(new IPEndPoint(IPAddress.Any, MdnsPort));
+            _udp.JoinMulticastGroup(MulticastAddress);
+        }
+        catch
+        {
+            // Fallback to ephemeral port if 5353 is bound exclusively by OS mDNS responder
+            try
+            {
+                _udp?.Dispose();
+                _udp = new UdpClient(AddressFamily.InterNetwork);
+                _udp.JoinMulticastGroup(MulticastAddress);
+            }
+            catch
+            {
+                _udp?.Dispose();
+                _udp = null;
+                return;
+            }
+        }
+
+        _listenTask = Task.Run(() => ListenLoopAsync(_cts.Token));
+        _announceTask = Task.Run(() => AnnounceLoopAsync(_cts.Token));
+    }
+
+    public async Task SendQueryAsync(CancellationToken ct = default)
+    {
+        if (_udp is null) return;
+        var packet = BuildPtrQueryPacket(ServiceType);
+        try
+        {
+            await _udp.SendAsync(packet, packet.Length, new IPEndPoint(MulticastAddress, MdnsPort)).WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignore transient multicast errors
+        }
+    }
+
+    private async Task AnnounceLoopAsync(CancellationToken ct)
+    {
+        await SendQueryAsync(ct).ConfigureAwait(false);
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var id = _identityProvider?.Invoke();
+                var port = _portProvider?.Invoke() ?? 0;
+                if (id is not null && port > 0 && _udp is not null)
+                {
+                    var localIp = GetPrimaryLanIPv4() ?? IPAddress.Loopback;
+                    var sections = _sectionsProvider?.Invoke() ?? [];
+                    var packet = BuildAnnouncementPacket(id, localIp, port, sections);
+                    await _udp.SendAsync(packet, packet.Length, new IPEndPoint(MulticastAddress, MdnsPort)).WaitAsync(ct).ConfigureAwait(false);
+                }
+                PruneStalePeers();
+                await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task ListenLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested && _udp is not null)
+        {
+            try
+            {
+                var result = await _udp.ReceiveAsync(ct).ConfigureAwait(false);
+                var parsed = TryParseAnnouncement(result.Buffer, result.RemoteEndPoint.Address);
+                if (parsed is not null)
+                {
+                    var localId = _identityProvider?.Invoke();
+                    if (localId is not null && string.Equals(parsed.KeyFingerprint, localId.KeyFingerprint, StringComparison.Ordinal))
+                        continue;
+
+                    _peers[parsed.KeyFingerprint] = parsed;
+                    PeersChanged?.Invoke(Peers);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+                // Ignore malformed mDNS packets
+            }
+        }
+    }
+
+    private void PruneStalePeers()
+    {
+        var cutoff = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(25);
+        var removed = false;
+        foreach (var (fp, peer) in _peers)
+        {
+            if (peer.LastSeenUtc < cutoff && _peers.TryRemove(fp, out _))
+                removed = true;
+        }
+        if (removed) PeersChanged?.Invoke(Peers);
+    }
+
+    public static byte[] BuildPtrQueryPacket(string serviceName)
+    {
+        using var ms = new MemoryStream();
+        Span<byte> hdr = stackalloc byte[12];
+        BinaryPrimitives.WriteUInt16BigEndian(hdr[4..6], 1); // QDCOUNT = 1
+        ms.Write(hdr);
+        WriteDnsName(ms, serviceName);
+        Span<byte> qtail = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt16BigEndian(qtail[..2], 12); // TYPE PTR
+        BinaryPrimitives.WriteUInt16BigEndian(qtail[2..4], 1);  // CLASS IN
+        ms.Write(qtail);
+        return ms.ToArray();
+    }
+
+    public static byte[] BuildAnnouncementPacket(PeerIdentity identity, IPAddress ip, int port, IReadOnlyList<string> sectionIds)
+    {
+        var instanceName = $"{SanitizeLabel(identity.PeerId)}.{ServiceType}";
+        var hostTarget = $"{SanitizeLabel(Environment.MachineName)}.local";
+        var txtEntries = new List<string>
+        {
+            $"pid={identity.PeerId}",
+            $"name={identity.DisplayName}",
+            $"fp={identity.KeyFingerprint}",
+            $"dom={identity.DomainAccount ?? ""}",
+            $"sec={string.Join(',', sectionIds.Take(16))}"
+        };
+
+        using var ms = new MemoryStream();
+        Span<byte> hdr = stackalloc byte[12];
+        BinaryPrimitives.WriteUInt16BigEndian(hdr[2..4], 0x8400); // Standard query response, authoritative
+        BinaryPrimitives.WriteUInt16BigEndian(hdr[6..8], 4);      // ANCOUNT = 4 (PTR, SRV, TXT, A)
+        ms.Write(hdr);
+
+        // 1. PTR: _skalda-p2p._tcp.local -> <instance>._skalda-p2p._tcp.local
+        WriteRecordHeader(ms, ServiceType, 12, 0x0001, 120);
+        var ptrData = EncodeDnsName(instanceName);
+        WriteUInt16(ms, (ushort)ptrData.Length);
+        ms.Write(ptrData);
+
+        // 2. SRV
+        WriteRecordHeader(ms, instanceName, 33, 0x8001, 120);
+        var targetBytes = EncodeDnsName(hostTarget);
+        WriteUInt16(ms, (ushort)(6 + targetBytes.Length));
+        WriteUInt16(ms, 0); // priority
+        WriteUInt16(ms, 0); // weight
+        WriteUInt16(ms, (ushort)port);
+        ms.Write(targetBytes);
+
+        // 3. TXT
+        WriteRecordHeader(ms, instanceName, 16, 0x8001, 120);
+        using var txtMs = new MemoryStream();
+        foreach (var entry in txtEntries)
+        {
+            var bytes = Encoding.UTF8.GetBytes(entry);
+            var len = Math.Min(bytes.Length, 255);
+            txtMs.WriteByte((byte)len);
+            txtMs.Write(bytes, 0, len);
+        }
+        var txtBytes = txtMs.ToArray();
+        WriteUInt16(ms, (ushort)txtBytes.Length);
+        ms.Write(txtBytes);
+
+        // 4. A
+        WriteRecordHeader(ms, hostTarget, 1, 0x8001, 120);
+        var addrBytes = ip.GetAddressBytes();
+        WriteUInt16(ms, (ushort)addrBytes.Length);
+        ms.Write(addrBytes);
+
+        return ms.ToArray();
+    }
+
+    public static DiscoveredPeer? TryParseAnnouncement(byte[] buffer, IPAddress remoteIp)
+    {
+        if (buffer.Length < 12) return null;
+        var flags = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(2, 2));
+        if ((flags & 0x8000) == 0) return null; // Not a response
+
+        var qdCount = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(4, 2));
+        var anCount = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(6, 2));
+        var offset = 12;
+
+        for (var i = 0; i < qdCount; i++)
+        {
+            if (!SkipDnsName(buffer, ref offset) || offset + 4 > buffer.Length) return null;
+            offset += 4;
+        }
+
+        var isSkaldaService = false;
+        int port = 0;
+        var txt = new Dictionary<string, string>(StringComparer.Ordinal);
+        IPAddress? aRecordIp = null;
+
+        for (var i = 0; i < anCount; i++)
+        {
+            var name = ReadDnsName(buffer, ref offset);
+            if (name is null || offset + 10 > buffer.Length) break;
+            var type = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(offset, 2));
+            offset += 4; // type + class
+            offset += 4; // ttl
+            var rdLen = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(offset, 2));
+            offset += 2;
+            if (offset + rdLen > buffer.Length) break;
+
+            var rdataStart = offset;
+            if (type == 12 && name.Equals(ServiceType, StringComparison.OrdinalIgnoreCase))
+            {
+                isSkaldaService = true;
+            }
+            else if (type == 33 && rdLen >= 6)
+            {
+                port = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(rdataStart + 4, 2));
+            }
+            else if (type == 16)
+            {
+                var p = rdataStart;
+                var end = rdataStart + rdLen;
+                while (p < end)
+                {
+                    var slen = buffer[p++];
+                    if (p + slen > end) break;
+                    var str = Encoding.UTF8.GetString(buffer, p, slen);
+                    p += slen;
+                    var eq = str.IndexOf('=');
+                    if (eq > 0) txt[str[..eq]] = str[(eq + 1)..];
+                }
+            }
+            else if (type == 1 && rdLen == 4)
+            {
+                aRecordIp = new IPAddress(buffer.AsSpan(rdataStart, 4));
+            }
+            offset = rdataStart + rdLen;
+        }
+
+        if (!isSkaldaService || port <= 0) return null;
+        if (!txt.TryGetValue("pid", out var pid) || !txt.TryGetValue("fp", out var fp) || string.IsNullOrWhiteSpace(fp))
+            return null;
+
+        txt.TryGetValue("name", out var displayName);
+        txt.TryGetValue("dom", out var domain);
+        var sections = txt.TryGetValue("sec", out var secStr) && !string.IsNullOrWhiteSpace(secStr)
+            ? secStr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+
+        return new DiscoveredPeer(
+            pid,
+            string.IsNullOrWhiteSpace(displayName) ? pid : displayName,
+            string.IsNullOrWhiteSpace(domain) ? null : domain,
+            (aRecordIp ?? remoteIp).ToString(),
+            port,
+            fp,
+            sections,
+            DateTimeOffset.UtcNow);
+    }
+
+    private static IPAddress? GetPrimaryLanIPv4()
+    {
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (ni.OperationalStatus != OperationalStatus.Up ||
+                ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+            foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+            {
+                if (ua.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ua.Address))
+                    return ua.Address;
+            }
+        }
+        return null;
+    }
+
+    private static string SanitizeLabel(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (var ch in s)
+        {
+            if (char.IsLetterOrDigit(ch) || ch == '-' || ch == '_') sb.Append(ch);
+        }
+        return sb.Length == 0 ? "skalda" : sb.ToString();
+    }
+
+    private static void WriteRecordHeader(Stream s, string name, ushort type, ushort @class, uint ttl)
+    {
+        WriteDnsName(s, name);
+        WriteUInt16(s, type);
+        WriteUInt16(s, @class);
+        Span<byte> t = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(t, ttl);
+        s.Write(t);
+    }
+
+    private static void WriteUInt16(Stream s, ushort value)
+    {
+        Span<byte> b = stackalloc byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(b, value);
+        s.Write(b);
+    }
+
+    private static byte[] EncodeDnsName(string name)
+    {
+        using var ms = new MemoryStream();
+        WriteDnsName(ms, name);
+        return ms.ToArray();
+    }
+
+    private static void WriteDnsName(Stream s, string name)
+    {
+        foreach (var label in name.Split('.', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var bytes = Encoding.UTF8.GetBytes(label);
+            var len = Math.Min(bytes.Length, 63);
+            s.WriteByte((byte)len);
+            s.Write(bytes, 0, len);
+        }
+        s.WriteByte(0);
+    }
+
+    private static bool SkipDnsName(byte[] buf, ref int offset)
+    {
+        while (offset < buf.Length)
+        {
+            var len = buf[offset];
+            if (len == 0) { offset++; return true; }
+            if ((len & 0xC0) == 0xC0) { offset += 2; return offset <= buf.Length; }
+            offset += 1 + len;
+        }
+        return false;
+    }
+
+    private static string? ReadDnsName(byte[] buf, ref int offset)
+    {
+        var sb = new StringBuilder();
+        var jumped = false;
+        var origOffset = offset;
+        var steps = 0;
+        while (offset < buf.Length && steps++ < 64)
+        {
+            var len = buf[offset];
+            if (len == 0)
+            {
+                if (!jumped) origOffset = offset + 1;
+                offset = origOffset;
+                return sb.ToString();
+            }
+            if ((len & 0xC0) == 0xC0)
+            {
+                if (offset + 1 >= buf.Length) return null;
+                if (!jumped) origOffset = offset + 2;
+                offset = ((len & 0x3F) << 8) | buf[offset + 1];
+                jumped = true;
+                continue;
+            }
+            offset++;
+            if (offset + len > buf.Length) return null;
+            if (sb.Length > 0) sb.Append('.');
+            sb.Append(Encoding.UTF8.GetString(buf, offset, len));
+            offset += len;
+        }
+        return null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _cts.Cancel();
+        _udp?.Dispose();
+        if (_listenTask is not null) await _listenTask.ConfigureAwait(false);
+        if (_announceTask is not null) await _announceTask.ConfigureAwait(false);
+        _cts.Dispose();
+    }
+}

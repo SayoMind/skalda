@@ -34,6 +34,7 @@ internal static class Program
                     case "--no-desktop-shortcut": o = o with { DesktopShortcut = false }; break;
                     case "--no-start-menu": o = o with { StartMenuShortcut = false }; break;
                     case "--no-launch": o = o with { Launch = false }; break;
+                    case "--no-firewall": o = o with { AddFirewallException = false }; break;
                     case "--lang": Strings.Russian = Next().StartsWith("ru", StringComparison.OrdinalIgnoreCase); break;
                     case "--log": log = Next(); break;
                     // redirect the places the installer writes to (tests; also handy for a portable install)

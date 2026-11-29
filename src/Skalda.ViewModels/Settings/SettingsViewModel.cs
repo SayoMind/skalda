@@ -89,7 +89,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string SelectedTitle => _selected.Title;
 
     /// <summary>The features behind these categories are not implemented yet; the page says so.</summary>
-    public bool ShowNotAvailable => _selected.Id is SettingsCategoryId.Collaboration or SettingsCategoryId.Calendar or SettingsCategoryId.Ai;
+    public bool ShowNotAvailable => _selected.Id is SettingsCategoryId.Calendar or SettingsCategoryId.Ai;
 
     [RelayCommand]
     public void Open(SettingsCategoryId? category = null)
@@ -315,9 +315,28 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(LastBackupText));
     }
 
-    // ------------------------------------------------------------------ LAN collaboration (stored only)
+    // ------------------------------------------------------------------ LAN collaboration
 
-    public bool CollabEnabled { get => _s.Collaboration.Enabled; set => Set(CollabEnabled, value, v => _s.Collaboration.Enabled = v); }
+    public Collaboration.P2PViewModel P2P => _main.P2P;
+
+    public bool CollabEnabled
+    {
+        get => _s.Collaboration.Enabled;
+        set
+        {
+            if (CollabEnabled == value) return;
+            Set(CollabEnabled, value, v => _s.Collaboration.Enabled = v);
+            if (value && P2P.IsAuthenticated)
+            {
+                try { P2P.StartHost(_s.Collaboration.Port, _s.Collaboration.Discoverable); }
+                catch { /* port busy or restricted */ }
+            }
+            else if (!value)
+            {
+                _ = P2P.StopHostAsync();
+            }
+        }
+    }
     public string DeviceName { get => _s.Collaboration.DeviceName; set => Set(DeviceName, value, v => _s.Collaboration.DeviceName = v); }
     public double Port { get => _s.Collaboration.Port; set => Set(Port, Clamp(value, 1024, 65535), v => _s.Collaboration.Port = (int)v); }
     public bool Discoverable { get => _s.Collaboration.Discoverable; set => Set(Discoverable, value, v => _s.Collaboration.Discoverable = v); }

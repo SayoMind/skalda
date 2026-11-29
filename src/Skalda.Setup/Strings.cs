@@ -15,6 +15,7 @@ internal static class Strings
         ["desktop"] = ("Desktop shortcut", "Ярлык на рабочем столе"),
         ["startMenu"] = ("Start menu shortcut", "Ярлык в меню «Пуск»"),
         ["launch"] = ("Start Skalda when done", "Запустить Skalda после установки"),
+        ["firewall"] = ("Allow LAN collaboration (add Windows Firewall exception)", "Разрешить совместную работу в локальной сети (добавить исключение в Брандмауэр Windows)"),
         ["install"] = ("Install", "Установить"),
         ["cancel"] = ("Cancel", "Отмена"),
         ["close"] = ("Close", "Закрыть"),

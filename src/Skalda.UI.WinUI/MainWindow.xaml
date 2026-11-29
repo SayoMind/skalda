@@ -211,6 +211,9 @@
                                         <MenuFlyoutItem h:Loc.Text="link.copy" AutomationProperties.AutomationId="TreeCopyLink" Command="{x:Bind CopyLinkCommand}">
                                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="link" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
+                                        <MenuFlyoutItem h:Loc.Text="p2p.shareAction" AutomationProperties.AutomationId="TreeShareLan" Command="{x:Bind ShareSectionCommand}">
+                                            <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="network" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
                                         <MenuFlyoutSeparator />
                                         <MenuFlyoutItem h:Loc.Text="md.export" AutomationProperties.AutomationId="TreeExportMarkdown" Command="{x:Bind ExportMarkdownCommand}">
                                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>

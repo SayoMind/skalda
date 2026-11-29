@@ -43,7 +43,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public static readonly TimeSpan SessionSaveDelay = TimeSpan.FromMilliseconds(600);
 
     public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null, IIdentityService? identity = null,
-        Skalda.Core.Saving.ISaveScheduler? saveScheduler = null, ISmbSessionConnector? smbConnector = null)
+        Skalda.Core.Saving.ISaveScheduler? saveScheduler = null, ISmbSessionConnector? smbConnector = null,
+        Skalda.Core.P2P.Firewall.IWindowsFirewallCoordinator? firewall = null,
+        Func<string, int, Task<bool>>? elevateFirewallAsync = null)
     {
         _loc = loc ?? L.Service;
         _smbConnector = smbConnector ?? NullSmbSessionConnector.Instance;
@@ -61,8 +63,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _state = settings.StateFor(workspace.Vault.Info.Id);
         _recent = [.. _state.RecentPages];
 
-        Identity = new IdentityViewModel(this, identity ?? new IdentityService(
-            System.IO.Path.Combine(System.IO.Path.GetDirectoryName(store.Path)!, "profiles.json"), new PlainSecretProtector()));
+        var idSvc = identity ?? new IdentityService(
+            System.IO.Path.Combine(System.IO.Path.GetDirectoryName(store.Path)!, "profiles.json"), new PlainSecretProtector());
+        Identity = new IdentityViewModel(this, idSvc);
+        var p2pCoordinator = new Skalda.Core.P2P.P2PCoordinator(idSvc.Current?.Id ?? Guid.NewGuid().ToString("N"))
+        {
+            ChunkSync = new Skalda.Core.P2P.P2PChunkSyncService(workspace.Assets, workspace.Vault.AssetsDir)
+        };
+        P2P = new Collaboration.P2PViewModel(
+            p2pCoordinator,
+            firewall,
+            elevateFirewallAsync,
+            dispatchUi: act => { if (_uiSyncContext is not null) _uiSyncContext.Post(_ => act(), null); else act(); });
+        P2P.SetAuthor(Workspace.Author, idSvc.Current?.Groups);
+        if (settings.Collaboration.Enabled && P2P.IsAuthenticated)
+        {
+            try { P2P.StartHost(settings.Collaboration.Port, settings.Collaboration.Discoverable); }
+            catch { /* keep app resilient if port is busy */ }
+        }
         Sidebar = new SidebarViewModel(this, _state.Expanded);
         Search = new SearchViewModel(this);
         Trash = new TrashViewModel(this);
@@ -103,6 +121,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public IDialogService Dialogs { get; }
     /// <summary>Who is signed in (local profile or domain user); stamps comments and the revision log.</summary>
     public IdentityViewModel Identity { get; }
+    public Collaboration.P2PViewModel P2P { get; }
+
+    public event Action<string, string>? ShareDialogRequested;
+
+    [RelayCommand]
+    public void RequestShareSection(string? pageId = null)
+    {
+        var targetId = pageId ?? SelectedTab?.PageId;
+        if (string.IsNullOrEmpty(targetId)) return;
+        var title = Workspace.Blocks.Get(targetId)?.Content.PlainText;
+        ShareDialogRequested?.Invoke(targetId, string.IsNullOrWhiteSpace(title) ? L.T("common.untitled") : title);
+    }
     public SidebarViewModel Sidebar { get; }
     public SearchViewModel Search { get; }
     public TrashViewModel Trash { get; }

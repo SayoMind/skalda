@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:h="using:Skalda.UI.WinUI.Helpers"
+    xmlns:collab="using:Skalda.ViewModels.Collaboration"
     xmlns:set="using:Skalda.ViewModels.Settings"
     xmlns:th="using:Skalda.Core.Theming"
     xmlns:views="using:Skalda.UI.WinUI.Views">
@@ -494,12 +495,96 @@
                             </StackPanel>
 
                             <!-- ============ 5. LAN collaboration ============ -->
-                            <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsCollaboration), Mode=OneWay}">
-                                <ToggleSwitch AutomationProperties.AutomationId="CollabSwitch" h:Loc.Header="p2p.enable" IsOn="{x:Bind Vm.CollabEnabled, Mode=TwoWay}" />
-                                <TextBox AutomationProperties.AutomationId="DeviceNameBox" h:Loc.Header="p2p.deviceName" Text="{x:Bind Vm.DeviceName, Mode=TwoWay}" Width="320" HorizontalAlignment="Left" />
-                                <NumberBox AutomationProperties.AutomationId="PortBox" h:Loc.Header="p2p.port" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline" Value="{x:Bind Vm.Port, Mode=TwoWay}" Width="160" HorizontalAlignment="Left" />
-                                <ToggleSwitch h:Loc.Header="p2p.discoverable" IsOn="{x:Bind Vm.Discoverable, Mode=TwoWay}" />
-                                <ToggleSwitch h:Loc.Header="p2p.pairing" IsOn="{x:Bind Vm.RequirePairing, Mode=TwoWay}" />
+                            <StackPanel Spacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.IsCollaboration), Mode=OneWay}">
+                                <!-- Anonymous profile gate -->
+                                <h:CardGrid AutomationProperties.AutomationId="P2PAnonGateCard" Padding="12" CornerRadius="8"
+                                            Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAnonymousBlocked), Mode=OneWay}">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock h:Loc.Text="p2p.anonBlockedTitle" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                        <TextBlock h:Loc.Text="p2p.anonBlockedDesc" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        <Button AutomationProperties.AutomationId="P2PSignInButton" h:Loc.Content="p2p.signInAction"
+                                                Command="{x:Bind Vm.P2P.OpenAccountSwitcherCommand}" Height="32" HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                </h:CardGrid>
+
+                                <!-- Authenticated LAN node controls -->
+                                <StackPanel Spacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAuthenticated), Mode=OneWay}">
+                                    <ToggleSwitch AutomationProperties.AutomationId="CollabSwitch" h:Loc.Header="p2p.enable" IsOn="{x:Bind Vm.CollabEnabled, Mode=TwoWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HostRunning), Mode=OneWay}">
+                                        <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointDisplay, Mode=OneWay}" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <Button AutomationProperties.AutomationId="CopyLocalEndpointButton" h:Loc.Content="p2p.copyEndpoint"
+                                                Command="{x:Bind Vm.P2P.CopyLocalEndpointCommand}" Height="32" />
+                                    </StackPanel>
+                                    <TextBox AutomationProperties.AutomationId="DeviceNameBox" h:Loc.Header="p2p.deviceName" Text="{x:Bind Vm.DeviceName, Mode=TwoWay}" Width="320" HorizontalAlignment="Left" />
+                                    <NumberBox AutomationProperties.AutomationId="PortBox" h:Loc.Header="p2p.port" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline" Value="{x:Bind Vm.Port, Mode=TwoWay}" Width="160" HorizontalAlignment="Left" />
+                                    <ToggleSwitch h:Loc.Header="p2p.discoverable" IsOn="{x:Bind Vm.Discoverable, Mode=TwoWay}" />
+                                    <ToggleSwitch h:Loc.Header="p2p.pairing" IsOn="{x:Bind Vm.RequirePairing, Mode=TwoWay}" />
+
+                                    <!-- Windows Firewall status block -->
+                                    <h:CardGrid AutomationProperties.AutomationId="FirewallStatusCard" Padding="12" CornerRadius="8">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock h:Loc.Text="p2p.fw.title" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock AutomationProperties.AutomationId="FirewallStatusText" Text="{x:Bind Vm.P2P.FirewallStatusText, Mode=OneWay}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button AutomationProperties.AutomationId="AllowFirewallButton" h:Loc.Content="p2p.fw.allowButton"
+                                                        Command="{x:Bind Vm.P2P.AllowFirewallAccessCommand}" Height="32"
+                                                        Visibility="{x:Bind h:Bind.Visible(Vm.P2P.FirewallActionNeeded), Mode=OneWay}" />
+                                                <Button AutomationProperties.AutomationId="CopyAdminFirewallButton" h:Loc.Content="p2p.fw.copyAdmin"
+                                                        Command="{x:Bind Vm.P2P.CopyAdminParametersCommand}" Height="32"
+                                                        Visibility="{x:Bind h:Bind.Visible(Vm.P2P.FirewallRestricted), Mode=OneWay}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </h:CardGrid>
+
+                                    <!-- Direct IP:Port connect -->
+                                    <h:CardGrid Padding="12" CornerRadius="8">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock h:Loc.Text="p2p.directConnectTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBox AutomationProperties.AutomationId="DirectAddressBox" Width="220"
+                                                         h:Loc.Placeholder="p2p.directAddressPlaceholder"
+                                                         Text="{x:Bind Vm.P2P.DirectAddressInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                <TextBox AutomationProperties.AutomationId="DirectSectionBox" Width="160"
+                                                         h:Loc.Placeholder="p2p.directSectionPlaceholder"
+                                                         Text="{x:Bind Vm.P2P.DirectSectionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                <Button AutomationProperties.AutomationId="DirectConnectButton" h:Loc.Content="p2p.connectButton"
+                                                        Command="{x:Bind Vm.P2P.ConnectDirectCommand}" Height="32" />
+                                            </StackPanel>
+                                            <TextBlock AutomationProperties.AutomationId="DirectConnectErrorText"
+                                                       Text="{x:Bind Vm.P2P.DirectConnectError, Mode=OneWay}"
+                                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </h:CardGrid>
+
+                                    <!-- Active peer sessions with Kick / Revoke -->
+                                    <StackPanel Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HasActiveSessions), Mode=OneWay}">
+                                        <TextBlock h:Loc.Text="p2p.activePeersTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <ItemsRepeater ItemsSource="{x:Bind Vm.P2P.ActiveSessions, Mode=OneWay}">
+                                            <ItemsRepeater.Layout><StackLayout Spacing="6" /></ItemsRepeater.Layout>
+                                            <ItemsRepeater.ItemTemplate>
+                                                <DataTemplate x:DataType="collab:ActiveSessionItem">
+                                                    <h:CardGrid Padding="10,8" CornerRadius="8">
+                                                        <Grid ColumnSpacing="8">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Text="{x:Bind DisplayName}" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{x:Bind DomainAccount}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                            </StackPanel>
+                                                            <Button Grid.Column="1" Content="{x:Bind AccessLabel, Mode=OneWay}" Command="{x:Bind ToggleAccessCommand}" Height="32" />
+                                                            <Button Grid.Column="2" h:Loc.Content="p2p.kickButton" Command="{x:Bind KickCommand}" Height="32" />
+                                                        </Grid>
+                                                    </h:CardGrid>
+                                                </DataTemplate>
+                                            </ItemsRepeater.ItemTemplate>
+                                        </ItemsRepeater>
+                                    </StackPanel>
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- ============ 6. Calendars and notifications ============ -->
