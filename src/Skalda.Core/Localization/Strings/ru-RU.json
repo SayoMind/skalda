@@ -1231,5 +1231,7 @@
   "p2p.saveCopyWholeBranch": "Всю ветку вместе с подстраницами и базами данных",
   "p2p.saveCopyDest": "Куда поместить в рабочем пространстве",
   "p2p.saveCopyRoot": "В корень рабочего пространства",
-  "p2p.saveCopySuccess": "Локальная копия сохранена (страниц: {0})."
+  "p2p.saveCopySuccess": "Локальная копия сохранена (страниц: {0}).",
+  "p2p.allowedDomainPlaceholder": "например, CORP",
+  "p2p.allowedGroupPlaceholder": "например, Инженеры"
 }

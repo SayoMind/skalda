@@ -31,6 +31,8 @@ public sealed partial class MainWindow
 
         _tabScroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
         _tabScrollContent = Descendants(_tabScroller).OfType<ScrollContentPresenter>().FirstOrDefault();
+        NeutralizeTabStripLeadingInsets();
+        _tabScroller.ViewChanged += (_, _) => { SyncSheetCorners(); PlaceTabCovers(); };
 
         foreach (var b in Descendants(_tabScroller).OfType<RepeatButton>()
             .Where(b => b.Name is "ScrollDecreaseButton" or "ScrollIncreaseButton")

@@ -68,45 +68,48 @@
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
                     </Border>
-                    <!-- Presence avatar stack on the breadcrumb line, right-aligned with safe clearance left of PageActionsPlate (under □) -->
-                    <StackPanel x:Name="PresenceStackHost" Grid.Column="1" Orientation="Horizontal" Spacing="6"
-                                VerticalAlignment="Center" Margin="0,0,52,0" Visibility="Collapsed"
-                                AutomationProperties.AutomationId="PresenceStackHost">
-                        <ItemsRepeater x:Name="PresenceAvatars" AutomationProperties.AutomationId="PresenceAvatars">
-                            <ItemsRepeater.Layout>
-                                <StackLayout Orientation="Horizontal" Spacing="-6" />
-                            </ItemsRepeater.Layout>
-                            <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="collab:PresenceBadgeItem">
-                                    <Button Click="PresenceAvatar_Click" Tag="{x:Bind PeerId}"
-                                            Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" CornerRadius="16"
-                                            Background="Transparent" BorderThickness="0"
-                                            AutomationProperties.Name="{x:Bind DisplayName}">
-                                        <ToolTipService.ToolTip>
-                                            <TextBlock Text="{x:Bind DisplayName}" />
-                                        </ToolTipService.ToolTip>
-                                        <Border Width="26" Height="26" CornerRadius="13"
-                                                Background="{x:Bind h:Bind.HexBrush(BackgroundHex)}"
-                                                BorderThickness="2" BorderBrush="{StaticResource ActivePageSurfaceBrush}">
-                                            <TextBlock Text="{x:Bind Initials}" FontSize="11" FontWeight="SemiBold"
-                                                       Foreground="{x:Bind h:Bind.HexBrush(ForegroundHex)}"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsRepeater.ItemTemplate>
-                        </ItemsRepeater>
-                    </StackPanel>
-                    <Button x:Name="SmbStatusBadge" Grid.Column="1" AutomationProperties.AutomationId="SmbStatusBadge"
-                            Visibility="{x:Bind h:Bind.Visible(Tab.Main.IsSmbVault), Mode=OneWay}"
-                            ToolTipService.ToolTip="{x:Bind Tab.Main.StorageIndicatorTooltip, Mode=OneWay}"
-                            AutomationProperties.Name="{x:Bind Tab.Main.StorageIndicatorText, Mode=OneWay}"
-                            Click="SmbStatusBadge_Click" h:Toolbar.Kind="Subtle" VerticalAlignment="Center" Padding="10,0">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
-                            <TextBlock Text="{x:Bind Tab.Main.StorageIndicatorText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center" />
+                    <!-- Right-hand header cluster (Presence avatars + optional SMB badge), dynamically cleared left of PageActionsPlate (□) -->
+                    <StackPanel x:Name="PageTopBarRightHost" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                VerticalAlignment="Center" Margin="0,0,80,0">
+                        <StackPanel x:Name="PresenceStackHost" Orientation="Horizontal" Spacing="6"
+                                    VerticalAlignment="Center" Visibility="Collapsed"
+                                    AutomationProperties.AutomationId="PresenceStackHost">
+                            <ItemsRepeater x:Name="PresenceAvatars" AutomationProperties.AutomationId="PresenceAvatars">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Orientation="Horizontal" Spacing="-6" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="collab:PresenceBadgeItem">
+                                        <Button Click="PresenceAvatar_Click" Tag="{x:Bind PeerId}"
+                                                Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" CornerRadius="16"
+                                                Background="Transparent" BorderThickness="0"
+                                                AutomationProperties.Name="{x:Bind DisplayName}">
+                                            <ToolTipService.ToolTip>
+                                                <TextBlock Text="{x:Bind DisplayName}" />
+                                            </ToolTipService.ToolTip>
+                                            <Border Width="26" Height="26" CornerRadius="13"
+                                                    Background="{x:Bind h:Bind.HexBrush(BackgroundHex)}"
+                                                    BorderThickness="2" BorderBrush="{StaticResource ActivePageSurfaceBrush}">
+                                                <TextBlock Text="{x:Bind Initials}" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{x:Bind h:Bind.HexBrush(ForegroundHex)}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
                         </StackPanel>
-                    </Button>
+                        <Button x:Name="SmbStatusBadge" AutomationProperties.AutomationId="SmbStatusBadge"
+                                Visibility="{x:Bind h:Bind.Visible(Tab.Main.IsSmbVault), Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind Tab.Main.StorageIndicatorTooltip, Mode=OneWay}"
+                                AutomationProperties.Name="{x:Bind Tab.Main.StorageIndicatorText, Mode=OneWay}"
+                                Click="SmbStatusBadge_Click" h:Toolbar.Kind="Subtle" VerticalAlignment="Center" Padding="10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Bind Tab.Main.StorageIndicatorText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Grid>
 
@@ -160,17 +163,17 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind Tab.RemoteBannerText, Mode=OneWay}"
+                        <PathIcon x:Name="RemotePageBannerIcon" h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock x:Name="RemotePageBannerText" Grid.Column="1" Text="{x:Bind Tab.RemoteBannerText, Mode=OneWay}"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
-                        <Border Grid.Column="2" CornerRadius="4" Padding="8,2" VerticalAlignment="Center"
+                        <Border x:Name="RemoteAccessBadge" Grid.Column="2" CornerRadius="4" Padding="8,2" VerticalAlignment="Center"
                                 Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                            <TextBlock Text="{x:Bind Tab.RemoteAccessLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock x:Name="RemoteAccessText" Text="{x:Bind Tab.RemoteAccessLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
                         </Border>
-                        <Button Grid.Column="3" AutomationProperties.AutomationId="SaveRemoteCopyButton"
+                        <Button x:Name="SaveRemoteCopyButton" Grid.Column="3" AutomationProperties.AutomationId="SaveRemoteCopyButton"
                                 h:Loc.Content="p2p.saveLocalCopy" Command="{x:Bind Tab.SaveRemoteCopyCommand, Mode=OneWay}"
                                 h:Toolbar.Kind="Accent" Height="32" />
-                        <Button Grid.Column="4" AutomationProperties.AutomationId="DisconnectRemoteButton"
+                        <Button x:Name="DisconnectRemoteButton" Grid.Column="4" AutomationProperties.AutomationId="DisconnectRemoteButton"
                                 h:Loc.Content="p2p.disconnect" Command="{x:Bind Tab.DisconnectRemoteCommand, Mode=OneWay}"
                                 h:Toolbar.Kind="Subtle" Height="32" />
                     </Grid>
@@ -182,6 +185,7 @@
                 <!-- Icon -->
                 <Button x:Name="IconButton" AutomationProperties.AutomationId="PageIconButton" h:Loc.AutomationName="page.icon"
                         Visibility="{x:Bind h:Bind.Visible(Tab.HasIcon), Mode=OneWay}"
+                        IsEnabled="{x:Bind h:Bind.Not(Tab.IsReadOnlyEffective), Mode=OneWay}"
                         Background="Transparent" BorderThickness="0" Padding="4" Margin="{x:Bind h:Bind.IconMargin(Tab.HasCover), Mode=OneWay}" Canvas.ZIndex="2">
                     <TextBlock Text="{x:Bind Tab.DisplayIcon, Mode=OneWay}" FontSize="64" FontFamily="{StaticResource SkaldaEmojiFont}" />
                     <Button.Flyout>
@@ -201,10 +205,12 @@
                 <!-- Add icon / add cover -->
                 <StackPanel x:Name="HeaderActions" AutomationProperties.AutomationId="HeaderActions" Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0" Opacity="0" IsHitTestVisible="False">
                     <Button x:Name="AddIconButton" AutomationProperties.AutomationId="AddIconButton" h:Loc.AutomationName="page.addIcon" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
+                            IsEnabled="{x:Bind h:Bind.Not(Tab.IsReadOnlyEffective), Mode=OneWay}"
                             Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle">
                         <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon x:Name="AddIconGlyph" h:Icons.Name="smile" Width="16" Height="16" /><TextBlock x:Name="AddIconLabel" h:Loc.Text="page.addIcon" /></StackPanel>
                     </Button>
                     <Button x:Name="AddCoverButton" AutomationProperties.AutomationId="AddCoverButton" h:Loc.AutomationName="page.addCover" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}"
+                            IsEnabled="{x:Bind h:Bind.Not(Tab.IsReadOnlyEffective), Mode=OneWay}"
                             Click="AddCover_Click" h:Toolbar.Kind="Subtle">
                         <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon x:Name="AddCoverGlyph" h:Icons.Name="image" Width="16" Height="16" /><TextBlock x:Name="AddCoverLabel" h:Loc.Text="page.addCover" /></StackPanel>
                     </Button>
@@ -214,7 +220,7 @@
                 <TextBox x:Name="TitleBox" AutomationProperties.AutomationId="PageTitleBox" h:Loc.AutomationName="page.title"
                          Text="{x:Bind Tab.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          h:Loc.Placeholder="common.untitled" TextWrapping="Wrap" AcceptsReturn="False"
-                         IsReadOnly="{x:Bind Tab.Locked, Mode=OneWay}"
+                         IsReadOnly="{x:Bind Tab.IsReadOnlyEffective, Mode=OneWay}"
                          FontSize="{x:Bind h:Bind.TitleSize(Tab.SmallText), Mode=OneWay}"
                          FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
                          FontWeight="Bold" BorderThickness="0" Background="Transparent" Padding="0,4" Margin="0,4,0,16"
@@ -301,6 +307,7 @@
             </Grid.RowDefinitions>
             <Button x:Name="PageColorButton" Grid.Row="0" AutomationProperties.AutomationId="PageColorButton"
                     h:Loc.AutomationName="page.appearance" h:Loc.Tooltip="page.appearance"
+                    IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}"
                     Click="PageColorButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
             </Button>
@@ -330,28 +337,33 @@
                 <PathIcon h:Icons.Name="more" Width="16" Height="16" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="PageMenuFlyout_Opening" Closed="PageMenuFlyout_Closed">
-                        <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}">
+                        <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(Tab.IsFavorite), Mode=OneWay}" Command="{x:Bind Tab.ToggleFavoriteCommand, Mode=OneWay}"
+                                        IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemote), Mode=OneWay}">
                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="star" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind Tab.AddSubpageCommand, Mode=OneWay}">
+                        <MenuFlyoutItem h:Loc.Text="shell.addSubpage" Command="{x:Bind Tab.AddSubpageCommand, Mode=OneWay}"
+                                        IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}">
                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="plus" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutItem h:Loc.Text="link.copy" AutomationProperties.AutomationId="PageCopyLink" Command="{x:Bind Tab.CopyLinkCommand, Mode=OneWay}">
                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="link" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem h:Loc.Text="p2p.shareAction" AutomationProperties.AutomationId="PageShareLan" Command="{x:Bind Tab.ShareSectionCommand, Mode=OneWay}">
+                        <MenuFlyoutItem h:Loc.Text="p2p.shareAction" AutomationProperties.AutomationId="PageShareLan" Command="{x:Bind Tab.ShareSectionCommand, Mode=OneWay}"
+                                        IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemote), Mode=OneWay}">
                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="network" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutSubItem h:Loc.Text="page.font">
+                        <MenuFlyoutSubItem h:Loc.Text="page.font" IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}">
                             <RadioMenuFlyoutItem h:Loc.Text="page.fontDefault" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'sans'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="sans" />
                             <RadioMenuFlyoutItem h:Loc.Text="page.fontSerif" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'serif'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="serif" />
                             <RadioMenuFlyoutItem h:Loc.Text="page.fontMono" GroupName="font" IsChecked="{x:Bind h:Bind.IsFont(Tab.Font, 'mono'), Mode=OneWay}" Command="{x:Bind Tab.SetFontCommand, Mode=OneWay}" CommandParameter="mono" />
                         </MenuFlyoutSubItem>
-                        <MenuFlyoutItem h:Loc.Text="page.appearanceMenu" AutomationProperties.AutomationId="PageColorMenuItem" Click="PageColorMenu_Click">
+                        <MenuFlyoutItem h:Loc.Text="page.appearanceMenu" AutomationProperties.AutomationId="PageColorMenuItem" Click="PageColorMenu_Click"
+                                        IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}">
                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="palette" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutSubItem h:Loc.Text="page.headingSpacing" AutomationProperties.AutomationId="HeadingSpacingMenu">
+                        <MenuFlyoutSubItem h:Loc.Text="page.headingSpacing" AutomationProperties.AutomationId="HeadingSpacingMenu"
+                                           IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}">
                             <MenuFlyoutSubItem.Icon><PathIcon h:Icons.Name="type" Width="16" Height="16" /></MenuFlyoutSubItem.Icon>
                             <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingCompact" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_compact"
                                                  IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'compact'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="compact" />
@@ -360,9 +372,12 @@
                             <RadioMenuFlyoutItem h:Loc.Text="page.headingSpacingSpacious" GroupName="headingSpacing" AutomationProperties.AutomationId="HeadingSpacing_spacious"
                                                  IsChecked="{x:Bind h:Bind.Is(Tab.HeadingSpacing, 'spacious'), Mode=OneWay}" Command="{x:Bind Tab.SetHeadingSpacingCommand, Mode=OneWay}" CommandParameter="spacious" />
                         </MenuFlyoutSubItem>
-                        <ToggleMenuFlyoutItem h:Loc.Text="page.smallText" IsChecked="{x:Bind Tab.SmallText, Mode=OneWay}" Command="{x:Bind Tab.ToggleSmallTextCommand, Mode=OneWay}" />
-                        <ToggleMenuFlyoutItem h:Loc.Text="page.fullWidth" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}" />
-                        <ToggleMenuFlyoutItem h:Loc.Text="page.lock" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}" />
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.smallText" IsChecked="{x:Bind Tab.SmallText, Mode=OneWay}" Command="{x:Bind Tab.ToggleSmallTextCommand, Mode=OneWay}"
+                                              IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}" />
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.fullWidth" IsChecked="{x:Bind Tab.FullWidth, Mode=OneWay}" Command="{x:Bind Tab.ToggleFullWidthCommand, Mode=OneWay}"
+                                              IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}" />
+                        <ToggleMenuFlyoutItem h:Loc.Text="page.lock" IsChecked="{x:Bind Tab.Locked, Mode=OneWay}" Command="{x:Bind Tab.ToggleLockCommand, Mode=OneWay}"
+                                              IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem h:Loc.Text="md.export" AutomationProperties.AutomationId="PageExportMarkdown" Command="{x:Bind Tab.ExportMarkdownCommand, Mode=OneWay}">
                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="page" Width="16" Height="16" /></MenuFlyoutItem.Icon>
@@ -379,7 +394,8 @@
                             <MenuFlyoutItem h:Loc.Text="export.notionApi" Command="{x:Bind Tab.ExportCommand, Mode=OneWay}" CommandParameter="notion-api" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind Tab.DeleteCommand, Mode=OneWay}">
+                        <MenuFlyoutItem h:Loc.Text="shell.moveToTrash" Command="{x:Bind Tab.DeleteCommand, Mode=OneWay}"
+                                        IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemote), Mode=OneWay}">
                             <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="trash" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                     </MenuFlyout>

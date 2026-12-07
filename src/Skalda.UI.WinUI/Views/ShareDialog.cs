@@ -1,15 +1,17 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Skalda.Core.Localization;
 using Skalda.Core.P2P;
+using Skalda.Core.Theming;
 using Skalda.UI.WinUI.Helpers;
 using Skalda.ViewModels.Collaboration;
 
 namespace Skalda.UI.WinUI.Views;
 
 /// <summary>
-/// Section-level LAN sharing & access control dialog conforming to DESIGN_SYSTEM.md
-/// (theme-resolved brushes, 4/8/12 DIP spacing, 32 DIP controls, inline validation).
+/// Section-level LAN sharing &amp; access control dialog conforming to DESIGN_SYSTEM.md
+/// (AdaptiveContrastEngine >= 4.5:1 text, theme-resolved brushes, 4/8/12 DIP spacing, 32 DIP controls, inline validation).
 /// </summary>
 public sealed class ShareDialog : ContentDialog
 {
@@ -23,19 +25,28 @@ public sealed class ShareDialog : ContentDialog
         CloseButtonText = L.T("common.close");
         DefaultButton = ContentDialogButton.Close;
 
-        BuildContent(p2p, sectionPageId, sectionTitle, theme);
+        BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(theme));
         System.ComponentModel.PropertyChangedEventHandler onP2PChanged = (_, e) =>
         {
-            if (e.PropertyName is nameof(P2PViewModel.IsAuthenticated) or nameof(P2PViewModel.IsAnonymousBlocked))
-                DispatcherQueue.TryEnqueue(() => BuildContent(p2p, sectionPageId, sectionTitle, theme));
+            if (e.PropertyName is nameof(P2PViewModel.IsAuthenticated) or nameof(P2PViewModel.IsAnonymousBlocked) or nameof(P2PViewModel.HostRunning))
+                DispatcherQueue.TryEnqueue(() => BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(ActualTheme)));
         };
         p2p.PropertyChanged += onP2PChanged;
+        ActualThemeChanged += (_, _) => BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(ActualTheme));
         Closed += (_, _) => p2p.PropertyChanged -= onP2PChanged;
     }
 
-    private void BuildContent(P2PViewModel p2p, string sectionPageId, string sectionTitle, ElementTheme theme)
+    private static bool EffectiveDark(ElementTheme theme) =>
+        theme == ElementTheme.Default ? ThemeResolver.IsDark : theme == ElementTheme.Dark;
+
+    private void BuildContent(P2PViewModel p2p, string sectionPageId, string sectionTitle, bool dark)
     {
-        var dark = theme == ElementTheme.Dark;
+        var primaryBrush = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        var secondaryBrush = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        var surfaceRgb = dark ? new Rgb(40, 40, 40) : new Rgb(249, 249, 249);
+        var criticalRgb = AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(220, 38, 38), surfaceRgb, Wcag.AaNormalText);
+        var criticalBrush = ThemeResolver.ToBrush(criticalRgb);
+
         var root = new StackPanel { Spacing = 12, MinWidth = 420 };
 
         if (p2p.IsAnonymousBlocked)
@@ -49,9 +60,21 @@ public sealed class ShareDialog : ContentDialog
                 BorderThickness = new Thickness(1)
             };
             var stack = new StackPanel { Spacing = 8 };
-            stack.Children.Add(new TextBlock { Text = L.T("p2p.anonBlockedTitle"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            stack.Children.Add(new TextBlock { Text = L.T("p2p.anonBlockedDesc"), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
-            var signInBtn = new Button { Content = L.T("p2p.signInAction"), Height = 32 };
+            stack.Children.Add(new TextBlock
+            {
+                Text = L.T("p2p.anonBlockedTitle"),
+                Foreground = primaryBrush,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = L.T("p2p.anonBlockedDesc"),
+                Foreground = secondaryBrush,
+                TextWrapping = TextWrapping.Wrap
+            });
+            var signInBtn = Toolbar.Accent(new Button { Content = L.T("p2p.signInAction") });
+            AutomationProperties.SetAutomationId(signInBtn, "ShareDialogSignInButton");
             signInBtn.Click += (_, _) =>
             {
                 SignInClicked = true;
@@ -77,7 +100,7 @@ public sealed class ShareDialog : ContentDialog
                 IsClosable = false
             };
             var fwActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var allowBtn = new Button { Content = L.T("p2p.fw.allowButton"), Height = 32 };
+            var allowBtn = Toolbar.Accent(new Button { Content = L.T("p2p.fw.allowButton") });
             allowBtn.Click += async (_, _) =>
             {
                 allowBtn.IsEnabled = false;
@@ -85,7 +108,7 @@ public sealed class ShareDialog : ContentDialog
                 fwBanner.IsOpen = p2p.FirewallActionNeeded;
                 allowBtn.IsEnabled = true;
             };
-            var dismissBtn = new Button { Content = L.T("p2p.fw.dontAsk"), Height = 32 };
+            var dismissBtn = Toolbar.Subtle(new Button { Content = L.T("p2p.fw.dontAsk") });
             dismissBtn.Click += (_, _) =>
             {
                 p2p.DismissFirewallPromptCommand.Execute(null);
@@ -97,18 +120,35 @@ public sealed class ShareDialog : ContentDialog
             root.Children.Add(fwBanner);
         }
 
-        var modeBox = new ComboBox { Header = L.T("p2p.admissionMode"), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var existingPolicy = p2p.SharedSections.FirstOrDefault(s => s.SectionPageId == sectionPageId);
+
+        var modeBox = new ComboBox { Header = L.T("p2p.admissionMode"), HorizontalAlignment = HorizontalAlignment.Stretch, Foreground = primaryBrush };
         modeBox.Items.Add(new ComboBoxItem { Content = L.T("p2p.admissionManual"), Tag = ShareAdmissionMode.ManualApproval });
         modeBox.Items.Add(new ComboBoxItem { Content = L.T("p2p.admissionAd"), Tag = ShareAdmissionMode.AdDomainOrGroup });
-        modeBox.SelectedIndex = 0;
+        modeBox.SelectedIndex = existingPolicy?.AdmissionMode == ShareAdmissionMode.AdDomainOrGroup ? 1 : 0;
 
-        var accessBox = new ComboBox { Header = L.T("p2p.defaultAccess"), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var accessBox = new ComboBox { Header = L.T("p2p.defaultAccess"), HorizontalAlignment = HorizontalAlignment.Stretch, Foreground = primaryBrush };
         accessBox.Items.Add(new ComboBoxItem { Content = L.T("p2p.access.readOnly"), Tag = ShareAccessLevel.ReadOnly });
         accessBox.Items.Add(new ComboBoxItem { Content = L.T("p2p.access.edit"), Tag = ShareAccessLevel.Edit });
-        accessBox.SelectedIndex = 0;
+        accessBox.SelectedIndex = existingPolicy?.DefaultAccess == ShareAccessLevel.Edit ? 1 : 0;
 
-        var domainBox = new TextBox { Header = L.T("p2p.allowedDomain"), PlaceholderText = "CORP", Visibility = Visibility.Collapsed };
-        var groupBox = new TextBox { Header = L.T("p2p.allowedGroup"), PlaceholderText = "Domain Users", Visibility = Visibility.Collapsed };
+        var showAdBoxes = existingPolicy?.AdmissionMode == ShareAdmissionMode.AdDomainOrGroup;
+        var domainBox = new TextBox
+        {
+            Header = L.T("p2p.allowedDomain"),
+            PlaceholderText = L.T("p2p.allowedDomainPlaceholder"),
+            Text = existingPolicy?.AllowedDomain ?? "",
+            Foreground = primaryBrush,
+            Visibility = showAdBoxes ? Visibility.Visible : Visibility.Collapsed
+        };
+        var groupBox = new TextBox
+        {
+            Header = L.T("p2p.allowedGroup"),
+            PlaceholderText = L.T("p2p.allowedGroupPlaceholder"),
+            Text = existingPolicy?.AllowedGroup ?? "",
+            Foreground = primaryBrush,
+            Visibility = showAdBoxes ? Visibility.Visible : Visibility.Collapsed
+        };
 
         modeBox.SelectionChanged += (_, _) =>
         {
@@ -119,13 +159,14 @@ public sealed class ShareDialog : ContentDialog
 
         var errorText = new TextBlock
         {
-            Foreground = ThemeResolver.Brush("SystemFillColorCriticalBrush", dark),
+            Foreground = criticalBrush,
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed
         };
 
         var actionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var shareBtn = new Button { Content = L.T("p2p.publishSection"), Height = 32 };
+        var shareBtn = Toolbar.Accent(new Button { Content = L.T("p2p.publishSection") });
+        AutomationProperties.SetAutomationId(shareBtn, "ShareDialogPublishButton");
         shareBtn.Click += (_, _) =>
         {
             var mode = (modeBox.SelectedItem as ComboBoxItem)?.Tag is ShareAdmissionMode m ? m : ShareAdmissionMode.ManualApproval;
@@ -140,9 +181,10 @@ public sealed class ShareDialog : ContentDialog
             }
             errorText.Visibility = Visibility.Collapsed;
             p2p.ShareSection(sectionPageId, sectionTitle, mode, access, domainBox.Text.Trim(), groupBox.Text.Trim());
-            BuildContent(p2p, sectionPageId, sectionTitle, theme);
+            BuildContent(p2p, sectionPageId, sectionTitle, dark);
         };
-        var nearbyBtn = new Button { Content = L.T("p2p.shareNearby"), Height = 32 };
+        var nearbyBtn = Toolbar.Subtle(new Button { Content = L.T("p2p.shareNearby") });
+        AutomationProperties.SetAutomationId(nearbyBtn, "ShareDialogNearbyButton");
         nearbyBtn.Click += (_, _) =>
         {
             Hide();
@@ -158,7 +200,7 @@ public sealed class ShareDialog : ContentDialog
         root.Children.Add(errorText);
         root.Children.Add(actionsRow);
 
-        if (p2p.HostRunning)
+        if (p2p.HostRunning && p2p.IsSectionShared(sectionPageId))
         {
             var qrPayload = p2p.BuildQrPayload(sectionPageId, sectionTitle);
             var qrCard = new Border
@@ -172,13 +214,26 @@ public sealed class ShareDialog : ContentDialog
             var qrGrid = new Grid { ColumnSpacing = 12 };
             qrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             qrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var qrVisual = QrCodeView.Create(qrPayload, 132);
+            var qrVisual = QrCodeView.Create(qrPayload, 136);
             qrGrid.Children.Add(qrVisual);
 
             var infoStack = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            infoStack.Children.Add(new TextBlock { Text = L.T("p2p.qrTitle"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            infoStack.Children.Add(new TextBlock { Text = p2p.LocalEndpointsSummary, TextWrapping = TextWrapping.Wrap, Opacity = 0.85, FontSize = 12 });
-            var copyQrBtn = new Button { Content = L.T("p2p.copyQrLink"), Height = 32 };
+            infoStack.Children.Add(new TextBlock
+            {
+                Text = L.T("p2p.qrTitle"),
+                Foreground = primaryBrush,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            infoStack.Children.Add(new TextBlock
+            {
+                Text = p2p.LocalEndpointsSummary,
+                Foreground = secondaryBrush,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12
+            });
+            var copyQrBtn = Toolbar.Subtle(new Button { Content = L.T("p2p.copyQrLink") });
+            AutomationProperties.SetAutomationId(copyQrBtn, "ShareDialogCopyQrButton");
             copyQrBtn.Click += (_, _) => p2p.CopyQrLink(qrPayload);
             infoStack.Children.Add(copyQrBtn);
             Grid.SetColumn(infoStack, 1);

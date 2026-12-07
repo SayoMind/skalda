@@ -1198,5 +1198,7 @@
   "p2p.saveCopyWholeBranch": "包含子页面和数据库的完整分支",
   "p2p.saveCopyDest": "工作区保存位置",
   "p2p.saveCopyRoot": "工作区根目录",
-  "p2p.saveCopySuccess": "已保存本地副本（共 {0} 页）。"
+  "p2p.saveCopySuccess": "已保存本地副本（共 {0} 页）。",
+  "p2p.allowedDomainPlaceholder": "例如 CORP",
+  "p2p.allowedGroupPlaceholder": "例如 研发团队"
 }

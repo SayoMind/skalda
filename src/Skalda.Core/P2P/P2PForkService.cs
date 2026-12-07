@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Skalda.Core.Assets;
@@ -169,6 +170,17 @@ public static partial class P2PForkService
         return new SectionForkResponsePayload(rootPageId, true, pages, blocks, dbProps, dbViews, dbVals, [.. assetHashes]);
     }
 
+    private static bool VerifyLocalAssetSha256(Workspace ws, string expectedHash)
+    {
+        var asset = ws.Assets.Get(expectedHash);
+        if (asset is null) return false;
+        var path = ws.Assets.GetPath(asset);
+        if (!File.Exists(path)) return false;
+        using var fs = File.OpenRead(path);
+        var actual = Convert.ToHexStringLower(SHA256.HashData(fs));
+        return string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static async Task<LocalForkResult> SaveLocalForkAsync(
         Workspace destWs,
         P2PCoordinator coordinator,
@@ -176,20 +188,43 @@ public static partial class P2PForkService
         string rootPageId,
         bool includeSubpages,
         string? targetParentPageId = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<Action, Task>? runOnWorkspaceAsync = null)
     {
+        async Task<T> OnWsAsync<T>(Func<T> fn)
+        {
+            if (runOnWorkspaceAsync is null) return fn();
+            T res = default!;
+            await runOnWorkspaceAsync(() => res = fn()).ConfigureAwait(false);
+            return res;
+        }
+
         var resp = await coordinator.RequestSectionForkAsync(sectionPageId, rootPageId, includeSubpages, ct).ConfigureAwait(false);
         if (resp is null || !resp.Found)
             throw new InvalidOperationException(resp?.Error ?? "Failed to fetch remote page snapshot.");
 
         var downloadedAssets = 0;
-        foreach (var hash in resp.AssetHashes)
+        foreach (var rawHash in resp.AssetHashes)
         {
-            if (destWs.Assets.Get(hash) is not null) continue;
-            if (await coordinator.DownloadAssetFromSectionAsync(sectionPageId, hash, ct).ConfigureAwait(false))
-                downloadedAssets++;
+            var hash = rawHash.ToLowerInvariant();
+            if (await OnWsAsync(() => VerifyLocalAssetSha256(destWs, hash)).ConfigureAwait(false))
+                continue;
+
+            var ok = await coordinator.DownloadAssetFromSectionAsync(sectionPageId, hash, ct).ConfigureAwait(false);
+            if (!ok || !await OnWsAsync(() => VerifyLocalAssetSha256(destWs, hash)).ConfigureAwait(false))
+                throw new InvalidDataException($"Asset {hash} failed transfer or SHA-256 integrity verification.");
+            downloadedAssets++;
         }
 
+        return await OnWsAsync(() => CommitForkToWorkspace(destWs, resp, targetParentPageId, downloadedAssets)).ConfigureAwait(false);
+    }
+
+    private static LocalForkResult CommitForkToWorkspace(
+        Workspace destWs,
+        SectionForkResponsePayload resp,
+        string? targetParentPageId,
+        int downloadedAssets)
+    {
         var idMap = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var b in resp.Blocks) idMap[b.Id] = Ids.New();
         foreach (var p in resp.DbProperties) idMap[p.Id] = Ids.New();
@@ -322,9 +357,10 @@ public static partial class P2PForkService
             throw;
         }
 
-        destWs.NotifyExternalChange(
-            resp.Blocks.Select(b => RemapId(b.Id)).ToHashSet(StringComparer.Ordinal),
-            resp.Pages.Select(p => RemapId(p.Id)).ToHashSet(StringComparer.Ordinal));
+        var remappedPages = resp.Pages.Select(p => RemapId(p.Id)).ToHashSet(StringComparer.Ordinal);
+        var remappedBlocks = resp.Blocks.Select(b => RemapId(b.Id)).ToHashSet(StringComparer.Ordinal);
+        remappedBlocks.UnionWith(remappedPages);
+        destWs.NotifyExternalChange(remappedBlocks, remappedPages);
         return new LocalForkResult(newRootId, resp.Pages.Count, downloadedAssets);
     }
 }

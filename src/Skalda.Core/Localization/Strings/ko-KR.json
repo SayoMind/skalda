@@ -1198,5 +1198,7 @@
   "p2p.saveCopyWholeBranch": "하위 페이지 및 데이터베이스 포함 전체 분기",
   "p2p.saveCopyDest": "작업 공간 위치",
   "p2p.saveCopyRoot": "작업 공간 루트",
-  "p2p.saveCopySuccess": "로컬 복사본을 저장했습니다 ({0}페이지)."
+  "p2p.saveCopySuccess": "로컬 복사본을 저장했습니다 ({0}페이지).",
+  "p2p.allowedDomainPlaceholder": "예: CORP",
+  "p2p.allowedGroupPlaceholder": "예: 엔지니어링"
 }

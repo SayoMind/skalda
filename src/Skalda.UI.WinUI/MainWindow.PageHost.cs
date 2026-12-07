@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         {
             var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(PageHost);
             var c = visual.Compositor;
-            var corners = SheetCorners;
+            var corners = EffectiveSheetCorners();
             System.Numerics.Vector2 R(double v) => v > 0 ? new System.Numerics.Vector2((float)v) : System.Numerics.Vector2.Zero;
             visual.Clip = c.CreateRectangleClip(0, 0, (float)size.Width, (float)size.Height,
                 R(corners.TopLeft), R(corners.TopRight), R(corners.BottomRight), R(corners.BottomLeft));
@@ -127,6 +127,7 @@ public sealed partial class MainWindow
 
     private void EvictPageView(PageTabViewModel tab)
     {
+        _coverPages.Remove(tab);
         if (!_pageViewPool.Remove(tab, out var node)) return;
         _pageViewLru.Remove(node);
         var view = node.Value.View;
@@ -138,6 +139,7 @@ public sealed partial class MainWindow
     private void DisposePageHost()
     {
         ViewModel.Tabs.CollectionChanged -= Tabs_CollectionChangedForPool;
+        _coverPages.Clear();
         foreach (var node in _pageViewLru)
             node.View.Tab = null;
         _pageViewLru.Clear();

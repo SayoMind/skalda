@@ -1253,5 +1253,7 @@
   "p2p.saveCopyWholeBranch": "الفرع بالكامل مع الصفحات الفرعية وقواعد البيانات",
   "p2p.saveCopyDest": "الوجهة في مساحة العمل",
   "p2p.saveCopyRoot": "جذر مساحة العمل",
-  "p2p.saveCopySuccess": "تم حفظ النسخة المحلية ({0} صفحات)."
+  "p2p.saveCopySuccess": "تم حفظ النسخة المحلية ({0} صفحات).",
+  "p2p.allowedDomainPlaceholder": "مثال: CORP",
+  "p2p.allowedGroupPlaceholder": "مثال: فريق الهندسة"
 }

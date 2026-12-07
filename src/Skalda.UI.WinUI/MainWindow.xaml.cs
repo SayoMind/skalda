@@ -23,14 +23,24 @@ public sealed partial class MainWindow : Window
     private double _resizeStartX, _resizeStartWidth;
     private bool _syncingTabs;
     private (string SectionId, string SectionTitle)? _pendingShareAfterSignIn;
+    private readonly SemaphoreSlim _dialogGate = new(1, 1);
 
     private async Task ShowShareDialogAsync(string sectionId, string sectionTitle)
     {
         if (_windowClosed || RootGrid.XamlRoot is null) return;
-        var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, RootGrid.ActualTheme);
-        await dlg.ShowAsync();
-        if (dlg.SignInClicked && !ViewModel.P2P.IsAuthenticated)
-            _pendingShareAfterSignIn = (sectionId, sectionTitle);
+        await _dialogGate.WaitAsync();
+        try
+        {
+            if (_windowClosed || RootGrid.XamlRoot is null) return;
+            var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, RootGrid.ActualTheme);
+            await dlg.ShowAsync();
+            if (dlg.SignInClicked && !ViewModel.P2P.IsAuthenticated)
+                _pendingShareAfterSignIn = (sectionId, sectionTitle);
+        }
+        finally
+        {
+            _dialogGate.Release();
+        }
     }
 
     internal MainWindow(MainViewModel viewModel, DialogService dialogs, LaunchOptions? options = null)
@@ -116,12 +126,14 @@ public sealed partial class MainWindow : Window
             {
                 try
                 {
+                    ViewModel.FlushAllEditors();
                     var safeTitle = string.Concat((sectionTitle ?? "page").Where(c => !Path.GetInvalidFileNameChars().Contains(c))).Trim();
                     if (string.IsNullOrWhiteSpace(safeTitle)) safeTitle = "page";
-                    var tempDir = Path.Combine(Path.GetTempPath(), "SkaldaShare");
+                    var tempDir = Path.Combine(Path.GetTempPath(), "SkaldaShare", Guid.NewGuid().ToString("N")[..8]);
                     Directory.CreateDirectory(tempDir);
                     var zipPath = Path.Combine(tempDir, $"{safeTitle}.skalda.zip");
                     await Task.Run(() => Skalda.Core.NotionCompat.SkaldaJson.Export(ViewModel.Workspace, [sectionId], zipPath));
+                    if (_windowClosed) return;
                     var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
                     await Services.WindowsShareService.ShareFileAsync(hwnd, zipPath, sectionTitle ?? "Skalda", L.T("p2p.shareNearbyDesc"));
                 }
@@ -140,8 +152,17 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(async () =>
             {
                 if (_windowClosed || RootGrid.XamlRoot is null) return;
-                var dlg = new Views.SaveRemoteCopyDialog(ViewModel, secId, pageId, RootGrid.XamlRoot, RootGrid.ActualTheme);
-                await dlg.ShowAsync();
+                await _dialogGate.WaitAsync();
+                try
+                {
+                    if (_windowClosed || RootGrid.XamlRoot is null) return;
+                    var dlg = new Views.SaveRemoteCopyDialog(ViewModel, secId, pageId, RootGrid.XamlRoot, RootGrid.ActualTheme);
+                    await dlg.ShowAsync();
+                }
+                finally
+                {
+                    _dialogGate.Release();
+                }
             });
         };
         ViewModel.P2P.Coordinator.AccessRequested += req =>
@@ -149,26 +170,54 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(async () =>
             {
                 if (_windowClosed || RootGrid.XamlRoot is null) return;
-                var dlg = new ContentDialog
+                await _dialogGate.WaitAsync();
+                ContentDialogResult res;
+                try
                 {
-                    XamlRoot = RootGrid.XamlRoot,
-                    RequestedTheme = RootGrid.ActualTheme,
-                    Title = L.T("p2p.incomingRequestTitle"),
-                    Content = new StackPanel
+                    if (_windowClosed || RootGrid.XamlRoot is null) return;
+                    var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+                    var primaryBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+                    var secondaryBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+                    var contentStack = new StackPanel { Spacing = 6 };
+                    contentStack.Children.Add(new TextBlock
                     {
-                        Spacing = 6,
-                        Children =
+                        Text = $"{req.Peer.DisplayName} ({req.Peer.DomainAccount ?? req.Peer.KeyFingerprint})",
+                        Foreground = primaryBrush,
+                        TextWrapping = TextWrapping.Wrap
+                    });
+                    contentStack.Children.Add(new TextBlock
+                    {
+                        Text = req.SectionTitle,
+                        Foreground = secondaryBrush,
+                        TextWrapping = TextWrapping.Wrap
+                    });
+                    if (req.Peer.Groups.Count > 0)
+                    {
+                        contentStack.Children.Add(new TextBlock
                         {
-                            new TextBlock { Text = $"{req.Peer.DisplayName} ({req.Peer.DomainAccount ?? req.Peer.KeyFingerprint})", TextWrapping = TextWrapping.Wrap },
-                            new TextBlock { Text = req.SectionTitle, Opacity = 0.8 },
-                            new TextBlock { Text = req.Peer.Groups.Count > 0 ? string.Join(", ", req.Peer.Groups.Take(4)) : "", FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap }
-                        }
-                    },
-                    PrimaryButtonText = L.T("p2p.allowEdit"),
-                    SecondaryButtonText = L.T("p2p.allowReadOnly"),
-                    CloseButtonText = L.T("p2p.decline")
-                };
-                var res = await dlg.ShowAsync();
+                            Text = string.Join(", ", req.Peer.Groups.Take(4)),
+                            FontSize = 12,
+                            Foreground = secondaryBrush,
+                            TextWrapping = TextWrapping.Wrap
+                        });
+                    }
+                    var dlg = new ContentDialog
+                    {
+                        XamlRoot = RootGrid.XamlRoot,
+                        RequestedTheme = RootGrid.ActualTheme,
+                        Title = L.T("p2p.incomingRequestTitle"),
+                        Content = contentStack,
+                        PrimaryButtonText = L.T("p2p.allowEdit"),
+                        SecondaryButtonText = L.T("p2p.allowReadOnly"),
+                        CloseButtonText = L.T("p2p.decline"),
+                        DefaultButton = ContentDialogButton.Secondary
+                    };
+                    res = await dlg.ShowAsync();
+                }
+                finally
+                {
+                    _dialogGate.Release();
+                }
                 if (res == ContentDialogResult.Primary)
                     await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, true, Skalda.Core.P2P.ShareAccessLevel.Edit);
                 else if (res == ContentDialogResult.Secondary)
@@ -415,13 +464,13 @@ public sealed partial class MainWindow : Window
 
     internal void DismissActiveEditorPickers()
     {
-        foreach (var ed in Descendants(PageTabs).OfType<Views.PageEditorView>())
+        foreach (var ed in Descendants(PageHost).OfType<Views.PageEditorView>())
             ed.DismissPickerIfOpen();
     }
 
     private void RootGrid_DismissPickersOnOutsidePress(object sender, PointerRoutedEventArgs e)
     {
-        foreach (var ed in Descendants(PageTabs).OfType<Views.PageEditorView>())
+        foreach (var ed in Descendants(PageHost).OfType<Views.PageEditorView>())
             ed.DismissPickerIfPointerOutside(e);
     }
 
@@ -686,7 +735,7 @@ public sealed partial class MainWindow : Window
 
     private void RefreshRealizedPageViews()
     {
-        foreach (var pv in Descendants(PageTabs).OfType<Views.PageView>())
+        foreach (var pv in Descendants(PageHost).OfType<Views.PageView>())
             pv.ApplyHeaderPlates();
     }
 

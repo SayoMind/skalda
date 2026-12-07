@@ -1209,5 +1209,7 @@
   "p2p.saveCopyWholeBranch": "Alt sayfalar ve veritabanlarıyla tüm dal",
   "p2p.saveCopyDest": "Çalışma alanındaki hedef",
   "p2p.saveCopyRoot": "Çalışma alanı kökü",
-  "p2p.saveCopySuccess": "Yerel kopya kaydedildi ({0} sayfa)."
+  "p2p.saveCopySuccess": "Yerel kopya kaydedildi ({0} sayfa).",
+  "p2p.allowedDomainPlaceholder": "örn. CORP",
+  "p2p.allowedGroupPlaceholder": "örn. Mühendislik"
 }

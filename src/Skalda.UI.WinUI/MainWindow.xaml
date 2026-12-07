@@ -256,7 +256,7 @@
                 <StackPanel x:Name="RemoteSectionsPanel" Grid.Row="3" Spacing="4" Margin="0,8,0,0" MaxHeight="200"
                             Visibility="{x:Bind h:Bind.Visible(ViewModel.P2P.HasRemoteSections), Mode=OneWay}"
                             AutomationProperties.AutomationId="RemoteSectionsPanel">
-                    <TextBlock h:Loc.Text="p2p.remoteSectionHeader" Style="{StaticResource CaptionTextBlockStyle}"
+                    <TextBlock x:Name="RemoteSectionsHeader" h:Loc.Text="p2p.remoteSectionHeader" Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,2" />
                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.P2P.RemoteSections, Mode=OneWay}">
                         <ItemsRepeater.Layout>
@@ -281,7 +281,8 @@
                                         <ItemsRepeater.ItemTemplate>
                                             <DataTemplate x:DataType="collab:RemotePageItem">
                                                 <Button Command="{x:Bind OpenCommand}" h:Toolbar.Kind="Subtle" HorizontalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Left" Height="32" Padding="6,0">
+                                                        HorizontalContentAlignment="Left" Height="32" Padding="6,0"
+                                                        AutomationProperties.Name="{x:Bind Title}">
                                                     <Button.ContextFlyout>
                                                         <MenuFlyout>
                                                             <MenuFlyoutItem h:Loc.Text="p2p.saveLocalCopy" Command="{x:Bind SaveCopyCommand}" />
@@ -361,11 +362,12 @@
             <!-- Frame zone: the tab strip gets the solid base color; workspace zone: the gradient shows behind it -->
             <Border x:Name="ContentVeil" Height="{StaticResource SkaldaTitleBarHeight}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
             <!-- Empty state: an opaque page surface under the tab strip -->
-            <Border x:Name="EmptyPageSurface" Margin="0,60,0,0" CornerRadius="8"
+            <Border x:Name="EmptyPageSurface" Margin="0,60,0,0" CornerRadius="8" BorderThickness="0" BorderBrush="Transparent"
                     Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}" />
             <TabView x:Name="PageTabs" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
                      SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
                      IsAddTabButtonVisible="False" CanReorderTabs="True" TabWidthMode="SizeToContent" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                     BorderThickness="0" BorderBrush="Transparent"
                      Padding="0,8,0,0" Loaded="PageTabs_Loaded">
                 <TabView.Resources>
                     <!-- Active tab: opaque, the same color as the page it opens (the content presenter uses the same brush).
@@ -381,7 +383,7 @@
                         <Thickness x:Key="TabViewItemHeaderPaddingWithoutCloseButton">6,3,6,3</Thickness>
                         <Thickness x:Key="TabViewItemBorderThickness">0</Thickness>
                         <Thickness x:Key="TabViewSelectedItemBorderThickness">0</Thickness>
-                        <Thickness x:Key="TabViewSelectedItemHeaderMargin">-1,0,-1,0</Thickness>
+                        <Thickness x:Key="TabViewSelectedItemHeaderMargin">0,0,-1,0</Thickness>
                         <ResourceDictionary.ThemeDictionaries>
                             <ResourceDictionary x:Key="Light">
                                 <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="ActivePageSurfaceBrush" />
@@ -484,7 +486,7 @@
                 </TabView.TabItemTemplate>
             </TabView>
             <!-- Pooled PageView host: keeps up to 12 open tab views alive (Visibility-switched) for instant tab switching without teardown/rebuild -->
-            <Grid x:Name="PageHost" Margin="0,60,0,0" CornerRadius="0,8,8,8"
+            <Grid x:Name="PageHost" Margin="0,60,0,0" CornerRadius="0,8,8,8" BorderThickness="0" BorderBrush="Transparent"
                   Visibility="{x:Bind h:Bind.Collapsed(ViewModel.HasNoTabs), Mode=OneWay}" />
             <!-- the active tab's paper texture, continuing the page's (placed in code; never takes clicks) -->
             <views:PaperLayer x:Name="TabPaper" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />

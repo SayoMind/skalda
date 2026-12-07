@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Skalda.Core.Localization;
 using Skalda.Core.P2P;
+using Skalda.Core.Theming;
 using Skalda.UI.WinUI.Helpers;
 using Skalda.ViewModels;
 
@@ -14,6 +15,7 @@ namespace Skalda.UI.WinUI.Views;
 public sealed class SaveRemoteCopyDialog : ContentDialog
 {
     public string? CreatedPageId { get; private set; }
+    private bool _closed;
 
     public SaveRemoteCopyDialog(
         MainViewModel main,
@@ -28,14 +30,21 @@ public sealed class SaveRemoteCopyDialog : ContentDialog
         CloseButtonText = L.T("common.cancel");
         PrimaryButtonText = L.T("p2p.saveCopyAction");
         DefaultButton = ContentDialogButton.Primary;
+        Closed += (_, _) => _closed = true;
 
-        var dark = theme == ElementTheme.Dark;
+        var dark = theme == ElementTheme.Default ? ThemeResolver.IsDark : theme == ElementTheme.Dark;
+        var primaryBrush = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        var surfaceRgb = dark ? new Rgb(40, 40, 40) : new Rgb(249, 249, 249);
+        var criticalBrush = ThemeResolver.ToBrush(
+            AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(220, 38, 38), surfaceRgb, Wcag.AaNormalText));
+
         var root = new StackPanel { Spacing = 12, MinWidth = 400 };
 
         var scopeBox = new ComboBox
         {
             Header = L.T("p2p.saveCopyScope"),
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Foreground = primaryBrush
         };
         scopeBox.Items.Add(new ComboBoxItem { Content = L.T("p2p.saveCopyPageOnly"), Tag = false });
         scopeBox.Items.Add(new ComboBoxItem { Content = L.T("p2p.saveCopyWholeBranch"), Tag = true });
@@ -44,10 +53,11 @@ public sealed class SaveRemoteCopyDialog : ContentDialog
         var destBox = new ComboBox
         {
             Header = L.T("p2p.saveCopyDest"),
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Foreground = primaryBrush
         };
         destBox.Items.Add(new ComboBoxItem { Content = L.T("p2p.saveCopyRoot"), Tag = null });
-        foreach (var entry in main.Workspace.Blocks.GetPageTree().Where(e => e.ParentPageId is null))
+        foreach (var entry in main.Workspace.Blocks.GetPageTree().Where(e => e.ParentPageId is null && !main.P2P.IsRemotePage(e.Id)))
         {
             var label = string.IsNullOrWhiteSpace(entry.Title) ? L.T("common.untitled") : entry.Title;
             destBox.Items.Add(new ComboBoxItem { Content = label, Tag = entry.Id });
@@ -62,7 +72,7 @@ public sealed class SaveRemoteCopyDialog : ContentDialog
 
         var errorText = new TextBlock
         {
-            Foreground = ThemeResolver.Brush("SystemFillColorCriticalBrush", dark),
+            Foreground = criticalBrush,
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed
         };
@@ -81,39 +91,43 @@ public sealed class SaveRemoteCopyDialog : ContentDialog
             progress.Visibility = Visibility.Visible;
             errorText.Visibility = Visibility.Collapsed;
 
+            LocalForkResult? forkResult = null;
             try
             {
                 var includeSub = (scopeBox.SelectedItem as ComboBoxItem)?.Tag is true;
                 var parentId = (destBox.SelectedItem as ComboBoxItem)?.Tag as string;
 
-                var result = await Task.Run(() => P2PForkService.SaveLocalForkAsync(
+                forkResult = await P2PForkService.SaveLocalForkAsync(
                     main.Workspace,
                     main.P2P.Coordinator,
                     sectionPageId,
                     targetPageId,
                     includeSub,
-                    parentId)).ConfigureAwait(false);
+                    parentId,
+                    runOnWorkspaceAsync: main.RunOnWorkspaceAsync);
 
-                CreatedPageId = result.NewRootPageId;
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    args.Cancel = false;
-                    deferral.Complete();
-                    Hide();
-                    main.OpenPage(result.NewRootPageId);
-                    main.ShowInfo(L.T("p2p.saveCopySuccess", result.PageCount));
-                });
+                CreatedPageId = forkResult.NewRootPageId;
+                args.Cancel = false;
             }
             catch (Exception ex)
             {
-                DispatcherQueue.TryEnqueue(() =>
+                if (!_closed)
                 {
                     progress.Visibility = Visibility.Collapsed;
                     errorText.Text = ex.Message;
                     errorText.Visibility = Visibility.Visible;
                     IsPrimaryButtonEnabled = true;
-                    deferral.Complete();
-                });
+                }
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+
+            if (forkResult is not null)
+            {
+                main.OpenPage(forkResult.NewRootPageId);
+                main.ShowInfo(L.T("p2p.saveCopySuccess", forkResult.PageCount));
             }
         };
     }

@@ -1198,5 +1198,7 @@
   "p2p.saveCopyWholeBranch": "サブページとデータベースを含むブランチ全体",
   "p2p.saveCopyDest": "ワークスペースの保存先",
   "p2p.saveCopyRoot": "ワークスペース ルート",
-  "p2p.saveCopySuccess": "ローカルコピーを保存しました ({0} ページ)。"
+  "p2p.saveCopySuccess": "ローカルコピーを保存しました ({0} ページ)。",
+  "p2p.allowedDomainPlaceholder": "例: CORP",
+  "p2p.allowedGroupPlaceholder": "例: エンジニアリング"
 }

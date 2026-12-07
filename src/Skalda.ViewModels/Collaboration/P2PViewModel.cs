@@ -188,6 +188,19 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     public event Action<string, string>? ShareNearbyRequested;
     public event Action<string, string>? OpenRemotePageRequested;
     public event Action<string, string>? SaveRemoteCopyRequested;
+    public event Action<string>? SectionPublished;
+
+    public bool IsSectionShared(string sectionPageId) => _coordinator.IsSectionShared(sectionPageId);
+
+    public bool IsRemotePage(string pageId)
+    {
+        foreach (var rt in _coordinator.GetRemoteSections())
+        {
+            if (rt.SectionPageId == pageId || rt.Pages.Any(p => p.PageId == pageId))
+                return true;
+        }
+        return false;
+    }
 
     public void RequestShareNearby(string sectionPageId, string sectionTitle) =>
         ShareNearbyRequested?.Invoke(sectionPageId, sectionTitle);
@@ -383,6 +396,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
             AllowedDomain = allowedDomain,
             AllowedGroup = allowedGroup
         });
+        SectionPublished?.Invoke(sectionPageId);
         if (!_coordinator.IsRunning)
             StartHost(Port);
         RefreshFromCoordinator();

@@ -69,15 +69,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var p2pCoordinator = new Skalda.Core.P2P.P2PCoordinator(idSvc.Current?.Id ?? Guid.NewGuid().ToString("N"))
         {
             ChunkSync = new Skalda.Core.P2P.P2PChunkSyncService(workspace.Assets, workspace.Vault.AssetsDir),
-            LocalSectionTreeProvider = secId => Skalda.Core.P2P.P2PForkService.BuildSectionTree(workspace, secId),
-            LocalSectionForkProvider = (pageId, includeSub) => Skalda.Core.P2P.P2PForkService.BuildForkResponse(workspace, pageId, includeSub)
+            LocalSectionTreeProvider = secId => RunOnWorkspaceSync(() => Skalda.Core.P2P.P2PForkService.BuildSectionTree(workspace, secId)),
+            LocalSectionForkProvider = (pageId, includeSub) => RunOnWorkspaceSync(() => Skalda.Core.P2P.P2PForkService.BuildForkResponse(workspace, pageId, includeSub))
         };
-        _crdtBridge = new Skalda.Core.P2P.CrdtWorkspaceBridge(workspace, p2pCoordinator);
+        _crdtBridge = new Skalda.Core.P2P.CrdtWorkspaceBridge(workspace, p2pCoordinator, DispatchOnWorkspace);
         P2P = new Collaboration.P2PViewModel(
             p2pCoordinator,
             firewall,
             elevateFirewallAsync,
-            dispatchUi: act => { if (_uiSyncContext is not null) _uiSyncContext.Post(_ => act(), null); else act(); });
+            dispatchUi: DispatchOnWorkspace);
+        P2P.SectionPublished += secId => DispatchOnWorkspace(() => _crdtBridge.SeedSectionSnapshot(secId, emitInitialOps: true));
+        p2pCoordinator.SectionDisconnected += secId => DispatchOnWorkspace(() =>
+        {
+            foreach (var tab in Tabs.Where(t => t.RemoteSectionId == secId).ToList())
+                CloseTab(tab);
+            Sidebar?.Refresh();
+        });
         P2P.SetAuthor(Workspace.Author, idSvc.Current?.Groups);
         if (settings.Collaboration.Enabled && P2P.IsAuthenticated)
         {
@@ -139,6 +146,53 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ? metaTitle
             : Tabs.FirstOrDefault(t => t.PageId == targetId)?.Title;
         ShareDialogRequested?.Invoke(targetId, string.IsNullOrWhiteSpace(title) ? L.T("common.untitled") : title);
+    }
+
+    internal void DispatchOnWorkspace(Action action)
+    {
+        if (_disposed) return;
+        if (_uiSyncContext is not null && SynchronizationContext.Current != _uiSyncContext)
+            _uiSyncContext.Post(_ => { if (!_disposed) action(); }, null);
+        else
+            action();
+    }
+
+    public Task RunOnWorkspaceAsync(Action action)
+    {
+        if (_uiSyncContext is null || SynchronizationContext.Current == _uiSyncContext)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _uiSyncContext.Post(_ =>
+        {
+            try { action(); tcs.TrySetResult(); }
+            catch (Exception ex) { tcs.TrySetException(ex); }
+        }, null);
+        return tcs.Task;
+    }
+
+    private T RunOnWorkspaceSync<T>(Func<T> fn)
+    {
+        if (_disposed || _uiSyncContext is null || SynchronizationContext.Current == _uiSyncContext)
+            return fn();
+        T result = default!;
+        Exception? captured = null;
+        try
+        {
+            _uiSyncContext.Send(_ =>
+            {
+                try { result = fn(); }
+                catch (Exception ex) { captured = ex; }
+            }, null);
+        }
+        catch (Exception) when (_disposed)
+        {
+            return fn();
+        }
+        if (captured is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
+        return result;
     }
 
     internal void SyncP2PAuthor()

@@ -1209,5 +1209,7 @@
   "p2p.saveCopyWholeBranch": "Gesamter Zweig inkl. Unterseiten und Datenbanken",
   "p2p.saveCopyDest": "Ziel im Arbeitsbereich",
   "p2p.saveCopyRoot": "Stammverzeichnis",
-  "p2p.saveCopySuccess": "Lokale Kopie gespeichert ({0} Seiten)."
+  "p2p.saveCopySuccess": "Lokale Kopie gespeichert ({0} Seiten).",
+  "p2p.allowedDomainPlaceholder": "z. B. CORP",
+  "p2p.allowedGroupPlaceholder": "z. B. Entwicklung"
 }

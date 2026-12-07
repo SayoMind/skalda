@@ -244,9 +244,11 @@ public sealed partial class MainWindow
             var priBrush = Helpers.ThemeResolver.ToBrush(sp.PrimaryText);
             FavoritesHeader.Foreground = secBrush;
             WorkspaceHeader.Foreground = secBrush;
+            RemoteSectionsHeader.Foreground = secBrush;
             PagesTree.Foreground = priBrush;
             FavoritesList.Foreground = priBrush;
             ProfileAvatarText.Foreground = _footerPlatePalette is { } fpp ? Helpers.ThemeResolver.ToBrush(fpp.PrimaryText) : priBrush;
+            RefreshRemoteSectionsContrast(sp, dark);
         }
         else
         {
@@ -255,9 +257,35 @@ public sealed partial class MainWindow
             var priBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
             FavoritesHeader.Foreground = secBrush;
             WorkspaceHeader.Foreground = secBrush;
+            RemoteSectionsHeader.Foreground = secBrush;
             PagesTree.Foreground = priBrush;
             FavoritesList.Foreground = priBrush;
             ProfileAvatarText.Foreground = _footerPlatePalette is { } fpp ? Helpers.ThemeResolver.ToBrush(fpp.PrimaryText) : priBrush;
+            RefreshRemoteSectionsContrast(null, dark);
+        }
+    }
+
+    private void RefreshRemoteSectionsContrast(AdaptiveControlPalette? sidebarPalette, bool dark)
+    {
+        var pri = sidebarPalette is not null
+            ? Helpers.ThemeResolver.ToBrush(sidebarPalette.PrimaryText)
+            : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        var sec = sidebarPalette is not null
+            ? Helpers.ThemeResolver.ToBrush(sidebarPalette.SecondaryText)
+            : Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        foreach (var d in Descendants(RemoteSectionsPanel))
+        {
+            if (d is Microsoft.UI.Xaml.Controls.Button b && Helpers.Toolbar.GetKind(b) is not null)
+            {
+                if (sidebarPalette is not null) Helpers.Toolbar.SetCustomSurface(b, sidebarPalette);
+                else Helpers.Toolbar.ClearCustomSurface(b, dark);
+                foreach (var tb in Descendants(b).OfType<Microsoft.UI.Xaml.Controls.TextBlock>())
+                    tb.Foreground = pri;
+            }
+            else if (d is Microsoft.UI.Xaml.Controls.TextBlock tb && !ReferenceEquals(tb, RemoteSectionsHeader) && tb.FontSize <= 11.5)
+            {
+                tb.Foreground = sec;
+            }
         }
     }
 

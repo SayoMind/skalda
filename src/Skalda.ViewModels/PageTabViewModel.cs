@@ -164,8 +164,10 @@ public sealed partial class PageTabViewModel : ObservableObject
     [ObservableProperty] public partial string RemoteSectionId { get; set; } = "";
     [ObservableProperty] public partial string RemoteHostDisplay { get; set; } = "";
     [ObservableProperty] public partial string RemoteAccessLabel { get; set; } = "";
-    [ObservableProperty] public partial bool IsRemoteReadOnly { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsReadOnlyEffective))] public partial bool IsRemoteReadOnly { get; set; }
     [ObservableProperty] public partial string RemoteBannerText { get; set; } = "";
+
+    public bool IsReadOnlyEffective => Locked || IsRemoteReadOnly;
 
     public void SyncRemoteStatus()
     {
@@ -178,8 +180,8 @@ public sealed partial class PageTabViewModel : ObservableObject
             IsRemoteReadOnly = r.AccessLevel == Skalda.Core.P2P.ShareAccessLevel.ReadOnly;
             RemoteAccessLabel = IsRemoteReadOnly ? L.T("p2p.access.readOnly") : L.T("p2p.access.edit");
             RemoteBannerText = L.T("p2p.remoteBanner", r.HostDisplay);
-            if (Editor is not null) Editor.IsReadOnly = Locked || IsRemoteReadOnly;
-            if (Database is not null) Database.IsReadOnly = Locked || IsRemoteReadOnly;
+            if (Editor is not null) Editor.IsReadOnly = IsReadOnlyEffective;
+            if (Database is not null) Database.IsReadOnly = IsReadOnlyEffective;
         }
         else
         {
@@ -189,6 +191,8 @@ public sealed partial class PageTabViewModel : ObservableObject
             IsRemoteReadOnly = false;
             RemoteAccessLabel = "";
             RemoteBannerText = "";
+            if (Editor is not null) Editor.IsReadOnly = Locked;
+            if (Database is not null) Database.IsReadOnly = Locked;
         }
     }
 
@@ -256,7 +260,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     }
     [ObservableProperty] public partial bool FullWidth { get; set; }
     [ObservableProperty] public partial bool SmallText { get; set; }
-    [ObservableProperty] public partial bool Locked { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsReadOnlyEffective))] public partial bool Locked { get; set; }
     [ObservableProperty] public partial bool IsFavorite { get; set; }
     [ObservableProperty] public partial bool IsDatabase { get; set; }
     [ObservableProperty] public partial bool IsEmpty { get; set; }

@@ -103,6 +103,13 @@ public sealed partial class PageView : UserControl
             : PageTopBar.Height + 8;
         var targetMargin = new Thickness(0, topOffset, rightMargin, 0);
         if (PageActionsGrid.Margin != targetMargin) PageActionsGrid.Margin = targetMargin;
+
+        // Keep Presence avatars + SMB badge strictly clear to the left of PageActionsPlate (under □) so they never overlap
+        var topBarRightClearance = Math.Max(0, rightMargin + plateWidth + 8 - PageTopBar.Padding.Right);
+        var wantRightHostMargin = new Thickness(0, 0, topBarRightClearance, 0);
+        if (PageTopBarRightHost.Margin != wantRightHostMargin)
+            PageTopBarRightHost.Margin = wantRightHostMargin;
+
         SyncActionsScrollTransform();
 
         if (hasCover)
@@ -276,7 +283,7 @@ public sealed partial class PageView : UserControl
     /// </summary>
     private void UpdateHeaderActions()
     {
-        var show = _headerHot || _headerFocus;
+        var show = (_headerHot || _headerFocus) && Tab is not { IsReadOnlyEffective: true };
         if (show == _headerShown) return;
         _headerShown = show;
         var preset = Skalda.Core.Theming.MotionTokens.RevealTransition;
@@ -391,20 +398,43 @@ public sealed partial class PageView : UserControl
         }
     }
 
+    private string _lastPresenceAvatarSignature = "";
+
     private void UpdatePresenceStack()
     {
         if (Tab is null)
         {
             PresenceStackHost.Visibility = Visibility.Collapsed;
             PresenceAvatars.ItemsSource = null;
+            _lastPresenceAvatarSignature = "";
             return;
         }
-        var bg = ActualTheme == ElementTheme.Dark ? new Skalda.Core.Theming.Rgb(32, 32, 32) : new Skalda.Core.Theming.Rgb(255, 255, 255);
-        var badges = Tab.Main.P2P.GetPresenceBadges(Tab.PageId, bg);
-        PresenceStackHost.Visibility = badges.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        PresenceAvatars.ItemsSource = badges;
+        var dark = ResolveEffectiveDark();
+        var pageBodyBg = Helpers.ThemeResolver.ToRgb(Helpers.PageSurface.ColorFor(Tab.Palette, dark));
+        var topBarBg = pageBodyBg;
+        if (Tab.HasCover && Tab.Cover is { } cov)
+        {
+            if (cov.StartsWith("color:", StringComparison.Ordinal) && Skalda.Core.Theming.Rgb.TryParse(cov[6..], out var coverRgb))
+                topBarBg = coverRgb;
+            else if (cov.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cov[9..], out var gn))
+            {
+                var band = Skalda.Core.Theming.CoverGradients.SampleTabBand(gn, Math.Max(320, PageRoot.ActualWidth), CoverHeight);
+                if (band.Count > 0) topBarBg = band.First();
+            }
+        }
 
-        var byBlock = badges
+        var avatarBadges = Tab.Main.P2P.GetPresenceBadges(Tab.PageId, topBarBg);
+        var blockBadges = topBarBg == pageBodyBg ? avatarBadges : Tab.Main.P2P.GetPresenceBadges(Tab.PageId, pageBodyBg);
+        PresenceStackHost.Visibility = avatarBadges.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var sig = string.Join("|", avatarBadges.Select(b => $"{b.PeerId}:{b.Initials}:{b.BackgroundHex}:{b.ForegroundHex}:{b.DisplayName}"));
+        if (!string.Equals(sig, _lastPresenceAvatarSignature, StringComparison.Ordinal))
+        {
+            _lastPresenceAvatarSignature = sig;
+            PresenceAvatars.ItemsSource = avatarBadges;
+        }
+
+        var byBlock = blockBadges
             .Where(b => !string.IsNullOrEmpty(b.BlockId))
             .GroupBy(b => b.BlockId!)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
@@ -661,6 +691,7 @@ public sealed partial class PageView : UserControl
 
         ApplyPageContentContrast(dark);
         ApplyBreadcrumbStyle(dark);
+        UpdatePresenceStack();
         AlignToShellGrid();
     }
 
@@ -687,6 +718,19 @@ public sealed partial class PageView : UserControl
         Helpers.Toolbar.SetCustomSurface(AddIconButton, headerActionPalette, useSecondaryRest: true);
         Helpers.Toolbar.SetCustomSurface(AddCoverButton, headerActionPalette, useSecondaryRest: true);
         SyncHeaderActionButtonsForeground();
+
+        var plateBase = Helpers.ThemeResolver.ToRgb(Helpers.ThemeResolver.ColorValue("SkaldaPlateFill", dark));
+        var plateAlpha = palette is not null ? (dark ? 0.14 : 0.08) : (Helpers.ThemeResolver.ColorValue("SkaldaPlateFill", dark).A / 255.0);
+        var bannerComposite = Skalda.Core.Theming.Wcag.CompositeOver(plateBase, plateAlpha, effectivePageRgb);
+        var bannerPalette = Skalda.Core.Theming.Wcag.ComputeAdaptivePalette(bannerComposite);
+        var bannerPri = Helpers.ThemeResolver.ToBrush(bannerPalette.PrimaryText);
+        RemotePageBanner.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(
+            Windows.UI.Color.FromArgb((byte)Math.Round(255 * plateAlpha), plateBase.R, plateBase.G, plateBase.B));
+        RemotePageBannerIcon.Foreground = bannerPri;
+        RemotePageBannerText.Foreground = bannerPri;
+        RemoteAccessBadge.Background = Helpers.ThemeResolver.ToBrush(bannerPalette.HoverFill, (byte)Math.Round(255 * Math.Max(0.14, bannerPalette.HoverFillAlpha)));
+        RemoteAccessText.Foreground = bannerPri;
+        Helpers.Toolbar.SetCustomSurface(DisconnectRemoteButton, bannerPalette);
 
         if (adaptive is not null)
         {

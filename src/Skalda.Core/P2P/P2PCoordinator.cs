@@ -57,6 +57,7 @@ public sealed class P2PCoordinator : IAsyncDisposable
     public event Action<IReadOnlyList<DiscoveredPeer>>? DiscoveredPeersChanged;
     public event Action<IReadOnlyList<PeerPresenceState>>? PresenceChanged;
     public event Action<CrdtOperation>? RemoteOperationApplied;
+    public event Action<IReadOnlyList<CrdtOperation>>? RemoteOperationsBatchApplied;
     public event Action<SectionTreeSyncPayload>? SectionTreeReceived;
     public event Action<string>? SectionDisconnected;
     public event Action<string, string>? KickedFromHost;
@@ -162,6 +163,7 @@ public sealed class P2PCoordinator : IAsyncDisposable
     }
 
     public IReadOnlyList<SharePolicy> GetSharedSections() => _sharedSections.Values.ToList();
+    public bool IsSectionShared(string sectionPageId) => !string.IsNullOrEmpty(sectionPageId) && _sharedSections.ContainsKey(sectionPageId);
     public IReadOnlyList<ActivePeerSession> GetActiveSessions() => _sessions.Values.Select(s => s.Info with { AccessLevel = s.AccessLevel }).ToList();
     public IReadOnlyList<PendingAccessRequest> GetPendingRequests() => _pendingRequests.Values.Select(p => p.Request).ToList();
     public IReadOnlyList<PeerPresenceState> GetPresenceForPage(string pageId) =>
@@ -324,12 +326,18 @@ public sealed class P2PCoordinator : IAsyncDisposable
                     }
                     var payload = msg.Deserialize<CrdtOperationsPayload>();
                     if (payload is null) return;
+                    var appliedBatch = new List<CrdtOperation>(payload.Operations.Count);
                     foreach (var op in payload.Operations)
                     {
                         var dummyCaret = 0;
                         if (Crdt.ApplyOperation(op, isRemote: true, ref dummyCaret))
+                        {
+                            appliedBatch.Add(op);
                             RemoteOperationApplied?.Invoke(op);
+                        }
                     }
+                    if (appliedBatch.Count > 0)
+                        RemoteOperationsBatchApplied?.Invoke(appliedBatch);
                     // Relay to other connected peers (excluding sender)
                     if (session.Info.IsIncoming)
                     {
@@ -396,7 +404,16 @@ public sealed class P2PCoordinator : IAsyncDisposable
                 case P2PMessageType.KickRevoke:
                 {
                     var kick = msg.Deserialize<KickRevokePayload>();
+                    string? kickedSection = null;
+                    if (_sessions.TryRemove(conn.ConnectionId, out var kickedEntry) && !kickedEntry.Info.IsIncoming)
+                    {
+                        kickedSection = kickedEntry.SectionPageId;
+                        _remoteSections.TryRemove(kickedSection, out _);
+                    }
+                    if (!string.IsNullOrEmpty(kickedSection))
+                        SectionDisconnected?.Invoke(kickedSection);
                     KickedFromHost?.Invoke(conn.ConnectionId, kick?.Reason ?? "Revoked");
+                    StateChanged?.Invoke();
                     break;
                 }
             }

@@ -76,8 +76,20 @@ public sealed class RichText : IEquatable<RichText>
         }
     }
 
-    /// <summary>Distinct page ids referenced by mention spans (feeds the backlinks index).</summary>
-    public IEnumerable<string> MentionedPages => Spans.Where(s => s.Mention is not null).Select(s => s.Mention!).Distinct();
+    /// <summary>Distinct page ids referenced by mention spans or internal <c>skalda://page/&lt;id&gt;</c> links (feeds backlinks).</summary>
+    public IEnumerable<string> MentionedPages
+    {
+        get
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var s in Spans)
+            {
+                if (!string.IsNullOrEmpty(s.Mention)) set.Add(s.Mention!);
+                if (PageLinks.TryParse(s.EffectiveMarks.Link, out var linkedId)) set.Add(linkedId);
+            }
+            return set;
+        }
+    }
 
     // ---- JSON: [{"t":"..","marks":{"b":true,"i":true,"u":true,"s":true,"code":true,"color":"red","bg":"..","link":".."},
     //              "mention":"<pageId>","date":"2026-01-01","eq":"x^2"}]

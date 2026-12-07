@@ -107,7 +107,9 @@ public sealed partial class SidebarViewModel : ObservableObject
         _refreshing = true;
         try
         {
-            var entries = Main.Workspace.Blocks.GetPageTree();
+            var entries = Main.Workspace.Blocks.GetPageTree()
+                .Where(e => !Main.P2P.IsRemotePage(e.Id))
+                .ToList();
             _entries = entries.ToDictionary(e => e.Id);
             var byParent = entries.ToLookup(e => e.ParentPageId is { } p && _entries.ContainsKey(p) ? p : "");
             var seen = new HashSet<string>(StringComparer.Ordinal);

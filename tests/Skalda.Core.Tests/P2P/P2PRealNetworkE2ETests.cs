@@ -83,14 +83,6 @@ public sealed class P2PRealNetworkE2ETests
             guestNode.SetAuthor(idGuest.CurrentAuthor);
             using var guestBridge = new CrdtWorkspaceBridge(wsGuest, guestNode);
 
-            // Mirror initial page shell on guest workspace for CRDT projection
-            using (var cmd = wsGuest.Vault.Connection.CreateCommand())
-            {
-                cmd.CommandText = "INSERT INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at) VALUES(@id, 'page', NULL, NULL, 'a0', '[]', '{}', 1, 1); INSERT INTO pages(id, title) VALUES(@id, 'Testpc');";
-                cmd.Parameters.AddWithValue("@id", pageId);
-                cmd.ExecuteNonQuery();
-            }
-
             hostNode.ShareSection(new SharePolicy
             {
                 SectionPageId = pageId,
@@ -98,7 +90,7 @@ public sealed class P2PRealNetworkE2ETests
                 AdmissionMode = ShareAdmissionMode.ManualApproval,
                 DefaultAccess = ShareAccessLevel.Edit
             });
-            hostBridge.SeedSectionSnapshot(pageId);
+            hostBridge.SeedSectionSnapshot(pageId, emitInitialOps: true);
             hostNode.StartHost(0, enableDiscovery: false); // ephemeral OS port
 
             var treeReceived = new TaskCompletionSource<SectionTreeSyncPayload>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -118,10 +110,6 @@ public sealed class P2PRealNetworkE2ETests
             var tree = await treeReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal("Testpc", tree.SectionTitle);
             Assert.Equal("HostUser", tree.HostDisplayName);
-
-            // Seed CRDT snapshot into host log and let guest receive initial block
-            hostNode.Crdt.CreateBlockInsert(pageId, pageId, blockId, pageId, "a0", BlockTypes.Paragraph, idHost.CurrentAuthor.Id, idHost.CurrentAuthor.Name, null);
-            hostNode.Crdt.CreateTextInsert(pageId, pageId, blockId, 0, "Hello ", idHost.CurrentAuthor.Id, idHost.CurrentAuthor.Name, null);
 
             await WaitUntilAsync(() => wsGuest.Blocks.Get(blockId)?.Content.PlainText == "Hello ");
 
@@ -183,7 +171,7 @@ public sealed class P2PRealNetworkE2ETests
                 Assert.Equal(expectedSha256, imported.Hash);
             }
 
-            hostEditor.Commit([Ops.Paragraph(rootPageId, k2, $"See skalda://page/{subPageId}")], "Add link block");
+            hostEditor.Commit([Ops.CreateBlock(BlockTypes.Paragraph, rootPageId, k2, RichText.From([new TextSpan("See Subpage", Marks.None with { Link = $"skalda://page/{subPageId}" })]))], "Add link block");
             hostEditor.Commit([Ops.CreateBlock(BlockTypes.File, subPageId, k1, RichText.Empty, new JsonObject { ["hash"] = expectedSha256, ["name"] = "manual.txt" })], "Add file block");
 
             await using var hostNode = new P2PCoordinator("host-ro")
@@ -244,6 +232,12 @@ public sealed class P2PRealNetworkE2ETests
             Assert.Equal("Handbook", copiedRoot!.Title);
             var copiedAsset = wsGuest.Assets.Get(expectedSha256);
             Assert.NotNull(copiedAsset);
+            var copiedSubPage = wsGuest.Blocks.GetChildren(fork.NewRootPageId).Single(b => b.IsPageLike);
+            Assert.NotEqual(subPageId, copiedSubPage.Id);
+            var backlinks = wsGuest.Search.GetBacklinks(copiedSubPage.Id);
+            Assert.Contains(backlinks, bl => bl.SourcePageId == fork.NewRootPageId);
+            var ftsHits = wsGuest.Search.Search("Handbook");
+            Assert.Contains(ftsHits, h => h.PageId == fork.NewRootPageId);
         }
         finally
         {

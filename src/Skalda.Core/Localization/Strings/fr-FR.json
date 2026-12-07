@@ -1209,5 +1209,7 @@
   "p2p.saveCopyWholeBranch": "Toute la branche avec sous-pages et bases de données",
   "p2p.saveCopyDest": "Destination dans l’espace de travail",
   "p2p.saveCopyRoot": "Racine de l’espace de travail",
-  "p2p.saveCopySuccess": "Copie locale enregistrée ({0} pages)."
+  "p2p.saveCopySuccess": "Copie locale enregistrée ({0} pages).",
+  "p2p.allowedDomainPlaceholder": "p. ex. CORP",
+  "p2p.allowedGroupPlaceholder": "p. ex. Ingénierie"
 }

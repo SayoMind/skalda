@@ -112,6 +112,9 @@ public sealed partial class SettingsView : UserControl
             CategoryContent.Resources["DividerStrokeColorDefaultBrush"] = borderBrush;
 
             var adaptiveContent = Skalda.Core.Theming.Wcag.ComputeAdaptivePalette([panelRgb, cardRgb]);
+            var criticalRgb = Skalda.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(
+                new Skalda.Core.Theming.Rgb(220, 38, 38), cardRgb, Skalda.Core.Theming.Wcag.AaNormalText);
+            DirectConnectErrorText.Foreground = Helpers.ThemeResolver.ToBrush(criticalRgb);
             Helpers.Toolbar.SetCustomSurface(SettingsCloseButton, adaptiveContent);
             RefreshControlsInSubtree(CategoryContent, dark, primaryBrush, secondaryBrush, cardBrush, borderBrush, adaptiveContent, accentBrush, onAccentBrush);
         }
@@ -119,6 +122,10 @@ public sealed partial class SettingsView : UserControl
         {
             var primary = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
             var secondary = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            var defaultCardRgb = dark ? new Skalda.Core.Theming.Rgb(44, 44, 44) : new Skalda.Core.Theming.Rgb(251, 251, 251);
+            var criticalRgb = Skalda.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(
+                new Skalda.Core.Theming.Rgb(220, 38, 38), defaultCardRgb, Skalda.Core.Theming.Wcag.AaNormalText);
+            DirectConnectErrorText.Foreground = Helpers.ThemeResolver.ToBrush(criticalRgb);
             Foreground = primary;
             SectionTitle.Foreground = primary;
             NavCombo.Foreground = primary;
@@ -251,6 +258,10 @@ public sealed partial class SettingsView : UserControl
                     break;
                 case NumberBox nb:
                     nb.Foreground = primary;
+                    break;
+                case Helpers.CardGrid cg:
+                    cg.Background = cardBg ?? Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
+                    cg.BorderBrush = borderBrush ?? Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
                     break;
                 case Expander exp:
                     exp.Foreground = primary;
