@@ -51,7 +51,7 @@ internal static class ThemeResolver
         ["CardStrokeColorDefaultBrush"] = Color.FromArgb(0x0F, 0x00, 0x00, 0x00),
         ["SurfaceStrokeColorDefaultBrush"] = Color.FromArgb(0x66, 0x75, 0x75, 0x75),
         ["DividerStrokeColorDefaultBrush"] = Color.FromArgb(0x0F, 0x00, 0x00, 0x00),
-        ["SmokeFillColorDefaultBrush"] = Color.FromArgb(0x4D, 0x00, 0x00, 0x00),
+        ["SmokeFillColorDefaultBrush"] = Color.FromArgb(0x58, 0x00, 0x00, 0x00),
         ["SystemFillColorCriticalBrush"] = Color.FromArgb(0xFF, 0xC4, 0x2B, 0x1C),
         ["SystemFillColorSuccessBrush"] = Color.FromArgb(0xFF, 0x0F, 0x7B, 0x0F),
         ["AccentFillColorDefaultBrush"] = Color.FromArgb(0xFF, 0x00, 0x5F, 0xB8),
@@ -64,7 +64,7 @@ internal static class ThemeResolver
         ["SkaldaPlateFill"] = Color.FromArgb(0x09, 0x00, 0x00, 0x00),
         ["SkaldaPlateFillHover"] = Color.FromArgb(0x12, 0x00, 0x00, 0x00),
         ["SkaldaPlateStroke"] = Color.FromArgb(0x0F, 0x00, 0x00, 0x00),
-        ["SkaldaShellPlateBackground"] = Color.FromArgb(0xFF, 0xEA, 0xEA, 0xEA),
+        ["SkaldaShellPlateBackground"] = Color.FromArgb(0xAD, 0xDF, 0xE4, 0xEC),
         ["SkaldaBlockHoverBrush"] = Color.FromArgb(0x09, 0x00, 0x00, 0x00),
     };
 
@@ -101,7 +101,7 @@ internal static class ThemeResolver
         ["CardStrokeColorDefaultBrush"] = Color.FromArgb(0x12, 0x00, 0x00, 0x00),
         ["SurfaceStrokeColorDefaultBrush"] = Color.FromArgb(0x66, 0x75, 0x75, 0x75),
         ["DividerStrokeColorDefaultBrush"] = Color.FromArgb(0x15, 0xFF, 0xFF, 0xFF),
-        ["SmokeFillColorDefaultBrush"] = Color.FromArgb(0x4D, 0x00, 0x00, 0x00),
+        ["SmokeFillColorDefaultBrush"] = Color.FromArgb(0x78, 0x00, 0x00, 0x00),
         ["SystemFillColorCriticalBrush"] = Color.FromArgb(0xFF, 0xFF, 0x99, 0xA4),
         ["SystemFillColorSuccessBrush"] = Color.FromArgb(0xFF, 0x6C, 0xCB, 0x5F),
         ["AccentFillColorDefaultBrush"] = Color.FromArgb(0xFF, 0x60, 0xCD, 0xFF),
@@ -114,7 +114,7 @@ internal static class ThemeResolver
         ["SkaldaPlateFill"] = Color.FromArgb(0x0B, 0xFF, 0xFF, 0xFF),
         ["SkaldaPlateFillHover"] = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF),
         ["SkaldaPlateStroke"] = Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF),
-        ["SkaldaShellPlateBackground"] = Color.FromArgb(0xFF, 0x2C, 0x2C, 0x2C),
+        ["SkaldaShellPlateBackground"] = Color.FromArgb(0xAD, 0x22, 0x26, 0x30),
         ["SkaldaBlockHoverBrush"] = Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF),
     };
 

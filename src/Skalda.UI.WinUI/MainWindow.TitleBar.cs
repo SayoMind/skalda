@@ -174,9 +174,28 @@ public sealed partial class MainWindow
         });
     }
 
+    private bool IsAnyOverlayOpen =>
+        ViewModel.Settings.IsOpen || ViewModel.Search.IsOpen || ViewModel.Trash.IsOpen;
+
+    private FrameworkElement? ActiveOverlayPanel()
+    {
+        if (ViewModel.Settings.IsOpen) return SettingsOverlay.PanelElement;
+        if (ViewModel.Trash.IsOpen) return TrashPanelBorder;
+        if (ViewModel.Search.IsOpen) return SearchPanelBorder;
+        return null;
+    }
+
     /// <summary>The interactive controls in the caption strip (other than custom min/max/close regions).</summary>
     private IEnumerable<FrameworkElement> TitleBarInteractiveElements()
     {
+        if (IsAnyOverlayOpen)
+        {
+            // When a full-screen modal overlay (Settings / Search / Trash) is open in Layer 2, shell controls in Layer 1
+            // must NEVER receive caption pass-through clicks; only the active overlay panel (if it reaches into the top 60 DIP band)
+            // gets pass-through so its header buttons (e.g. close / category dropdown) stay clickable.
+            if (ActiveOverlayPanel() is { } panel) yield return panel;
+            yield break;
+        }
         yield return SidebarToggleButton;
         yield return SidebarSearchButton;
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
@@ -210,13 +229,19 @@ public sealed partial class MainWindow
 
     private double ZoomFactor() => RootGrid.RenderTransform is ScaleTransform s ? s.ScaleY : 1.0;
 
+    private static bool Overlaps(RectInt32 a, RectInt32 b) =>
+        a.X < b.X + b.Width && a.X + a.Width > b.X && a.Y < b.Y + b.Height && a.Y + a.Height > b.Y;
+
     private void UpdateTitleBarRegions()
     {
         UpdateCaptionButtonsSpace();
         var passthrough = TitleBarInteractiveElements().Select(PhysicalBounds).OfType<RectInt32>().ToArray();
-        var min = PhysicalBounds(WindowMinimizeButton) is { } rMin ? [rMin] : Array.Empty<RectInt32>();
-        var max = PhysicalBounds(WindowMaximizeButton) is { } rMax ? [rMax] : Array.Empty<RectInt32>();
-        var close = PhysicalBounds(WindowCloseButton) is { } rClose ? [rClose] : Array.Empty<RectInt32>();
+        var overlayRect = IsAnyOverlayOpen && ActiveOverlayPanel() is { } op ? PhysicalBounds(op) : null;
+        bool ClearForOverlay(RectInt32 r) => overlayRect is { } or && Overlaps(r, or);
+
+        var min = PhysicalBounds(WindowMinimizeButton) is { } rMin && !ClearForOverlay(rMin) ? [rMin] : Array.Empty<RectInt32>();
+        var max = PhysicalBounds(WindowMaximizeButton) is { } rMax && !ClearForOverlay(rMax) ? [rMax] : Array.Empty<RectInt32>();
+        var close = PhysicalBounds(WindowCloseButton) is { } rClose && !ClearForOverlay(rClose) ? [rClose] : Array.Empty<RectInt32>();
         if (passthrough.SequenceEqual(_passthrough) && min.SequenceEqual(_minRect) && max.SequenceEqual(_maxRect) && close.SequenceEqual(_closeRect))
             return;
         _passthrough = passthrough;

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
@@ -29,20 +30,22 @@ internal sealed class SearchSpec(string text, Func<bool> isOpen, Action<bool> se
 }
 
 /// <summary>
-/// The database header: view tabs on the left, search, tools and "New" on the right, all exactly 32 DIPs high.
-/// It never overlaps, clips or scrolls. As the width drops it follows <see cref="DatabaseToolbarLayout"/>: the search box
-/// folds into a magnifier, the tools lose their labels, view tabs move into a "+N" menu after the last tab that fits
-/// (the selected view always stays visible), and finally the tools fold into one "…" menu.
-/// Every control gets an explicit width computed from its text, so the arithmetic and the real layout agree.
+/// The database header: view tabs on the left (inside a wheel-scrollable container with natural Auto sizing and zero text truncation),
+/// search, tools and "New" on the right, all exactly 32 DIPs high.
+/// Control widths are measured directly from the live realized controls in <see cref="MeasureOverride"/> (accounting for the real
+/// 16 DIP PathIcon layout box, active page FontFamily, SemiBold weight, and XamlRoot DPI scale) so view labels never clip.
 /// </summary>
 internal sealed partial class ResponsiveDatabaseToolbar : Grid
 {
     private const double Spacing = 4, GroupGap = 12, SearchWidth = 200, IconSize = 14;
+    private const double NaturalWidthSafetyBuffer = 4;
 
     private readonly List<FrameworkElement> _tabs = [];
+    private readonly List<Button> _tabButtons = [];
     private readonly List<double> _tabWidths = [];
     private readonly IReadOnlyList<ViewSpec> _views;
     private readonly StackPanel _left = new() { Orientation = Orientation.Horizontal, Spacing = Spacing, VerticalAlignment = VerticalAlignment.Center };
+    private readonly ScrollViewer _leftScroller;
     private readonly StackPanel _right = new() { Orientation = Orientation.Horizontal, Spacing = Spacing, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button? _add;
     private readonly Button _more;
@@ -54,11 +57,11 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
     private readonly Button _actions;
     private readonly Button? _new;
     private string _applied = "";
+    private double _lastMeasuredScale = -1;
 
     /// <summary>The last state that was applied (for tests and the layout audit).</summary>
     public DatabaseToolbarState? State { get; private set; }
 
-    /// <summary>Where the selected-view pill was last drawn, per database: the next toolbar slides it from there.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, System.Runtime.CompilerServices.StrongBox<double>> PillPositions = new();
     private readonly object? _motionKey;
     private FrameworkElement? _selectedPill;
@@ -71,24 +74,43 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         _add = addView;
         _new = newButton;
         AutomationProperties.SetAutomationId(this, "DatabaseToolbar");
-        MinHeight = Toolbar.Height; // every control is 32 high; a wrapped toolbar has two such lines
+        MinHeight = Toolbar.Height;
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = GroupGap });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Children.Add(_left);
+
+        _leftScroller = new ScrollViewer
+        {
+            Content = _left,
+            HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+        };
+        _leftScroller.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(LeftScroller_PointerWheelChanged), handledEventsToo: true);
+
+        Children.Add(_leftScroller);
         SetColumn(_right, 2);
         Children.Add(_right);
 
         foreach (var v in views)
         {
-            var (cell, width) = TabCell(v);
+            var (cell, btn, width) = TabCell(v);
             _tabs.Add(cell);
+            _tabButtons.Add(btn);
             _tabWidths.Add(width);
         }
         if (_add is not null) { Toolbar.Subtle(_add); _add.Width = Toolbar.Height; _add.Padding = new Thickness(0); }
 
         _moreText = DbUi.Text("+0", 13, DbUi.Secondary, trim: false);
-        _more = Toolbar.Subtle(new Button { Content = DbUi.Row(4, _moreText, DbUi.Glyph("", 10)) });
+        _more = Toolbar.Subtle(new Button
+        {
+            Content = DbUi.Row(4, _moreText, DbUi.Glyph("", 10)),
+            Padding = new Thickness(10, 0, 10, 0),
+        });
         AutomationProperties.SetAutomationId(_more, "ViewOverflowButton");
         _more.Flyout = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         ((MenuFlyout)_more.Flyout).Opening += (_, _) => FillOverflowMenu();
@@ -119,7 +141,11 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             var icon = new Grid { Width = 16, Height = 16 };
             icon.Children.Add(Skalda.UI.WinUI.Helpers.Icons.FromGlyph(t.Glyph, IconSize));
             if (t.Active) icon.Children.Add(Badge());
-            var b = Toolbar.Subtle(new Button { Content = DbUi.Row(6, icon, label) });
+            var b = Toolbar.Subtle(new Button
+            {
+                Content = DbUi.Row(6, icon, label),
+                Padding = new Thickness(10, 0, 10, 0),
+            });
             if (t.Active) b.Foreground = DbUi.Res("AccentTextFillColorPrimaryBrush");
             AutomationProperties.SetAutomationId(b, t.Id);
             AutomationProperties.SetName(b, t.Label);
@@ -127,7 +153,7 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             AutomationProperties.SetItemStatus(b, t.Active ? "active" : "");
             var spec = t;
             b.Click += (_, _) => spec.Flyout().ShowAt(b);
-            _tools.Add((t, b, label, Math.Ceiling(16 + 16 + 6 + Measure(t.Label, 14, false)) + 2));
+            _tools.Add((t, b, label, MeasureNaturalWidth(b)));
         }
 
         var actionsIcon = new Grid { Width = 16, Height = 16 };
@@ -150,17 +176,26 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         if (_new is not null)
         {
             Toolbar.Accent(_new);
-            _new.Width = Math.Ceiling(24 + Measure(_new.Content as string ?? "", 14, false)) + 4;
+            _new.Padding = new Thickness(12, 0, 12, 0);
+            _new.Width = double.NaN;
         }
 
         Apply(double.PositiveInfinity);
         LayoutUpdated += SlidePillOnce;
     }
 
-    /// <summary>
-    /// Switching views rebuilds the header; the accent pill then glides from where it was under the previous view to the
-    /// new one (Windows 11 taskbar style) instead of jumping.
-    /// </summary>
+    private void LeftScroller_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        if (_leftScroller.ScrollableWidth <= 0.5) return;
+        var props = e.GetCurrentPoint(_leftScroller).Properties;
+        var delta = props.MouseWheelDelta;
+        if (delta == 0) return;
+        var step = (props.IsHorizontalMouseWheel ? delta : -delta) * 0.65;
+        var target = Math.Clamp(_leftScroller.HorizontalOffset + step, 0, _leftScroller.ScrollableWidth);
+        _leftScroller.ChangeView(target, null, null, disableAnimation: !Services.AnimationConfigService.IsEnabled);
+        e.Handled = true;
+    }
+
     private void SlidePillOnce(object? sender, object e)
     {
         if (_selectedPill is null || _motionKey is null || _selectedPill.ActualWidth <= 0 || _selectedPill.XamlRoot is null) return;
@@ -173,13 +208,39 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
 
     private double _available = double.PositiveInfinity;
 
-    /// <summary>
-    /// The real constraint arrives here, not in ActualWidth: an element wider than its slot is arranged at its own
-    /// (larger) width and clipped, so its ActualWidth would never report the shortage. The forms are chosen for the
-    /// offered width before the children are measured, and the toolbar never asks for more than it was offered.
-    /// </summary>
+    private double MeasureNaturalWidth(FrameworkElement element)
+    {
+        var savedWidth = element.ReadLocalValue(WidthProperty);
+        element.ClearValue(WidthProperty);
+        element.Measure(new Size(double.PositiveInfinity, Toolbar.Height));
+        var desired = Math.Max(Toolbar.Height, Math.Ceiling(element.DesiredSize.Width) + NaturalWidthSafetyBuffer);
+        if (savedWidth is double d && !double.IsNaN(d))
+            element.Width = d;
+        return desired;
+    }
+
+    private void RefreshNaturalMeasurements()
+    {
+        var scale = XamlRoot?.RasterizationScale ?? 1.0;
+        if (Math.Abs(scale - _lastMeasuredScale) < 0.001) return;
+        _lastMeasuredScale = scale;
+        for (var i = 0; i < _tabButtons.Count; i++)
+            _tabWidths[i] = MeasureNaturalWidth(_tabButtons[i]);
+        for (var i = 0; i < _tools.Count; i++)
+        {
+            var entry = _tools[i];
+            var wasCollapsed = entry.Label.Visibility == Visibility.Collapsed;
+            if (wasCollapsed) entry.Label.Visibility = Visibility.Visible;
+            var fullW = MeasureNaturalWidth(entry.Button);
+            if (wasCollapsed) entry.Label.Visibility = Visibility.Collapsed;
+            _tools[i] = (entry.Spec, entry.Button, entry.Label, fullW);
+        }
+        _applied = "";
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
+        RefreshNaturalMeasurements();
         if (!double.IsInfinity(availableSize.Width))
         {
             _available = availableSize.Width;
@@ -203,14 +264,20 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         return g;
     }
 
-    /// <summary>A view tab with the Windows 11 taskbar "pill" under its label (inside the 32 DIP box).</summary>
-    private (FrameworkElement Cell, double Width) TabCell(ViewSpec v)
+    /// <summary>A view tab with natural Auto text sizing (never clipping labels) and the accent indicator pill underneath.</summary>
+    private (FrameworkElement Cell, Button Button, double Width) TabCell(ViewSpec v)
     {
-        var width = Math.Ceiling(16 + 12 + 6 + Measure(v.Name, 14, v.Selected)) + 2;
+        var label = DbUi.Text(v.Name, 14, v.Selected ? null : DbUi.Secondary, v.Selected, trim: false);
+        label.TextTrimming = TextTrimming.None;
+        label.TextWrapping = TextWrapping.NoWrap;
+
         var b = Toolbar.Subtle(new Button
         {
-            Content = DbUi.Row(6, DbUi.Glyph(v.Glyph), DbUi.Text(v.Name, 14, v.Selected ? null : DbUi.Secondary, v.Selected, trim: false)),
-            Width = width, HorizontalContentAlignment = HorizontalAlignment.Center,
+            Content = DbUi.Row(6, DbUi.Glyph(v.Glyph, IconSize), label),
+            Padding = new Thickness(10, 0, 10, 0),
+            MinWidth = 36,
+            Width = double.NaN,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
         });
         AutomationProperties.SetAutomationId(b, "ViewTab");
         AutomationProperties.SetName(b, v.Name);
@@ -231,38 +298,40 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             b.PointerEntered += (_, _) => pill.Width = 8;
             b.PointerExited += (_, _) => pill.Width = 0;
         }
-        var cell = new Grid { Width = width, Height = Toolbar.Height };
+        var naturalWidth = MeasureNaturalWidth(b);
+        var cell = new Grid { MinWidth = 36, Height = Toolbar.Height };
         cell.Children.Add(b);
         cell.Children.Add(pill);
-        return (cell, width);
+        return (cell, b, naturalWidth);
     }
 
-    private static double Measure(string text, double size, bool bold)
+    private double MoreWidth()
     {
-        var probe = new TextBlock { Text = text, FontSize = size };
-        if (bold) probe.FontWeight = FontWeights.SemiBold;
-        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return probe.DesiredSize.Width;
+        var prev = _moreText.Text;
+        _moreText.Text = "+" + Math.Max(1, _views.Count);
+        var w = MeasureNaturalWidth(_more);
+        _moreText.Text = prev;
+        return w;
     }
+
+    private double NewButtonWidth() => _new is null ? 0 : MeasureNaturalWidth(_new);
 
     private DatabaseToolbarInput Input() => new(
         _tabWidths, Math.Max(0, _views.ToList().FindIndex(v => v.Selected)), _add is null ? 0 : Toolbar.Height,
         MoreWidth(), SearchWidth, Toolbar.Height, _search.IsOpen || _search.Text.Length > 0,
-        _tools.Select(t => t.FullWidth).ToList(), Toolbar.Height, Toolbar.Height, _new?.Width ?? 0, Spacing, GroupGap);
+        _tools.Select(t => t.FullWidth).ToList(), Toolbar.Height, Toolbar.Height, NewButtonWidth(), Spacing, GroupGap);
 
-    private double MoreWidth() => Math.Ceiling(16 + Measure("+" + _views.Count, 13, false) + 4 + 10) + 2;
-
-    /// <summary>Puts every control in the form the current width allows.</summary>
+    /// <summary>Puts every control in the form the current width allows while capping left scroll viewport cleanly.</summary>
     private void Apply(double width)
     {
         if (double.IsNaN(width) || width <= 0) return;
-        var state = DatabaseToolbarLayout.Compute(Input(), width);
-        var key = $"{state.Level}|{state.SearchCollapsed}|{state.ToolsInMenu}|{string.Join(",", state.VisibleTabs)}";
+        var input = Input();
+        var state = DatabaseToolbarLayout.Compute(input, width);
+        var key = $"{state.Level}|{state.SearchCollapsed}|{state.ToolsInMenu}|{string.Join(",", state.VisibleTabs)}|{Math.Round(width)}";
         State = state;
         if (key == _applied) return;
         _applied = key;
 
-        // Level 5: the tools move to their own line under the tabs (two 32 DIP lines, 4 DIPs apart).
         if (state.Wrapped)
         {
             if (RowDefinitions.Count == 0)
@@ -275,6 +344,7 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             SetColumn(_right, 0);
             SetColumnSpan(_right, 3);
             _right.HorizontalAlignment = HorizontalAlignment.Left;
+            _leftScroller.MaxWidth = double.IsInfinity(width) ? double.PositiveInfinity : Math.Max(Toolbar.Height, width);
         }
         else
         {
@@ -291,7 +361,7 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         if (state.HasOverflow)
         {
             _moreText.Text = "+" + state.OverflowTabs.Count;
-            _more.Width = MoreWidth();
+            _more.Width = double.NaN;
             var names = string.Join(", ", state.OverflowTabs.Select(i => _views[i].Name));
             AutomationProperties.SetName(_more, L.T("db.moreViews", state.OverflowTabs.Count));
             ToolTipService.SetToolTip(_more, names);
@@ -303,15 +373,25 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         _right.Children.Add(state.SearchCollapsed ? _searchButton : _searchBox);
         if (state.ToolsInMenu) { if (_tools.Count > 0) _right.Children.Add(_actions); }
         else
-            foreach (var (_, button, label, full) in _tools)
+            foreach (var (_, button, label, _) in _tools)
             {
                 label.Visibility = state.ToolLabelsHidden ? Visibility.Collapsed : Visibility.Visible;
-                button.Width = state.ToolLabelsHidden ? Toolbar.Height : full;
-                button.Padding = state.ToolLabelsHidden ? new Thickness(0) : new Thickness(8, 0, 8, 0);
+                button.Width = state.ToolLabelsHidden ? Toolbar.Height : double.NaN;
+                button.Padding = state.ToolLabelsHidden ? new Thickness(0) : new Thickness(10, 0, 10, 0);
                 button.HorizontalContentAlignment = HorizontalAlignment.Center;
                 _right.Children.Add(button);
             }
         if (_new is not null) _right.Children.Add(_new);
+
+        if (!state.Wrapped && !double.IsInfinity(width))
+        {
+            _right.Measure(new Size(double.PositiveInfinity, Toolbar.Height));
+            _leftScroller.MaxWidth = Math.Max(Toolbar.Height, width - _right.DesiredSize.Width - GroupGap);
+        }
+        else if (double.IsInfinity(width))
+        {
+            _leftScroller.MaxWidth = double.PositiveInfinity;
+        }
     }
 
     private void FillOverflowMenu()
@@ -338,7 +418,6 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             DispatcherQueue.TryEnqueue(() => _searchBox.Focus(FocusState.Programmatic));
             return;
         }
-        // The field grows out of the magnifier instead of popping in.
         var grow = new DoubleAnimation { From = Toolbar.Height, To = SearchWidth, Duration = Services.AnimationConfigService.Duration(160), EnableDependentAnimation = true, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         Storyboard.SetTarget(grow, _searchBox);
         Storyboard.SetTargetProperty(grow, "Width");

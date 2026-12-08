@@ -110,8 +110,8 @@ public class WorkspaceCornerAndTabFlushUiTests
             Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle.ToString()), "initial tab settled");
             Thread.Sleep(200);
 
-            // 1. Expanded sidebar + Active first tab -> square top-left corner (0, 8, 8, 8) and |TabLeftPixelX - SheetLeftPixelX| <= 1 px
-            Assert.Equal([0, 8, 8, 8], Corners(s));
+            // 1. Expanded sidebar + Active first tab -> square top-left corner (0, 10, 10, 10) and |TabLeftPixelX - SheetLeftPixelX| <= 1 px
+            Assert.Equal([0, 10, 10, 10], Corners(s));
             AssertPixelFlushAtSeam(s, k, firstTabActive: true, "Expanded + Active Tab 1");
 
             var first = Tabs(s)[0].BoundingRectangle;
@@ -120,12 +120,12 @@ public class WorkspaceCornerAndTabFlushUiTests
             var pageSample = Patch(s, first.Left + (int)(24 * k), first.Bottom + (int)(20 * k));
             Assert.True(MaxDelta(tabSample, pageSample) <= 1, $"Tab 1 pixel mismatch: tab={tabSample} page={pageSample}");
 
-            // 2. Expanded sidebar + Inactive first tab (Tab 2 active) -> rounded top-left corner (8, 8, 8, 8) and pixel-flush left spine
+            // 2. Expanded sidebar + Inactive first tab (Tab 2 active) -> rounded top-left corner (10, 10, 10, 10) and pixel-flush left spine
             s.ById("NewPageButton").AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2 && Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5), "the second tab is active");
             Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(t => t.BoundingRectangle)) + string.Join(",", Corners(s))), "settled");
             Thread.Sleep(250);
-            Assert.Equal([8, 8, 8, 8], Corners(s));
+            Assert.Equal([10, 10, 10, 10], Corners(s));
             AssertPixelFlushAtSeam(s, k, firstTabActive: false, "Expanded + Inactive Tab 1");
 
             var second = Tabs(s)[1].BoundingRectangle;
@@ -134,18 +134,18 @@ public class WorkspaceCornerAndTabFlushUiTests
             var tab2PageSample = Patch(s, contentLeft + (int)(24 * k), second.Bottom + (int)(20 * k));
             Assert.True(MaxDelta(tab2Sample, tab2PageSample) <= 1, $"Tab 2 plain pixel mismatch: tab={tab2Sample} page={tab2PageSample}");
 
-            // 3. Collapsed sidebar + Inactive first tab -> still rounded (8, 8, 8, 8) and pixel-flush
+            // 3. Collapsed sidebar + Inactive first tab -> still rounded (10, 10, 10, 10) and pixel-flush
             s.ById("SidebarToggleButton").AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => s.ById("SidebarFooterCard").BoundingRectangle.Width / k <= 50, 5), "collapsed to rail");
             Thread.Sleep(300);
-            Assert.Equal([8, 8, 8, 8], Corners(s));
+            Assert.Equal([10, 10, 10, 10], Corners(s));
             AssertPixelFlushAtSeam(s, k, firstTabActive: false, "Collapsed Rail + Inactive Tab 1");
 
-            // 4. Collapsed sidebar + Active first tab (covered & uncovered) -> square top-left (0, 8, 8, 8) and pixel-flush
+            // 4. Collapsed sidebar + Active first tab (covered & uncovered) -> square top-left (0, 10, 10, 10) and pixel-flush
             Tabs(s)[0].Patterns.SelectionItem.Pattern.Select();
             Assert.True(AppSession.WaitUntil(() => Tabs(s)[0].Patterns.SelectionItem.Pattern.IsSelected.Value, 5), "first tab re-selected");
             Thread.Sleep(250);
-            Assert.Equal([0, 8, 8, 8], Corners(s));
+            Assert.Equal([0, 10, 10, 10], Corners(s));
             AssertPixelFlushAtSeam(s, k, firstTabActive: true, "Collapsed Rail + Active Tab 1");
 
             first = Tabs(s)[0].BoundingRectangle;
@@ -168,7 +168,7 @@ public class WorkspaceCornerAndTabFlushUiTests
             Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle + "|" + s.ById("CoverArea").BoundingRectangle), "cover settled");
             Thread.Sleep(250);
 
-            Assert.Equal([0, 8, 8, 8], Corners(s));
+            Assert.Equal([0, 10, 10, 10], Corners(s));
             AssertPixelFlushAtSeam(s, k, firstTabActive: true, "Expanded + Covered Active Tab 1");
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }

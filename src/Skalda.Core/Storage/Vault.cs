@@ -131,34 +131,39 @@ public sealed class Vault : IDisposable
 
     public int SchemaVersion => Convert.ToInt32(Connection.Scalar("PRAGMA user_version"));
 
+    internal readonly object SyncRoot = new();
+
     /// <summary>
     /// Runs <paramref name="work"/> in a write transaction. Nested calls join the outer transaction;
     /// an exception anywhere rolls the whole outer transaction back.
     /// </summary>
     public T InTransaction<T>(Func<T> work)
     {
-        if (_txDepth == 0)
+        lock (SyncRoot)
         {
-            Connection.Exec("BEGIN IMMEDIATE");
-            _txFailed = false;
-        }
-        _txDepth++;
-        try
-        {
-            var result = work();
-            if (_txFailed) throw new InvalidOperationException("An inner transaction failed.");
-            return result;
-        }
-        catch
-        {
-            _txFailed = true;
-            throw;
-        }
-        finally
-        {
-            _txDepth--;
             if (_txDepth == 0)
-                Connection.Exec(_txFailed ? "ROLLBACK" : "COMMIT");
+            {
+                Connection.Exec("BEGIN IMMEDIATE");
+                _txFailed = false;
+            }
+            _txDepth++;
+            try
+            {
+                var result = work();
+                if (_txFailed) throw new InvalidOperationException("An inner transaction failed.");
+                return result;
+            }
+            catch
+            {
+                _txFailed = true;
+                throw;
+            }
+            finally
+            {
+                _txDepth--;
+                if (_txDepth == 0)
+                    Connection.Exec(_txFailed ? "ROLLBACK" : "COMMIT");
+            }
         }
     }
 

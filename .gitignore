@@ -35,6 +35,7 @@ perfvault/
 *.tmp
 *.bak
 ~$*
+.verify-shots/
 
 # Local tool state
 

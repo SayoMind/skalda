@@ -24,7 +24,7 @@
                     <SolidColorBrush x:Key="SkaldaPlateFill" Color="#0A000000" />
                     <SolidColorBrush x:Key="SkaldaPlateFillHover" Color="#14000000" />
                     <SolidColorBrush x:Key="SkaldaPlateStroke" Color="#0F000000" />
-                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#FFEAEAEA" />
+                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#ADDFE4EC" />
                     <!-- explicit control defaults so Light theme stays crisp dark-on-light even when OS started Dark -->
                     <SolidColorBrush x:Key="ApplicationForegroundThemeBrush" Color="#E4000000" />
                     <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#E4000000" />
@@ -53,7 +53,7 @@
                     <SolidColorBrush x:Key="SkaldaPlateFill" Color="#0EFFFFFF" />
                     <SolidColorBrush x:Key="SkaldaPlateFillHover" Color="#18FFFFFF" />
                     <SolidColorBrush x:Key="SkaldaPlateStroke" Color="#0FFFFFFF" />
-                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#FF2C2C2C" />
+                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#AD222630" />
                     <SolidColorBrush x:Key="ApplicationForegroundThemeBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#C5FFFFFF" />

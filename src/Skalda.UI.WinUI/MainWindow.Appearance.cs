@@ -22,8 +22,8 @@ public sealed partial class MainWindow
 
     private static Color ToColor(Rgb c) => Color.FromArgb(255, c.R, c.G, c.B);
 
-    /// <summary>Solid base color of the current theme (what the window shows when there is no material).</summary>
-    private static Color SolidBase(bool dark) => dark ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 243, 243, 243);
+    /// <summary>Solid base color of the current theme (distinct from ContentSheet #FFFFFF / #1E1E1E so the floating sheet always reads clearly).</summary>
+    private static Color SolidBase(bool dark) => dark ? Color.FromArgb(255, 20, 22, 27) : Color.FromArgb(255, 236, 239, 244);
 
     /// <summary>Applies every appearance preference at once. Cheap enough to run on each slider tick (live preview).</summary>
     internal void ApplyAppearance()
@@ -39,7 +39,9 @@ public sealed partial class MainWindow
             ApplyBackdrop(ap, dark);
             ApplyGradient(ap, dark);
             ApplyPopupMaterial(ap, dark);
-            Sidebar.Background = ViewModel.Metrics.SidebarOverlay ? new SolidColorBrush(SolidBase(dark)) : SidebarBrush();
+            SidebarRoot.Background = ViewModel.Metrics.SidebarOverlay && ViewModel.IsSidebarOpen
+                ? FloatingSidebarBrush(ap, dark)
+                : SidebarBrush();
             ApplyChromeContrast(ap, dark);
             RefreshAllTabColours();
             RefreshTreePlates();
@@ -77,11 +79,13 @@ public sealed partial class MainWindow
             _backdrop = new SkaldaBackdrop(effective);
             SystemBackdrop = _backdrop;
         }
-        // With the workspace gradient the material is tinted by the gradient's surface color; otherwise use clear crisp neutral glass
-        var tint = dark ? Color.FromArgb(255, 22, 24, 29) : Color.FromArgb(255, 250, 251, 253);
+        // With the workspace gradient the material is tinted by the gradient's surface color; otherwise use an architectural tint distinct from ContentSheet
+        var tint = dark ? Color.FromArgb(255, 18, 21, 27) : Color.FromArgb(255, 234, 238, 244);
         if (ap.Gradient.Enabled && ap.Gradient.Zone == GradientZone.Workspace)
             tint = ToColor(GradientEngine.Generate(ap.Gradient, dark).Surface);
-        var effectiveTint = effective == BackdropKinds.Acrylic ? Math.Clamp(ap.TintOpacity * 0.65, 0.05, 0.70) : ap.TintOpacity;
+        var effectiveTint = effective == BackdropKinds.Acrylic
+            ? Math.Clamp(ap.TintOpacity * 0.65, 0.08, 0.72)
+            : Math.Max(ap.TintOpacity, dark ? 0.55 : 0.65);
         var effectiveLuminosity = effective == BackdropKinds.Acrylic ? Math.Clamp(ap.LuminosityOpacity * 0.78, 0.20, 0.90) : ap.LuminosityOpacity;
         _backdrop.Update(effectiveTint, effectiveLuminosity, tint, SolidBase(dark), dark);
     }
@@ -91,13 +95,17 @@ public sealed partial class MainWindow
     private void ApplyGradient(AppearanceSettings ap, bool dark)
     {
         var spec = ap.Gradient;
+        var baseRgb = new Rgb(SolidBase(dark).R, SolidBase(dark).G, SolidBase(dark).B);
         if (!spec.Enabled)
         {
             ThemeLayer.Visibility = Visibility.Collapsed;
             ContentVeil.Visibility = Visibility.Collapsed;
             _gradientBrush = null;
-            _topLeftPalette = _topCenterPalette = _topRightPalette = _footerPlatePalette = _sidebarPalette = _navPalette = null;
-            _topLeftPlateColor = _topRightPlateColor = _footerPlateColor = null;
+            _topCenterPalette = _sidebarPalette = _navPalette = null;
+            var defaultPlate = AdaptiveContrastEngine.ComputeTonalShellPlate([baseRgb], dark, ap.DisableTransparency);
+            var defaultColor = Color.FromArgb(defaultPlate.Alpha, defaultPlate.Color.R, defaultPlate.Color.G, defaultPlate.Color.B);
+            _topLeftPlateColor = _topRightPlateColor = _footerPlateColor = defaultColor;
+            _topLeftPalette = _topRightPalette = _footerPlatePalette = defaultPlate.Palette;
             return;
         }
 
@@ -127,12 +135,11 @@ public sealed partial class MainWindow
         var topRightSamples = SampleGradientStrip(palette, x0, y0, x1, y1, 0.80, 0.99, yStrip);
         var footerSamples = SampleGradientSidebar(palette, x0, y0, x1, y1, splitX * 0.5);
         var sidebarTransparent = SidebarBrush() is null;
-        var baseRgb = new Rgb(SolidBase(dark).R, SolidBase(dark).G, SolidBase(dark).B);
         var sidebarVeil = !sidebarTransparent && !ap.DisableTransparency ? 153.0 / 255.0 : 0.0;
 
-        (_topLeftPlateColor, _topLeftPalette) = OpaquePlateForRegion(topLeftSamples, dark);
-        (_topRightPlateColor, _topRightPalette) = OpaquePlateForRegion(topRightSamples, dark);
-        (_footerPlateColor, _footerPlatePalette) = OpaquePlateForRegion(footerSamples, dark, baseRgb, sidebarVeil);
+        (_topLeftPlateColor, _topLeftPalette) = TonalPlateForRegion(topLeftSamples, dark, ap.DisableTransparency, baseRgb, sidebarVeil);
+        (_topRightPlateColor, _topRightPalette) = TonalPlateForRegion(topRightSamples, dark, ap.DisableTransparency);
+        (_footerPlateColor, _footerPlatePalette) = TonalPlateForRegion(footerSamples, dark, ap.DisableTransparency, baseRgb, sidebarVeil);
         _topCenterPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, splitX + 0.01, 0.80, yStrip));
         _navPalette = Wcag.ComputeAdaptivePalette(palette.Sample(5).Select(s => s.Color).ToList());
         _sidebarPalette = sidebarTransparent ? Wcag.ComputeAdaptivePalette(footerSamples) : null;
@@ -177,17 +184,18 @@ public sealed partial class MainWindow
         return samples;
     }
 
-    private static (Color PlateColor, AdaptiveControlPalette Palette) OpaquePlateForRegion(List<Rgb> samples, bool dark, Rgb? veilBase = null, double veilOpacity = 0)
+    private static (Color PlateColor, AdaptiveControlPalette Palette) TonalPlateForRegion(
+        List<Rgb> samples,
+        bool dark,
+        bool disableTransparency,
+        Rgb? veilBase = null,
+        double veilOpacity = 0)
     {
-        double r = 0, g = 0, b = 0;
-        foreach (var s in samples) { r += s.R; g += s.G; b += s.B; }
-        var count = Math.Max(1, samples.Count);
-        var avg = new Rgb((byte)Math.Round(r / count), (byte)Math.Round(g / count), (byte)Math.Round(b / count));
-        if (veilBase is { } vb && veilOpacity > 0)
-            avg = Wcag.CompositeOver(vb, veilOpacity, avg);
-        var lch = ColorSpace.ToOklch(avg);
-        var shifted = ColorSpace.ToRgb(lch with { L = dark ? Math.Clamp(lch.L + 0.055, 0.10, 0.32) : Math.Clamp(lch.L - 0.055, 0.72, 0.95) });
-        return (ToColor(shifted), Wcag.ComputeAdaptivePalette([shifted]));
+        IReadOnlyCollection<Rgb> effectiveSamples = veilBase is { } vb && veilOpacity > 0
+            ? samples.Select(s => Wcag.CompositeOver(vb, veilOpacity, s)).ToList()
+            : samples;
+        var (rgb, alpha, palette) = AdaptiveContrastEngine.ComputeTonalShellPlate(effectiveSamples, dark, disableTransparency);
+        return (Color.FromArgb(alpha, rgb.R, rgb.G, rgb.B), palette);
     }
 
     /// <summary>Updates opaque matte shell plate fills and adapts all top-bar and sidebar chrome foregrounds for WCAG AA contrast.</summary>
@@ -301,6 +309,15 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ sidebar and popups
+
+    internal Brush FloatingSidebarBrush(AppearanceSettings ap, bool dark)
+    {
+        var solid = SolidBase(dark);
+        if (!ap.Gradient.Enabled) return new SolidColorBrush(solid);
+        var surf = GradientEngine.Generate(ap.Gradient, dark).Surface;
+        var mixed = ColorSpace.Mix(surf, new Rgb(solid.R, solid.G, solid.B), 0.25);
+        return new SolidColorBrush(ToColor(mixed));
+    }
 
     /// <summary>Translucent: the window material (and gradient) shows through. Otherwise a veil of the base color softens it.</summary>
     private Brush? SidebarBrush()

@@ -19,6 +19,7 @@ public sealed class P2PCoordinator : IAsyncDisposable
     private readonly ConcurrentDictionary<string, SharePolicy> _sharedSections = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SectionTreeSyncPayload> _remoteSections = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ActiveSessionEntry> _sessions = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource> _pendingOutgoingSessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingRequestEntry> _pendingRequests = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PeerPresenceState> _presenceByPeer = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cts = new();
@@ -179,39 +180,52 @@ public sealed class P2PCoordinator : IAsyncDisposable
             ?? throw new InvalidOperationException("Anonymous P2P is prohibited. Sign in first.");
 
         var conn = await P2PPeerClient.ConnectAsync(host, port, localId, _author.Sign!, ct).ConfigureAwait(false);
+        var sessionReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingOutgoingSessions[conn.ConnectionId] = sessionReady;
         conn.MessageReceived += OnMessageReceived;
         conn.Disconnected += OnConnectionDisconnected;
 
-        var respMsg = await conn.RequestAsync(
-            P2PMessage.Create(P2PMessageType.AccessRequest, new AccessRequestPayload(sectionPageId)),
-            TimeSpan.FromSeconds(30),
-            ct).ConfigureAwait(false);
-
-        var decision = respMsg.Deserialize<AccessDecisionPayload>();
-        if (decision is null || !decision.Granted)
+        try
         {
-            await conn.DisposeAsync().ConfigureAwait(false);
-            throw new UnauthorizedAccessException(decision?.Reason ?? "Access denied by host.");
+            var respMsg = await conn.RequestAsync(
+                P2PMessage.Create(P2PMessageType.AccessRequest, new AccessRequestPayload(sectionPageId)),
+                TimeSpan.FromSeconds(30),
+                ct).ConfigureAwait(false);
+
+            var decision = respMsg.Deserialize<AccessDecisionPayload>();
+            if (decision is null || !decision.Granted)
+            {
+                await conn.DisposeAsync().ConfigureAwait(false);
+                throw new UnauthorizedAccessException(decision?.Reason ?? "Access denied by host.");
+            }
+
+            var session = new ActivePeerSession(
+                conn.ConnectionId,
+                conn.RemotePeer,
+                sectionPageId,
+                decision.AccessLevel,
+                IsIncoming: false,
+                DateTimeOffset.UtcNow);
+
+            _sessions[conn.ConnectionId] = new ActiveSessionEntry
+            {
+                Info = session,
+                Connection = conn,
+                AccessLevel = decision.AccessLevel,
+                SectionPageId = sectionPageId
+            };
+
+            sessionReady.TrySetResult();
+            _pendingOutgoingSessions.TryRemove(conn.ConnectionId, out _);
+
+            StateChanged?.Invoke();
+            return session;
         }
-
-        var session = new ActivePeerSession(
-            conn.ConnectionId,
-            conn.RemotePeer,
-            sectionPageId,
-            decision.AccessLevel,
-            IsIncoming: false,
-            DateTimeOffset.UtcNow);
-
-        _sessions[conn.ConnectionId] = new ActiveSessionEntry
+        finally
         {
-            Info = session,
-            Connection = conn,
-            AccessLevel = decision.AccessLevel,
-            SectionPageId = sectionPageId
-        };
-
-        StateChanged?.Invoke();
-        return session;
+            sessionReady.TrySetResult();
+            _pendingOutgoingSessions.TryRemove(conn.ConnectionId, out _);
+        }
     }
 
     public async Task ResolvePendingRequestAsync(string requestId, bool grant, ShareAccessLevel accessLevel = ShareAccessLevel.ReadOnly)
@@ -315,6 +329,8 @@ public sealed class P2PCoordinator : IAsyncDisposable
                 }
                 case P2PMessageType.CrdtOperations:
                 {
+                    if (_pendingOutgoingSessions.TryGetValue(conn.ConnectionId, out var pendingReady))
+                        await pendingReady.Task.ConfigureAwait(false);
                     if (!_sessions.TryGetValue(conn.ConnectionId, out var session)) return;
                     // Protocol-level ReadOnly enforcement on host!
                     if (session.Info.IsIncoming && session.AccessLevel == ShareAccessLevel.ReadOnly)
@@ -351,6 +367,8 @@ public sealed class P2PCoordinator : IAsyncDisposable
                 }
                 case P2PMessageType.PresenceUpdate:
                 {
+                    if (_pendingOutgoingSessions.TryGetValue(conn.ConnectionId, out var pendingReady))
+                        await pendingReady.Task.ConfigureAwait(false);
                     if (!_sessions.TryGetValue(conn.ConnectionId, out var session)) return;
                     var p = msg.Deserialize<PresenceUpdatePayload>();
                     if (p is null) return;

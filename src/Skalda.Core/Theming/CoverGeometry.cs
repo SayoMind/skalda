@@ -25,6 +25,15 @@ public static class CoverGeometry
     /// </summary>
     public const double ShellOuterGap = 8;
 
+    /// <summary>Unified outer corner radius (DIP) across tab spines, ContentSheet, covers, and shell button plates.</summary>
+    public const double ShellCornerRadius = 10;
+
+    /// <summary>Uniform inner padding (DIP) of shell button plates (SidebarTogglePlate, FooterCard, TitleRightPlate, PageActionsPlate).</summary>
+    public const double ShellPlatePadding = 4;
+
+    /// <summary>Strictly concentric inner corner radius (DIP) for buttons/avatars inside shell plates: max(4, ShellCornerRadius - ShellPlatePadding) = 6 DIP.</summary>
+    public const double ShellInnerCornerRadius = 6;
+
     /// <summary>Height of the top shell plates (4 + 36 + 4 DIP) and single-row footer plate.</summary>
     public const double TitleBarPlateHeight = 44;
 

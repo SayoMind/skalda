@@ -33,6 +33,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 25. Full rebrand to **Skalda**, AI-model mention cleanup, new geometric Skalda logo (`skalda-icon.svg` / `Skalda.ico`), zero-leak audit, GitHub repo rename & first public alpha (`v0.1.0-alpha.1`) | ✅ Done (2026-11-29) |
 | 26. `DESIGN_SYSTEM.md`, Stage 5 LAN P2P collaboration (mDNS, TLS+Ed25519, CRDT, Presence, SHA-256 chunk sync, Windows Firewall integration) (`v0.2.0-alpha.1`) | ✅ Done (2026-11-29) |
 | 27. P2P profile auth fix, `ShareDialog` title fix, borderless `ContentSheet`, flush first tab (`ΔX=0`), Wi-Fi/Hotspot/QR/Nearby Share, live `CrdtWorkspaceBridge` + Presence, Remote Pages + Save Local Copy, `P2PRealNetworkE2ETests` (`v0.2.1-alpha.1`) | ✅ Done (2026-11-29) |
+| 28. Monolithic `SidebarRoot` & 3-layer Z-order, unified `ShellCornerRadius = 10 DIP`, OKLCH tonal plates, custom `TabViewItem` spine (`ΔX=0`, zero corner triangles), responsive DB view bar, `PaperLayer` clip crash fix & P2P CRDT race fixes (`v0.2.2-alpha.1`) | ✅ Done (2026-12-08) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -73,6 +74,15 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 28 — Monolithic Shell Refactor, Unified 10 DIP Corners, OKLCH Tonal Plates & P2P/Test Stabilization (`v0.2.2-alpha.1`) ✅ (2026-12-08)
+
+1. **Monolithic shell & visual verification (7 screenshots):** Consolidated `SidebarRoot` (3-row docked/52 DIP rail), strict 3-layer Z-order (`ThemeLayer` < `ShellLayer` < `OverlayHost`), unified `CoverGeometry.ShellCornerRadius = 10 DIP` / `ShellInnerCornerRadius = 6 DIP`, `AdaptiveContrastEngine.ComputeTonalShellPlate` OKLCH tonal plates, custom `TabViewItem` spine without sharp corner triangles or startup jump (`ΔX = 0 px`), responsive `ResponsiveDatabaseToolbar` without clipped view names, and hidden empty language indicators in `SettingsView`. Verified visually across all 7 frames (`01_dark_themed_expanded` through `07_db_views_bar`) and removed `.verify-shots/`.
+2. **Stability & test fixes:**
+   - Fixed `PaperLayer.ApplyClip` WinUI 3 `0x80004002` (`E_NOINTERFACE`) crash by clearing `UIElement.Clip` when applying Composition `CreateRectangleClip`.
+   - Fixed `P2PCoordinator` outgoing-session race (`_pendingOutgoingSessions`), synchronized `CrdtWorkspaceBridge` via `Vault.InTransaction` (`SyncRoot`), and propagated `change.Pages` (`SetPageMeta`) in `OnWorkspaceChanged` (`P2PRealNetworkE2ETests` 3/3 stable across 3 consecutive runs).
+   - Updated `WorkspaceCornerAndTabFlushUiTests` for `ShellCornerRadius = 10 DIP`, kept `CollabSwitch` visible/disabled in anonymous sessions (`SettingsView.xaml`, `SettingsFlowTests`), and added `ShellDesignTokensTests` + `ShellRefactorRegressionUiTests`.
+3. **Verification:** Release build (`0` errors, `0` warnings), `Skalda.Core.Tests` **819/819**, `Skalda.ViewModels.Tests` **270/270**, `Skalda.Setup.Tests` **22/22**, and `Skalda.UI.Tests` non-`SendInput` UIA suites **53/53** passed (hardware `SendInput` tests remain blocked only by Windows UIPI in the restricted desktop token).
 
 ## Stage 24 — Deep performance optimization, legal/privacy audit & first public alpha (`v0.7.0-alpha.1`) ✅ (2026-11-29)
 

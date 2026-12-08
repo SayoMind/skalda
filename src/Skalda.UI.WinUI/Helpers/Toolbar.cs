@@ -12,7 +12,7 @@ namespace Skalda.UI.WinUI.Helpers;
 public static class Toolbar
 {
     public const double Height = 32;
-    public static readonly CornerRadius Radius = new(6);
+    public static readonly CornerRadius Radius = new(Skalda.Core.Theming.CoverGeometry.ShellInnerCornerRadius);
 
     public static readonly DependencyProperty KindProperty = DependencyProperty.RegisterAttached(
         "Kind", typeof(string), typeof(Toolbar), new PropertyMetadata(null, (d, e) =>
@@ -211,11 +211,11 @@ public static class Toolbar
     }
 
     /// <summary>
-    /// A matte plate button (8 DIP corners, zero specular border glow); hover and press subtly shift fill opacity.
+    /// A matte plate button (ShellCornerRadius = 10 DIP corners, zero specular border glow); hover and press subtly shift fill opacity.
     /// </summary>
     public static T Plate<T>(T c) where T : Control
     {
-        c.CornerRadius = new CornerRadius(8);
+        c.CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
         c.BorderThickness = new Thickness(0);
         c.Resources["ControlElevationBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })

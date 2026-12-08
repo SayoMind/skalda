@@ -133,10 +133,10 @@ public static class Bind
 
     public static CornerRadius GroupCorners(TreeGroupPosition p) => p switch
     {
-        TreeGroupPosition.Top => new CornerRadius(8, 8, 0, 0),
+        TreeGroupPosition.Top => new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, 0, 0),
         TreeGroupPosition.Middle => new CornerRadius(0),
-        TreeGroupPosition.Bottom => new CornerRadius(0, 0, 8, 8),
-        _ => new CornerRadius(4),
+        TreeGroupPosition.Bottom => new CornerRadius(0, 0, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius),
+        _ => new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellInnerCornerRadius),
     };
 
     /// <summary>Balanced section spacing (8–10 DIP between expanded groups, 2 DIP between standalone root rows, touching inside a branch).</summary>
@@ -172,7 +172,8 @@ public static class Bind
     };
 
     /// <summary>The content sheet has rounded top corners where it rises over a cover.</summary>
-    public static CornerRadius SheetCorners(bool hasCover) => hasCover ? new CornerRadius(12, 12, 0, 0) : new CornerRadius(0);
+    public static CornerRadius SheetCorners(bool hasCover) =>
+        hasCover ? new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, 0, 0) : new CornerRadius(0);
 
     private static Windows.UI.Color ToColor(Skalda.Core.Theming.Rgb c) => Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
 

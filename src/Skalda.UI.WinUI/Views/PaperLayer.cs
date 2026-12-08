@@ -19,7 +19,15 @@ public sealed partial class PaperLayer : Canvas
     public const double LightOpacity = 0.03, DarkOpacity = 0.02;
     private static WriteableBitmap? _light, _dark;
     private int _cols, _rows;
-    private double _coveredWidth, _coveredHeight;
+    private double _coveredWidth, _coveredHeight, _topCornerRadius;
+
+    /// <summary>Optional rounded top corner radius (DIP) for active-tab paper continuation so no rectangular triangle pokes out.</summary>
+    public void SetTopCornerRadius(double radius)
+    {
+        if (Math.Abs(_topCornerRadius - radius) < 0.01) return;
+        _topCornerRadius = Math.Max(0, radius);
+        ApplyClip(_coveredWidth, _coveredHeight);
+    }
 
     public PaperLayer()
     {
@@ -52,8 +60,28 @@ public sealed partial class PaperLayer : Canvas
         if (width <= 0 || height <= 0) return;
         _coveredWidth = width;
         _coveredHeight = height;
-        Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, height) };
+        ApplyClip(width, height);
         Fill();
+    }
+
+    private void ApplyClip(double width, double height)
+    {
+        if (width <= 0 || height <= 0) return;
+        if (_topCornerRadius > 0)
+        {
+            try
+            {
+                // Never mix XAML UIElement.Clip with Composition RectangleClip on the same element (WinUI 3 QI crash 0x80004002).
+                Clip = null;
+                var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(this);
+                var r = new System.Numerics.Vector2((float)_topCornerRadius);
+                visual.Clip = visual.Compositor.CreateRectangleClip(0, 0, (float)width, (float)height,
+                    r, r, System.Numerics.Vector2.Zero, System.Numerics.Vector2.Zero);
+                return;
+            }
+            catch (Exception) { }
+        }
+        Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, height) };
     }
 
     private static WriteableBitmap Bitmap(bool dark)

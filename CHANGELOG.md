@@ -5,6 +5,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 Skalda is developed with AI assistance. It is public alpha software: keep regular backups of your notes.
 
+## [0.2.2-alpha.1] - 2026-12-08
+
+*Public Alpha — Developed with AI assistance.*
+
+### Changed
+- **Monolithic Shell, 3-Layer Z-Order & Unified `10 DIP` Corners (`MainWindow.xaml`, `MainWindow.Sidebar.cs`, `CoverGeometry.cs`):** Consolidated `SidebarRoot` into a 3-row container inside Layer 1 (`ShellLayer`) strictly beneath Layer 2 (`OverlayHost` / Settings / Search / Trash), unified `ShellCornerRadius = 10 DIP` with concentric `ShellInnerCornerRadius = 6 DIP` (`4 DIP` plate padding), and eliminated collapsed-rail button protrusion and Settings overlap.
+- **Tonal OKLCH Shell Button Plates (`AdaptiveContrastEngine.ComputeTonalShellPlate`, `MainWindow.Appearance.cs`):** Replaced static gray plates with hue-preserving OKLCH tonal plates (~68% translucent, 100% opaque when `DisableTransparency` is on) harmonized with active themes/gradients and floating compact sidebars, guaranteeing WCAG AA (`>= 4.5:1`) ink contrast.
+- **Custom Monolithic `TabViewItem` Template & Synchronous `ΔX = 0 px` Seam (`MainWindow.xaml`, `MainWindow.Surface.cs`, `MainWindow.TabScroll.cs`):** Replaced WinUI's `SelectedBackgroundPath` with a single rounded `TabContainer` spine (`10,10,0,0`) + GPU Composition clip and synchronous pre-frame-1 `TabScrollViewer` initialization—removing sharp corner triangles, startup jump, and inactive-tab color drift.
+- **Responsive Database View Bar & Settings Polish (`ResponsiveDatabaseToolbar.cs`, `SettingsView.xaml`, `Helpers/WrapPanel.cs`):** Prevented view-button label clipping on narrow windows, hid empty language checkmark indicators in Settings, and kept `CollabSwitch` visible (disabled) in anonymous sessions while preserving strict anonymous P2P prohibition.
+
+### Fixed
+- **Paper Texture Composition Clip Crash (`PaperLayer.cs`):** Prevented WinUI 3 `0x80004002` (`E_NOINTERFACE`) fail-fast when `paperTexture` is enabled by never mixing XAML `UIElement.Clip` with Composition `visual.Clip` on `TabPaper`.
+- **P2P Real-Network CRDT & Session Races (`P2PCoordinator.cs`, `CrdtWorkspaceBridge.cs`, `Vault.cs`):** Added outgoing-session registration barrier (`_pendingOutgoingSessions`) so initial CRDT snapshots arriving right after `AccessDecision` are never dropped, synchronized `CrdtWorkspaceBridge` writes through `Vault.InTransaction` (`SyncRoot`), and included `change.Pages` in `OnWorkspaceChanged` so `SetPageMeta` title/icon/cover edits propagate immediately.
+
 ## [0.2.1-alpha.1] - 2026-11-29
 
 *Public Alpha — Developed with AI assistance.*

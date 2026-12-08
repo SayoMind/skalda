@@ -108,7 +108,10 @@ public sealed class CrdtWorkspaceBridge : IDisposable
         if (!_coordinator.IsAuthenticatedProfile) return;
 
         var author = _ws.Author;
-        foreach (var blockId in change.Blocks)
+        var touchedIds = change.Pages.Count == 0
+            ? change.Blocks
+            : change.Blocks.Union(change.Pages);
+        foreach (var blockId in touchedIds)
         {
             var b = _ws.Blocks.Get(blockId);
             if (b is null) continue;
@@ -179,7 +182,7 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                 var touchedBlocks = new HashSet<string>(StringComparer.Ordinal);
                 var touchedPages = new HashSet<string>(StringComparer.Ordinal);
 
-                using (var tx = conn.BeginTransaction())
+                _ws.Vault.InTransaction(() =>
                 {
                     foreach (var p in tree.Pages)
                     {
@@ -188,7 +191,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                         if (existing is null)
                         {
                             using var cmd = conn.CreateCommand();
-                            cmd.Transaction = tx;
                             cmd.CommandText = """
                                 INSERT OR IGNORE INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
                                 VALUES(@id, @t, @par, @pg, @sk, '[]', @pr, @now, @now, NULL, 0)
@@ -204,7 +206,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                         }
                         using (var pcmd = conn.CreateCommand())
                         {
-                            pcmd.Transaction = tx;
                             pcmd.CommandText = """
                                 INSERT INTO pages(id, title, icon, cover)
                                 VALUES(@id, @ti, @ic, @co)
@@ -221,8 +222,7 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                         touchedBlocks.Add(p.PageId);
                         touchedPages.Add(p.PageId);
                     }
-                    tx.Commit();
-                }
+                });
 
                 if (touchedBlocks.Count > 0)
                     _ws.NotifyExternalChange(touchedBlocks, touchedPages);
@@ -261,18 +261,16 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                     foreach (var subId in _ws.Blocks.GetSubtreeIds(rootId))
                         allToRemove.Add(subId);
 
-                using (var tx = conn.BeginTransaction())
+                _ws.Vault.InTransaction(() =>
                 {
                     foreach (var id in allToRemove)
                     {
                         using var sdel = conn.CreateCommand();
-                        sdel.Transaction = tx;
                         sdel.CommandText = "DELETE FROM search WHERE rowid=(SELECT rowid FROM blocks WHERE id=@id)";
                         sdel.Parameters.AddWithValue("@id", id);
                         sdel.ExecuteNonQuery();
 
                         using var bdel = conn.CreateCommand();
-                        bdel.Transaction = tx;
                         bdel.CommandText = "DELETE FROM blocks WHERE id=@id";
                         bdel.Parameters.AddWithValue("@id", id);
                         bdel.ExecuteNonQuery();
@@ -281,8 +279,7 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                         _knownText.TryRemove(id, out _);
                         _knownMeta.TryRemove(id, out _);
                     }
-                    tx.Commit();
-                }
+                });
 
                 _ws.NotifyExternalChange(new HashSet<string>(), allToRemove);
             }
@@ -316,23 +313,22 @@ public sealed class CrdtWorkspaceBridge : IDisposable
         var touchedBlocks = new HashSet<string>(StringComparer.Ordinal);
         var touchedPages = new HashSet<string>(StringComparer.Ordinal);
 
-        using (var tx = conn.BeginTransaction())
+        _ws.Vault.InTransaction(() =>
         {
             foreach (var op in ops)
             {
-                ApplyRemoteOpInTransaction(conn, tx, op);
+                ApplyRemoteOpInTransaction(conn, op);
                 var effectiveBlockId = string.IsNullOrEmpty(op.BlockId) ? op.PageId : op.BlockId;
                 if (!string.IsNullOrEmpty(effectiveBlockId)) touchedBlocks.Add(effectiveBlockId);
                 if (!string.IsNullOrEmpty(op.PageId)) touchedPages.Add(op.PageId);
             }
-            tx.Commit();
-        }
+        });
 
         if (touchedBlocks.Count > 0 || touchedPages.Count > 0)
             _ws.NotifyExternalChange(touchedBlocks, touchedPages);
     }
 
-    private void ApplyRemoteOpInTransaction(Microsoft.Data.Sqlite.SqliteConnection conn, Microsoft.Data.Sqlite.SqliteTransaction tx, CrdtOperation op)
+    private void ApplyRemoteOpInTransaction(Microsoft.Data.Sqlite.SqliteConnection conn, CrdtOperation op)
     {
         var now = op.TimestampUtcMs > 0 ? op.TimestampUtcMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -342,7 +338,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
             {
                 using (var cmd = conn.CreateCommand())
                 {
-                    cmd.Transaction = tx;
                     cmd.CommandText = """
                         INSERT OR IGNORE INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
                         VALUES(@id, @t, @par, @pg, @sk, '[]', @pr, @now, @now, NULL, 0)
@@ -359,7 +354,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                 if (op.BlockType is BlockTypes.Page or BlockTypes.Database)
                 {
                     using var pcmd = conn.CreateCommand();
-                    pcmd.Transaction = tx;
                     pcmd.CommandText = "INSERT OR IGNORE INTO pages(id, title) VALUES(@id, '')";
                     pcmd.Parameters.AddWithValue("@id", op.BlockId);
                     pcmd.ExecuteNonQuery();
@@ -371,7 +365,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
             case CrdtOpKind.BlockDelete:
             {
                 using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE blocks SET deleted_at=@now, deleted_root=1, updated_at=@now WHERE id=@id";
                 cmd.Parameters.AddWithValue("@id", op.BlockId);
                 cmd.Parameters.AddWithValue("@now", now);
@@ -383,7 +376,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
             case CrdtOpKind.BlockMove:
             {
                 using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE blocks SET parent_id=@par, sort_key=@sk, updated_at=@now WHERE id=@id";
                 cmd.Parameters.AddWithValue("@id", op.BlockId);
                 cmd.Parameters.AddWithValue("@par", (object?)op.ParentId ?? DBNull.Value);
@@ -395,7 +387,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
             case CrdtOpKind.BlockTypeChange:
             {
                 using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE blocks SET type=@t, updated_at=@now WHERE id=@id";
                 cmd.Parameters.AddWithValue("@id", op.BlockId);
                 cmd.Parameters.AddWithValue("@t", op.BlockType ?? BlockTypes.Paragraph);
@@ -410,7 +401,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                 var crdtText = _coordinator.Crdt.GetBlockText(op.BlockId);
                 var richJson = RichText.Plain(crdtText).ToJson();
                 using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE blocks SET content=@c, updated_at=@now WHERE id=@id";
                 cmd.Parameters.AddWithValue("@id", op.BlockId);
                 cmd.Parameters.AddWithValue("@c", richJson);
@@ -431,7 +421,6 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                 if (col is not null)
                 {
                     using var cmd = conn.CreateCommand();
-                    cmd.Transaction = tx;
                     cmd.CommandText = $"UPDATE pages SET {col}=@v WHERE id=@id";
                     cmd.Parameters.AddWithValue("@id", op.PageId);
                     cmd.Parameters.AddWithValue("@v", (object?)op.MetaValue ?? DBNull.Value);

@@ -41,7 +41,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Border x:Name="BreadcrumbBar" AutomationProperties.AutomationId="BreadcrumbBar" h:Loc.AutomationName="page.breadcrumbs"
-                            HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="8" Padding="6,2" BorderThickness="0"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="{StaticResource ShellCornerRadius}" Padding="6,2" BorderThickness="0"
                             Visibility="{x:Bind h:Bind.Visible(Tab.HasBreadcrumbs), Mode=OneWay}" Margin="0">
                         <ItemsRepeater x:Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.AutomationId="Breadcrumbs" ItemsSource="{x:Bind Tab.Breadcrumbs, Mode=OneWay}">
                             <ItemsRepeater.Layout>
@@ -153,7 +153,7 @@
                 <!-- Remote shared page banner: host, access badge, Save Copy, Disconnect -->
                 <Border x:Name="RemotePageBanner" AutomationProperties.AutomationId="RemotePageBanner"
                         Visibility="{x:Bind h:Bind.Visible(Tab.IsRemote), Mode=OneWay}"
-                        CornerRadius="8" Padding="12,8" Margin="0,0,0,12"
+                        CornerRadius="{StaticResource ShellCornerRadius}" Padding="12,8" Margin="0,0,0,12"
                         Background="{ThemeResource SkaldaPlateFill}" BorderThickness="0">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -166,7 +166,7 @@
                         <PathIcon x:Name="RemotePageBannerIcon" h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
                         <TextBlock x:Name="RemotePageBannerText" Grid.Column="1" Text="{x:Bind Tab.RemoteBannerText, Mode=OneWay}"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
-                        <Border x:Name="RemoteAccessBadge" Grid.Column="2" CornerRadius="4" Padding="8,2" VerticalAlignment="Center"
+                        <Border x:Name="RemoteAccessBadge" Grid.Column="2" CornerRadius="{StaticResource ShellInnerCornerRadius}" Padding="8,2" VerticalAlignment="Center"
                                 Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                             <TextBlock x:Name="RemoteAccessText" Text="{x:Bind Tab.RemoteAccessLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
                         </Border>
@@ -267,11 +267,11 @@
                 <StackPanel x:Name="RowPropertiesPanel" AutomationProperties.AutomationId="RowProperties" Spacing="2" Margin="0,0,0,16"
                             Visibility="{x:Bind h:Bind.Visible(Tab.IsRow), Mode=OneWay}" />
 
-                <!-- A new, empty page offers to become a database or a template -->
+                <!-- A new, empty page offers to become a database or a template (wraps cleanly on narrow windows & high DPI) -->
                 <StackPanel x:Name="QuickStart" AutomationProperties.AutomationId="QuickStart" Spacing="6" Margin="0,0,0,12"
                             Visibility="{x:Bind h:Bind.Visible(Tab.IsEmptyPage), Mode=OneWay}">
                     <TextBlock x:Name="QuickStartTitle" h:Loc.Text="quick.title" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <StackPanel x:Name="QuickStartButtons" Orientation="Horizontal" Spacing="4" />
+                    <h:WrapPanel x:Name="QuickStartButtons" HorizontalSpacing="6" VerticalSpacing="6" />
                 </StackPanel>
 
                 <!-- Block editor -->
@@ -296,7 +296,7 @@
           Opacity="0" IsHitTestVisible="False">
         <h:CardGrid x:Name="PageActionsPlate"
                     AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
-                    CornerRadius="8" BorderThickness="0" IsHitTestVisible="False" />
+                    CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="0" IsHitTestVisible="False" />
         <Grid x:Name="PageActionsButtons" Padding="4" RowSpacing="4">
             <Grid.RowDefinitions>
                 <RowDefinition Height="36" />

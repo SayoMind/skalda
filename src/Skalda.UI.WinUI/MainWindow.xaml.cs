@@ -65,9 +65,23 @@ public sealed partial class MainWindow : Window
 
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Search.PropertyChanged += Search_PropertyChanged;
-        // overlays open with a fade + spring pop and fade out before they collapse
-        ViewModel.Settings.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModel.Settings.IsOpen)) Helpers.Motion.Overlay(SettingsOverlay, SettingsOverlay.PanelElement, ViewModel.Settings.IsOpen); };
-        ViewModel.Trash.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModel.Trash.IsOpen)) Helpers.Motion.Overlay(TrashOverlay, TrashPanelBorder, ViewModel.Trash.IsOpen); };
+        // overlays open with a fade + spring pop and fade out before they collapse; caption non-client regions update immediately
+        ViewModel.Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ViewModel.Settings.IsOpen))
+            {
+                Helpers.Motion.Overlay(SettingsOverlay, SettingsOverlay.PanelElement, ViewModel.Settings.IsOpen);
+                QueueTitleBarRegions();
+            }
+        };
+        ViewModel.Trash.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ViewModel.Trash.IsOpen))
+            {
+                Helpers.Motion.Overlay(TrashOverlay, TrashPanelBorder, ViewModel.Trash.IsOpen);
+                QueueTitleBarRegions();
+            }
+        };
         SettingsOverlay.Visibility = ViewModel.Settings.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         TrashOverlay.Visibility = ViewModel.Trash.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         SearchOverlay.Visibility = ViewModel.Search.IsOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -83,6 +97,7 @@ public sealed partial class MainWindow : Window
         L.Service.LanguageChanged += OnLanguageChanged;
         ApplyFlowDirection();
         ApplyTheme();
+        PrepareTabStripBeforeFirstFrame();
         ApplyAppearance();
         SyncSelectedTab();
         InitPageHost();
@@ -232,10 +247,10 @@ public sealed partial class MainWindow : Window
         Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
         ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
         Views.PageView.CoverLayoutChanged += PageView_CoverLayoutChanged;
-        Sidebar.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
+        SidebarRoot.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
         Closed += (_, _) => { StopSidebarWidthAnimation(); DisposePageHost(); Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged; AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
         // Markdown notes and folders dragged in from Explorer (onto the sidebar or the work area) are imported as pages
-        foreach (var target in new UIElement[] { Sidebar, WorkArea })
+        foreach (var target in new UIElement[] { SidebarRoot, WorkArea })
         {
             target.AllowDrop = true;
             target.DragOver += MarkdownDrop_DragOver;
@@ -351,8 +366,8 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (_windowClosed) return;
-                EnsureSelectedPathHooked(item);
-                if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
+                if (TabContainerOf(item) is { } container)
+                    ClipTopRoundedElement(container, new Windows.Foundation.Size(container.ActualWidth, container.ActualHeight));
                 UpdateTabAdaptiveBounds();
             });
         }
@@ -367,7 +382,18 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void PageTabs_Loaded(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => { SetUpWorkAreaSheet(); ApplySheetColour(); });
+    private void PageTabs_Loading(FrameworkElement sender, object args) => PrepareTabStripBeforeFirstFrame();
+
+    private void PageTabs_Loaded(object sender, RoutedEventArgs e)
+    {
+        PrepareTabStripBeforeFirstFrame();
+        UpdateTabGeometry();
+        ApplySheetColour();
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!_windowClosed) _startupTabsSettled = true;
+        });
+    }
 
     private static void LocalizeTabChrome(DependencyObject item)
     {
@@ -475,8 +501,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Docked layout: the sidebar takes its column (the full panel when open, the 52 DIP rail when closed). Compact layout: the
-    /// rail stays docked and the open sidebar floats over the page above a scrim.
+    /// Docked layout: SidebarRoot takes Column 0 inside Layer 1 (full panel when open, 52 DIP rail when closed).
+    /// Compact layout: SidebarColumn stays at 52 DIP rail and when opened, SidebarRoot floats inside Layer 1 over SidebarScrim
+    /// (strictly below Layer 2 OverlayHost / SettingsOverlay).
     /// </summary>
     private void ApplyLayout()
     {
@@ -484,21 +511,21 @@ public sealed partial class MainWindow : Window
         var floating = m.SidebarOverlay && ViewModel.IsSidebarOpen;
         if (floating)
         {
-            Grid.SetColumnSpan(Sidebar, 3);
-            Sidebar.HorizontalAlignment = HorizontalAlignment.Left;
-            Sidebar.Width = Math.Min(ViewModel.SidebarWidth, Math.Max(220, m.WidthDip * 0.85));
-            Sidebar.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(SolidBase(RootGrid.ActualTheme == ElementTheme.Dark));
-            Canvas.SetZIndex(SidebarScrim, 9);
-            Canvas.SetZIndex(Sidebar, 10);
+            Grid.SetColumnSpan(SidebarRoot, 3);
+            SidebarRoot.HorizontalAlignment = HorizontalAlignment.Left;
+            SidebarRoot.Width = Math.Min(ViewModel.SidebarWidth, Math.Max(220, m.WidthDip * 0.85));
+            SidebarRoot.Background = FloatingSidebarBrush(ViewModel.Appearance, RootGrid.ActualTheme == ElementTheme.Dark);
+            Canvas.SetZIndex(SidebarScrim, 2);
+            Canvas.SetZIndex(SidebarRoot, 3);
         }
         else
         {
-            Grid.SetColumnSpan(Sidebar, 1);
-            Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Sidebar.ClearValue(FrameworkElement.WidthProperty);
-            Sidebar.Background = SidebarBrush();
+            Grid.SetColumnSpan(SidebarRoot, 1);
+            SidebarRoot.HorizontalAlignment = HorizontalAlignment.Stretch;
+            SidebarRoot.ClearValue(FrameworkElement.WidthProperty);
+            SidebarRoot.Background = SidebarBrush();
             Canvas.SetZIndex(SidebarScrim, 0);
-            Canvas.SetZIndex(Sidebar, 0);
+            Canvas.SetZIndex(SidebarRoot, 1);
         }
         SidebarScrim.Visibility = floating ? Visibility.Visible : Visibility.Collapsed;
         Splitter.Visibility = !m.SidebarOverlay && ViewModel.IsSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -784,13 +811,13 @@ public sealed partial class MainWindow : Window
                 ApplyLayout();
                 if (!_animatingSidebar) SyncSidebarColumnImmediate();
                 UpdateSidebarToggleTip();
-                if (ViewModel.IsSidebarOpen && ViewModel.Metrics.SidebarOverlay) Helpers.Motion.SlideInX(Sidebar, FlowDirectionSign() * -24);
+                if (ViewModel.IsSidebarOpen && ViewModel.Metrics.SidebarOverlay) Helpers.Motion.SlideInX(SidebarRoot, FlowDirectionSign() * -24);
                 break;
             case nameof(MainViewModel.IsSidebarOpen):
                 var fromWidth = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : (ViewModel.IsSidebarOpen ? RailWidth : ViewModel.SidebarWidth);
                 AnimateSidebarToggle(fromWidth, ViewModel.IsSidebarOpen);
                 UpdateSidebarToggleTip();
-                if (ViewModel.IsSidebarOpen && ViewModel.Metrics.SidebarOverlay) Helpers.Motion.SlideInX(Sidebar, FlowDirectionSign() * -24);
+                if (ViewModel.IsSidebarOpen && ViewModel.Metrics.SidebarOverlay) Helpers.Motion.SlideInX(SidebarRoot, FlowDirectionSign() * -24);
                 break;
             case nameof(MainViewModel.SidebarWidth):
                 StopSidebarWidthAnimation();
@@ -823,8 +850,6 @@ public sealed partial class MainWindow : Window
                 {
                     item.StartBringIntoView();
                     QueueEnsureActiveTabInView();
-                    EnsureSelectedPathHooked(item);
-                    if (TabContainerOf(item) is { } container) KeepContainerClear(item, container);
                     ApplyTabCover(item, active);
                 }
             });
@@ -855,6 +880,7 @@ public sealed partial class MainWindow : Window
         if (e.PropertyName == nameof(SearchViewModel.IsOpen))
         {
             Helpers.Motion.Overlay(SearchOverlay, SearchPanelBorder, ViewModel.Search.IsOpen);
+            QueueTitleBarRegions();
             if (ViewModel.Search.IsOpen) DispatcherQueue.TryEnqueue(() => SearchBox.Focus(FocusState.Programmatic));
         }
         if (e.PropertyName == nameof(SearchViewModel.SelectedIndex) && ViewModel.Search.SelectedIndex >= 0)

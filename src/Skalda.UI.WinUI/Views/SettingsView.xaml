@@ -21,7 +21,7 @@
     <Grid x:Name="Scrim" AutomationProperties.AutomationId="SettingsPanel" Background="{ThemeResource SmokeFillColorDefaultBrush}"
           Tapped="Scrim_Tapped" SizeChanged="Scrim_SizeChanged">
         <Border x:Name="Panel" HorizontalAlignment="Center" VerticalAlignment="Center" Width="1000" Height="720" Margin="24"
-                CornerRadius="8" Background="{ThemeResource SkaldaSettingsContentBackground}" BorderThickness="1"
+                CornerRadius="{StaticResource ShellCornerRadius}" Background="{ThemeResource SkaldaSettingsContentBackground}" BorderThickness="1"
                 BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" Tapped="Panel_Tapped">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -30,7 +30,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Left menu of categories -->
-                <Border x:Name="NavPane" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8,0,0,8" Padding="8,12" Width="260">
+                <Border x:Name="NavPane" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="10,0,0,10" Padding="8,12">
                     <ListView x:Name="NavList" AutomationProperties.AutomationId="SettingsNav" h:Loc.AutomationName="settings.categories"
                               ItemsSource="{x:Bind Vm.Categories, Mode=OneWay}" SelectionMode="Single" SelectionChanged="NavList_SelectionChanged">
                         <ListView.ItemTemplate>
@@ -102,7 +102,8 @@
                                                 <TextBlock Text="{x:Bind NativeName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Grid.Column="1" Text="{x:Bind EnglishName}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                                <PathIcon Data="{x:Bind h:Bind.IconFromGlyph(Check)}" Width="16" Height="16" />
+                                                <PathIcon Grid.Column="2" Data="{x:Bind h:Bind.IconFromGlyph(Check)}" Visibility="{x:Bind h:Bind.VisibleIfText(Check)}"
+                                                          Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Grid>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
@@ -150,7 +151,7 @@
                             <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsAppearance), Mode=OneWay}">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <ComboBox AutomationProperties.AutomationId="ThemeCombo" h:Loc.Header="app.theme" Width="320" SelectedIndex="{x:Bind Vm.ThemeIndex, Mode=TwoWay}">
+                                    <ComboBox AutomationProperties.AutomationId="ThemeCombo" h:Loc.Header="app.theme" MaxWidth="320" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind Vm.ThemeIndex, Mode=TwoWay}">
                                         <ComboBoxItem h:Loc.Content="shell.themeSystem" />
                                         <ComboBoxItem h:Loc.Content="shell.themeLight" />
                                         <ComboBoxItem h:Loc.Content="shell.themeDark" />
@@ -204,25 +205,25 @@
 
                                 <views:ColorWheelView Vm="{x:Bind Vm}" />
 
-                                <ComboBox AutomationProperties.AutomationId="HarmonyCombo" h:Loc.Header="thm.harmony" Width="320" SelectedIndex="{x:Bind Vm.HarmonyIndex, Mode=TwoWay}">
+                                <ComboBox AutomationProperties.AutomationId="HarmonyCombo" h:Loc.Header="thm.harmony" MaxWidth="320" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind Vm.HarmonyIndex, Mode=TwoWay}">
                                     <ComboBoxItem h:Loc.Content="thm.harmonyAnalogous" />
                                     <ComboBoxItem h:Loc.Content="thm.harmonyComplementary" />
                                     <ComboBoxItem h:Loc.Content="thm.harmonySplit" />
                                     <ComboBoxItem h:Loc.Content="thm.harmonyTriadic" />
                                     <ComboBoxItem h:Loc.Content="thm.harmonyCustom" />
                                 </ComboBox>
-                                <!-- every slider: same width column, value on the right -->
+                                <!-- every slider: flexible width capped at 320 DIP, value on the right -->
                                 <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                                     <Slider AutomationProperties.AutomationId="AngleSlider" h:Loc.Header="thm.angle" Minimum="0" Maximum="360" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientAngle, Mode=TwoWay}" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Degrees(Vm.GradientAngle), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
                                 </Grid>
                                 <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                                     <Slider AutomationProperties.AutomationId="SpreadSlider" h:Loc.Header="thm.spread" Minimum="15" Maximum="85" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientSpread, Mode=TwoWay}" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientSpread), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
                                 </Grid>
-                                <ComboBox AutomationProperties.AutomationId="ZoneCombo" h:Loc.Header="thm.zone" Width="320" SelectedIndex="{x:Bind Vm.ZoneIndex, Mode=TwoWay}">
+                                <ComboBox AutomationProperties.AutomationId="ZoneCombo" h:Loc.Header="thm.zone" MaxWidth="320" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind Vm.ZoneIndex, Mode=TwoWay}">
                                     <ComboBoxItem h:Loc.Content="thm.zoneFrame" />
                                     <ComboBoxItem h:Loc.Content="thm.zoneWorkspace" />
                                 </ComboBox>
@@ -248,7 +249,7 @@
                                         </InfoBar>
                                         <TextBlock h:Loc.Text="thm.material" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                         <TextBlock h:Loc.Text="thm.materialDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                        <ComboBox AutomationProperties.AutomationId="BackdropCombo" h:Loc.AutomationName="thm.material" Width="320" SelectedIndex="{x:Bind Vm.BackdropIndex, Mode=TwoWay}" IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}">
+                                        <ComboBox AutomationProperties.AutomationId="BackdropCombo" h:Loc.AutomationName="thm.material" MaxWidth="320" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind Vm.BackdropIndex, Mode=TwoWay}" IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}">
                                             <ComboBoxItem h:Loc.Content="thm.mica" />
                                             <ComboBoxItem h:Loc.Content="thm.micaAlt" />
                                             <ComboBoxItem h:Loc.Content="thm.acrylic" />
@@ -260,24 +261,24 @@
                                             </InfoBar.Content>
                                         </InfoBar>
                                         <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                                             <Slider IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TintSlider" h:Loc.Header="thm.tint" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.TintPercent, Mode=TwoWay}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.TintPercent), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
                                         </Grid>
                                         <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                                             <Slider IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="LuminositySlider" h:Loc.Header="thm.luminosity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.LuminosityPercent, Mode=TwoWay}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.LuminosityPercent), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
                                         </Grid>
                                         <ToggleSwitch IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TranslucentSidebarSwitch" h:Loc.Header="thm.sidebarGlass" IsOn="{x:Bind Vm.TranslucentSidebar, Mode=TwoWay}" />
                                         <ToggleSwitch IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TranslucentPopupsSwitch" h:Loc.Header="thm.popupGlass" IsOn="{x:Bind Vm.TranslucentPopups, Mode=TwoWay}" />
                                         <Grid ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                                             <Slider AutomationProperties.AutomationId="IntensitySlider" h:Loc.Header="thm.intensity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientIntensity, Mode=TwoWay}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientIntensity), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
                                         </Grid>
                                         <Grid ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                                             <Slider AutomationProperties.AutomationId="GrainSlider" h:Loc.Header="thm.grain" Minimum="0" Maximum="15" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientGrain, Mode=TwoWay}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientGrain), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
                                         </Grid>
@@ -287,16 +288,16 @@
                                         <TextBlock h:Loc.Text="anim.desc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
                                         <ToggleSwitch x:Name="AnimationsSwitch" AutomationProperties.AutomationId="AnimationsSwitch" h:Loc.Header="anim.enabled" IsOn="{x:Bind Vm.AnimationsEnabled, Mode=TwoWay}" Toggled="AnimationSetting_Changed" />
                                         <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.AnimationsEnabled), Mode=OneWay}">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <Slider x:Name="AnimationSpeedSlider" AutomationProperties.AutomationId="AnimationSpeedSlider" h:Loc.Header="anim.speed" Minimum="0" Maximum="4" StepFrequency="1" TickFrequency="1"
                                                     TickPlacement="BottomRight" SnapsTo="Ticks" IsThumbToolTipEnabled="False" HorizontalAlignment="Stretch"
                                                     Value="{x:Bind Vm.AnimationSpeedIndex, Mode=TwoWay}" ValueChanged="AnimationSpeed_ValueChanged" />
                                             <TextBlock Grid.Column="1" AutomationProperties.AutomationId="AnimationSpeedLabel" Text="{x:Bind Vm.AnimationSpeedLabel, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,18" />
                                         </Grid>
                                         <Grid ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <!-- the preview: a pill that slides like the view indicator of databases, at the chosen speed -->
-                                            <Border x:Name="AnimationPreview" AutomationProperties.AutomationId="AnimationPreview" Height="44" CornerRadius="8" Padding="12,0"
+                                            <Border x:Name="AnimationPreview" AutomationProperties.AutomationId="AnimationPreview" Height="44" CornerRadius="{StaticResource ShellCornerRadius}" Padding="12,0"
                                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                                 <Grid>
                                                     <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
@@ -388,7 +389,7 @@
                                     </StackPanel>
                                 </StackPanel>
                                 <StackPanel Spacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                         <Button AutomationProperties.AutomationId="OpenVaultFolderButton" Command="{x:Bind Vm.OpenVaultFolderCommand}" h:Loc.AutomationName="sto.openFolder">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" />
@@ -396,8 +397,8 @@
                                             </StackPanel>
                                         </Button>
                                         <Button AutomationProperties.AutomationId="SettingsOpenVault" h:Loc.Content="sto.openVault" Command="{x:Bind Vm.Main.OpenVaultCommand}" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                    </h:WrapPanel>
+                                    <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                         <Button AutomationProperties.AutomationId="StorageWizardButton" Command="{x:Bind Vm.OpenStorageWizardCommand}" h:Loc.AutomationName="smb.wiz.open">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
@@ -406,12 +407,12 @@
                                         </Button>
                                         <Button AutomationProperties.AutomationId="SyncSmbNowButton" h:Loc.Content="smb.syncNow" Command="{x:Bind Vm.SyncSmbNowCommand}"
                                                 Visibility="{x:Bind h:Bind.Visible(Vm.IsSmbVault), Mode=OneWay}" />
-                                    </StackPanel>
+                                    </h:WrapPanel>
                                 </StackPanel>
                                 <TextBlock AutomationProperties.AutomationId="StorageNoticeText" Text="{x:Bind Vm.StorageNotice, Mode=OneWay}" TextWrapping="Wrap"
                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind h:Bind.VisibleIfText(Vm.StorageNotice), Mode=OneWay}" />
                                 <!-- Diagnostics (was at the bottom of the sidebar): storage state, SQLite version, FTS5 -->
-                                <Border x:Name="StorageStatusCard" Padding="12" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <Border x:Name="StorageStatusCard" Padding="12" CornerRadius="{StaticResource ShellCornerRadius}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                     <StackPanel Spacing="4">
                                         <TextBlock h:Loc.Text="sto.status" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                         <TextBlock x:Name="StorageStatusText" AutomationProperties.AutomationId="StorageStatusText" Text="{x:Bind Vm.StorageStatus, Mode=OneWay}"
@@ -433,14 +434,14 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                     <Button AutomationProperties.AutomationId="SettingsImport" h:Loc.Content="shell.import" Command="{x:Bind Vm.Main.ImportCommand}" />
                                     <Button AutomationProperties.AutomationId="SettingsImportFolder" h:Loc.Content="shell.importFolder" Command="{x:Bind Vm.Main.ImportFolderCommand}" />
-                                </StackPanel>
+                                </h:WrapPanel>
                                 <!-- Standalone databases: import / export single tables (.skaldadb.zip, Notion .zip, CSV, JSON, Excel) -->
                                 <TextBlock h:Loc.Text="dbx.settingsTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
                                 <TextBlock h:Loc.Text="dbx.settingsDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                     <Button AutomationProperties.AutomationId="SettingsImportDatabaseButton" Command="{x:Bind Vm.ImportDatabaseCommand}" h:Loc.AutomationName="dbx.importMenu">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <PathIcon h:Icons.Name="upload" Width="16" Height="16" VerticalAlignment="Center" />
@@ -453,7 +454,7 @@
                                             <TextBlock h:Loc.Text="dbx.exportMenu" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                </StackPanel>
+                                </h:WrapPanel>
                                 <!-- Markdown: import notes (files or a folder tree) and export the whole workspace as .md files -->
                                 <TextBlock h:Loc.Text="sto.markdown" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
                                 <TextBlock h:Loc.Text="sto.markdownDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -497,7 +498,7 @@
                             <!-- ============ 5. LAN collaboration ============ -->
                             <StackPanel Spacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.IsCollaboration), Mode=OneWay}">
                                 <!-- Anonymous profile gate -->
-                                <h:CardGrid AutomationProperties.AutomationId="P2PAnonGateCard" Padding="12" CornerRadius="8"
+                                <h:CardGrid AutomationProperties.AutomationId="P2PAnonGateCard" Padding="12" CornerRadius="{StaticResource ShellCornerRadius}"
                                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
                                             Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAnonymousBlocked), Mode=OneWay}">
@@ -509,9 +510,12 @@
                                     </StackPanel>
                                 </h:CardGrid>
 
+                                <ToggleSwitch AutomationProperties.AutomationId="CollabSwitch" h:Loc.Header="p2p.enable"
+                                              IsOn="{x:Bind Vm.CollabEnabled, Mode=TwoWay}"
+                                              IsEnabled="{x:Bind Vm.P2P.IsAuthenticated, Mode=OneWay}" />
+
                                 <!-- Authenticated LAN node controls -->
                                 <StackPanel Spacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAuthenticated), Mode=OneWay}">
-                                    <ToggleSwitch AutomationProperties.AutomationId="CollabSwitch" h:Loc.Header="p2p.enable" IsOn="{x:Bind Vm.CollabEnabled, Mode=TwoWay}" />
                                     <StackPanel Spacing="4" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HostRunning), Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointDisplay, Mode=OneWay}" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
@@ -520,37 +524,37 @@
                                         </StackPanel>
                                         <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointsSummary, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <TextBox AutomationProperties.AutomationId="DeviceNameBox" h:Loc.Header="p2p.deviceName" Text="{x:Bind Vm.DeviceName, Mode=TwoWay}" Width="320" HorizontalAlignment="Left" />
+                                    <TextBox AutomationProperties.AutomationId="DeviceNameBox" h:Loc.Header="p2p.deviceName" Text="{x:Bind Vm.DeviceName, Mode=TwoWay}" MaxWidth="320" HorizontalAlignment="Stretch" />
                                     <NumberBox AutomationProperties.AutomationId="PortBox" h:Loc.Header="p2p.port" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline" Value="{x:Bind Vm.Port, Mode=TwoWay}" Width="160" HorizontalAlignment="Left" />
                                     <ToggleSwitch h:Loc.Header="p2p.discoverable" IsOn="{x:Bind Vm.Discoverable, Mode=TwoWay}" />
                                     <ToggleSwitch h:Loc.Header="p2p.pairing" IsOn="{x:Bind Vm.RequirePairing, Mode=TwoWay}" />
 
                                     <!-- Windows Firewall status block -->
-                                    <h:CardGrid AutomationProperties.AutomationId="FirewallStatusCard" Padding="12" CornerRadius="8"
+                                    <h:CardGrid AutomationProperties.AutomationId="FirewallStatusCard" Padding="12" CornerRadius="{StaticResource ShellCornerRadius}"
                                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                         <StackPanel Spacing="8">
                                             <TextBlock h:Loc.Text="p2p.fw.title" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                             <TextBlock AutomationProperties.AutomationId="FirewallStatusText" Text="{x:Bind Vm.P2P.FirewallStatusText, Mode=OneWay}"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                                 <Button AutomationProperties.AutomationId="AllowFirewallButton" h:Loc.Content="p2p.fw.allowButton"
                                                         Command="{x:Bind Vm.P2P.AllowFirewallAccessCommand}" h:Toolbar.Kind="Subtle" Height="32"
                                                         Visibility="{x:Bind h:Bind.Visible(Vm.P2P.FirewallActionNeeded), Mode=OneWay}" />
                                                 <Button AutomationProperties.AutomationId="CopyAdminFirewallButton" h:Loc.Content="p2p.fw.copyAdmin"
                                                         Command="{x:Bind Vm.P2P.CopyAdminParametersCommand}" h:Toolbar.Kind="Subtle" Height="32"
                                                         Visibility="{x:Bind h:Bind.Visible(Vm.P2P.FirewallRestricted), Mode=OneWay}" />
-                                            </StackPanel>
+                                            </h:WrapPanel>
                                         </StackPanel>
                                     </h:CardGrid>
 
                                     <!-- Direct IP:Port connect -->
-                                    <h:CardGrid Padding="12" CornerRadius="8"
+                                    <h:CardGrid Padding="12" CornerRadius="{StaticResource ShellCornerRadius}"
                                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                         <StackPanel Spacing="8">
                                             <TextBlock h:Loc.Text="p2p.directConnectTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                                 <TextBox AutomationProperties.AutomationId="DirectAddressBox" Width="220"
                                                          h:Loc.Placeholder="p2p.directAddressPlaceholder"
                                                          Text="{x:Bind Vm.P2P.DirectAddressInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -559,7 +563,7 @@
                                                          Text="{x:Bind Vm.P2P.DirectSectionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                                 <Button AutomationProperties.AutomationId="DirectConnectButton" h:Loc.Content="p2p.connectButton"
                                                         Command="{x:Bind Vm.P2P.ConnectDirectCommand}" h:Toolbar.Kind="Subtle" Height="32" />
-                                            </StackPanel>
+                                            </h:WrapPanel>
                                             <TextBlock x:Name="DirectConnectErrorText" AutomationProperties.AutomationId="DirectConnectErrorText"
                                                        Text="{x:Bind Vm.P2P.DirectConnectError, Mode=OneWay}"
                                                        Visibility="{x:Bind h:Bind.VisibleIfText(Vm.P2P.DirectConnectError), Mode=OneWay}"
@@ -622,8 +626,8 @@
                                     <ComboBoxItem h:Loc.Content="ai.providerLocal" />
                                     <ComboBoxItem h:Loc.Content="ai.providerCustom" />
                                 </ComboBox>
-                                <TextBox h:Loc.Header="ai.endpoint" Text="{x:Bind Vm.AiEndpoint, Mode=TwoWay}" Width="420" HorizontalAlignment="Left" />
-                                <TextBox h:Loc.Header="ai.model" Text="{x:Bind Vm.AiModel, Mode=TwoWay}" Width="320" HorizontalAlignment="Left" />
+                                <TextBox h:Loc.Header="ai.endpoint" Text="{x:Bind Vm.AiEndpoint, Mode=TwoWay}" MaxWidth="420" HorizontalAlignment="Stretch" />
+                                <TextBox h:Loc.Header="ai.model" Text="{x:Bind Vm.AiModel, Mode=TwoWay}" MaxWidth="320" HorizontalAlignment="Stretch" />
                                 <ToggleSwitch h:Loc.Header="ai.sendContent" IsOn="{x:Bind Vm.AiSendContent, Mode=TwoWay}" />
                                 <TextBlock h:Loc.Text="ai.privacy" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>

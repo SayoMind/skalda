@@ -23,14 +23,21 @@ public sealed partial class MainWindow
     /// <summary>Hooks the tab list's ScrollViewer for seamless wheel scrolling and compact width adaptation.</summary>
     private void SetUpTabScroll()
     {
-        if (_tabScroller is not null) return;
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
         if (_tabList is null) return;
-        _tabScroller = Descendants(_tabList).OfType<ScrollViewer>().FirstOrDefault();
-        if (_tabScroller is null) return;
+        _tabList.ApplyTemplate();
+        var scroller = Descendants(_tabList).OfType<ScrollViewer>().FirstOrDefault();
+        if (scroller is null) return;
+        scroller.ApplyTemplate();
+        _tabScrollContent ??= Descendants(scroller).OfType<ScrollContentPresenter>().FirstOrDefault();
+        if (_tabScroller is not null)
+        {
+            NeutralizeTabStripLeadingInsets();
+            return;
+        }
+        _tabScroller = scroller;
 
         _tabScroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
-        _tabScrollContent = Descendants(_tabScroller).OfType<ScrollContentPresenter>().FirstOrDefault();
         NeutralizeTabStripLeadingInsets();
         _tabScroller.ViewChanged += (_, _) => { SyncSheetCorners(); PlaceTabCovers(); };
 
@@ -93,11 +100,16 @@ public sealed partial class MainWindow
         var count = ViewModel.Tabs.Count;
         var stripWidth = PageTabs.ActualWidth;
         var targetMax = MaxTabWidth;
-        if (count > 0 && stripWidth > 0)
+        if (stripWidth > 0)
         {
-            var reserved = Math.Max(260, TabStripActions.ActualWidth + TitleRightPlate.ActualWidth + 48);
+            var rightW = TitleRightPlate.ActualWidth > 0 ? TitleRightPlate.ActualWidth : 204;
+            var actionsW = TabStripActions.ActualWidth > 0 ? TabStripActions.ActualWidth : 36;
+            var reserved = Math.Max(272, actionsW + rightW + 40);
             var available = Math.Max(MinTabWidth, stripWidth - reserved);
-            targetMax = Math.Clamp(Math.Floor(available / count), MinTabWidth, MaxTabWidth);
+            if (_tabList is not null && Math.Abs(_tabList.MaxWidth - available) > 0.5)
+                _tabList.MaxWidth = available;
+            if (count > 0)
+                targetMax = Math.Clamp(Math.Floor(available / count), MinTabWidth, MaxTabWidth);
         }
         _isTabStripCompact = targetMax < CompactTabTitleCutoff;
         var targetMin = _isTabStripCompact ? MinTabWidth : Math.Min(targetMax, ComfortableMinTabWidth);

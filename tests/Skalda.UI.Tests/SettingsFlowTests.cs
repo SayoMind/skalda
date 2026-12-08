@@ -43,10 +43,13 @@ public class SettingsFlowTests
         var expected = new[]
         {
             ("General & Language", "LanguageSearch"), ("Appearance & Themes", "ThemeCombo"), ("Accounts & Domain", "CreateProfileButton"),
-            ("Storage & Backups", "BackupNowButton"), ("LAN Collaboration", "CollabSwitch"), ("Calendars & Notifications", "WeekStartCombo"),
+            ("Storage & Backups", "BackupNowButton"), ("LAN Collaboration", "P2PSignInButton"), ("Calendars & Notifications", "WeekStartCombo"),
             ("AI Assistant", "AiSwitch"), ("About & Licenses", "VersionText"),
         };
         foreach (var (name, marker) in expected) SettingsHub.Category(s, name, marker); // each waits for its page's marker to settle
+        // Anonymous sessions keep CollabSwitch visible in UIA but strictly disabled (no anonymous P2P)
+        SettingsHub.Category(s, "LAN Collaboration", "P2PSignInButton");
+        Assert.False(s.ById("CollabSwitch").IsEnabled);
     }
 
     [Fact]

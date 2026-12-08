@@ -216,6 +216,61 @@ public static class AdaptiveContrastEngine
     }
 
     /// <summary>
+    /// Computes a tonal translucent (~68% alpha, or 100% opaque when <paramref name="disableTransparency"/> is true)
+    /// shell button-plate surface in OKLCH space from the active window backdrop region:
+    /// preserves the backdrop's exact OKLCH Hue and harmonized Chroma, shifts Lightness by +7% in Dark theme (+6..8% spec)
+    /// and -5% in Light theme (-4..6% spec), and guarantees WCAG AA (&gt;= 4.5:1) contrast for all icons and labels inside.
+    /// </summary>
+    public static (Rgb Color, byte Alpha, AdaptiveControlPalette Palette) ComputeTonalShellPlate(
+        IReadOnlyCollection<Rgb> backdropSamples,
+        bool dark,
+        bool disableTransparency)
+    {
+        IReadOnlyCollection<Rgb> samples = backdropSamples is { Count: > 0 }
+            ? backdropSamples
+            : [dark ? new Rgb(20, 23, 29) : new Rgb(236, 239, 244)];
+
+        double sumR = 0, sumG = 0, sumB = 0;
+        foreach (var s in samples)
+        {
+            sumR += s.R;
+            sumG += s.G;
+            sumB += s.B;
+        }
+        var count = Math.Max(1, samples.Count);
+        var avg = new Rgb(
+            (byte)Math.Clamp(Math.Round(sumR / count), 0, 255),
+            (byte)Math.Clamp(Math.Round(sumG / count), 0, 255),
+            (byte)Math.Clamp(Math.Round(sumB / count), 0, 255));
+
+        var lch = ColorSpace.ToOklch(avg);
+        var targetL = dark
+            ? Math.Clamp(lch.L + 0.07, 0.14, 0.36)
+            : Math.Clamp(lch.L - 0.05, 0.72, 0.94);
+
+        // Preserve backdrop Hue and harmonized Chroma (giving default non-gradient themes a subtle cool slate tone rather than dead neutral gray)
+        var hue = lch.C >= 0.004 ? lch.H : 252.0;
+        var baseChroma = lch.C >= 0.004 ? lch.C * 1.05 : (dark ? 0.014 : 0.010);
+        var targetC = Math.Min(baseChroma, ColorSpace.MaxChroma(targetL, hue) * 0.92);
+        var plateRgb = ColorSpace.ToRgb(new Oklch(targetL, targetC, hue));
+
+        var alphaDouble = disableTransparency ? 1.0 : 0.68;
+        var alphaByte = disableTransparency ? (byte)255 : (byte)Math.Round(255 * alphaDouble);
+
+        var composited = samples
+            .Select(bg => ComputeEffectiveBackground(bg, (plateRgb, alphaDouble)))
+            .ToList();
+
+        var ink = SelectBestInk(composited, TextRatio);
+        var adaptive = Wcag.ComputeAdaptivePalette(composited) with
+        {
+            PrimaryText = ink,
+            Icon = ink,
+        };
+        return (plateRgb, alphaByte, adaptive);
+    }
+
+    /// <summary>
     /// Computes a subtle 1 DIP Fluent 2 / Arc perimeter border stroke (RGB + alpha) around ContentSheet:
     /// a low-opacity light rim on Dark surfaces and soft dark contour on Light surfaces, gently harmonized with active hue.
     /// </summary>

@@ -82,6 +82,11 @@ public sealed partial class PageView : UserControl
         if (Math.Abs(PageActionsGrid.Width - plateWidth) > 0.25)
             PageActionsGrid.Width = plateWidth;
 
+        if (SidePanelHost.Visibility == Visibility.Visible && PageRoot.ActualWidth > 0)
+        {
+            var targetSideW = Math.Clamp(Math.Floor(PageRoot.ActualWidth * 0.38), 260, 380);
+            if (Math.Abs(SidePanelHost.Width - targetSideW) > 0.5) SidePanelHost.Width = targetSideW;
+        }
         double rightMargin = 8;
         var col0Width = SidePanelHost.Visibility == Visibility.Visible ? Math.Max(1, PageRoot.ActualWidth - SidePanelHost.ActualWidth) : PageRoot.ActualWidth;
         try
@@ -1098,7 +1103,7 @@ public sealed partial class PageView : UserControl
             var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(PaperClipHost);
             if (Tab is { HasCover: true })
             {
-                var r = new System.Numerics.Vector2(12f);
+                var r = new System.Numerics.Vector2((float)Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
                 visual.Clip = visual.Compositor.CreateRectangleClip(0, 0, (float)ContentSheet.ActualWidth, (float)ContentSheet.ActualHeight,
                     r, r, System.Numerics.Vector2.Zero, System.Numerics.Vector2.Zero);
             }
