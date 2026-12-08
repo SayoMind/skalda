@@ -62,17 +62,17 @@ public sealed partial class MainWindow
     {
         var cover = tab.Cover;
         var imagePath = tab.CoverImagePath is { } p && File.Exists(p) ? p : null;
-        var container = TabContainerOf(item);
-        if (cover is null || container is null || (cover.StartsWith("asset:", StringComparison.Ordinal) && imagePath is null))
+        var host = TabSpineOf(item) ?? TabContainerOf(item);
+        if (cover is null || host is null || (cover.StartsWith("asset:", StringComparison.Ordinal) && imagePath is null))
         {
             RemoveTabCover(item);
             return;
         }
 
-        if (!_tabCovers.TryGetValue(item, out var parts) || !ReferenceEquals(parts.Layer.Parent, container))
+        if (!_tabCovers.TryGetValue(item, out var parts) || !ReferenceEquals(parts.Layer.Parent, host))
         {
             if (parts is not null && parts.Layer.Parent is Panel old) old.Children.Remove(parts.Layer);
-            parts = CreateCoverLayer(container);
+            parts = CreateCoverLayer(host);
             _tabCovers[item] = parts;
         }
 
@@ -109,15 +109,15 @@ public sealed partial class MainWindow
             }
         }
 
-        var pad = container.Padding;
-        var bottom = selected ? -pad.Bottom - ActiveTabCoverOverlap : -pad.Bottom;
-        if (Math.Abs(parts.Layer.Margin.Bottom - bottom) > 0.01 || Math.Abs(parts.Layer.Margin.Left + pad.Left) > 0.01)
-            parts.Layer.Margin = new Thickness(-pad.Left, -pad.Top, -pad.Right, bottom);
+        if (parts.Layer.Margin != default)
+            parts.Layer.Margin = new Thickness(0);
         PlaceTabCover(item, parts);
 
         var veilOpacity = selected ? 0 : parts.PointerOver ? TabCoverStyles.InactiveVeilHover : TabCoverStyles.InactiveVeil;
         var veilColor = TabCoverStyles.VeilColor(dark);
-        parts.Veil.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * veilOpacity), veilColor.R, veilColor.G, veilColor.B));
+        var veilBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * veilOpacity), veilColor.R, veilColor.G, veilColor.B));
+        parts.Veil.Background = veilBrush;
+        SetTabTailCoverColor(item, ComputeCoveredTailColor(parts.Fill.Background, veilColor, veilOpacity));
 
         var tone = CoverToneOf(cover) ?? CoverTone.Uniform(0.18);
         TabCoverStyle style;
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
         {
             IReadOnlyCollection<Rgb>? band = null;
             if (kind == Helpers.CoverPaint.Kind.Gradient && cover.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cover[9..], out var gn))
-                band = CoverGradients.SampleTabBand(gn, _sheet?.ActualWidth ?? 1000, Views.PageView.CoverHeight);
+                band = CoverGradients.SampleTabBand(gn, PageHost.ActualWidth > 0 ? PageHost.ActualWidth : 1000, Views.PageView.CoverHeight);
             else if (cover.StartsWith("color:", StringComparison.Ordinal) && Rgb.TryParse(cover[6..], out var colRgb))
                 band = [colRgb];
             style = AdaptiveContrastEngine.ComputeActiveNoScrimTabStyle(tone, band);
@@ -199,27 +199,26 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(item,
             $"cover={(tab.Cover ?? "").Split(':')[0]};state={(selected ? "active" : "inactive")};contrast={style.Contrast.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)};text={(style.LightText ? "light" : "dark")}");
 
-    private static TabCoverParts CreateCoverLayer(Grid container)
+    private static TabCoverParts CreateCoverLayer(Grid host)
     {
         var topCorners = new CornerRadius(WorkAreaRadius, WorkAreaRadius, 0, 0);
         var fill = new Border { CornerRadius = topCorners };
         var veil = new Border { CornerRadius = topCorners };
         var scrim = new Border { CornerRadius = topCorners };
-        var pad = container.Padding;
         var layer = new Grid
         {
             Name = "SkaldaTabCover",
             IsHitTestVisible = false,
             CornerRadius = topCorners,
-            Margin = new Thickness(-pad.Left, -pad.Top, -pad.Right, -pad.Bottom),
+            Margin = new Thickness(0),
         };
-        layer.SizeChanged += (_, e) => ClipTopRoundedElement(layer, e.NewSize);
+        layer.SizeChanged += (_, e) => ClipTopRoundedElement(layer, e.NewSize, extraBottom: 0);
         layer.Children.Add(fill);
         layer.Children.Add(veil);
         layer.Children.Add(scrim);
-        Grid.SetColumnSpan(layer, Math.Max(1, container.ColumnDefinitions.Count));
-        Grid.SetRowSpan(layer, Math.Max(1, container.RowDefinitions.Count));
-        container.Children.Insert(0, layer);
+        Grid.SetColumnSpan(layer, Math.Max(1, host.ColumnDefinitions.Count));
+        Grid.SetRowSpan(layer, Math.Max(1, host.RowDefinitions.Count));
+        host.Children.Insert(0, layer);
         return new TabCoverParts { Layer = layer, Fill = fill, Veil = veil, Scrim = scrim };
     }
 
@@ -235,7 +234,7 @@ public sealed partial class MainWindow
 
     private (double W, double H, (double X, double Y) Origin)? TabCoverFrame(TabViewItem item, TabCoverParts parts)
     {
-        if (_sheet is null || !_tabItems.TryGetValue(item, out var tab)) return null;
+        if (PageHost.XamlRoot is null || !_tabItems.TryGetValue(item, out var tab)) return null;
         try
         {
             if (_coverPages.TryGetValue(tab, out var weak) && weak.TryGetTarget(out var page) && page.IsLoaded && page.XamlRoot is not null)
@@ -244,8 +243,8 @@ public sealed partial class MainWindow
                 var o = parts.Layer.TransformToVisual(page.CoverOrigin).TransformPoint(new Windows.Foundation.Point(0, 0));
                 if (w > 0) return (w, h, (o.X, o.Y));
             }
-            var s = parts.Layer.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0));
-            return (Math.Max(1, _sheet.ActualWidth), Views.PageView.CoverHeight, (s.X, s.Y));
+            var s = parts.Layer.TransformToVisual(PageHost).TransformPoint(new Windows.Foundation.Point(0, 0));
+            return (Math.Max(1, PageHost.ActualWidth), Views.PageView.CoverHeight, (s.X, s.Y));
         }
         catch (ArgumentException) { return null; }
     }
@@ -254,8 +253,8 @@ public sealed partial class MainWindow
     {
         if (TabCoverFrame(item, parts) is not { } f) return;
         var lw = parts.Layer.ActualWidth > 0 ? parts.Layer.ActualWidth : item.ActualWidth;
-        var lh = parts.Layer.ActualHeight > 0 ? parts.Layer.ActualHeight : item.ActualHeight;
-        ClipTopRoundedElement(parts.Layer, new Windows.Foundation.Size(lw, lh));
+        var lh = parts.Layer.ActualHeight > 0 ? parts.Layer.ActualHeight : item.ActualHeight + TabTailHeight;
+        ClipTopRoundedElement(parts.Layer, new Windows.Foundation.Size(lw, lh), extraBottom: 0);
         switch (parts.Fill.Background)
         {
             case LinearGradientBrush g when g.MappingMode == BrushMappingMode.Absolute:
@@ -278,6 +277,12 @@ public sealed partial class MainWindow
     {
         var had = _tabCovers.Remove(item, out var parts);
         if (had && parts!.Layer.Parent is Panel panel) panel.Children.Remove(parts.Layer);
+        SetTabTailCoverColor(item, null);
+        if (TabSpineOf(item) is { } spine)
+        {
+            foreach (var orphan in spine.Children.OfType<Grid>().Where(g => g.Name == "SkaldaTabCover").ToList())
+                spine.Children.Remove(orphan);
+        }
         if (TabContainerOf(item) is { } container)
         {
             foreach (var orphan in container.Children.OfType<Grid>().Where(g => g.Name == "SkaldaTabCover").ToList())
@@ -329,6 +334,20 @@ public sealed partial class MainWindow
         if (_windowClosed) return;
         foreach (var (i, t) in _tabItems.ToList())
             if (t.Cover == cover) ApplyTabCover(i, t);
+    }
+
+    private static Color ComputeCoveredTailColor(Brush? fillBrush, Rgb veilColor, double veilOpacity)
+    {
+        Color baseColor = fillBrush switch
+        {
+            SolidColorBrush scb => scb.Color,
+            LinearGradientBrush lgb when lgb.GradientStops.Count > 0 => lgb.GradientStops[0].Color,
+            _ => Helpers.PageSurface.Active.Color,
+        };
+        if (veilOpacity <= 0.001) return baseColor;
+        var a = Math.Clamp(veilOpacity, 0, 1);
+        byte Blend(byte bg, byte fg) => (byte)Math.Clamp(Math.Round(bg * (1 - a) + fg * a), 0, 255);
+        return Color.FromArgb(255, Blend(baseColor.R, veilColor.R), Blend(baseColor.G, veilColor.G), Blend(baseColor.B, veilColor.B));
     }
 
     private void RefreshTabCovers()

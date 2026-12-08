@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 Skalda is developed with AI assistance. It is public alpha software: keep regular backups of your notes.
 
+## [0.2.3-alpha.1] - 2026-12-08
+
+*Public Alpha — Developed with AI assistance.*
+
+### Fixed
+- **Index Card Stack Tab & `ContentSheet` Physics (`MainWindow.xaml`, `MainWindow.Surface.cs`, `MainWindow.TabCover.cs`):**
+  - Established strict `WorkArea` Z-order (`ShadowReceiver = 0` < `PageTabs = 1` < opaque `PageHost` / `EmptyPageSurface = 2` < `TabPaper = 3`) with horizontal clipping of `PageTabs` to `[0, WorkArea.ActualWidth]`.
+  - Added a `+16 DIP` downward GPU Composition `SpriteVisual` tail (`TabTailHost` / `TabTailHeight = 16` > `ShellCornerRadius = 10`) on every tab spine behind opaque `PageHost` (preserving exact `52 DIP` XAML/UIA hit-test bounds, syncing solid/palette/Zen/cover colors, and avoiding double-blending on translucent tabs).
+  - Eliminated the gray window-backdrop gap in the `10×10 DIP` top-left rounded corner pocket when Tab 0 is inactive, guaranteed zero tail bleed-through inside `ContentSheet`, and eliminated the `1–2 px` left-edge overhang (`ΔX = 0 px`) by zeroing `TabViewItem.Margin`, `TabContainerGrid` / `TabScrollViewerStyle` `LeftBottomBorderLine` elements, and `ScrollViewer` / `ScrollContentPresenter` leading insets.
+- **Pixel Verification & Design System (`WorkspaceCornerAndTabFlushUiTests.cs`, `DESIGN_SYSTEM.md`):** Tightened left-seam verification to strict `|TabLeftPixelX - SheetLeftPixelX| == 0 px`, added pixel checks for the `10×10` corner pocket (Light, Dark, and colored Dark Zen themes) and zero bleed-through at `Y = SheetTop + 8 DIP`, and documented the Index Card Stack invariant in `DESIGN_SYSTEM.md`.
+
 ## [0.2.2-alpha.1] - 2026-12-08
 
 *Public Alpha — Developed with AI assistance.*

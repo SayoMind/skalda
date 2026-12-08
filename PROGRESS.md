@@ -34,6 +34,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 26. `DESIGN_SYSTEM.md`, Stage 5 LAN P2P collaboration (mDNS, TLS+Ed25519, CRDT, Presence, SHA-256 chunk sync, Windows Firewall integration) (`v0.2.0-alpha.1`) | ✅ Done (2026-11-29) |
 | 27. P2P profile auth fix, `ShareDialog` title fix, borderless `ContentSheet`, flush first tab (`ΔX=0`), Wi-Fi/Hotspot/QR/Nearby Share, live `CrdtWorkspaceBridge` + Presence, Remote Pages + Save Local Copy, `P2PRealNetworkE2ETests` (`v0.2.1-alpha.1`) | ✅ Done (2026-11-29) |
 | 28. Monolithic `SidebarRoot` & 3-layer Z-order, unified `ShellCornerRadius = 10 DIP`, OKLCH tonal plates, custom `TabViewItem` spine (`ΔX=0`, zero corner triangles), responsive DB view bar, `PaperLayer` clip crash fix & P2P CRDT race fixes (`v0.2.2-alpha.1`) | ✅ Done (2026-12-08) |
+| 29. Index Card Stack tab/`ContentSheet` physics (`+16 DIP` GPU `SpriteVisual` tail behind opaque `PageHost`, strict `ZIndex` layering, zero corner-pocket gap, strict `ΔX = 0 px`, 6x visual verification) (`v0.2.3-alpha.1`) | ✅ Done (2026-12-08) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -74,6 +75,18 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 29 — Index Card Stack Tab & `ContentSheet` Physics (`v0.2.3-alpha.1`) ✅ (2026-12-08)
+
+1. **Index Card Stack (`MainWindow.xaml`, `MainWindow.Surface.cs`, `MainWindow.TabCover.cs`, `MainWindow.xaml.cs`):**
+   - Set explicit `WorkArea` Z-order: `ShadowReceiver` (`0`) < `PageTabs` (`1`, horizontally clipped to `[0, WorkArea.ActualWidth]`) < opaque `PageHost` / `EmptyPageSurface` (`2`, `Alpha = 255`) < `TabPaper` (`3`).
+   - Kept `TabViewItem` layout/UIA height at exact `52 DIP` (`Y = 8..60`) while attaching a `+16 DIP` GPU Composition `SpriteVisual` tail (`TabTailHost`, `Offset.Y = 52`, `Height = 16`, inside `TabListView` `Padding="0,8,0,16"`) extending behind `PageHost` (`Y = 60..76`) for every tab (solid, custom palette, Zen translucent, and covered tabs).
+   - Eliminated the `1–2 px` left-edge overhang (`ΔX = 0 px`) by explicitly setting `TabViewItem.Margin="0"`, collapsing all `LeftBottomBorderLine` borders across `TabContainerGrid` and `TabScrollViewerStyle`, zeroing `_tabScroller.Margin`/`Padding` and `_tabScrollContent.Padding`, and fixing the test's `yBelow` scan coordinate below the `10 DIP` rounded arc (`14 DIP`).
+2. **Pixel & 6x Visual Verification (`WorkspaceCornerAndTabFlushUiTests.cs`, `DESIGN_SYSTEM.md`):**
+   - Tightened `AssertPixelFlushAtSeam` to strict `|TabLeftPixelX - SheetLeftPixelX| == 0 px`, added `10×10` corner-pocket pixel checks (matching 1st inactive tab color, zero window backdrop) + zero bleed-through at `Y = SheetTop + 8 DIP`, and added `ColoredDarkZenTheme_InactiveFirstTabTail_FillsCornerPocket_WithZeroLeftDelta`.
+   - Visually verified all 4 `6x`-zoom crops (Light active Tab 2, Light active Tab 1, Colored Dark Zen active Tab 2, Dark active Tab 1 + collapsed rail), caught and fixed a `2 DIP` alpha double-blend band on translucent Zen tabs (`Offset.Y = 50 -> 52`), and removed `.verify-shots/`.
+   - Documented the Index Card Stack rule in `DESIGN_SYSTEM.md`.
+3. **Verification:** Release build (`0` errors, `0` warnings), `Skalda.Core.Tests` **819/819**, `Skalda.ViewModels.Tests` **270/270**, `Skalda.Setup.Tests` **22/22**, and `Skalda.UI.Tests` non-`SendInput` UIA suites **44/44** (including `WorkspaceCornerAndTabFlushUiTests` **6/6**, `WorkspaceGeometrySymmetryUiTests` **3/3**, `TabCoverRenderingUiTests` **3/3**).
 
 ## Stage 28 — Monolithic Shell Refactor, Unified 10 DIP Corners, OKLCH Tonal Plates & P2P/Test Stabilization (`v0.2.2-alpha.1`) ✅ (2026-12-08)
 

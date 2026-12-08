@@ -366,8 +366,8 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (_windowClosed) return;
-                if (TabContainerOf(item) is { } container)
-                    ClipTopRoundedElement(container, new Windows.Foundation.Size(container.ActualWidth, container.ActualHeight));
+                if (TabSpineOf(item) is { } spine)
+                    ClipTopRoundedElement(spine, new Windows.Foundation.Size(spine.ActualWidth, spine.ActualHeight), extraBottom: 0);
                 UpdateTabAdaptiveBounds();
             });
         }

@@ -19,7 +19,10 @@ namespace Skalda.UI.WinUI;
 public sealed partial class MainWindow
 {
     public const double WorkAreaRadius = CoverGeometry.ShellCornerRadius;
+    /// <summary>Downward Index Card Stack tail (DIP) extending every tab spine behind opaque <see cref="PageHost"/> (> <see cref="WorkAreaRadius"/>).</summary>
+    internal const double TabTailHeight = 16;
     private ContentPresenter? _sheet;
+    private bool _workAreaSheetHooked;
 
     /// <summary>
     /// Synchronously applies PageTabs and TabListView templates before frame 1, disables built-in WinUI entrance/reposition
@@ -42,35 +45,58 @@ public sealed partial class MainWindow
 
     private void SetUpWorkAreaSheet()
     {
-        if (_sheet is not null) return;
-        _sheet = Descendants(PageTabs).OfType<ContentPresenter>().FirstOrDefault(c => c.Name == "TabContentPresenter");
+        if (_workAreaSheetHooked) return;
+        _sheet ??= Descendants(PageTabs).OfType<ContentPresenter>().FirstOrDefault(c => c.Name == "TabContentPresenter");
         if (_sheet is null) return;
+        _workAreaSheetHooked = true;
         ShellLayer.UseLayoutRounding = true;
         WorkArea.UseLayoutRounding = true;
         PageTabs.UseLayoutRounding = true;
         PageHost.UseLayoutRounding = true;
-        _sheet.UseLayoutRounding = true;
-        var initialCorners = EffectiveSheetCorners();
-        _sheet.CornerRadius = initialCorners;
+        // TabContentPresenter stays visible-but-transparent inside PageTabs (ZIndex = 1) so PageTabs's layout/UIA height
+        // still spans WorkArea while PageHost (ZIndex = 2, Y = 60) acts as the sole opaque front sheet.
+        _sheet.Visibility = Visibility.Visible;
+        _sheet.IsHitTestVisible = false;
+        _sheet.Background = ClearBrush;
         _sheet.BorderThickness = new Thickness(0);
+        _sheet.BorderBrush = ClearBrush;
+
+        var initialCorners = EffectiveSheetCorners();
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
         PageSurface.SetTheme(dark);
-        _sheet.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _sheet.Background = PageSurface.Active;
         PageHost.CornerRadius = initialCorners;
+        PageHost.BorderThickness = new Thickness(0);
+        PageHost.BorderBrush = ClearBrush;
+        PageHost.Background = PageSurface.Active;
         EmptyPageSurface.CornerRadius = new CornerRadius(WorkAreaRadius);
         EmptyPageSurface.BorderThickness = new Thickness(0);
-        EmptyPageSurface.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        EmptyPageSurface.BorderBrush = ClearBrush;
+        EmptyPageSurface.Background = PageSurface.Active;
         TabPaper.SetTopCornerRadius(WorkAreaRadius);
-        _sheet.SizeChanged += (_, e) => { ClipSheet(e.NewSize); QueueSheetShadow(); };
+
+        PageHost.SizeChanged += (_, _) => QueueSheetShadow();
+        WorkArea.SizeChanged += (_, e) => ClipPageTabsToWorkArea(e.NewSize);
+        ClipPageTabsToWorkArea(new Windows.Foundation.Size(WorkArea.ActualWidth, WorkArea.ActualHeight));
         ShadowReceiver.SizeChanged += (_, e) => ClipShadowReceiver(e.NewSize);
         ClipShadowReceiver(new Windows.Foundation.Size(ShadowReceiver.ActualWidth, ShadowReceiver.ActualHeight));
         PageTabs.SizeChanged += (_, _) => { QueueSheetShadow(); QueueTabGeometry(); };
         ViewModel.Tabs.CollectionChanged += (_, _) => QueueTabGeometry();
-        ClipSheet(new Windows.Foundation.Size(_sheet.ActualWidth, _sheet.ActualHeight));
         ClipPageHost(new Windows.Foundation.Size(PageHost.ActualWidth, PageHost.ActualHeight));
         SyncSheetCorners();
         QueueSheetShadow();
+    }
+
+    /// <summary>
+    /// Strictly clips PageTabs (including all +16 DIP tab tails) horizontally to [0, WorkArea.ActualWidth]
+    /// so no pixel of any tab spine or tail can ever protrude outside [ContentSheet.Left, ContentSheet.Right].
+    /// </summary>
+    private void ClipPageTabsToWorkArea(Windows.Foundation.Size size)
+    {
+        if (size.Width <= 0 || size.Height <= 0) return;
+        PageTabs.Clip = new RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(0, 0, size.Width, size.Height)
+        };
     }
 
     /// <summary>
@@ -145,11 +171,6 @@ public sealed partial class MainWindow
     private void SyncSheetCorners()
     {
         var want = EffectiveSheetCorners();
-        if (_sheet is not null && _sheet.CornerRadius != want)
-        {
-            _sheet.CornerRadius = want;
-            ClipSheet(new Windows.Foundation.Size(_sheet.ActualWidth, _sheet.ActualHeight));
-        }
         if (PageHost.CornerRadius != want)
         {
             PageHost.CornerRadius = want;
@@ -162,11 +183,11 @@ public sealed partial class MainWindow
 
     private void UpdateSheetShadow()
     {
-        if (_sheet is null || _sheet.XamlRoot is null || _sheet.ActualWidth < 1) return;
+        if (PageHost.XamlRoot is null || PageHost.ActualWidth < 1) return;
         try
         {
             var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-            var sheet = _sheet.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, _sheet.ActualWidth, _sheet.ActualHeight));
+            var sheet = PageHost.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, PageHost.ActualWidth, PageHost.ActualHeight));
             var tab = Windows.Foundation.Rect.Empty;
             if (PageTabs.SelectedItem is { } selected && PageTabs.ContainerFromItem(selected) is TabViewItem item && item.ActualWidth > 0)
                 tab = item.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight + WorkAreaRadius));
@@ -227,22 +248,7 @@ public sealed partial class MainWindow
             Math.Max(0, (float)r.Height - ShadowTopInset - ShadowBottomInset));
     }
 
-    private void ClipSheet(Windows.Foundation.Size size)
-    {
-        if (_sheet is null || size.Width <= 0 || size.Height <= 0) return;
-        try
-        {
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(_sheet);
-            var c = visual.Compositor;
-            var corners = _sheet.CornerRadius;
-            Vector2 R(double v) => v > 0 ? new Vector2((float)v) : Vector2.Zero;
-            visual.Clip = c.CreateRectangleClip(0, 0, (float)size.Width, (float)size.Height,
-                R(corners.TopLeft), R(corners.TopRight), R(corners.BottomRight), R(corners.BottomLeft));
-        }
-        catch (Exception ex) { Skalda.Core.Diagnostics.Log.Info($"Rounded clip not available: {ex.Message}"); }
-    }
-
-    internal static void ClipTopRoundedElement(UIElement element, Windows.Foundation.Size size, double extraBottom = 4)
+    internal static void ClipTopRoundedElement(UIElement element, Windows.Foundation.Size size, double extraBottom = 0)
     {
         if (size.Width <= 0 || size.Height <= 0) return;
         try
@@ -260,6 +266,8 @@ public sealed partial class MainWindow
 
     private readonly Dictionary<TabViewItem, PageTabViewModel> _tabItems = [];
     private readonly Dictionary<TabViewItem, PropertyChangedEventHandler> _tabHandlers = [];
+    private readonly Dictionary<TabViewItem, (Microsoft.UI.Composition.SpriteVisual Visual, Microsoft.UI.Composition.CompositionColorBrush Brush)> _tabTails = [];
+    private readonly Dictionary<TabViewItem, Color> _tabTailCoverOverride = [];
     private readonly HashSet<TabViewItem> _hookedTabContainers = [];
     private static readonly SolidColorBrush ClearBrush = new(Microsoft.UI.Colors.Transparent);
 
@@ -267,6 +275,7 @@ public sealed partial class MainWindow
     {
         if (_tabItems.Remove(item, out var oldTab) && _tabHandlers.Remove(item, out var handler))
             oldTab.PropertyChanged -= handler;
+        _tabTailCoverOverride.Remove(item);
         RemoveTabCover(item);
     }
 
@@ -281,6 +290,7 @@ public sealed partial class MainWindow
             item.UseLayoutRounding = true;
             item.Background = ClearBrush;
             item.BorderThickness = new Thickness(0);
+            item.Margin = new Thickness(0);
             item.CornerRadius = new CornerRadius(WorkAreaRadius, WorkAreaRadius, 0, 0);
             if (Descendants(item).OfType<Grid>().FirstOrDefault(g => g.Name == "LayoutRoot") is { } layoutRoot)
             {
@@ -290,16 +300,30 @@ public sealed partial class MainWindow
             HookTabCover(item);
             item.DataContextChanged += (_, _) => HookTabColour(item);
             item.Unloaded += (_, _) => UnhookTabContainer(item);
+            if (TabTailHostOf(item) is { } tailHost)
+            {
+                tailHost.UseLayoutRounding = true;
+                EnsureTabTailVisual(item, tailHost);
+                tailHost.SizeChanged += (_, e) => ResizeTabTailVisual(item, e.NewSize);
+            }
+            if (TabSpineOf(item) is { } spine)
+            {
+                spine.UseLayoutRounding = true;
+                spine.CornerRadius = new CornerRadius(WorkAreaRadius, WorkAreaRadius, 0, 0);
+                spine.SizeChanged += (_, e) => ClipTopRoundedElement(spine, e.NewSize, extraBottom: 0);
+                ClipTopRoundedElement(spine, new Windows.Foundation.Size(spine.ActualWidth, spine.ActualHeight), extraBottom: 0);
+                spine.RegisterPropertyChangedCallback(FrameworkElement.MarginProperty, (_, _) => EnforceFirstTabContainerFlush(item, spine));
+                spine.RegisterPropertyChangedCallback(Panel.BackgroundProperty, (_, _) => SyncTabTailBrush(item));
+            }
             if (TabContainerOf(item) is { } container)
             {
                 container.UseLayoutRounding = true;
                 container.CornerRadius = new CornerRadius(WorkAreaRadius, WorkAreaRadius, 0, 0);
-                container.SizeChanged += (_, e) => ClipTopRoundedElement(container, e.NewSize);
-                ClipTopRoundedElement(container, new Windows.Foundation.Size(container.ActualWidth, container.ActualHeight));
                 container.RegisterPropertyChangedCallback(FrameworkElement.MarginProperty, (_, _) => EnforceFirstTabContainerFlush(item, container));
                 item.RegisterPropertyChangedCallback(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem.IsSelectedProperty, (_, _) =>
                 {
                     EnforceFirstTabContainerFlush(item, container);
+                    if (TabSpineOf(item) is { } sp) EnforceFirstTabContainerFlush(item, sp);
                     SyncSheetCorners();
                 });
             }
@@ -350,6 +374,59 @@ public sealed partial class MainWindow
     }
 
     private static Grid? TabContainerOf(TabViewItem item) => Descendants(item).OfType<Grid>().FirstOrDefault(g => g.Name == "TabContainer");
+    private static Grid? TabSpineOf(TabViewItem item) => Descendants(item).OfType<Grid>().FirstOrDefault(g => g.Name == "TabSpine");
+    private static Border? TabTailHostOf(TabViewItem item) => Descendants(item).OfType<Border>().FirstOrDefault(b => b.Name == "TabTailHost");
+
+    /// <summary>
+    /// Creates a pure Composition <see cref="Microsoft.UI.Composition.SpriteVisual"/> extending +16 DIP below the 52 DIP tab spine
+    /// (Y = 50..68 inside the tab, i.e. Y = 58..76 in WorkArea behind opaque PageHost) without adding any XAML/UIA bounding-box height.
+    /// </summary>
+    private void EnsureTabTailVisual(TabViewItem item, Border tailHost)
+    {
+        try
+        {
+            if (_tabTails.ContainsKey(item)) return;
+            var hostVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(tailHost);
+            var c = hostVisual.Compositor;
+            var brush = c.CreateColorBrush(Microsoft.UI.Colors.Transparent);
+            var sprite = c.CreateSpriteVisual();
+            sprite.Brush = brush;
+            sprite.Offset = new Vector3(0, 52f, 0);
+            sprite.Size = new Vector2((float)Math.Max(0, tailHost.ActualWidth), (float)TabTailHeight);
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(tailHost, sprite);
+            _tabTails[item] = (sprite, brush);
+            SyncTabTailBrush(item);
+        }
+        catch (Exception) { }
+    }
+
+    private void ResizeTabTailVisual(TabViewItem item, Windows.Foundation.Size size)
+    {
+        if (!_tabTails.TryGetValue(item, out var tail)) return;
+        tail.Visual.Offset = new Vector3(0, (float)size.Height, 0);
+        tail.Visual.Size = new Vector2((float)Math.Max(0, size.Width), (float)TabTailHeight);
+    }
+
+    private void SyncTabTailBrush(TabViewItem item)
+    {
+        if (!_tabTails.TryGetValue(item, out var tail)) return;
+        if (_tabTailCoverOverride.TryGetValue(item, out var coverColor))
+        {
+            tail.Brush.Color = coverColor;
+            return;
+        }
+        if (TabSpineOf(item)?.Background is SolidColorBrush scb)
+            tail.Brush.Color = scb.Color;
+        else
+            tail.Brush.Color = Microsoft.UI.Colors.Transparent;
+    }
+
+    internal void SetTabTailCoverColor(TabViewItem item, Color? color)
+    {
+        if (color is { } c) _tabTailCoverOverride[item] = c;
+        else _tabTailCoverOverride.Remove(item);
+        SyncTabTailBrush(item);
+    }
 
     private static readonly string[] TabStates = ["", "PointerOver", "Pressed", "Selected"];
 
@@ -473,8 +550,8 @@ public sealed partial class MainWindow
         SetTabThemeResource(item, "TabViewItemHeaderForegroundPressed", Helpers.ThemeResolver.CloneBrush(selectedFg));
         SetTabThemeResource(item, "TabViewItemHeaderPressedCloseButtonForeground", Helpers.ThemeResolver.CloneBrush(selectedFg));
 
-        // 0 horizontal margin in every state keeps Tab 0 at X = 0; -1 bottom margin fuses the active spine into ContentSheet with 0 px seam
-        SetTabThemeValue(item, "TabViewSelectedItemHeaderMargin", new Thickness(0, 0, 0, -1));
+        // 0 margin in every state keeps Tab 0 at X = 0; TabSpine's +16 DIP downward tail fuses behind PageHost with 0 px seam at any DPI.
+        SetTabThemeValue(item, "TabViewSelectedItemHeaderMargin", new Thickness(0));
         item.Background = ClearBrush;
         var targetTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         item.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
@@ -484,11 +561,14 @@ public sealed partial class MainWindow
             var fg = ReferenceEquals(tab, ViewModel.SelectedTab) ? selectedFg : inactiveFg;
             SetTabTextForeground(item, fg);
         }
-        if (TabContainerOf(item) is { } container)
+        if (TabSpineOf(item) is { } spine)
         {
-            EnforceFirstTabContainerFlush(item, container);
-            ClipTopRoundedElement(container, new Windows.Foundation.Size(container.ActualWidth, container.ActualHeight));
+            EnforceFirstTabContainerFlush(item, spine);
+            ClipTopRoundedElement(spine, new Windows.Foundation.Size(spine.ActualWidth, spine.ActualHeight), extraBottom: 0);
         }
+        if (TabContainerOf(item) is { } container)
+            EnforceFirstTabContainerFlush(item, container);
+        SyncTabTailBrush(item);
         CollapseTabBottomBorder(item);
         Helpers.Toolbar.CalmFocus(item);
         ApplyTabCover(item, tab);
@@ -524,10 +604,10 @@ public sealed partial class MainWindow
         SyncSheetCorners();
         QueueSheetShadow();
         QueueTabGeometry();
-        if (_sheet is null) return;
-        _sheet.BorderThickness = new Thickness(0);
-        _sheet.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        if (!ReferenceEquals(_sheet.Background, PageSurface.Active)) _sheet.Background = PageSurface.Active;
+        PageHost.BorderThickness = new Thickness(0);
+        PageHost.BorderBrush = ClearBrush;
+        if (!ReferenceEquals(PageHost.Background, PageSurface.Active)) PageHost.Background = PageSurface.Active;
+        foreach (var item in _tabItems.Keys) SyncTabTailBrush(item);
     }
 
     private void RefreshAllTabColours()
@@ -560,7 +640,7 @@ public sealed partial class MainWindow
     /// </summary>
     private void UpdateTabGeometry()
     {
-        if (_sheet is null || _sheet.XamlRoot is null) return;
+        if (PageHost.XamlRoot is null) return;
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
         var first = ViewModel.Tabs.FirstOrDefault();
         if (!ReferenceEquals(first, _firstTab))
@@ -573,8 +653,12 @@ public sealed partial class MainWindow
         var firstItem = first is null ? null : PageTabs.ContainerFromItem(first) as TabViewItem;
         SetUpTabScroll();
         FlushTabStripStart();
-        if (firstItem is not null && TabContainerOf(firstItem) is { } firstContainer)
-            EnforceFirstTabContainerFlush(firstItem, firstContainer);
+        if (firstItem is not null)
+        {
+            if (TabSpineOf(firstItem) is { } firstSpine) EnforceFirstTabContainerFlush(firstItem, firstSpine);
+            if (TabContainerOf(firstItem) is { } firstContainer) EnforceFirstTabContainerFlush(firstItem, firstContainer);
+        }
+        ClipPageTabsToWorkArea(new Windows.Foundation.Size(WorkArea.ActualWidth, WorkArea.ActualHeight));
         SyncSheetCorners();
         PlaceTabCovers();
     }
@@ -586,7 +670,7 @@ public sealed partial class MainWindow
     /// </summary>
     private void FlushTabStripStart()
     {
-        if (_tabList is null || _sheet is null || RootGrid.FlowDirection != FlowDirection.LeftToRight) return;
+        if (_tabList is null || RootGrid.FlowDirection != FlowDirection.LeftToRight) return;
         NeutralizeTabStripLeadingInsets();
         if (_tabList.Margin != default)
             _tabList.Margin = new Thickness(0);
@@ -599,6 +683,11 @@ public sealed partial class MainWindow
             tabContainerGrid.ColumnDefinitions[0].MinWidth = 0;
             tabContainerGrid.ColumnDefinitions[0].Width = new GridLength(0);
         }
+        foreach (var lb in Descendants(PageTabs).OfType<Border>().Where(b => b.Name == "LeftBottomBorderLine"))
+        {
+            lb.Width = 0;
+            lb.Visibility = Visibility.Collapsed;
+        }
         if (Descendants(PageTabs).OfType<ContentPresenter>().FirstOrDefault(p => p.Name == "LeftContentPresenter") is { } leftPresenter)
         {
             leftPresenter.Width = 0;
@@ -606,12 +695,12 @@ public sealed partial class MainWindow
             leftPresenter.Padding = new Thickness(0);
             leftPresenter.Visibility = Visibility.Collapsed;
         }
+        var topPad = Skalda.Core.Theming.CoverGeometry.ShellOuterGap;
+        var wantPad = new Thickness(0, topPad, 0, TabTailHeight);
         if (_tabList is not null)
         {
             _tabList.ItemContainerTransitions = null;
             _tabList.BorderThickness = new Thickness(0);
-            var topPad = Skalda.Core.Theming.CoverGeometry.ShellOuterGap;
-            var wantPad = new Thickness(0, topPad, 0, 0);
             if (_tabList.Padding != wantPad) _tabList.Padding = wantPad;
             _tabScroller ??= Descendants(_tabList).OfType<ScrollViewer>().FirstOrDefault();
         }
@@ -620,6 +709,7 @@ public sealed partial class MainWindow
             _tabScroller.ApplyTemplate();
             _tabScroller.BorderThickness = new Thickness(0);
             _tabScroller.Padding = new Thickness(0);
+            _tabScroller.Margin = new Thickness(0);
             _tabScrollContent ??= Descendants(_tabScroller).OfType<ScrollContentPresenter>().FirstOrDefault();
             if (_tabScrollContent is not null)
             {
@@ -633,7 +723,6 @@ public sealed partial class MainWindow
             }
             if (Descendants(_tabScroller).OfType<ItemsPresenter>().FirstOrDefault() is { } presenter)
             {
-                var wantPad = new Thickness(0, Skalda.Core.Theming.CoverGeometry.ShellOuterGap, 0, 0);
                 if (presenter.Padding != wantPad) presenter.Padding = wantPad;
                 if (presenter.Margin != default) presenter.Margin = new Thickness(0);
                 if (presenter.Header is FrameworkElement hdr)
@@ -644,11 +733,6 @@ public sealed partial class MainWindow
                     hdr.Visibility = Visibility.Collapsed;
                 }
                 if (presenter.Header is not null) presenter.Header = null;
-                foreach (var lb in Descendants(presenter).OfType<Border>().Where(b => b.Name == "LeftBottomBorderLine"))
-                {
-                    lb.Width = 0;
-                    lb.Visibility = Visibility.Collapsed;
-                }
             }
         }
     }
@@ -656,8 +740,8 @@ public sealed partial class MainWindow
     /// <summary>For the UI tests: the sheet's corners and the first tab's offset from the sheet's left edge (DIP).</summary>
     internal (CornerRadius Corners, double FirstTabOffset)? SheetGeometry()
     {
-        if (_sheet is null || ViewModel.Tabs.FirstOrDefault() is not { } first || PageTabs.ContainerFromItem(first) is not TabViewItem item) return null;
-        return (_sheet.CornerRadius, item.TransformToVisual(_sheet).TransformPoint(new Windows.Foundation.Point(0, 0)).X);
+        if (PageHost.XamlRoot is null || ViewModel.Tabs.FirstOrDefault() is not { } first || PageTabs.ContainerFromItem(first) is not TabViewItem item) return null;
+        return (PageHost.CornerRadius, item.TransformToVisual(PageHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X);
     }
 
     // ------------------------------------------------------------------ paper over the active tab

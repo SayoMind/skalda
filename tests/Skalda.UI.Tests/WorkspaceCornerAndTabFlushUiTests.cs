@@ -5,9 +5,12 @@ using FlaUI.Core.Definitions;
 namespace Skalda.UI.Tests;
 
 /// <summary>
-/// Verifies pixel-exact structural alignment (ΔX = 0 px, |TabLeftPixelX - SheetLeftPixelX| &lt;= 1 px) between the leftmost tab spine,
-/// CoverArea, and ContentSheet across expanded and collapsed sidebars, active and inactive first-tab states, and Light/Dark themes,
-/// as well as dynamic top-left rounding (0,8,8,8 when Tab 0 is active; 8,8,8,8 when inactive) and clean downward floating DropShadow.
+/// Verifies Index Card Stack physics and pixel-exact structural alignment (ΔX = 0 px) between the leftmost tab spine,
+/// CoverArea, and ContentSheet across expanded and collapsed sidebars, active and inactive first-tab states, and Light/Dark themes:
+/// - |TabLeftPixelX - SheetLeftPixelX| == 0 px
+/// - +16 DIP tab tail fills the 10×10 DIP top-left rounded corner pocket behind ContentSheet when Tab 0 is inactive (zero window backdrop pixels)
+/// - Zero tail bleed-through inside opaque ContentSheet at Y = SheetTop + 8 DIP
+/// - Dynamic top-left rounding (0,10,10,10 when Tab 0 is active; 10,10,10,10 when inactive) and clean downward floating DropShadow.
 /// </summary>
 [Collection("UI")]
 public class WorkspaceCornerAndTabFlushUiTests
@@ -66,10 +69,10 @@ public class WorkspaceCornerAndTabFlushUiTests
         Assert.True(Math.Abs(first.Left - sheet.Left) <= Math.Max(1.0, 0.5 * k),
             $"{context}: UIA ΔX {Math.Abs(first.Left - sheet.Left) / k:0.##} DIP (tab={first.Left}, sheet={sheet.Left})");
 
-        // Real rendered pixel scan 5 px (4–6 px) above the seam and 5 px below (or right below top-left 8 DIP arc when Tab 0 is inactive)
+        // Real rendered pixel scan 5 px above the seam (first.Bottom == 60 DIP) and below the 10 DIP top-left corner arc
         var seamY = first.Bottom;
-        var yAbove = seamY - 5;
-        var yBelow = firstTabActive ? seamY + 5 : seamY + Math.Max(6, (int)Math.Round(6.5 * k));
+        var yAbove = seamY - Math.Max(5, (int)Math.Round(5 * k));
+        var yBelow = firstTabActive ? seamY + Math.Max(5, (int)Math.Round(5 * k)) : seamY + Math.Max(14, (int)Math.Ceiling(14 * k));
 
         var scanStart = togglePlate.Right + 2;
         var scanEnd = sheet.Left + (int)Math.Ceiling(20 * k);
@@ -84,14 +87,68 @@ public class WorkspaceCornerAndTabFlushUiTests
         var sheetLeftPixelX = FindRenderedLeftEdgePixelX(s, scanStart, scanEnd, yBelow, backdropBelow, sheetInterior);
 
         var pixelDelta = Math.Abs(tabLeftPixelX - sheetLeftPixelX);
-        Assert.True(pixelDelta <= 1,
-            $"{context}: rendered pixel seam mismatch |TabLeftPixelX ({tabLeftPixelX}) - SheetLeftPixelX ({sheetLeftPixelX})| = {pixelDelta} px > 1 px");
+        Assert.True(pixelDelta == 0,
+            $"{context}: rendered pixel seam mismatch |TabLeftPixelX ({tabLeftPixelX}) - SheetLeftPixelX ({sheetLeftPixelX})| = {pixelDelta} px (expected 0 px)");
 
         // ShellOuterGap (8 DIP) between SidebarTogglePlate.Right and first tab's rendered left pixel matches ContentSheet's gap
         var tabGapDip = (tabLeftPixelX - togglePlate.Right) / k;
         var sheetGapDip = (sheetLeftPixelX - togglePlate.Right) / k;
         Assert.True(Math.Abs(tabGapDip - 8.0) <= 1.5, $"{context}: rendered tab gap to SidebarTogglePlate = {tabGapDip:0.##} DIP (expected 8 DIP)");
         Assert.True(Math.Abs(sheetGapDip - 8.0) <= 1.5, $"{context}: rendered sheet gap to SidebarTogglePlate = {sheetGapDip:0.##} DIP (expected 8 DIP)");
+
+        if (!firstTabActive)
+            AssertCornerPocketShowsFirstTabTailAndSheetIsOpaque(s, k, tabLeftPixelX, seamY, backdropAbove, tabInterior, context);
+    }
+
+    /// <summary>
+    /// Index Card Stack invariant when Tab 0 is inactive:
+    /// 1) Inside the 10×10 DIP top-left rounded corner pocket (SheetLeft + 1..2 px, SheetTop + 1..2 px), the rendered pixel
+    ///    MUST match Tab 0's spine color and MUST NOT show the window backdrop.
+    /// 2) Inside the active sheet body at Y = SheetTop + 8 DIP (directly above Tab 0's +16 DIP tail), the opaque sheet
+    ///    MUST show zero tail bleed-through compared to deep sheet interior (Y = SheetTop + 28 DIP).
+    /// </summary>
+    private static void AssertCornerPocketShowsFirstTabTailAndSheetIsOpaque(
+        AppSession s, double k, int leftEdgeX, int seamY, Color windowBackdrop, Color firstTabColor, string context)
+    {
+        var pocketX = leftEdgeX + Math.Max(1, (int)Math.Round(1.5 * k));
+        var pocketY = seamY + Math.Max(1, (int)Math.Round(1.5 * k));
+        var pocket = Patch(s, pocketX, pocketY, 1, 1);
+
+        var distToTab = MaxDelta(pocket, firstTabColor);
+        var distToBackdrop = MaxDelta(pocket, windowBackdrop);
+        Assert.True(distToTab <= 3 && distToTab < distToBackdrop,
+            $"{context}: top-left 10×10 corner pocket at ({pocketX},{pocketY}) must show 1st inactive tab tail ({firstTabColor}), not window backdrop ({windowBackdrop}); got {pocket} (Δtab={distToTab}, Δbg={distToBackdrop})");
+
+        // Verify opaque active sheet at Y = SheetTop + 8 DIP (over the +16 DIP tail zone) has zero bleed-through
+        var bodyX = leftEdgeX + (int)Math.Ceiling(18 * k);
+        var overTailY = seamY + (int)Math.Round(8 * k);
+        var deepSheetY = seamY + (int)Math.Round(28 * k);
+        var overTail = Patch(s, bodyX, overTailY, 4, 2);
+        var deepSheet = Patch(s, bodyX, deepSheetY, 4, 2);
+        Assert.True(MaxDelta(overTail, deepSheet) <= 1,
+            $"{context}: tab tail bled through active sheet at Y=SheetTop+8 DIP ({overTail} vs sheet body {deepSheet})");
+    }
+
+    private static void SaveZoom6xCrop(AppSession s, double k, string fileName)
+    {
+        var dir = Environment.GetEnvironmentVariable("SKALDA_VERIFY_CARDSTACK_DIR");
+        if (string.IsNullOrWhiteSpace(dir)) return;
+        Directory.CreateDirectory(dir);
+        var first = Tabs(s)[0].BoundingRectangle;
+        var cropW = (int)Math.Round(96 * k);
+        var cropH = (int)Math.Round(88 * k);
+        var x = Math.Max(0, first.Left - (int)Math.Round(22 * k));
+        var y = Math.Max(0, first.Top - (int)Math.Round(12 * k));
+        using var src = s.GrabRect(new Rectangle(x, y, cropW, cropH));
+        const int zoom = 6;
+        using var zoomed = new Bitmap(src.Width * zoom, src.Height * zoom);
+        using (var g = Graphics.FromImage(zoomed))
+        {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            g.DrawImage(src, new Rectangle(0, 0, zoomed.Width, zoomed.Height));
+        }
+        zoomed.Save(Path.Combine(dir, fileName), System.Drawing.Imaging.ImageFormat.Png);
     }
 
     [Fact]
@@ -110,9 +167,10 @@ public class WorkspaceCornerAndTabFlushUiTests
             Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle.ToString()), "initial tab settled");
             Thread.Sleep(200);
 
-            // 1. Expanded sidebar + Active first tab -> square top-left corner (0, 10, 10, 10) and |TabLeftPixelX - SheetLeftPixelX| <= 1 px
+            // 1. Expanded sidebar + Active first tab -> square top-left corner (0, 10, 10, 10) and |TabLeftPixelX - SheetLeftPixelX| == 0 px
             Assert.Equal([0, 10, 10, 10], Corners(s));
             AssertPixelFlushAtSeam(s, k, firstTabActive: true, "Expanded + Active Tab 1");
+            SaveZoom6xCrop(s, k, "02_light_tab1_active_6x.png");
 
             var first = Tabs(s)[0].BoundingRectangle;
             var contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
@@ -127,6 +185,7 @@ public class WorkspaceCornerAndTabFlushUiTests
             Thread.Sleep(250);
             Assert.Equal([10, 10, 10, 10], Corners(s));
             AssertPixelFlushAtSeam(s, k, firstTabActive: false, "Expanded + Inactive Tab 1");
+            SaveZoom6xCrop(s, k, "01_light_tab2_active_6x.png");
 
             var second = Tabs(s)[1].BoundingRectangle;
             contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
@@ -195,6 +254,61 @@ public class WorkspaceCornerAndTabFlushUiTests
             var pageSample = Patch(s, t.Left + (int)(24 * k), t.Bottom + (int)(20 * k));
             Assert.True(MaxDelta(tabSample, pageSample) <= 1, $"{theme}: active tab {tabSample} vs page {pageSample}");
             AssertPixelFlushAtSeam(s, k, firstTabActive: true, $"{theme} Active Tab 1");
+
+            // Open a 2nd tab and verify inactive Tab 1's +16 DIP tail fills the 10×10 corner pocket in both Light and Dark themes
+            s.ById("NewPageButton").AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2 && Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5), $"{theme}: second tab active");
+            Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(x => x.BoundingRectangle)) + string.Join(",", Corners(s))), $"{theme}: settled");
+            Thread.Sleep(250);
+            Assert.Equal([10, 10, 10, 10], Corners(s));
+            AssertPixelFlushAtSeam(s, k, firstTabActive: false, $"{theme} Inactive Tab 1");
+
+            if (string.Equals(theme, "Dark", StringComparison.OrdinalIgnoreCase))
+            {
+                // Collapse sidebar & re-activate Tab 1 for 4th 6x visual verification shot
+                Tabs(s)[0].Patterns.SelectionItem.Pattern.Select();
+                Assert.True(AppSession.WaitUntil(() => Tabs(s)[0].Patterns.SelectionItem.Pattern.IsSelected.Value, 5));
+                s.ById("SidebarToggleButton").AsButton().Invoke();
+                Assert.True(AppSession.WaitUntil(() => s.ById("SidebarFooterCard").BoundingRectangle.Width / k <= 50, 5));
+                Thread.Sleep(300);
+                Assert.Equal([0, 10, 10, 10], Corners(s));
+                AssertPixelFlushAtSeam(s, k, firstTabActive: true, "Dark Collapsed Rail + Active Tab 1");
+                SaveZoom6xCrop(s, k, "04_dark_tab1_active_collapsed_6x.png");
+            }
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public void ColoredDarkZenTheme_InactiveFirstTabTail_FillsCornerPocket_WithZeroLeftDelta()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "skalda-ui-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "settings"));
+        File.WriteAllText(Path.Combine(root, "settings", "settings.json"),
+            """
+            {
+              "theme": "dark",
+              "paperTexture": false,
+              "appearance": {
+                "disableTransparency": false,
+                "animations": false,
+                "gradient": { "enabled": true, "preset": "aurora", "dots": [ { "h": 265, "s": 0.72, "l": 0.42, "x": 0.25, "y": 0.25 }, { "h": 195, "s": 0.68, "l": 0.38, "x": 0.75, "y": 0.75 } ] }
+              }
+            }
+            """);
+        try
+        {
+            using var s = new AppSession(root);
+            s.MainWindow.SetForeground();
+            var k = Scale(s);
+            Assert.True(AppSession.WaitUntil(() => Corners(s).Length == 4, 5));
+            s.ById("NewPageButton").AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2 && Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5));
+            Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(x => x.BoundingRectangle)) + string.Join(",", Corners(s))));
+            Thread.Sleep(300);
+            Assert.Equal([10, 10, 10, 10], Corners(s));
+            AssertPixelFlushAtSeam(s, k, firstTabActive: false, "Dark Zen Colored + Inactive Tab 1");
+            SaveZoom6xCrop(s, k, "03_dark_colored_tab2_active_6x.png");
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }

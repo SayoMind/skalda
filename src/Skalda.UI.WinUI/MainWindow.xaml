@@ -53,19 +53,16 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- ============ Work area (Col 2, X = 0): tab strip + floating ContentSheet ============ -->
-            <Grid x:Name="WorkArea" Grid.Column="2" Canvas.ZIndex="0" Background="Transparent" Margin="{StaticResource SkaldaWorkAreaMargin}">
+            <!-- ============ Work area (Col 2, X = 0): Index Card Stack (Shadow=0 < PageTabs=1 < PageHost=2 < TabPaper=3) ============ -->
+            <Grid x:Name="WorkArea" Grid.Column="2" Canvas.ZIndex="0" Background="Transparent" Margin="{StaticResource SkaldaWorkAreaMargin}" UseLayoutRounding="True">
                 <!-- Downward levitation DropShadow host (clipped at X >= 0, Y >= 60 so zero shadow bleeds into left ShellOuterGap) -->
-                <Grid x:Name="ShadowReceiver" Background="Transparent" IsHitTestVisible="False" />
-                <Border x:Name="ContentVeil" Height="{StaticResource SkaldaTitleBarHeight}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
-                <!-- Empty state: opaque page surface under the tab strip -->
-                <Border x:Name="EmptyPageSurface" Margin="0,60,0,0" CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="0" BorderBrush="Transparent"
-                        Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}" />
-                <TabView x:Name="PageTabs" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
+                <Grid x:Name="ShadowReceiver" Canvas.ZIndex="0" Background="Transparent" IsHitTestVisible="False" />
+                <Border x:Name="ContentVeil" Canvas.ZIndex="0" Height="{StaticResource SkaldaTitleBarHeight}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
+                <TabView x:Name="PageTabs" Canvas.ZIndex="1" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
                          SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
                          IsAddTabButtonVisible="False" CanReorderTabs="True" TabWidthMode="SizeToContent" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
                          Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
-                         Padding="0,8,0,0" Loading="PageTabs_Loading" Loaded="PageTabs_Loaded">
+                         Padding="0,8,0,16" Loading="PageTabs_Loading" Loaded="PageTabs_Loaded">
                     <TabView.Resources>
                         <ResourceDictionary>
                             <ResourceDictionary.ThemeDictionaries>
@@ -141,7 +138,7 @@
                             <Thickness x:Key="TabViewItemHeaderPaddingWithoutCloseButton">6,3,6,3</Thickness>
                             <Thickness x:Key="TabViewItemBorderThickness">0</Thickness>
                             <Thickness x:Key="TabViewSelectedItemBorderThickness">0</Thickness>
-                            <Thickness x:Key="TabViewSelectedItemHeaderMargin">0,0,0,-1</Thickness>
+                            <Thickness x:Key="TabViewSelectedItemHeaderMargin">0</Thickness>
 
                             <Style x:Key="SkaldaTabCloseButtonStyle" TargetType="Button">
                                 <Setter Property="Width" Value="24" />
@@ -191,15 +188,17 @@
                                 </Setter>
                             </Style>
 
-                            <!-- Custom monolithic TabViewItem template:
-                                 Every outer wrapper is strictly Transparent, and TabContainer is the sole rounded spine
-                                 (CornerRadius = ShellTopCornerRadius = 10,10,0,0 + Composition RectangleClip), completely eliminating
-                                 WinUI's hardcoded 8px SelectedBackgroundPath sharp-corner mismatch and inactive-tab ClearValue drift. -->
+                            <!-- Custom Index Card Stack TabViewItem template:
+                                 TabViewItem itself is 52 DIP tall (Y = 8..60) for exact UIA/hit-test bounds, while TabSpine extends
+                                 +16 DIP downward (Y = 60..76, IsHitTestVisible=False) directly behind opaque PageHost (ZIndex = 2). -->
                             <Style TargetType="TabViewItem">
                                 <Setter Property="Background" Value="Transparent" />
                                 <Setter Property="BorderBrush" Value="Transparent" />
                                 <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Margin" Value="0" />
                                 <Setter Property="Padding" Value="0" />
+                                <Setter Property="Height" Value="52" />
+                                <Setter Property="VerticalAlignment" Value="Top" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                 <Setter Property="VerticalContentAlignment" Value="Center" />
                                 <Setter Property="MinHeight" Value="{ThemeResource TabViewItemMinHeight}" />
@@ -208,7 +207,7 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="TabViewItem">
-                                            <Grid x:Name="LayoutRoot" Background="Transparent" Padding="0" UseLayoutRounding="True">
+                                            <Grid x:Name="LayoutRoot" Height="52" VerticalAlignment="Top" Background="Transparent" Padding="0" UseLayoutRounding="True">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition x:Name="LeftColumn" Width="0" />
                                                     <ColumnDefinition Width="*" />
@@ -223,7 +222,7 @@
                                                         <VisualState x:Name="Normal" />
                                                         <VisualState x:Name="PointerOver">
                                                             <VisualState.Setters>
-                                                                <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPointerOver}" />
+                                                                <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPointerOver}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPointerOver}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPointerOver}" />
                                                                 <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonBackground}" />
@@ -232,7 +231,7 @@
                                                         </VisualState>
                                                         <VisualState x:Name="Pressed">
                                                             <VisualState.Setters>
-                                                                <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPressed}" />
+                                                                <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPressed}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPressed}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPressed}" />
                                                                 <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonBackground}" />
@@ -241,8 +240,7 @@
                                                         </VisualState>
                                                         <VisualState x:Name="Selected">
                                                             <VisualState.Setters>
-                                                                <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
-                                                                <Setter Target="TabContainer.Margin" Value="{ThemeResource TabViewSelectedItemHeaderMargin}" />
+                                                                <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
                                                                 <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderSelectedCloseButtonBackground}" />
@@ -252,8 +250,7 @@
                                                         </VisualState>
                                                         <VisualState x:Name="PointerOverSelected">
                                                             <VisualState.Setters>
-                                                                <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
-                                                                <Setter Target="TabContainer.Margin" Value="{ThemeResource TabViewSelectedItemHeaderMargin}" />
+                                                                <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
                                                                 <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonBackground}" />
@@ -263,8 +260,7 @@
                                                         </VisualState>
                                                         <VisualState x:Name="PressedSelected">
                                                             <VisualState.Setters>
-                                                                <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
-                                                                <Setter Target="TabContainer.Margin" Value="{ThemeResource TabViewSelectedItemHeaderMargin}" />
+                                                                <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
                                                                 <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonBackground}" />
@@ -278,7 +274,7 @@
                                                         <VisualState x:Name="Enabled" />
                                                         <VisualState x:Name="Disabled">
                                                             <VisualState.Setters>
-                                                                <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundDisabled}" />
+                                                                <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundDisabled}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundDisabled}" />
                                                                 <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderDisabledCloseButtonForeground}" />
                                                             </VisualState.Setters>
@@ -376,8 +372,21 @@
                                                 <Border x:Name="TabSeparator" Width="0" Background="Transparent" Visibility="Collapsed" IsHitTestVisible="False" />
                                                 <Grid x:Name="TabDragVisualContainer" Grid.Column="1" Visibility="Collapsed" Background="Transparent" BorderThickness="0" CornerRadius="{StaticResource ShellTopCornerRadius}" />
 
-                                                <Grid x:Name="TabContainer" Grid.Column="1"
+                                                <!-- Pure Composition SpriteVisual host for the +16 DIP Index Card Stack tail (Y = 60..76 behind PageHost):
+                                                     zero XAML overflow so TabViewItem UIA BoundingRectangle stays strictly 52 DIP (Y = 8..60). -->
+                                                <Border x:Name="TabTailHost" Grid.Column="1" Height="52" VerticalAlignment="Top" Margin="0"
+                                                        Background="Transparent" BorderThickness="0" IsHitTestVisible="False" UseLayoutRounding="True" />
+
+                                                <Grid x:Name="TabSpine" Grid.Column="1"
+                                                      Height="52" VerticalAlignment="Top" Margin="0"
                                                       Background="{ThemeResource TabViewItemHeaderBackground}"
+                                                      BorderBrush="Transparent" BorderThickness="0" BackgroundSizing="InnerBorderEdge"
+                                                      CornerRadius="{StaticResource ShellTopCornerRadius}"
+                                                      IsHitTestVisible="False" UseLayoutRounding="True" />
+
+                                                <Grid x:Name="TabContainer" Grid.Column="1"
+                                                      Height="52" VerticalAlignment="Top"
+                                                      Background="Transparent"
                                                       BorderBrush="Transparent" BorderThickness="0" BackgroundSizing="InnerBorderEdge"
                                                       Control.IsTemplateFocusTarget="True"
                                                       Padding="{StaticResource TabViewItemHeaderPaddingWithCloseButton}"
@@ -416,7 +425,7 @@
 
                     <!-- Right of the tabs: + (aligned with the shell plates' vertical center), free drag area, and tonal 36×36 PathIcon plate -->
                     <TabView.TabStripFooter>
-                        <Grid x:Name="TabStripFooterGrid">
+                        <Grid x:Name="TabStripFooterGrid" Height="60" VerticalAlignment="Top">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -467,7 +476,7 @@
 
                     <TabView.TabItemTemplate>
                         <DataTemplate x:DataType="vm:PageTabViewModel">
-                            <TabViewItem AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}" Loaded="TabItem_Loaded" MinWidth="68" MaxWidth="210" MinHeight="52"
+                            <TabViewItem AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}" Loaded="TabItem_Loaded" MinWidth="68" MaxWidth="210" MinHeight="52" Height="52" VerticalAlignment="Top" Margin="0"
                                          ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}">
                                 <TabViewItem.Header>
                                     <Grid VerticalAlignment="Center">
@@ -487,12 +496,17 @@
                     </TabView.TabItemTemplate>
                 </TabView>
 
-                <!-- Pooled PageView host: keeps up to 12 open tab views alive (Visibility-switched) for instant tab switching -->
-                <Grid x:Name="PageHost" Margin="0,60,0,0" CornerRadius="0,10,10,10" BorderThickness="0" BorderBrush="Transparent"
+                <!-- Empty state: opaque page surface strictly in front of PageTabs (ZIndex = 2) -->
+                <Border x:Name="EmptyPageSurface" Canvas.ZIndex="2" Margin="0,60,0,0" CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="0" BorderBrush="Transparent"
+                        Background="{StaticResource ActivePageSurfaceBrush}"
+                        Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}" />
+                <!-- Pooled PageView host (ZIndex = 2, strictly in front of PageTabs ZIndex = 1): opaque base surface so tab tails behind Y = 60..76 never bleed through -->
+                <Grid x:Name="PageHost" Canvas.ZIndex="2" Margin="0,60,0,0" CornerRadius="0,10,10,10" BorderThickness="0" BorderBrush="Transparent"
+                      Background="{StaticResource ActivePageSurfaceBrush}" UseLayoutRounding="True"
                       Visibility="{x:Bind h:Bind.Collapsed(ViewModel.HasNoTabs), Mode=OneWay}" />
                 <!-- Active tab paper texture continuation (rounded top clip matching ShellCornerRadius; never takes clicks) -->
-                <views:PaperLayer x:Name="TabPaper" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
+                <views:PaperLayer x:Name="TabPaper" Canvas.ZIndex="3" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
+                <StackPanel Canvas.ZIndex="4" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
                             Visibility="{x:Bind h:Bind.Visible(ViewModel.HasNoTabs), Mode=OneWay}">
                     <TextBlock x:Name="NoTabsText" AutomationProperties.AutomationId="NoTabsText" h:Loc.Text="shell.noPage"
                                Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
