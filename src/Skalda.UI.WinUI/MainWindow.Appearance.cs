@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         try
         {
             var ap = ViewModel.Appearance;
-            var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+            var dark = IsResolvedDark;
             Helpers.PageSurface.SetTheme(dark);
             ViewModel.Settings.ReportEffectiveTheme(dark);
             ApplyBackdrop(ap, dark);
@@ -319,7 +319,7 @@ public sealed partial class MainWindow
     private Brush? SidebarBrush()
     {
         var ap = ViewModel.Appearance;
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         var c = SolidBase(dark);
         // without transparency the sidebar is solid; with a gradient it shows the (opaque) gradient layer behind it
         if (ap.DisableTransparency) return ap.Gradient.Enabled ? null : new SolidColorBrush(c);
@@ -346,7 +346,7 @@ public sealed partial class MainWindow
         SearchPanelBorder.Background = popup;
         TrashPanelBorder.Background = popup;
         var fullPalette = ap.Gradient.Enabled ? GradientEngine.Generate(ap.Gradient, dark) : null;
-        SettingsOverlay.SetNavBackground(_gradientBrush is { } g && ap.Gradient.Enabled ? g : popup, ap.Gradient.Enabled ? _navPalette : null, fullPalette);
+        SettingsOverlay.SetNavBackground(_gradientBrush is { } g && ap.Gradient.Enabled ? g : popup, ap.Gradient.Enabled ? _navPalette : null, fullPalette, dark);
         try
         {
             // Menus and flyouts follow their own theme: each theme dictionary gets the brush made for it, so a menu is never a

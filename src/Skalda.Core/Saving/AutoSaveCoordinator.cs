@@ -52,7 +52,7 @@ public sealed class ManualSaveScheduler : ISaveScheduler
 /// Edits that are committed at once (cells, drag and drop, covers…) are reported with <see cref="ReportSaved"/> so the
 /// indicator shows them as well.
 /// </summary>
-public sealed class AutoSaveCoordinator
+public sealed class AutoSaveCoordinator : IDisposable
 {
     public static readonly TimeSpan DefaultDebounce = TimeSpan.FromMilliseconds(350);
     public static readonly TimeSpan DefaultMaxWait = TimeSpan.FromMilliseconds(2000);
@@ -75,6 +75,7 @@ public sealed class AutoSaveCoordinator
     private IDisposable? _timer;
     private DateTimeOffset? _firstDirty;
     private bool _flushing;
+    private bool _disposed;
 
     public AutoSaveCoordinator(ISaveScheduler scheduler, Func<DateTimeOffset>? now = null, TimeSpan? debounce = null, TimeSpan? maxWait = null)
     {
@@ -94,18 +95,22 @@ public sealed class AutoSaveCoordinator
     /// <summary>Raised on every state change (Pending → Saving → Saved, or Failed).</summary>
     public event EventHandler<SaveState>? StateChanged;
 
+    public bool IsDisposed => _disposed;
+
     public IDisposable Register(string name, Func<bool> hasPending, Action flush)
     {
+        if (_disposed) return new Registration(this, new Source(name, () => false, static () => { }));
         var source = new Source(name, hasPending, flush);
         _sources.Add(source);
         return new Registration(this, source);
     }
 
-    public bool HasPending => _sources.Any(s => SafePending(s));
+    public bool HasPending => !_disposed && _sources.Any(s => SafePending(s));
 
     /// <summary>Something changed and is not written yet: write it after the pause (or at the latest after <see cref="MaxWait"/>).</summary>
     public void MarkDirty()
     {
+        if (_disposed) return;
         var now = _now();
         _firstDirty ??= now;
         var latest = _firstDirty.Value + MaxWait - now;
@@ -119,7 +124,7 @@ public sealed class AutoSaveCoordinator
     /// <summary>Writes every pending change now. Returns true when something was written.</summary>
     public bool FlushNow(string reason)
     {
-        if (_flushing) return false;
+        if (_disposed || _flushing) return false;
         _timer?.Dispose();
         _timer = null;
         _firstDirty = null;
@@ -136,6 +141,7 @@ public sealed class AutoSaveCoordinator
         {
             foreach (var s in pending)
             {
+                if (_disposed) break;
                 try { s.Flush(); }
                 catch (Exception ex)
                 {
@@ -151,6 +157,24 @@ public sealed class AutoSaveCoordinator
         SetState(SaveState.Saved);
         return true;
     }
+
+    /// <summary>
+    /// Synchronously flushes all registered editors while the underlying database is still open,
+    /// then cancels pending timers and detaches all sources so late UI events cannot fire against a closed connection.
+    /// </summary>
+    public bool Shutdown(string reason)
+    {
+        if (_disposed) return false;
+        var wrote = FlushNow(reason);
+        _timer?.Dispose();
+        _timer = null;
+        _firstDirty = null;
+        _disposed = true;
+        _sources.Clear();
+        return wrote;
+    }
+
+    public void Dispose() => Shutdown("dispose");
 
     /// <summary>
     /// The save button: writes every pending change now (on the calling thread, like <see cref="FlushNow"/>) and confirms it. With
@@ -170,7 +194,7 @@ public sealed class AutoSaveCoordinator
     /// <summary>An edit was written straight away (not through a buffer): show it as saved.</summary>
     public void ReportSaved()
     {
-        if (_flushing || State == SaveState.Pending) return;
+        if (_disposed || _flushing || State == SaveState.Pending) return;
         LastSavedUtc = _now();
         SetState(SaveState.Saved);
     }

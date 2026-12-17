@@ -36,6 +36,8 @@ public sealed class Vault : IDisposable
     public string AssetsDir => Path.Combine(Root, AssetsDirName);
     public IClock Clock { get; }
     internal SqliteConnection Connection { get; }
+    public bool IsDisposed { get; private set; }
+    public bool IsOpen => !IsDisposed && Connection.State == System.Data.ConnectionState.Open;
 
     private Vault(IWorkspaceStorageProvider storageProvider, VaultInfo info, IClock clock)
     {
@@ -175,10 +177,15 @@ public sealed class Vault : IDisposable
 
     public void Dispose()
     {
-        try { StorageProvider.FlushAndSync(Connection, releaseLock: true); }
-        catch (SqliteException) { }
-        catch (IOException) { }
-        Connection.Dispose();
-        StorageProvider.Dispose();
+        lock (SyncRoot)
+        {
+            if (IsDisposed) return;
+            IsDisposed = true;
+            try { StorageProvider.FlushAndSync(Connection, releaseLock: true); }
+            catch (SqliteException) { }
+            catch (IOException) { }
+            Connection.Dispose();
+            StorageProvider.Dispose();
+        }
     }
 }

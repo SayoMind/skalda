@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Builds, packages and publishes a Skalda milestone (pre-release) on GitHub.
 
@@ -253,7 +253,7 @@ $footer = @"
 
 
 ---
-**About this build.** Skalda is developed with AI assistance. It is public alpha software: expect rough edges and keep
+**About this build.** Skalda is developed with AI assistance. It is public beta software: keep regular
 backups of your notes. The installer downloads ``$ZipName`` from this release and checks its SHA-256 before installing
 (per user, no administrator rights). Checksums: see ``SHA256SUMS.txt``.
 "@
@@ -263,7 +263,7 @@ Set-Content $NotesPath ($notes + $footer) -Encoding UTF8
 # --------------------------------------------------------------------------- repository
 
 Step 'Preparing the GitHub repository'
-$Description = 'Skalda: a local-first, offline notes and databases workspace for Windows (WinUI 3, .NET 10). Pre-alpha. Developed with the help of AI; keep backups.'
+$Description = 'Skalda: a local-first, offline notes and databases workspace for Windows (WinUI 3, .NET 10). Public Beta. Developed with AI assistance; keep regular backups.'
 $ErrorActionPreference = 'Continue'   # native tools write progress to stderr; PS 5.1 would turn that into errors
 & gh repo view "$Owner/$RepoName" --json name *> $null
 if ($LASTEXITCODE -ne 0) {
@@ -335,12 +335,13 @@ $assets += $fixedCopy
 $ErrorActionPreference = 'Continue'
 & gh release view $Tag --repo "$Owner/$RepoName" *> $null
 $ErrorActionPreference = 'Stop'
+$ReleaseTitle = if ($Version -like '*-beta*') { "Skalda v$Version — Public Beta" } else { "Skalda v$Version" }
 if ($LASTEXITCODE -eq 0) {
     Info 'The release exists: updating notes and assets.'
     Invoke-Native 'gh' (@('release', 'upload', $Tag, '--repo', "$Owner/$RepoName", '--clobber') + $assets)
-    Invoke-Native 'gh' @('release', 'edit', $Tag, '--repo', "$Owner/$RepoName", '--notes-file', $NotesPath, '--title', "Skalda $Version")
+    Invoke-Native 'gh' @('release', 'edit', $Tag, '--repo', "$Owner/$RepoName", '--notes-file', $NotesPath, '--title', $ReleaseTitle)
 } else {
-    $args2 = @('release', 'create', $Tag, '--repo', "$Owner/$RepoName", '--title', "Skalda $Version", '--notes-file', $NotesPath, '--verify-tag')
+    $args2 = @('release', 'create', $Tag, '--repo', "$Owner/$RepoName", '--title', $ReleaseTitle, '--notes-file', $NotesPath, '--verify-tag')
     if ($IsPrerelease) { $args2 += '--prerelease' }
     Invoke-Native 'gh' ($args2 + $assets)
 }

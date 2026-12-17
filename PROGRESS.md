@@ -37,6 +37,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 29. Index Card Stack tab/`ContentSheet` physics (`+16 DIP` GPU `SpriteVisual` tail behind opaque `PageHost`, strict `ZIndex` layering, zero corner-pocket gap, strict `ΔX = 0 px`, 6x visual verification) (`v0.2.3-alpha.1`) | ✅ Done (2026-12-08) |
 | 30. Permanent `LeftActivityRail` (`48 DIP`) + `WorkspaceTreePane`, 2-tier floating card stack (`0` white corner pixels under covers), readable tonal plates + `1 DIP` rim, off-by-default `1×1 px` micro-grain, `SkaldaMotion` GPU animations & `SettingsCard` Settings overhaul (`v0.3.0-alpha.1` Part 1/2) | ✅ Done (2026-12-17) |
 | 31. Editor `+` fix & full UI button audit (`EveryButtonActionAuditTests`), lossless Notion `CF_HTML`+`PlainText` paste (`ClipboardPasteParser`), Android-parity 2-click P2P UX (`ShareInvite`, `dev`/`titles` mDNS, VPN hint, port `47820`), 12-language i18n & release **`v0.3.0-alpha.1`** (Part 2/2) | ✅ Done (2026-12-17) |
+| 32. Full Windows client stabilization (SQLite profile-switch race fix, Win32 monitor geometry restore, `SystemThemeService` `theme=system` + Dark Mica Settings/shadow fix, 4-corner `10 DIP` `ContentSheet` clipping, deterministic `PagesTree` & `SkaldaMotion` animations, 5-frame visual audit) & promotion to **Public Beta (`v0.4.0-beta.1`)** | ✅ Done (2026-12-17) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -77,6 +78,22 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 32 — Full Windows Client Stabilization & Promotion to Public Beta (`v0.4.0-beta.1`) ✅ (2026-12-17)
+
+1. **Profile-Switch SQLite Race & Unpackaged Window Geometry Restore (`Vault.cs`, `Workspace.cs`, `AutoSaveCoordinator.cs`, `PageEditorViewModel.cs`, `PageTabViewModel.cs`, `MainViewModel.cs`, `App.xaml.cs`, `MainWindow.xaml.cs`, `MonitorWorkAreaProvider.cs`):**
+   - Added thread-safe `Vault.IsDisposed` / `IsOpen`, `AutoSaveCoordinator.Shutdown(reason)` + `IDisposable`, `PageEditorViewModel.Detach()`, and `MainViewModel.PrepareForCloseOrSwitch(reason)` invoked in `App.Reopen` and `MainWindow.Closed` *before* window teardown and `Vault.Dispose()`, eliminating `ExecuteReader can only be called when the connection is open` on delayed `LostFocus` / `FlushPending` (`ProfileSwitchAutoSaveRaceTests`).
+   - Replaced WinRT `DisplayArea.FindAll()` (which threw `Требуемый класс отсутствует в ClassFactory` in unpackaged WinUI 3) with pure Win32 `EnumDisplayMonitors` + `GetMonitorInfoW` (`MonitorWorkAreaProvider`) + `WindowGeometry.FitInto` + `AppWindow.MoveAndResize`.
+2. **`theme=system + backdrop=mica` Dark-OS Contrast & Pure-Black Floating Shadow (`SystemThemeService.cs`, `ThemeResolver.cs`, `MainWindow.xaml.cs`, `MainWindow.Appearance.cs`, `MainWindow.Surface.cs`, `SettingsView.xaml.cs`, `SettingsCard.cs`):**
+   - Added `SystemThemeService` (`UISettings.GetColorValue(UIColorType.Background)` + live `ColorValuesChanged`) so `theme=system` always resolves to concrete `ElementTheme.Dark` / `ElementTheme.Light` across `RootGrid`, `SettingsOverlay`, `AdaptiveContrastEngine`, dialogs, and flyouts—fixing light-gray `SettingsCard`s under white text (`WCAG AA >= 4.5:1`).
+   - Switched `ShadowReceiver` casters to `#FF000000` inset by `4.0–5.0 DIP` (`> 2.93 DIP` 10-DIP corner chord) with `#000000` `DropShadow`, removing the whitish shadow halo on Dark Mica.
+3. **4-Corner `10 DIP` `ContentSheet` Clipping & Deterministic Tree Animations (`MainWindow.Surface.cs`, `PageView.xaml`, `PageView.xaml.cs`, `Bind.cs`, `MainWindow.xaml`, `MainWindow.Sidebar.cs`, `Motion.cs`, `Toolbar.cs`):**
+   - Replaced full-height `PageHost.Background` cover painting with top-only `296 DIP` `CoverTopCornerBacking` and enforced 4-corner `10 DIP` Composition `RectangleClip` + `CornerRadius` across `PageHost`, `PageRoot`, `PageBody`, `CoverArea`, `PageBodySurfaceBacking`, `SheetSurface`, and `PaperClipHost` (`WorkspaceCornerAndTabFlushUiTests` **10/10**).
+   - Removed `AddDeleteThemeTransition` from `PagesTree`'s virtualized `TreeViewList`, added deterministic `EnsureTreeContainerVisible` (`Motion.ResetToRest`) on `Loaded` / `ContainerContentChanging` / `Collapsed`, and added self-healing `150 ms` `Motion.TreeRowReveal` so child subpages never strand at `Opacity = 0` (`BetaStabilizationUiTests` **3/3**).
+4. **Public Beta (`v0.4.0-beta.1`) Branding & Verification:**
+   - Visually inspected all 5 `.verify-shots/` screenshots (`01_system_dark_mica_main`, `02_system_dark_mica_settings`, `03_sheet_all_4_corners_zoom6x`, `04_tree_expanded_after_toggle`, `05_light_theme_full`) and deleted `.verify-shots/`.
+   - Updated `VERSION`, `Directory.Build.props`, `README.md`, `CHANGELOG.md`, `DESIGN_SYSTEM.md`, `scripts/release-milestone.ps1`, and `about.stage` / `about.license` across all 12 localization dictionaries.
+   - Verified Release build (`0` errors, `0` warnings), `Skalda.Core.Tests` **828/828**, `Skalda.ViewModels.Tests` **277/277**, `Skalda.Setup.Tests` **22/22**, 3x consecutive `P2PRealNetworkE2ETests` + `CrossPlatformP2PParityTests` (**7/7 × 3**), and live `Skalda.UI.Tests` UIA suites **50/50**.
 
 ## Stage 31 — Editor `+` Fix, Full Button Audit, Lossless Notion Paste, Android-Parity 2-Click P2P UX & `v0.3.0-alpha.1` Release (Part 2/2) ✅ (2026-12-17)
 

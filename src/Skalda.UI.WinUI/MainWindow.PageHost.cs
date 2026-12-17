@@ -24,25 +24,36 @@ public sealed partial class MainWindow
         if (_pageHostHooked) return;
         _pageHostHooked = true;
         ViewModel.Tabs.CollectionChanged += Tabs_CollectionChangedForPool;
+        PageHost.Loaded += (_, _) => ClipPageHost(new Windows.Foundation.Size(PageHost.ActualWidth, PageHost.ActualHeight));
         PageHost.SizeChanged += (_, e) => ClipPageHost(e.NewSize);
+        EmptyPageSurface.Loaded += (_, _) => ClipRoundedElement(EmptyPageSurface, new Windows.Foundation.Size(EmptyPageSurface.ActualWidth, EmptyPageSurface.ActualHeight), new CornerRadius(WorkAreaRadius));
+        EmptyPageSurface.SizeChanged += (_, e) => ClipRoundedElement(EmptyPageSurface, e.NewSize, new CornerRadius(WorkAreaRadius));
         SyncPageHost();
     }
 
     private void ClipPageHost(Windows.Foundation.Size size)
     {
+        var corners = EffectiveSheetCorners();
+        ClipRoundedElement(PageHost, size, corners);
+        foreach (var pv in Descendants(PageHost).OfType<PageView>())
+            pv.SyncOuterCorners(corners);
+    }
+
+    internal static void ClipRoundedElement(UIElement element, Windows.Foundation.Size size, CornerRadius corners)
+    {
         if (size.Width <= 0 || size.Height <= 0) return;
         try
         {
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(PageHost);
+            element.Clip = null;
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
             var c = visual.Compositor;
-            var corners = EffectiveSheetCorners();
             System.Numerics.Vector2 R(double v) => v > 0 ? new System.Numerics.Vector2((float)v) : System.Numerics.Vector2.Zero;
             visual.Clip = c.CreateRectangleClip(0, 0, (float)size.Width, (float)size.Height,
                 R(corners.TopLeft), R(corners.TopRight), R(corners.BottomRight), R(corners.BottomLeft));
         }
         catch (Exception)
         {
-            PageHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, size.Width, size.Height) };
+            element.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, size.Width, size.Height) };
         }
     }
 
@@ -95,6 +106,7 @@ public sealed partial class MainWindow
                 target.Visibility = Visibility.Visible;
                 target.IsHitTestVisible = true;
                 _activePageView = target;
+                target.SyncOuterCorners(EffectiveSheetCorners());
                 if (hadPrevious && _startupTabsSettled)
                     Helpers.Motion.ContentSwitch(target);
             }
@@ -126,6 +138,7 @@ public sealed partial class MainWindow
         var entry = _pageViewLru.AddFirst((selected, view));
         _pageViewPool[selected] = entry;
         _activePageView = view;
+        view.SyncOuterCorners(EffectiveSheetCorners());
     }
 
     private void EvictPageView(PageTabViewModel tab)

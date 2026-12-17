@@ -54,12 +54,20 @@ public sealed partial class SettingsCard : CardGrid
         CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
         BorderThickness = new Thickness(1);
         BackgroundSizing = BackgroundSizing.InnerBorderEdge;
+        Loaded += (_, _) => SyncOwnTheme();
+        ActualThemeChanged += (_, _) => SyncOwnTheme();
+
         HorizontalAlignment = HorizontalAlignment.Stretch;
-        Background = ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", ThemeResolver.IsDark);
-        BorderBrush = ThemeResolver.Brush("CardStrokeColorDefaultBrush", ThemeResolver.IsDark);
+        SyncOwnTheme();
 
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        SyncOwnTheme();
+
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        SyncOwnTheme();
+
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var topGrid = new Grid { ColumnSpacing = 14, MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
@@ -180,6 +188,17 @@ public sealed partial class SettingsCard : CardGrid
     internal TextBlock DescriptionElement => _descBlock;
     internal PathIcon IconElement => _icon;
     internal Border SeparatorElement => _bottomSeparator;
+
+    private void SyncOwnTheme()
+    {
+        var dark = ThemeResolver.IsEffectiveDark(this);
+        Background = ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
+        BorderBrush = ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
+        if (_titleBlock is not null) _titleBlock.Foreground = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        if (_descBlock is not null) _descBlock.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        if (_icon is not null) _icon.Foreground = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        if (_bottomSeparator is not null) _bottomSeparator.Background = ThemeResolver.Brush("DividerStrokeColorDefaultBrush", dark);
+    }
 
     private void SyncIcon()
     {

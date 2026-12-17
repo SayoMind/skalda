@@ -87,7 +87,7 @@ public class ThemeContrastUiTests
             var scan = ScanRectLuminance(s, R(s, id), 2);
             Assert.True(scan.MinLum < 0.35, $"Light theme {id} renders dark ink/icon pixels (minL={scan.MinLum:0.00}, maxL={scan.MaxLum:0.00})");
         }
-        var lightPlateColor = s.SampleRect(new Rectangle(R(s, "PageActionsPlate").Left + (int)(2 * k), R(s, "PageActionsPlate").Bottom - (int)(4 * k), 4, 3));
+        var lightPlateColor = s.SampleRect(new Rectangle(R(s, "PageActionsPlate").Left + (int)(5 * k), R(s, "PageActionsPlate").Bottom - (int)(7 * k), 4, 3));
         Assert.True(Luminance(lightPlateColor) > 0.55, $"Light theme cover plate is light scrim (lum={Luminance(lightPlateColor):0.00}, {lightPlateColor})");
 
         // Verify LeftActivityRail has a clean matte top edge without specular glare (accounting for its subtle 1 DIP tonal rim)
@@ -107,7 +107,7 @@ public class ThemeContrastUiTests
         s.ById("PageColorButton").Focus();
         Thread.Sleep(250);
 
-        var darkPlateColor = s.SampleRect(new Rectangle(R(s, "PageActionsPlate").Left + (int)(2 * k), R(s, "PageActionsPlate").Bottom - (int)(4 * k), 4, 3));
+        var darkPlateColor = s.SampleRect(new Rectangle(R(s, "PageActionsPlate").Left + (int)(5 * k), R(s, "PageActionsPlate").Bottom - (int)(7 * k), 4, 3));
         Assert.True(Luminance(darkPlateColor) < 0.35, $"Dark theme cover plate switched cleanly from Light without sticking (lum={Luminance(darkPlateColor):0.00}, {darkPlateColor})");
 
         foreach (var id in new[] { "WindowMinimizeButton", "WindowMaximizeButton", "PageColorButton", "SaveButton", "SidebarToggleButton" })

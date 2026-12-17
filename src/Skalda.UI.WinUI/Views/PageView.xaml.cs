@@ -35,9 +35,10 @@ public sealed partial class PageView : UserControl
         // the cover drifts up while scrolling: it must stay inside the body and never draw over the top bar
         PageBody.SizeChanged += (_, e) =>
         {
-            PageBody.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+            ClipPageBody(e.NewSize);
             UpdateContentSheetMinHeight();
         };
+        PageRoot.SizeChanged += (_, e) => ClipPageRoot(e.NewSize);
         Scroller.SizeChanged += (_, _) => UpdateContentSheetMinHeight();
         Loaded += (_, _) => { StartCoverParallax(); UpdateContentSheetMinHeight(); ApplyPaper(); if (Tab is not null) { Tab.Main.AppearanceChanged -= Main_AppearanceChanged; Tab.Main.AppearanceChanged += Main_AppearanceChanged; } };
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AppearanceChanged -= Main_AppearanceChanged; };
@@ -291,8 +292,7 @@ public sealed partial class PageView : UserControl
         var show = (_headerHot || _headerFocus) && Tab is not { IsReadOnlyEffective: true };
         if (show == _headerShown) return;
         _headerShown = show;
-        var preset = Skalda.Core.Theming.MotionTokens.RevealTransition;
-        Helpers.Motion.FadeTo(HeaderActions, show, show ? preset.EnterMs : preset.ExitMs, show ? 4 : 0);
+        Helpers.Motion.HoverReveal(HeaderActions, show, System.Numerics.Vector2.Zero);
     }
 
     /// <summary>For the UI tests: whether the add-icon / add-cover buttons are revealed.</summary>
@@ -597,11 +597,55 @@ public sealed partial class PageView : UserControl
     /// Paints the cover: a colour as a plain brush, a gradient as an absolute brush over the virtual cover box, a picture (uploaded or a
     /// procedural pattern) as an Image laid out like CSS "cover" over that box (Core <see cref="Skalda.Core.Theming.CoverGeometry"/>).
     /// </summary>
+    private CornerRadius _outerCorners = new(0, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
+
+    internal void SyncOuterCorners(CornerRadius outerCorners)
+    {
+        _outerCorners = outerCorners;
+        var hasCover = Tab is { HasCover: true };
+        var topCorners = new CornerRadius(outerCorners.TopLeft, outerCorners.TopRight, 0, 0);
+        CoverTopCornerBacking.CornerRadius = topCorners;
+        CoverArea.CornerRadius = topCorners;
+        PageBodySurfaceBacking.CornerRadius = hasCover
+            ? new CornerRadius(0, 0, outerCorners.BottomRight, outerCorners.BottomLeft)
+            : outerCorners;
+        ClipPageRoot(new Windows.Foundation.Size(PageRoot.ActualWidth, PageRoot.ActualHeight));
+        ClipPageBody(new Windows.Foundation.Size(PageBody.ActualWidth, PageBody.ActualHeight));
+        ClipCoverArea(CoverBox.Width, CoverBox.Height);
+        ClipSheetPaper();
+    }
+
+    private void ClipPageRoot(Windows.Foundation.Size size)
+    {
+        if (size.Width <= 0 || size.Height <= 0) return;
+        MainWindow.ClipRoundedElement(PageRoot, size, _outerCorners);
+    }
+
+    private void ClipPageBody(Windows.Foundation.Size size)
+    {
+        if (size.Width <= 0 || size.Height <= 0) return;
+        MainWindow.ClipRoundedElement(PageBody, size, new CornerRadius(0, 0, _outerCorners.BottomRight, _outerCorners.BottomLeft));
+    }
+
+    private void ClipCoverArea(double width, double height)
+    {
+        if (width <= 0 || height <= 0) return;
+        MainWindow.ClipRoundedElement(CoverArea, new Windows.Foundation.Size(width, height), new CornerRadius(_outerCorners.TopLeft, _outerCorners.TopRight, 0, 0));
+    }
+
     private void UpdateCover()
     {
         var hasCover = Tab is { HasCover: true };
-        // Keep opaque white/page backing strictly below the visible cover window so top corner arcs never bleed white AA pixels
+        var dark = ResolveEffectiveDark();
+        // Keep top cover backing strictly inside the upper 296 DIP cover region (NEVER stretching down behind the bottom 10 DIP corners!)
+        // and keep opaque white/page backing strictly below the visible cover window so neither top nor bottom corner arcs ever bleed!
+        CoverTopCornerBacking.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
+        CoverTopCornerBacking.Background = hasCover ? new Microsoft.UI.Xaml.Media.SolidColorBrush(ComputeCoverBackingColor(Tab, dark)) : null;
+        CoverTopCornerBacking.CornerRadius = new CornerRadius(_outerCorners.TopLeft, _outerCorners.TopRight, 0, 0);
         PageBodySurfaceBacking.Margin = hasCover ? new Thickness(0, 264, 0, 0) : new Thickness(0);
+        PageBodySurfaceBacking.CornerRadius = hasCover
+            ? new CornerRadius(0, 0, _outerCorners.BottomRight, _outerCorners.BottomLeft)
+            : _outerCorners;
 
         var kind = Helpers.CoverPaint.KindOf(Tab?.Cover, Tab?.CoverImagePath);
         if (kind == Helpers.CoverPaint.Kind.Picture)
@@ -641,7 +685,7 @@ public sealed partial class PageView : UserControl
     {
         var (w, h) = CoverBox;
         if (w <= 0) return;
-        CoverArea.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, w, h) };
+        ClipCoverArea(w, h);
         if (CoverArea.Background is Microsoft.UI.Xaml.Media.LinearGradientBrush g && g.MappingMode == Microsoft.UI.Xaml.Media.BrushMappingMode.Absolute)
             Helpers.CoverPaint.MoveGradient(g, w, h, (0, 0));
         if (CoverImage.Source is { } src && Helpers.CoverPaint.PixelSize(src) is { W: > 0, H: > 0 } px && Tab is not null)
@@ -919,6 +963,7 @@ public sealed partial class PageView : UserControl
             { IsHistoryOpen: true } t => new HistoryPanel(t),
             _ => null,
         };
+        SidePanelHost.CornerRadius = new CornerRadius(0, Tab is { HasCover: true } ? 0 : _outerCorners.TopRight, _outerCorners.BottomRight, 0);
         SidePanelHost.Visibility = SidePanelHost.Child is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -1134,14 +1179,12 @@ public sealed partial class PageView : UserControl
         if (ContentSheet.ActualWidth <= 0 || ContentSheet.ActualHeight <= 0) return;
         try
         {
+            PaperClipHost.Clip = null;
             var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(PaperClipHost);
-            if (Tab is { HasCover: true })
-            {
-                var r = new System.Numerics.Vector2((float)Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
-                visual.Clip = visual.Compositor.CreateRectangleClip(0, 0, (float)ContentSheet.ActualWidth, (float)ContentSheet.ActualHeight,
-                    r, r, System.Numerics.Vector2.Zero, System.Numerics.Vector2.Zero);
-            }
-            else visual.Clip = null;
+            var r = new System.Numerics.Vector2((float)Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
+            var top = Tab is { HasCover: true } ? r : System.Numerics.Vector2.Zero;
+            visual.Clip = visual.Compositor.CreateRectangleClip(0, 0, (float)ContentSheet.ActualWidth, (float)ContentSheet.ActualHeight,
+                top, top, r, r);
         }
         catch (Exception) { }
     }

@@ -180,7 +180,7 @@ public sealed class AccountsPanel : StackPanel
     private void UpdateMessage()
     {
         if (_vm is null) return;
-        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        var dark = ThemeResolver.IsEffectiveDark(this);
         _message.Text = _vm.Message ?? "";
         _message.Visibility = string.IsNullOrEmpty(_vm.Message) ? Visibility.Collapsed : Visibility.Visible;
         _message.Foreground = _vm.IsError ? ThemeResolver.Brush("SystemFillColorCriticalBrush", dark) : DbUi.Secondary;

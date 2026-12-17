@@ -3,7 +3,31 @@
 All notable changes to Skalda. The format follows [Keep a Changelog](https://keepachangelog.com/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-Skalda is developed with AI assistance. It is public alpha software: keep regular backups of your notes.
+Skalda is developed with AI assistance. It is public beta software: keep regular backups of your notes.
+
+## [0.4.0-beta.1] - 2026-12-17
+
+*Public Beta — Developed with AI assistance.*
+
+### Fixed
+- **SQLite Disposal Race on Profile Switch (`Vault.cs`, `Workspace.cs`, `AutoSaveCoordinator.cs`, `PageEditorViewModel.cs`, `PageTabViewModel.cs`, `MainViewModel.cs`, `App.xaml.cs`, `MainWindow.xaml.cs`):**
+  - Eliminated `InvalidOperationException: ExecuteReader can only be called when the connection is open` during profile switches and window teardown.
+  - Ordered `App.Reopen` and `MainWindow.Closed` to run `MainViewModel.PrepareForCloseOrSwitch` (`AutoSaveCoordinator.Shutdown("profile-switch")` synchronous flush while SQLite is still open, followed by deterministic `PageEditorViewModel.Detach()`) *before* UI teardown and `Vault.Dispose()`.
+  - Guarded `PageEditorViewModel.FlushPending()`, `Commit()`, `CommitTitle()`, `SetMeta()`, `TextChanged()`, and `AutoSaveCoordinator` with thread-safe `Vault.IsOpen` / `IsDisposed` and `_detached` checks so delayed `LostFocus` / `Unloaded` events from tearing-down WinUI trees never touch a closed `SqliteConnection` (`ProfileSwitchAutoSaveRaceTests`).
+- **Unpackaged Window Geometry Restoration (`Services/MonitorWorkAreaProvider.cs`, `MainWindow.xaml.cs`):**
+  - Eliminated `INFO The window position was not restored: Требуемый класс отсутствует в ClassFactory` (`0x80040111`) caused by WinRT `DisplayArea.FindAll()` activation in unpackaged self-contained WinUI 3.
+  - Replaced `DisplayArea` queries with pure Win32 `EnumDisplayMonitors` + `GetMonitorInfoW` (`MonitorWorkAreaProvider`) paired with `WindowGeometry.FitInto(...)` and `AppWindow.MoveAndResize(...)` across single- and multi-monitor setups.
+- **`theme=system + backdrop=mica` Dark-OS Contrast & Whitish Shadow Halo (`Services/SystemThemeService.cs`, `Helpers/ThemeResolver.cs`, `MainWindow.xaml.cs`, `MainWindow.Appearance.cs`, `MainWindow.Surface.cs`, `Views/SettingsView.xaml.cs`, `Views/SettingsCard.cs`):**
+  - Introduced `SystemThemeService` (`UISettings.GetColorValue(UIColorType.Background)` + live `UISettings.ColorValuesChanged`) as the single `ResolvedTheme` source of truth (`ElementTheme.Dark` or `ElementTheme.Light`), eliminating ambiguous `ElementTheme.Default` on collapsed `SettingsOverlay` subtrees that previously rendered light-gray `#B3FFFFFF` `SettingsCard` backgrounds under white text in `theme=system` on Dark OS (`WCAG AA >= 4.5:1` across all cards, `ComboBox`, `TextBox`, `NumberBox`, `ToggleSwitch`, and `LanguageList`).
+  - Changed `ShadowReceiver` Composition shadow casters from white/page-colored `1.5 DIP`-inset sprites to pure black `#FF000000` sprites inset by `4.0–5.0 DIP` with pure black `#000000` `DropShadow`, removing the whitish/milky halo around `ContentSheet` on Dark Mica (`BetaStabilizationUiTests`).
+- **4-Corner `10 DIP` `ContentSheet` Clipping (`MainWindow.Surface.cs`, `Views/PageView.xaml`, `Views/PageView.xaml.cs`, `Helpers/Bind.cs`):**
+  - Fixed sharp dark/brown corner triangles protruding outside `ContentSheet`'s bottom-left, bottom-right, and covered top-left `10 DIP` rounded corners: replaced full-height `PageHost.Background` cover painting with top-only `296 DIP` `CoverTopCornerBacking`, inset shadow casters inside the `2.93 DIP` `10 DIP`-arc chord (`4.0–5.0 DIP`), and enforced 4-corner `10 DIP` Composition `RectangleClip` + `CornerRadius` across `PageHost`, `PageRoot`, `PageBody`, `CoverArea`, `PageBodySurfaceBacking`, `SheetSurface`, and `PaperClipHost` (`WorkspaceCornerAndTabFlushUiTests` 4-corner pixel suite).
+- **Deterministic Workspace Tree Expansion & `SkaldaMotion` Self-Healing (`MainWindow.xaml`, `MainWindow.xaml.cs`, `MainWindow.Sidebar.cs`, `Helpers/Motion.cs`, `Helpers/Toolbar.cs`):**
+  - Fixed subpages becoming invisible (`Opacity = 0` blank vertical gap under expanded `v` chevron) in `PagesTree`: removed `AddDeleteThemeTransition` from `TreeView`'s internal virtualized `TreeViewList` (which left recycled/interrupted `TreeViewItem` visuals stranded at `Opacity = 0`), added deterministic `EnsureTreeContainerVisible` (`Motion.ResetToRest` -> `Opacity = 1, Scale = 1, Translation = 0, Clip = null`) on `Loaded` / `ContainerContentChanging` / `Collapsed`, and added fast self-healing `150 ms` `Motion.TreeRowReveal` on user branch expansion (`BetaStabilizationUiTests`).
+  - Hardened `Motion.HoverReveal`, `Motion.Present`, `SettingsView` category transitions, and `Toolbar.Shell` scale micro-feedback against rapid re-triggering.
+
+### Changed
+- **Promoted to Public Beta (`v0.4.0-beta.1`):** Updated `VERSION`, `Directory.Build.props`, `README.md`, `DESIGN_SYSTEM.md`, `scripts/release-milestone.ps1`, and the About screen (`about.stage`, `about.license`) across all 12 supported languages.
 
 ## [0.3.0-alpha.1] - 2026-12-17
 

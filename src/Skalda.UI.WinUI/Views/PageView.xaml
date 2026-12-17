@@ -21,7 +21,8 @@
         <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <Border x:Name="PageBodySurfaceBacking" Grid.RowSpan="2" Background="{StaticResource ActivePageSurfaceBrush}" IsHitTestVisible="False" />
+    <Border x:Name="CoverTopCornerBacking" Grid.RowSpan="2" Height="296" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
+    <Border x:Name="PageBodySurfaceBacking" Grid.RowSpan="2" Background="{StaticResource ActivePageSurfaceBrush}" CornerRadius="0,0,10,10" IsHitTestVisible="False" />
 
     <!-- Cover layer: from the very top of the sheet (y = 0, right under the active tab) down behind the top bar and the cover area,
          so the tab, the top bar and the cover read as one surface. -->

@@ -88,6 +88,16 @@ public sealed partial class SidebarViewModel : ObservableObject
 
     public PageNodeViewModel? Find(string id) => _nodes.GetValueOrDefault(id);
 
+    public bool IsDescendantOf(string childId, string ancestorId)
+    {
+        if (string.IsNullOrEmpty(childId) || string.IsNullOrEmpty(ancestorId) || childId == ancestorId) return false;
+        for (var p = _entries.GetValueOrDefault(childId)?.ParentPageId; p is not null; p = _entries.GetValueOrDefault(p)?.ParentPageId)
+        {
+            if (p == ancestorId) return true;
+        }
+        return false;
+    }
+
     internal void SetExpanded(string id, bool expanded)
     {
         if (_refreshing) return;

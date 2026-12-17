@@ -48,7 +48,7 @@ public sealed partial class GripButton : Button
 
     private void ApplyTheme()
     {
-        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        var dark = ThemeResolver.IsEffectiveDark(this);
         Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
     }
 }

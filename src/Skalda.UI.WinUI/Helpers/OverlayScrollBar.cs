@@ -255,7 +255,7 @@ public static class OverlayScrollBar
                         return new Rgb(bscb.Color.R, bscb.Color.G, bscb.Color.B);
                 }
             }
-            var dark = _root.ActualTheme == ElementTheme.Dark || PageSurface.IsDark;
+            var dark = ThemeResolver.IsEffectiveDark(_root);
             return dark ? new Rgb(0x1E, 0x1E, 0x1E) : new Rgb(0xFF, 0xFF, 0xFF);
         }
 

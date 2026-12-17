@@ -721,10 +721,12 @@
                     <!-- Virtualized Workspace TreeView -->
                     <TreeView Grid.Row="2" x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}" Margin="-4,0,0,0"
                               SelectionMode="None" CanDragItems="True" CanReorderItems="False" AllowDrop="True"
+                              Expanding="PagesTree_Expanding" Collapsed="PagesTree_Collapsed"
                               ItemInvoked="PagesTree_ItemInvoked" DragItemsStarting="PagesTree_DragItemsStarting">
                         <TreeView.ItemTemplate>
                             <DataTemplate x:DataType="vm:PageNodeViewModel">
                                 <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                                              Loaded="TreeItem_Loaded"
                                               AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}"
                                               Background="{x:Bind h:Bind.GroupBrush(GroupPosition), Mode=OneWay}"
                                               BorderBrush="{x:Bind h:Bind.GroupStroke(GroupPosition), Mode=OneWay}"

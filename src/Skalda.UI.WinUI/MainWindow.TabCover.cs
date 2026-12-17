@@ -80,7 +80,7 @@ public sealed partial class MainWindow
             SetTabThemeResource(item, "TabViewItemHeaderBackground" + state, ClearBrush);
 
         var selected = ReferenceEquals(tab, ViewModel.SelectedTab);
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         var kind = Helpers.CoverPaint.KindOf(cover, imagePath);
 
         var source = imagePath ?? cover;
@@ -152,7 +152,7 @@ public sealed partial class MainWindow
 
     private void ReresolveTabStates(TabViewItem item)
     {
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         item.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
         item.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
     }

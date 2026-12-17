@@ -436,4 +436,91 @@ public class WorkspaceCornerAndTabFlushUiTests
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }
+
+    [Theory]
+    [InlineData("Light", true)]
+    [InlineData("Light", false)]
+    [InlineData("Dark", true)]
+    [InlineData("Dark", false)]
+    public void AllFourCornersOfContentSheet_AreCleanlyClippedTo10Dip_WithZeroProtrudingTriangles(string theme, bool withBrownCover)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "skalda-ui-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "settings"));
+        File.WriteAllText(Path.Combine(root, "settings", "settings.json"),
+            $$"""{ "theme": "{{theme.ToLowerInvariant()}}", "paperTexture": true, "appearance": { "disableTransparency": true, "animations": false, "paperTexture": true } }""");
+        try
+        {
+            using var s = new AppSession(root);
+            s.MainWindow.SetForeground();
+            var k = Scale(s);
+            Assert.True(AppSession.WaitUntil(() => Corners(s).Length == 4, 5));
+            Thread.Sleep(250);
+
+            // Open Tab 2 so ALL 4 corners of PageHost / ContentSheet are rounded 10 DIP (10,10,10,10); Tab 0's tail sits behind Top-Left
+            s.ById("NewPageButton").AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2 && Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5));
+
+            if (withBrownCover)
+            {
+                s.ById("AddCoverButton").AsButton().Invoke();
+                var customExp = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColorCustom")))!;
+                if (customExp.Patterns.ExpandCollapse.IsSupported) customExp.Patterns.ExpandCollapse.Pattern.Expand();
+                else customExp.AsButton().Invoke();
+                Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput")) is not null, 5));
+                s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput"))!.Patterns.Value.Pattern.SetValue("#6E472B");
+                Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverCustomApply")))!.AsButton().Invoke();
+                Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 5));
+                s.MainWindow.Focus();
+            }
+
+            Assert.True(AppSession.WaitUntilStable(() => string.Join(",", Corners(s)) + "|" + s.ById("ContentSheet").BoundingRectangle), "settled");
+            Thread.Sleep(300);
+            Assert.Equal([10, 10, 10, 10], Corners(s));
+
+            var pageTabs = s.ById("PageTabs").BoundingRectangle;
+            var sheet = s.ById("ContentSheet").BoundingRectangle;
+            var seamY = Tabs(s)[0].BoundingRectangle.Bottom;
+            var sheetLeft = sheet.Left;
+            var sheetRight = pageTabs.Right;
+            var sheetBottom = pageTabs.Bottom;
+
+            // Sample reference colors: pure window backdrop, Tab 0 tail in upper pocket (including Tier-2 contact occlusion), sheet interior, and brown cover interior
+            var cleanBackdrop = Patch(s, sheetLeft + sheet.Width / 2, pageTabs.Top + (int)(20 * k), 6, 3);
+            var tab0Upper = Patch(s, sheetLeft + (int)(18 * k), seamY - (int)Math.Round(18 * k), 3, 2);
+            var bodyInterior = Patch(s, sheetLeft + (int)(40 * k), sheetBottom - (int)(40 * k), 5, 5);
+            var brownCover = Color.FromArgb(0x6E, 0x47, 0x2B);
+
+            // At 1 px inside the 90° bounding-box corner (outside the 10 DIP rounded arc, where arc chord inset is ~2.93 DIP at 45°):
+            // - Top-Left (sheetLeft + 1, seamY + 1) must match Tab 0's occluded tail (~12% contact shadow over Tab 0, NEVER active cover brown or pure white sheet!)
+            // - Top-Right (sheetRight - 2, seamY + 1) must match clean window backdrop/shadow (never cover brown or white sheet!)
+            // - Bottom-Left (sheetLeft + 1, sheetBottom - 2) must match window backdrop / dark shadow (NEVER brown cover or white sheet!)
+            // - Bottom-Right (sheetRight - 2, sheetBottom - 2) must match window backdrop / dark shadow (NEVER brown cover or white sheet!)
+            var tl = Patch(s, sheetLeft + 1, seamY + 1, 1, 1);
+            var tr = Patch(s, sheetRight - 2, seamY + 1, 1, 1);
+            var bl = Patch(s, sheetLeft + 1, sheetBottom - 2, 1, 1);
+            var br = Patch(s, sheetRight - 2, sheetBottom - 2, 1, 1);
+
+            Assert.True(tl.R <= tab0Upper.R + 2 && tab0Upper.R - tl.R <= 36 && Math.Abs(tl.R - tl.B) <= 16,
+                $"{theme} (cover={withBrownCover}): Top-Left corner exterior pixel {tl} leaked instead of showing Tab 0 shaded tail (upper={tab0Upper})");
+            Assert.True(MaxDelta(tr, cleanBackdrop) <= 18,
+                $"{theme} (cover={withBrownCover}): Top-Right corner exterior pixel {tr} leaked past 10 DIP arc (expected backdrop {cleanBackdrop})");
+
+            // Bottom corners sit over the downward black DropShadow over cleanBackdrop (so pixel is slightly darker than cleanBackdrop, never brighter/whiter and never brown!)
+            foreach (var (name, px) in new[] { ("Bottom-Left", bl), ("Bottom-Right", br) })
+            {
+                if (string.Equals(theme, "Light", StringComparison.OrdinalIgnoreCase))
+                {
+                    Assert.True(DistSq(px, cleanBackdrop) < DistSq(px, bodyInterior),
+                        $"Light (cover={withBrownCover}): {name} corner exterior pixel {px} poked out with sheet color {bodyInterior} (backdrop={cleanBackdrop})");
+                }
+                if (withBrownCover)
+                {
+                    // Brown cover has R >> B (0x6E - 0x2B = 67); neutral gray/slate backdrop+shadow has |R - B| <= 16
+                    Assert.True(Math.Abs(px.R - px.B) <= 18 && DistSq(px, brownCover) > 900,
+                        $"{theme}: {name} corner exterior pixel {px} leaked brown cover triangle (#6E472B)!");
+                }
+            }
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
 }

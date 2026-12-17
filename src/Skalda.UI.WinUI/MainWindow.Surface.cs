@@ -62,7 +62,7 @@ public sealed partial class MainWindow
         _sheet.BorderBrush = ClearBrush;
 
         var initialCorners = EffectiveSheetCorners();
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         PageSurface.SetTheme(dark);
         PageHost.CornerRadius = initialCorners;
         PageHost.BorderThickness = new Thickness(0);
@@ -121,7 +121,7 @@ public sealed partial class MainWindow
     private readonly List<ShadowCaster> _shadowCasters = [];
     private bool _shadowQueued;
     private Windows.Foundation.Rect _lastSheetRect, _lastTabRect;
-    private Color _lastShadowFill;
+    private CornerRadius _lastShadowCorners;
     private bool _lastShadowDark;
 
     private sealed record ShadowCaster(
@@ -131,10 +131,14 @@ public sealed partial class MainWindow
         Microsoft.UI.Composition.DropShadow TabShadow,
         Microsoft.UI.Composition.CompositionColorBrush Fill);
 
-    /// <summary>Horizontal caster inset per layer: wide ambient layer (1.5 DIP) softly enters left/right ShellOuterGap; key layer (3.5 DIP) focuses downward.</summary>
-    internal const float ShadowHorizontalInset = 2f;
-    private const float ShadowTopInset = 3f;
-    private const float ShadowBottomInset = 1.5f;
+    /// <summary>
+    /// Shadow casters use pure black (#FF000000) with Default DropShadow SourcePolicy and >= 4.0 DIP inset
+    /// (strictly greater than the 10 * (1 - cos 45°) = 2.93 DIP chord inset of a 10 DIP rounded corner!),
+    /// so DropShadow casts a rich soft dark halo while ZERO caster pixels ever protrude outside any 10 DIP corner arc!
+    /// </summary>
+    internal const float ShadowHorizontalInset = 4.0f;
+    private const float ShadowTopInset = 4.5f;
+    private const float ShadowBottomInset = 4.0f;
 
     private void QueueSheetShadow()
     {
@@ -178,10 +182,10 @@ public sealed partial class MainWindow
     {
         var want = EffectiveSheetCorners();
         if (PageHost.CornerRadius != want)
-        {
             PageHost.CornerRadius = want;
-            ClipPageHost(new Windows.Foundation.Size(PageHost.ActualWidth, PageHost.ActualHeight));
-        }
+        ClipPageHost(new Windows.Foundation.Size(PageHost.ActualWidth, PageHost.ActualHeight));
+        foreach (var pv in Descendants(PageHost).OfType<Views.PageView>())
+            pv.SyncOuterCorners(want);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(
             PageTabs,
             FormattableString.Invariant($"sheetCorners={want.TopLeft},{want.TopRight},{want.BottomRight},{want.BottomLeft}"));
@@ -192,7 +196,8 @@ public sealed partial class MainWindow
         if (PageHost.XamlRoot is null || PageHost.ActualWidth < 1) return;
         try
         {
-            var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+            var dark = IsResolvedDark;
+            var corners = EffectiveSheetCorners();
             var sheet = PageHost.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, PageHost.ActualWidth, PageHost.ActualHeight));
             var sheetInWorkArea = PageHost.TransformToVisual(WorkArea).TransformBounds(new Windows.Foundation.Rect(0, 0, PageHost.ActualWidth, PageHost.ActualHeight));
             var tab = Windows.Foundation.Rect.Empty;
@@ -202,10 +207,9 @@ public sealed partial class MainWindow
                 tab = item.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight + WorkAreaRadius));
                 tabInWorkArea = item.TransformToVisual(WorkArea).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
             }
-            var page = ResolveTopSheetBackingColor(dark);
             PlaceTabPaper(tabInWorkArea, sheetInWorkArea);
-            if (_shadowRoot is not null && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && page == _lastShadowFill) return;
-            _lastSheetRect = sheet; _lastTabRect = tab; _lastShadowDark = dark; _lastShadowFill = page;
+            if (_shadowRoot is not null && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && corners == _lastShadowCorners) return;
+            _lastSheetRect = sheet; _lastTabRect = tab; _lastShadowDark = dark; _lastShadowCorners = corners;
 
             if (_shadowRoot is null)
             {
@@ -214,13 +218,14 @@ public sealed partial class MainWindow
                 _shadowRoot.RelativeSizeAdjustment = Vector2.One;
                 for (var i = 0; i < 2; i++)
                 {
-                    var fill = c.CreateColorBrush();
+                    // Strictly pure #FF000000 black caster & DropShadow — zero light/white/cover tint can ever mix with Mica!
+                    var fill = c.CreateColorBrush(Color.FromArgb(255, 0, 0, 0));
                     Microsoft.UI.Composition.SpriteVisual Caster(out Microsoft.UI.Composition.DropShadow shadow)
                     {
                         var v = c.CreateSpriteVisual();
                         v.Brush = fill;
                         shadow = c.CreateDropShadow();
-                        shadow.Color = Microsoft.UI.Colors.Black;
+                        shadow.Color = Color.FromArgb(255, 0, 0, 0);
                         v.Shadow = shadow;
                         _shadowRoot.Children.InsertAtTop(v);
                         return v;
@@ -237,27 +242,31 @@ public sealed partial class MainWindow
             for (var i = 0; i < _shadowCasters.Count; i++)
             {
                 var l = _shadowCasters[i];
-                var hInset = i == 0 ? 1.5f : 3.5f;
+                var hInset = i == 0 ? 4.0f : 5.0f;
+                l.SheetShadow.Color = Color.FromArgb(255, 0, 0, 0);
                 l.SheetShadow.Opacity = specs[i].Opacity;
                 l.SheetShadow.BlurRadius = specs[i].Blur;
                 l.SheetShadow.Offset = new Vector3(0, specs[i].OffsetY, 0);
+                l.TabShadow.Color = Color.FromArgb(255, 0, 0, 0);
                 l.TabShadow.Opacity = tabSpecs[i].Opacity;
                 l.TabShadow.BlurRadius = tabSpecs[i].Blur;
                 l.TabShadow.Offset = new Vector3(0, tabSpecs[i].OffsetY, 0);
-                l.Fill.Color = page;
-                if (specs[i].Opacity <= 0) l.Sheet.Size = Vector2.Zero; else Place(l.Sheet, sheet, hInset);
-                if (tabSpecs[i].Opacity <= 0 || tab.IsEmpty) l.Tab.Size = Vector2.Zero; else Place(l.Tab, tab, 2.5f);
+                l.Fill.Color = Color.FromArgb(255, 0, 0, 0);
+                if (specs[i].Opacity <= 0) l.Sheet.Size = Vector2.Zero;
+                else PlaceSafeInsideCorners(l.Sheet, sheet, hInset);
+                if (tabSpecs[i].Opacity <= 0 || tab.IsEmpty) l.Tab.Size = Vector2.Zero;
+                else PlaceSafeInsideCorners(l.Tab, tab, 4.0f);
             }
         }
         catch (Exception ex) { Skalda.Core.Diagnostics.Log.Info($"Sheet shadow not available: {ex.Message}"); }
     }
 
-    private static void Place(Microsoft.UI.Composition.SpriteVisual v, Windows.Foundation.Rect r, float horizontalInset = ShadowHorizontalInset)
+    private static void PlaceSafeInsideCorners(Microsoft.UI.Composition.SpriteVisual v, Windows.Foundation.Rect r, float inset = ShadowHorizontalInset)
     {
-        v.Offset = new Vector3((float)r.X + horizontalInset, (float)r.Y + ShadowTopInset, 0);
-        v.Size = new Vector2(
-            Math.Max(0, (float)r.Width - 2 * horizontalInset),
-            Math.Max(0, (float)r.Height - ShadowTopInset - ShadowBottomInset));
+        var w = Math.Max(0, (float)r.Width - 2 * inset);
+        var h = Math.Max(0, (float)r.Height - ShadowTopInset - ShadowBottomInset);
+        v.Offset = new Vector3((float)r.X + inset, (float)r.Y + ShadowTopInset, 0);
+        v.Size = new Vector2(w, h);
     }
 
     internal static void ClipTopRoundedElement(UIElement element, Windows.Foundation.Size size, double extraBottom = 0)
@@ -461,7 +470,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+            var dark = IsResolvedDark;
             var alpha = InactiveContactBottomAlpha(dark);
             tail.TopStop.Color = BlendShadowOver(baseColor, alpha);
             tail.BottomStop.Color = BlendShadowOver(baseColor, (byte)Math.Round(alpha * 0.45));
@@ -515,7 +524,7 @@ public sealed partial class MainWindow
         var palette = tab.Palette;
         var covered = tab.HasCover;
         var opaque = ViewModel.Appearance.DisableTransparency;
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         foreach (var state in TabStates)
         {
             var key = "TabViewItemHeaderBackground" + state;
@@ -640,7 +649,7 @@ public sealed partial class MainWindow
 
     private void ApplySheetColour()
     {
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         PageSurface.SetTheme(dark);
         PageSurface.SetActive(ViewModel.SelectedTab?.Palette, dark);
         EmptyPageSurface.Background = PageSurface.Active;
@@ -661,18 +670,11 @@ public sealed partial class MainWindow
         QueueTabGeometry();
         PageHost.BorderThickness = new Thickness(0);
         PageHost.BorderBrush = ClearBrush;
-        // Critical structural fix for top-left rounded corner under inactive Tab 0:
-        // When the active tab has a cover, PageHost's top backing MUST match the cover's top edge tone (never white PageSurface.Active!),
-        // eliminating 100% of white anti-aliasing pixels along the 10 DIP rounded arc.
-        if (ViewModel.SelectedTab is { HasCover: true } coveredTab)
-        {
-            var coverTopColor = Views.PageView.ComputeCoverBackingColor(coveredTab, dark);
-            PageHost.Background = new SolidColorBrush(coverTopColor);
-        }
-        else if (!ReferenceEquals(PageHost.Background, PageSurface.Active))
-        {
-            PageHost.Background = PageSurface.Active;
-        }
+        // Critical structural fix for ALL 4 rounded corners of ContentSheet:
+        // Never paint PageHost's full-height background with the cover's dark/brown top color (which reached down behind the bottom 10 DIP corners!).
+        // PageHost itself stays Transparent while PageView's top-aligned CoverArea (Height=296, top-rounded) paints the top cover zone
+        // and bottom-rounded PageBodySurfaceBacking + SheetSurface paint the lower page body cleanly inside the 10 DIP Composition clip!
+        PageHost.Background = ViewModel.SelectedTab is { HasCover: true } ? ClearBrush : PageSurface.Active;
         foreach (var item in _tabItems.Keys)
         {
             SyncTabTailBrush(item);
@@ -706,7 +708,7 @@ public sealed partial class MainWindow
     /// </summary>
     private void UpdateInactiveTabsDepthOcclusion()
     {
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         var selectedIdx = ViewModel.SelectedTab is { } sel ? ViewModel.Tabs.IndexOf(sel) : -1;
         var bottomAlpha = InactiveContactBottomAlpha(dark);
         var sideAlpha = dark ? (byte)0x38 : (byte)0x1C;

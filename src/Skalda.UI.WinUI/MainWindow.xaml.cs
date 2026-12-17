@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
         try
         {
             if (_windowClosed || RootGrid.XamlRoot is null) return;
-            var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, RootGrid.ActualTheme);
+            var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, ResolvedElementTheme);
             await dlg.ShowAsync();
             if (dlg.SignInClicked && !ViewModel.P2P.IsAuthenticated)
                 _pendingShareAfterSignIn = (sectionId, sectionTitle);
@@ -46,6 +46,8 @@ public sealed partial class MainWindow : Window
     internal MainWindow(MainViewModel viewModel, DialogService dialogs, LaunchOptions? options = null)
     {
         ViewModel = viewModel;
+        var initialDark = Services.SystemThemeService.ResolveIsDark(viewModel.Theme);
+        Helpers.PageSurface.SetTheme(initialDark);
         Helpers.PageSurface.Register();
         InitializeComponent();
         dialogs.Attach(this);
@@ -93,6 +95,7 @@ public sealed partial class MainWindow : Window
                 if (!_windowClosed) SyncThemeVisuals();
             });
         };
+        Services.SystemThemeService.SystemThemeChanged += OnSystemThemeChanged;
         ViewModel.AppearanceChanged += (_, _) => ApplyAppearance();
         L.Service.LanguageChanged += OnLanguageChanged;
         ApplyFlowDirection();
@@ -175,7 +178,7 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     if (_windowClosed || RootGrid.XamlRoot is null) return;
-                    var dlg = new Views.SaveRemoteCopyDialog(ViewModel, secId, pageId, RootGrid.XamlRoot, RootGrid.ActualTheme);
+                    var dlg = new Views.SaveRemoteCopyDialog(ViewModel, secId, pageId, RootGrid.XamlRoot, ResolvedElementTheme);
                     await dlg.ShowAsync();
                 }
                 finally
@@ -194,7 +197,7 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     if (_windowClosed || RootGrid.XamlRoot is null) return;
-                    var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+                    var dark = IsResolvedDark;
                     var primaryBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
                     var secondaryBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
                     var contentStack = new StackPanel { Spacing = 6 };
@@ -223,7 +226,7 @@ public sealed partial class MainWindow : Window
                     var dlg = new ContentDialog
                     {
                         XamlRoot = RootGrid.XamlRoot,
-                        RequestedTheme = RootGrid.ActualTheme,
+                        RequestedTheme = ResolvedElementTheme,
                         Title = L.T("p2p.incomingRequestTitle"),
                         Content = contentStack,
                         PrimaryButtonText = L.T("p2p.allowEdit"),
@@ -252,7 +255,18 @@ public sealed partial class MainWindow : Window
         ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
         Views.PageView.CoverLayoutChanged += PageView_CoverLayoutChanged;
         SidebarRoot.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
-        Closed += (_, _) => { StopSidebarWidthAnimation(); DisposePageHost(); Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged; AppWindow.Changed -= AppWindow_Changed; L.Service.LanguageChanged -= OnLanguageChanged; ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged; ViewModel.Dispose(); };
+        Closed += (_, _) =>
+        {
+            PrepareForClose("close");
+            StopSidebarWidthAnimation();
+            DisposePageHost();
+            Services.SystemThemeService.SystemThemeChanged -= OnSystemThemeChanged;
+            Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged;
+            AppWindow.Changed -= AppWindow_Changed;
+            L.Service.LanguageChanged -= OnLanguageChanged;
+            ViewModel.Identity.PropertyChanged -= Identity_PropertyChanged;
+            ViewModel.Dispose();
+        };
         // Markdown notes and folders dragged in from Explorer (onto the sidebar or the work area) are imported as pages
         foreach (var target in new UIElement[] { SidebarRoot, WorkArea })
         {
@@ -520,7 +534,7 @@ public sealed partial class MainWindow : Window
             Grid.SetColumnSpan(SidebarRoot, 3);
             SidebarRoot.HorizontalAlignment = HorizontalAlignment.Left;
             SidebarRoot.Width = Math.Min(ViewModel.SidebarWidth, Math.Max(244, m.WidthDip * 0.85));
-            SidebarRoot.Background = FloatingSidebarBrush(ViewModel.Appearance, RootGrid.ActualTheme == ElementTheme.Dark);
+            SidebarRoot.Background = FloatingSidebarBrush(ViewModel.Appearance, IsResolvedDark);
             Canvas.SetZIndex(SidebarScrim, 3);
             Canvas.SetZIndex(SidebarRoot, 4);
         }
@@ -623,15 +637,90 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Opening a branch of the page tree slides its rows (and the branch's shared plate) in, closing it lets the rows below move up
-    /// smoothly: XAML theme transitions on the tree's rows, which hit-test where they are drawn. None with animations off.
+    /// Deterministic TreeView container hygiene: NEVER overwrite WinUI TreeView's internal TreeViewList.ItemContainerTransitions
+    /// with AddDeleteThemeTransition (which cancels mid-virtualization or mid-group-restyle and strands child TreeViewItems at Opacity = 0!).
+    /// Instead, explicitly clear transitions on the internal list and enforce Opacity=1, Scale=1, Translation=0 on every realized container.
     /// </summary>
     private void ApplyTreeMotion()
     {
-        if (Descendants(PagesTree).OfType<ListView>().FirstOrDefault() is not { } list) return;
-        list.ItemContainerTransitions = Services.AnimationConfigService.IsEnabled
-            ? [new Microsoft.UI.Xaml.Media.Animation.AddDeleteThemeTransition(), new Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition()]
-            : null;
+        if (Descendants(PagesTree).OfType<ListView>().FirstOrDefault() is { } list)
+        {
+            list.ItemContainerTransitions = null;
+            list.Transitions = null;
+            if (!_treeListHooked)
+            {
+                _treeListHooked = true;
+                list.ContainerContentChanging += (_, args) =>
+                {
+                    if (args.ItemContainer is TreeViewItem tvi)
+                        EnsureTreeContainerVisible(tvi, animateEntrance: false);
+                };
+            }
+        }
+        foreach (var tvi in Descendants(PagesTree).OfType<TreeViewItem>())
+            EnsureTreeContainerVisible(tvi, animateEntrance: false);
+    }
+
+    private bool _treeListHooked;
+    private string? _expandingBranchId;
+    private long _expandingBranchTimestamp;
+
+    private void PagesTree_Expanding(TreeView sender, TreeViewExpandingEventArgs args)
+    {
+        if (args.Item is PageNodeViewModel node)
+        {
+            _expandingBranchId = node.Id;
+            _expandingBranchTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (!node.IsExpanded) node.IsExpanded = true;
+        }
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
+        {
+            if (_windowClosed) return;
+            foreach (var tvi in Descendants(PagesTree).OfType<TreeViewItem>())
+            {
+                var isNewChild = _expandingBranchId is not null
+                    && tvi.DataContext is PageNodeViewModel child
+                    && ViewModel.Sidebar.IsDescendantOf(child.Id, _expandingBranchId);
+                EnsureTreeContainerVisible(tvi, animateEntrance: isNewChild);
+            }
+            _expandingBranchId = null;
+        });
+    }
+
+    private void PagesTree_Collapsed(TreeView sender, TreeViewCollapsedEventArgs args)
+    {
+        _expandingBranchId = null;
+        if (args.Item is PageNodeViewModel node && node.IsExpanded)
+            node.IsExpanded = false;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
+        {
+            if (_windowClosed) return;
+            foreach (var tvi in Descendants(PagesTree).OfType<TreeViewItem>())
+                EnsureTreeContainerVisible(tvi, animateEntrance: false);
+        });
+    }
+
+    private void TreeItem_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TreeViewItem tvi) return;
+        var recentExpand = _expandingBranchId is not null
+            && (System.Diagnostics.Stopwatch.GetTimestamp() - _expandingBranchTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency < 250
+            && tvi.DataContext is PageNodeViewModel child
+            && ViewModel.Sidebar.IsDescendantOf(child.Id, _expandingBranchId);
+        EnsureTreeContainerVisible(tvi, animateEntrance: recentExpand);
+    }
+
+    private static void EnsureTreeContainerVisible(TreeViewItem tvi, bool animateEntrance)
+    {
+        tvi.Visibility = Visibility.Visible;
+        tvi.Opacity = 1.0;
+        tvi.IsHitTestVisible = true;
+        tvi.Clip = null;
+        if (tvi.RenderTransform is Microsoft.UI.Xaml.Media.TranslateTransform tt) { tt.X = 0; tt.Y = 0; }
+        else if (tvi.RenderTransform is Microsoft.UI.Xaml.Media.ScaleTransform st) { st.ScaleX = 1; st.ScaleY = 1; }
+        Helpers.Motion.ResetToRest(tvi, clearClip: true);
+        if (animateEntrance && Services.AnimationConfigService.IsEnabled)
+            Helpers.Motion.TreeRowReveal(tvi);
     }
 
     private void SidebarScrim_Tapped(object sender, TappedRoutedEventArgs e) => ViewModel.IsSidebarOpen = false;
@@ -656,6 +745,17 @@ public sealed partial class MainWindow : Window
     private bool _maximizeOnShow;
 
     /// <summary>
+    /// Flushes all pending auto-save sources and detaches tabs/LRU PageViews while the SQLite vault is still open,
+    /// before window teardown shifts focus or unloads controls.
+    /// </summary>
+    internal void PrepareForClose(string reason = "close")
+    {
+        _windowClosed = true;
+        ViewModel.PrepareForCloseOrSwitch(reason);
+        DisposePageHost();
+    }
+
+    /// <summary>
     /// "Continue where you left off": the window comes back with its last size, place and maximized state, fitted to the monitors that
     /// are connected now (a window left on an unplugged monitor comes back centred on the primary one, a too big one is shrunk).
     /// </summary>
@@ -664,10 +764,7 @@ public sealed partial class MainWindow : Window
         if (_simulated is not null || ViewModel.SavedWindowGeometry is not { } saved) return false;
         try
         {
-            var areas = Microsoft.UI.Windowing.DisplayArea.FindAll()
-                .Select(a => new Skalda.Core.Session.WindowGeometry.Area(a.WorkArea.X, a.WorkArea.Y, a.WorkArea.Width, a.WorkArea.Height))
-                .OrderByDescending(a => a.X == 0 && a.Y == 0) // the primary monitor first
-                .ToList();
+            var areas = Services.MonitorWorkAreaProvider.GetConnectedWorkAreas();
             if (saved.FitInto(areas) is not { } g) return false;
             AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(g.X, g.Y, g.Width, g.Height));
             _maximizeOnShow = g.Maximized;
@@ -701,11 +798,12 @@ public sealed partial class MainWindow : Window
         if (RestoreWindowGeometry()) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var scale = Math.Max(1.0, GetDpiForWindow(hwnd) / 96.0);
-        var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
+        var area = Services.MonitorWorkAreaProvider.GetPrimaryOrNearestWorkArea(hwnd);
         var width = (int)Math.Min(1440 * scale, area.Width * 0.95);
         var height = (int)Math.Min(900 * scale, area.Height * 0.95);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(width, height));
-        AppWindow.Move(new Windows.Graphics.PointInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2));
+        var x = area.X + (area.Width - width) / 2;
+        var y = area.Y + (area.Height - height) / 2;
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
     }
 
     public MainViewModel ViewModel { get; }
@@ -715,14 +813,25 @@ public sealed partial class MainWindow : Window
 
     // ------------------------------------------------------------------ theme
 
+    /// <summary>Single source of truth for the window's effective theme (Light or Dark — never ambiguous ElementTheme.Default).</summary>
+    internal bool IsResolvedDark => Services.SystemThemeService.ResolveIsDark(ViewModel.Theme);
+    internal ElementTheme ResolvedElementTheme => IsResolvedDark ? ElementTheme.Dark : ElementTheme.Light;
+
+    private void OnSystemThemeChanged(object? sender, EventArgs e)
+    {
+        if (_windowClosed) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_windowClosed || ViewModel.Theme != AppSettings.ThemeSystem) return;
+            ApplyTheme();
+        });
+    }
+
     private void ApplyTheme()
     {
-        var target = ViewModel.Theme switch
-        {
-            AppSettings.ThemeLight => ElementTheme.Light,
-            AppSettings.ThemeDark => ElementTheme.Dark,
-            _ => ElementTheme.Default,
-        };
+        var dark = IsResolvedDark;
+        var target = dark ? ElementTheme.Dark : ElementTheme.Light;
+        Helpers.PageSurface.SetTheme(dark);
         ZoomHost.RequestedTheme = target;
         RootGrid.RequestedTheme = target;
         SettingsOverlay.RequestedTheme = target;
@@ -737,7 +846,13 @@ public sealed partial class MainWindow : Window
 
     private void SyncThemeVisuals()
     {
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
+        var target = dark ? ElementTheme.Dark : ElementTheme.Light;
+        if (RootGrid.RequestedTheme != target) RootGrid.RequestedTheme = target;
+        if (ZoomHost.RequestedTheme != target) ZoomHost.RequestedTheme = target;
+        if (SettingsOverlay.RequestedTheme != target) SettingsOverlay.RequestedTheme = target;
+        if (SearchOverlay.RequestedTheme != target) SearchOverlay.RequestedTheme = target;
+        if (TrashOverlay.RequestedTheme != target) TrashOverlay.RequestedTheme = target;
         Helpers.PageSurface.SetTheme(dark);
         var primary = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         var secondary = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
@@ -763,7 +878,7 @@ public sealed partial class MainWindow : Window
         ApplyAppearance();
         UpdateCaptionButtons();
         RefreshSearchAndTrashButtons(dark);
-        SettingsOverlay.RefreshTheme();
+        SettingsOverlay.RefreshTheme(dark);
         QueueSheetShadow();
     }
 
@@ -807,7 +922,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            ProfileAvatarCircle.Background = Helpers.ThemeResolver.Brush("ControlAltFillColorSecondaryBrush", RootGrid.ActualTheme == ElementTheme.Dark);
+            ProfileAvatarCircle.Background = Helpers.ThemeResolver.Brush("ControlAltFillColorSecondaryBrush", IsResolvedDark);
             ProfileAvatarText.Visibility = Visibility.Visible;
         }
     }
@@ -946,7 +1061,7 @@ public sealed partial class MainWindow : Window
             e.AcceptedOperation = DataPackageOperation.Move;
             var pos = PositionFor(item, e);
             e.DragUIOverride.Caption = pos switch { DropPosition.Before => L.T("shell.moveAbove"), DropPosition.After => L.T("shell.moveBelow"), _ => L.T("shell.moveInside") };
-            item.BorderBrush = Helpers.ThemeResolver.Brush("AccentFillColorDefaultBrush", RootGrid.ActualTheme == ElementTheme.Dark);
+            item.BorderBrush = Helpers.ThemeResolver.Brush("AccentFillColorDefaultBrush", IsResolvedDark);
             item.BorderThickness = pos switch { DropPosition.Before => new Thickness(0, 2, 0, 0), DropPosition.After => new Thickness(0, 0, 0, 2), _ => new Thickness(2) };
         }
         finally

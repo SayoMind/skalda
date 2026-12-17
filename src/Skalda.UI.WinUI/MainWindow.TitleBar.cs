@@ -94,7 +94,7 @@ public sealed partial class MainWindow
 
     private void ConfigureCloseButtonPalette()
     {
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         var restFg = WindowMinimizeButton.Foreground ?? Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         foreach (var theme in new[] { "Light", "Dark" })
         {

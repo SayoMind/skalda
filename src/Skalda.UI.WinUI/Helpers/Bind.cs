@@ -171,9 +171,11 @@ public static class Bind
         Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), GripDotsData),
     };
 
-    /// <summary>The content sheet has rounded top corners where it rises over a cover.</summary>
+    /// <summary>The content sheet has rounded top corners where it rises over a cover, and rounded bottom corners matching ShellCornerRadius.</summary>
     public static CornerRadius SheetCorners(bool hasCover) =>
-        hasCover ? new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, 0, 0) : new CornerRadius(0);
+        hasCover
+            ? new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius)
+            : new CornerRadius(0, 0, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
 
     private static Windows.UI.Color ToColor(Skalda.Core.Theming.Rgb c) => Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
 

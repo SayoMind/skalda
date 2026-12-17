@@ -35,7 +35,7 @@ public static class MotionTokens
     public const double MaxTransitionMs = 220;
 
     /// <summary>Duration of workspace tree pane collapse/expand animation at 1×.</summary>
-    public const double PaneSlideMs = 200;
+    public const double PaneSlideMs = 180;
 
     /// <summary>Hover-revealed affordances (cover action bar, block + / ⋮⋮ gutter, tab close ×): 160 ms ease-out.</summary>
     public const double HoverRevealMs = 160;

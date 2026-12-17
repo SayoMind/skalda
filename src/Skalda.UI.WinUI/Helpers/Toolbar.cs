@@ -56,7 +56,7 @@ public static class Toolbar
         void Apply()
         {
             if ((bool)c.GetValue(HasCustomSurfaceProperty)) return;
-            var dark = c.XamlRoot is not null ? c.ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+            var dark = ThemeResolver.IsEffectiveDark(c);
             if (isBreadcrumb)
             {
                 c.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
@@ -196,11 +196,13 @@ public static class Toolbar
             }
             catch (Exception) { }
         }
-        c.PointerEntered += (_, _) => AnimateScale(1.06f, 150);
+        c.PointerEntered += (_, _) => { if (c.IsEnabled) AnimateScale(1.06f, 150); };
         c.PointerExited += (_, _) => AnimateScale(1.0f, 130);
-        c.PointerPressed += (_, _) => AnimateScale(0.95f, 90);
-        c.PointerReleased += (_, _) => AnimateScale(1.06f, 130);
+        c.PointerPressed += (_, _) => { if (c.IsEnabled) AnimateScale(0.95f, 90); };
+        c.PointerReleased += (_, _) => AnimateScale(c.IsEnabled ? 1.06f : 1.0f, 130);
         c.PointerCanceled += (_, _) => AnimateScale(1.0f, 120);
+        c.IsEnabledChanged += (_, _) => { if (!c.IsEnabled) AnimateScale(1.0f, 90); };
+        c.Unloaded += (_, _) => AnimateScale(1.0f, 0);
     }
 
     /// <summary>A shell-height (36 DIP) button that widens cleanly for a count badge (e.g. comments).</summary>

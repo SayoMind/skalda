@@ -56,7 +56,7 @@ public sealed partial class PageEditorView : UserControl
 
     internal void RefreshTheme(Skalda.Core.Theming.PagePalette? palette = null)
     {
-        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : Helpers.ThemeResolver.IsDark;
+        var dark = Helpers.ThemeResolver.IsEffectiveDark(this);
         Foreground = palette is not null
             ? Helpers.ThemeResolver.ToBrush(palette.Text)
             : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);

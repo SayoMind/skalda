@@ -253,14 +253,21 @@ public static class Motion
         if (Math.Abs(dy) >= 0.5f) SpringFrom(element, new Vector2(0, dy));
     }
 
-    /// <summary>Fades an element in on the composition thread (opacity never changes hit-testing).</summary>
+    /// <summary>Fades an element in on the composition thread (opacity never changes hit-testing) and guarantees resting Opacity = 1.</summary>
     public static void FadeIn(UIElement element, double baseMs = FadeMs)
     {
-        if (!AnimationConfigService.IsEnabled) return;
+        element.Opacity = 1.0;
+        if (!AnimationConfigService.IsEnabled)
+        {
+            StopFade(element);
+            return;
+        }
         try
         {
             var visual = ElementCompositionPreview.GetElementVisual(element);
             var c = visual.Compositor;
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 1f;
             var fade = c.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 0f);
             fade.InsertKeyFrame(1f, 1f, Ease(c));
@@ -268,6 +275,32 @@ public static class Motion
             visual.StartAnimation("Opacity", fade);
         }
         catch (Exception) { /* no composition visual yet: shown without animation */ }
+    }
+
+    /// <summary>
+    /// Fast, self-healing 150 ms ease-out entrance for newly expanded TreeViewItem rows:
+    /// starts from mild 0.25 opacity (never invisible 0!) and settles deterministically at Opacity = 1, Scale = 1, Translation = 0.
+    /// </summary>
+    public static void TreeRowReveal(UIElement element)
+    {
+        element.Opacity = 1.0;
+        if (!AnimationConfigService.IsEnabled || element.XamlRoot is null) return;
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var c = visual.Compositor;
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 1f;
+            var fade = c.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0f, 0.25f);
+            fade.InsertKeyFrame(1f, 1f, Ease(c));
+            fade.Duration = AnimationConfigService.Duration(150);
+            visual.StartAnimation("Opacity", fade);
+        }
+        catch (Exception)
+        {
+            element.Opacity = 1.0;
+        }
     }
 
     /// <summary>
@@ -306,6 +339,7 @@ public static class Motion
     }
 
     private static readonly Dictionary<UIElement, CompositionScopedBatch> HoverHideBatches = [];
+    private static readonly Dictionary<UIElement, bool> HoverLogicalVisible = [];
 
     /// <summary>
     /// Unified zero-timer SkaldaMotion hover reveal/hide (cover action bar, block + / ⋮⋮ gutter, tab close ×):
@@ -322,10 +356,13 @@ public static class Motion
         bool isInteractive = true)
     {
         element.IsHitTestVisible = isInteractive && (visible || keepHitTestableWhenHidden);
+        var wasCancellingHide = HoverHideBatches.Remove(element);
+        var hadPriorState = HoverLogicalVisible.TryGetValue(element, out var priorVisible);
+        HoverLogicalVisible[element] = visible;
+
         var duration = AnimationConfigService.Duration(visible ? enterMs : exitMs);
         if (duration == TimeSpan.Zero || element.XamlRoot is null)
         {
-            HoverHideBatches.Remove(element);
             try
             {
                 var v = ElementCompositionPreview.GetElementVisual(element);
@@ -340,21 +377,31 @@ public static class Motion
             return;
         }
 
+        if (hadPriorState && priorVisible == visible && !wasCancellingHide)
+        {
+            if (visible && element.Opacity >= 0.99) return;
+            if (!visible && element.Opacity <= 0.01) return;
+        }
+
         try
         {
-            HoverHideBatches.Remove(element);
             var visual = ElementCompositionPreview.GetElementVisual(element);
             var c = visual.Compositor;
             ElementCompositionPreview.SetIsTranslationEnabled(element, true);
 
             if (visible)
             {
-                var startOpacity = element.Opacity < 0.99 ? 0f : visual.Opacity;
+                visual.StopAnimation("Opacity");
+                visual.StopAnimation("Translation");
+                visual.Opacity = 1f;
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
+                var startOpacity = wasCancellingHide ? 0.35f : (element.Opacity < 0.99 ? 0f : 1f);
                 element.Opacity = 1.0;
-                var ease = Ease(c);
+                if (startOpacity >= 0.99f) return;
 
+                var ease = Ease(c);
                 var fade = c.CreateScalarKeyFrameAnimation();
-                fade.InsertKeyFrame(0f, Math.Clamp(startOpacity, 0f, 1f));
+                fade.InsertKeyFrame(0f, startOpacity);
                 fade.InsertKeyFrame(1f, 1f, ease);
                 fade.Duration = duration;
                 visual.StartAnimation("Opacity", fade);
@@ -362,7 +409,7 @@ public static class Motion
                 if (hiddenOffsetDip.LengthSquared() >= 0.25f)
                 {
                     var slide = c.CreateVector3KeyFrameAnimation();
-                    slide.InsertKeyFrame(0f, new Vector3(hiddenOffsetDip.X * (1f - Math.Clamp(startOpacity, 0f, 1f)), hiddenOffsetDip.Y * (1f - Math.Clamp(startOpacity, 0f, 1f)), 0f));
+                    slide.InsertKeyFrame(0f, new Vector3(hiddenOffsetDip.X * (1f - startOpacity), hiddenOffsetDip.Y * (1f - startOpacity), 0f));
                     slide.InsertKeyFrame(1f, Vector3.Zero, ease);
                     slide.Duration = duration;
                     visual.StartAnimation("Translation", slide);
@@ -370,7 +417,9 @@ public static class Motion
             }
             else
             {
-                if (element.Opacity < 0.01) return;
+                if (element.Opacity < 0.01 && !wasCancellingHide) return;
+                visual.StopAnimation("Opacity");
+                visual.StopAnimation("Translation");
                 var easeOut = Ease(c);
                 var batch = c.CreateScopedBatch(CompositionBatchTypes.Animation);
 
@@ -393,9 +442,12 @@ public static class Motion
                 {
                     if (!HoverHideBatches.TryGetValue(element, out var cur) || !ReferenceEquals(cur, batch)) return;
                     HoverHideBatches.Remove(element);
+                    if (HoverLogicalVisible.TryGetValue(element, out var nowVis) && nowVis) return;
                     element.Opacity = 0.0;
                     try
                     {
+                        visual.StopAnimation("Opacity");
+                        visual.StopAnimation("Translation");
                         visual.Opacity = 1f;
                         visual.Properties.InsertVector3("Translation", Vector3.Zero);
                     }
@@ -474,12 +526,22 @@ public static class Motion
     /// </summary>
     public static void Present(UIElement element, Skalda.Core.Theming.MotionPreset preset)
     {
+        element.Opacity = 1.0;
         var (enter, _) = AnimationConfigService.Durations(preset);
-        if (enter == TimeSpan.Zero) return;
+        if (enter == TimeSpan.Zero)
+        {
+            ResetVisual(element);
+            return;
+        }
         try
         {
             var visual = ElementCompositionPreview.GetElementVisual(element);
             var c = visual.Compositor;
+            visual.StopAnimation("Opacity");
+            visual.StopAnimation("Scale");
+            visual.StopAnimation("Translation");
+            visual.Opacity = 1f;
+            visual.Scale = Vector3.One;
             var ease = Ease(c);
             var fade = c.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 0f);
@@ -500,6 +562,7 @@ public static class Motion
             if (preset.RiseDip >= 0.5)
             {
                 ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
                 var rise = c.CreateVector3KeyFrameAnimation();
                 rise.InsertKeyFrame(0f, new Vector3(0, (float)preset.RiseDip, 0));
                 rise.InsertKeyFrame(1f, Vector3.Zero, ease);
@@ -628,21 +691,31 @@ public static class Motion
         if (panel is not null) ResetVisual(panel);
     }
 
-    /// <summary>Back to rest: full opacity, no scale, no rise.</summary>
-    private static void ResetVisual(UIElement element)
+    /// <summary>Public deterministic reset to rest: full opacity, scale = 1, translation = 0, and optionally cleared Composition clip.</summary>
+    public static void ResetToRest(UIElement element, bool clearClip = false)
     {
+        Stop(element);
+        HoverHideBatches.Remove(element);
+        HoverLogicalVisible.Remove(element);
+        element.Opacity = 1.0;
         try
         {
             var v = ElementCompositionPreview.GetElementVisual(element);
             v.StopAnimation("Opacity");
             v.StopAnimation("Scale");
             v.StopAnimation("Translation");
-            v.Opacity = 1;
+            v.StopAnimation("Offset");
+            v.Opacity = 1f;
             v.Scale = Vector3.One;
+            if (clearClip) v.Clip = null;
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
             v.Properties.InsertVector3("Translation", Vector3.Zero);
         }
         catch (Exception) { }
     }
+
+    /// <summary>Back to rest: full opacity, no scale, no rise.</summary>
+    private static void ResetVisual(UIElement element) => ResetToRest(element);
 
     /// <summary>
     /// Builds an overlay's visual tree before it is first needed: shown for one synchronous layout pass (fully transparent, not

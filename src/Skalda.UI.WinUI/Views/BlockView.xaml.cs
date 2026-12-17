@@ -149,7 +149,7 @@ public sealed partial class BlockView : UserControl
     private void ApplyColor(Skalda.Core.Theming.PagePalette? pagePaletteOverride = null)
     {
         if (Block is null) return;
-        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        var dark = ThemeResolver.IsEffectiveDark(this);
         var palette = pagePaletteOverride ?? ResolvePagePalette();
         var baseSurfaceRgb = palette is not null
             ? palette.Background
@@ -337,7 +337,7 @@ public sealed partial class BlockView : UserControl
                 }
             }
             var caret = focused ? RichTextBridge.Selection(TextEditor, _map).Start : 0;
-            var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+            var dark = ThemeResolver.IsEffectiveDark(this);
             var baseSurface = ResolvePagePalette()?.Background
                 ?? (dark ? new Skalda.Core.Theming.Rgb(0x1E, 0x1E, 0x1E) : new Skalda.Core.Theming.Rgb(0xFF, 0xFF, 0xFF));
             var effBg = Bind.BlockEffectiveBackground(Block.Color, baseSurface);
@@ -380,7 +380,7 @@ public sealed partial class BlockView : UserControl
         var doc = TextEditor.Document;
         var fragments = threads.Where(t => t.IsFragment && !t.IsDetached).ToList();
         if (fragments.Count == 0 && !_hasMarkers) return;
-        var dark = TextEditor.ActualTheme == ElementTheme.Dark;
+        var dark = Helpers.ThemeResolver.IsEffectiveDark(TextEditor);
         var marker = dark ? Windows.UI.Color.FromArgb(255, 92, 78, 16) : Windows.UI.Color.FromArgb(255, 255, 238, 170);
         var length = _map.VisibleLength;
         doc.GetRange(0, int.MaxValue).CharacterFormat.BackgroundColor = Microsoft.UI.Colors.Transparent;
@@ -978,7 +978,7 @@ public sealed partial class BlockView : UserControl
         TableGrid.RowDefinitions.Clear();
         TableGrid.ColumnDefinitions.Clear();
         for (var c = 0; c < Block.Columns; c++) TableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
-        var dark = XamlRoot is not null ? ActualTheme == ElementTheme.Dark : ThemeResolver.IsDark;
+        var dark = ThemeResolver.IsEffectiveDark(this);
         var divider = ThemeResolver.Brush("DividerStrokeColorDefaultBrush", dark);
         for (var r = 0; r < Block.Children.Count; r++)
         {

@@ -27,8 +27,9 @@ public partial class App : Application
         {
             var opts = LaunchOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToList());
             var theme = SettingsStore.InDirectory(opts.SettingsDir ?? SettingsStore.DefaultDirectory).Load().Theme;
-            if (theme == AppSettings.ThemeLight) RequestedTheme = ApplicationTheme.Light;
-            else if (theme == AppSettings.ThemeDark) RequestedTheme = ApplicationTheme.Dark;
+            var isDark = Services.SystemThemeService.ResolveIsDark(theme);
+            RequestedTheme = isDark ? ApplicationTheme.Dark : ApplicationTheme.Light;
+            Helpers.PageSurface.SetTheme(isDark);
         }
         catch (Exception ex) { Log.Warning("Could not read the saved theme at start", ex); }
         InitializeComponent();
@@ -40,7 +41,7 @@ public partial class App : Application
         // last chance at shutdown (logoff, Task Manager "End task" sends WM_CLOSE first; a kill skips this)
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
-            try { _window?.ViewModel.AutoSave.FlushNow("process exit"); _window?.ViewModel.FlushAllEditors(); }
+            try { _window?.ViewModel.PrepareForCloseOrSwitch("process exit"); }
             catch (Exception ex) { Log.Warning("Saving at process exit failed", ex); }
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
@@ -208,13 +209,16 @@ public partial class App : Application
         Reopen(() => OpenWindowForCurrentUser());
     }
 
-    /// <summary>Opens the new window first, then closes the old one (its view model writes everything and closes the vault).</summary>
+    /// <summary>
+    /// Flushes and detaches all active editors from the old vault first, opens the new window, and then closes the old one
+    /// so delayed XAML LostFocus/Unloaded events during window teardown can never touch a closed SqliteConnection.
+    /// </summary>
     private void Reopen(Action open)
     {
         var old = _window;
         old?.DispatcherQueue.TryEnqueue(() =>
         {
-            try { old.ViewModel.FlushAllEditors(); } catch (Exception ex) { Log.Warning("Flushing before the switch failed", ex); }
+            try { old.PrepareForClose("profile-switch"); } catch (Exception ex) { Log.Warning("Flushing before the switch failed", ex); }
             open();
             old.Close();
         });

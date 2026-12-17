@@ -20,6 +20,7 @@ public sealed partial class SettingsView : UserControl
         Loaded += (_, _) => RefreshTheme();
         ActualThemeChanged += (_, _) => RefreshTheme();
         NavList.ContainerContentChanging += (_, e) => ApplyNavContainerPalette(e.ItemContainer);
+        LanguageList.ContainerContentChanging += (_, e) => ApplyLanguageContainerPalette(e.ItemContainer);
     }
 
     public static readonly DependencyProperty VmProperty = DependencyProperty.Register(
@@ -38,22 +39,23 @@ public sealed partial class SettingsView : UserControl
     public void SetNavBackground(
         Microsoft.UI.Xaml.Media.Brush brush,
         Skalda.Core.Theming.AdaptiveControlPalette? navPalette = null,
-        Skalda.Core.Theming.ThemePalette? zenPalette = null)
+        Skalda.Core.Theming.ThemePalette? zenPalette = null,
+        bool? isDarkOverride = null)
     {
         NavPane.Background = brush;
         _navPalette = navPalette;
         _zenPalette = zenPalette;
-        RefreshTheme();
+        RefreshTheme(isDarkOverride);
     }
 
     /// <summary>Synchronizes the entire settings overlay tree with the live Light/Dark theme and active Zen scheme.</summary>
     public void RefreshTheme(bool? isDarkOverride = null)
     {
-        var dark = isDarkOverride ?? (_zenPalette?.IsDark ?? (ActualTheme != ElementTheme.Default
-            ? ActualTheme == ElementTheme.Dark
-            : Helpers.ThemeResolver.IsDark));
+        var dark = isDarkOverride ?? _zenPalette?.IsDark ?? Helpers.ThemeResolver.IsEffectiveDark(this);
         var target = dark ? ElementTheme.Dark : ElementTheme.Light;
-        if (isDarkOverride.HasValue && RequestedTheme != target) RequestedTheme = target;
+        if (RequestedTheme != target) RequestedTheme = target;
+        if (Panel.RequestedTheme != target) Panel.RequestedTheme = target;
+        if (CategoryContent.RequestedTheme != target) CategoryContent.RequestedTheme = target;
 
         if (_zenPalette is { } zp)
         {
@@ -143,7 +145,8 @@ public sealed partial class SettingsView : UserControl
             RefreshControlsInSubtree(CategoryContent, dark, primary, secondary, null, null, null, null, null);
         }
 
-        ApplyNavPalette();
+        ApplyNavPalette(dark);
+        ApplyLanguageListPalette(dark);
         AccountsHost.RefreshTheme();
     }
 
@@ -159,9 +162,9 @@ public sealed partial class SettingsView : UserControl
         "DividerStrokeColorDefaultBrush",
     ];
 
-    private void ApplyNavPalette()
+    private void ApplyNavPalette(bool? darkOverride = null)
     {
-        var dark = Helpers.ThemeResolver.IsDark;
+        var dark = darkOverride ?? Helpers.ThemeResolver.IsEffectiveDark(this);
         var fg = _navPalette is { } p ? Helpers.ThemeResolver.ToBrush(p.PrimaryText) : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         NavPane.RequestedTheme = _navPalette is { } np ? (np.IsDarkSurface ? ElementTheme.Dark : ElementTheme.Light) : (dark ? ElementTheme.Dark : ElementTheme.Light);
         NavList.Foreground = fg;
@@ -190,13 +193,45 @@ public sealed partial class SettingsView : UserControl
     private void ApplyNavContainerPalette(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem? container)
     {
         if (container is null) return;
-        var dark = Helpers.ThemeResolver.IsDark;
+        var dark = Helpers.ThemeResolver.IsEffectiveDark(this);
         var fg = _navPalette is { } p ? Helpers.ThemeResolver.ToBrush(p.PrimaryText) : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         container.Foreground = fg;
         foreach (var d in Descendants(container))
         {
             if (d is TextBlock tb) tb.Foreground = fg;
             else if (d is PathIcon pi) pi.Foreground = fg;
+        }
+    }
+
+    private void ApplyLanguageListPalette(bool dark)
+    {
+        var target = dark ? ElementTheme.Dark : ElementTheme.Light;
+        LanguageList.RequestedTheme = target;
+        LanguageList.Foreground = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        foreach (var item in LanguageList.Items)
+            if (LanguageList.ContainerFromItem(item) is ListViewItem lvi) ApplyLanguageContainerPalette(lvi, dark);
+    }
+
+    private void ApplyLanguageContainerPalette(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem? container, bool? darkOverride = null)
+    {
+        if (container is null) return;
+        var dark = darkOverride ?? Helpers.ThemeResolver.IsEffectiveDark(this);
+        var pri = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        var ter = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        container.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        container.Foreground = pri;
+        var idx = 0;
+        foreach (var d in Descendants(container))
+        {
+            if (d is TextBlock tb)
+            {
+                tb.Foreground = idx == 0 ? pri : ter;
+                idx++;
+            }
+            else if (d is PathIcon pi)
+            {
+                pi.Foreground = pri;
+            }
         }
     }
 
@@ -249,17 +284,27 @@ public sealed partial class SettingsView : UserControl
                     }
                     break;
                 case ComboBox cb:
+                    cb.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
                     cb.Foreground = primary;
                     break;
                 case TextBox tb:
+                    tb.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
                     tb.Foreground = primary;
                     tb.Resources["TextControlForeground"] = Helpers.ThemeResolver.CloneBrush(primary);
+                    tb.Resources["TextControlForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(primary);
+                    tb.Resources["TextControlForegroundFocused"] = Helpers.ThemeResolver.CloneBrush(primary);
                     tb.Resources["TextControlPlaceholderForeground"] = Helpers.ThemeResolver.CloneBrush(secondary);
                     break;
+                case PasswordBox pb:
+                    pb.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+                    pb.Foreground = primary;
+                    break;
                 case NumberBox nb:
+                    nb.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
                     nb.Foreground = primary;
                     break;
                 case SettingsCard sc:
+                    sc.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
                     sc.Background = cardBg ?? Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
                     sc.BorderBrush = borderBrush ?? Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
                     sc.TitleElement.Foreground = primary;
@@ -268,13 +313,15 @@ public sealed partial class SettingsView : UserControl
                     sc.SeparatorElement.Background = borderBrush ?? Helpers.ThemeResolver.Brush("DividerStrokeColorDefaultBrush", dark);
                     break;
                 case Helpers.CardGrid cg:
+                    cg.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
                     cg.Background = cardBg ?? Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
                     cg.BorderBrush = borderBrush ?? Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
                     break;
                 case Expander exp:
+                    exp.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
                     exp.Foreground = primary;
-                    if (cardBg is not null) exp.Background = cardBg; else exp.ClearValue(Control.BackgroundProperty);
-                    if (borderBrush is not null) exp.BorderBrush = borderBrush; else exp.ClearValue(Control.BorderBrushProperty);
+                    exp.Background = cardBg ?? Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
+                    exp.BorderBrush = borderBrush ?? Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
                     break;
                 case MenuFlyoutSeparator sep when borderBrush is not null:
                     sep.Background = borderBrush;
@@ -319,7 +366,12 @@ public sealed partial class SettingsView : UserControl
         Vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SettingsViewModel.SelectedTitle) or nameof(SettingsViewModel.SelectedCategory) or "") SyncSelection();
-            if (e.PropertyName == nameof(SettingsViewModel.SelectedCategory)) Helpers.Motion.Enter(CategoryContent, 6);
+            if (e.PropertyName == nameof(SettingsViewModel.SelectedCategory))
+            {
+                Helpers.Motion.ResetToRest(CategoryContent);
+                if (CategoryContent.RenderTransform is Microsoft.UI.Xaml.Media.TranslateTransform tt) { tt.X = 0; tt.Y = 0; }
+                Helpers.Motion.ContentSwitch(CategoryContent);
+            }
         };
 
         SyncSelection();

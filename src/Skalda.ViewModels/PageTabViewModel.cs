@@ -137,10 +137,19 @@ public sealed partial class PageTabViewModel : ObservableObject
     }
 
 
-    /// <summary>Called when the tab closes: drops the subscriptions that would keep it alive.</summary>
+    private bool _detached;
+
+    /// <summary>Called when the tab closes or profile switches: flushes while DB is open and drops subscriptions.</summary>
     public void Detach()
     {
-        Editor.FlushPending();
+        if (_detached) return;
+        if (IsEditingTitle && !_main.IsDisposed && _main.Workspace.IsOpen)
+        {
+            IsEditingTitle = false;
+            CommitTitle();
+        }
+        Editor.Detach();
+        _detached = true;
         Editor.Comments.Detach();
         foreach (var s in _saveSources) s.Dispose();
     }
@@ -406,7 +415,7 @@ public sealed partial class PageTabViewModel : ObservableObject
 
     private void SetMeta(Func<PageMeta, PageMeta> change, string label)
     {
-        if (_loading) return;
+        if (_loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
         var before = Meta;
         var after = change(before);
         if (after == before) return;
@@ -417,6 +426,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     [RelayCommand]
     public void CommitTitle()
     {
+        if (_detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
         var title = (Title ?? "").ReplaceLineEndings(" ").Trim();
         if (title != Title) Title = title;
         SetMeta(m => m with { Title = title }, "Rename page");

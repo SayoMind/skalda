@@ -21,6 +21,8 @@ public sealed class Workspace : IDisposable
     private readonly List<WeakReference<Editor>> _editors = [];
 
     public Vault Vault { get; }
+    public bool IsDisposed => Vault.IsDisposed;
+    public bool IsOpen => Vault.IsOpen;
     public BlockStore Blocks { get; }
     public SearchService Search { get; }
     public TrashService Trash { get; }

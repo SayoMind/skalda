@@ -109,12 +109,13 @@ public sealed partial class MainWindow
     /// <summary>Refreshes realized tree plates, labels, and row action buttons when theme or Zen sidebar palette switches.</summary>
     private void RefreshTreePlates()
     {
-        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var dark = IsResolvedDark;
         var fg = _sidebarPalette is { } sp
             ? Helpers.ThemeResolver.ToBrush(sp.PrimaryText)
             : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         foreach (var tvi in Descendants(PagesTree).OfType<TreeViewItem>())
         {
+            EnsureTreeContainerVisible(tvi, animateEntrance: false);
             if (tvi.DataContext is Skalda.ViewModels.PageNodeViewModel node)
             {
                 tvi.Background = Helpers.Bind.GroupBrush(node.GroupPosition);

@@ -106,7 +106,7 @@ public sealed partial class PaperLayer : Canvas
 
     private void ApplyTheme()
     {
-        var dark = ActualTheme == ElementTheme.Dark;
+        var dark = Helpers.ThemeResolver.IsEffectiveDark(this);
         Opacity = dark ? DarkOpacity : LightOpacity;
         var bmp = Bitmap(dark);
         foreach (var img in Children.OfType<Image>()) img.Source = bmp;
@@ -143,7 +143,7 @@ public sealed partial class PaperLayer : Canvas
         var rows = (int)Math.Ceiling(h / Tile) + extraY;
         if (cols == _cols && rows == _rows && Children.Count == cols * rows) return;
 
-        var bmp = Bitmap(ActualTheme == ElementTheme.Dark);
+        var bmp = Bitmap(Helpers.ThemeResolver.IsEffectiveDark(this));
         if (_cols == cols && rows > _rows && Children.Count == cols * _rows)
         {
             for (var y = _rows; y < rows; y++)

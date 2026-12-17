@@ -376,7 +376,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Called by <see cref="Identity"/> when the signed-in person changed.</summary>
     internal void OnSignedInUserChanged()
     {
-        AutoSave.FlushNow("user switch");
+        AutoSave.FlushNow("profile-switch");
         FlushAllEditors();
         SaveSettings();
         SaveSessionNow();
@@ -461,7 +461,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void SaveSessionNow()
     {
-        if (_initializing) return;
+        if (_initializing || _disposed || !Workspace.IsOpen) return;
         var vs = VaultSession;
         vs.Tabs = [.. Tabs.Select(t => new Skalda.Core.Session.TabSession
         {
@@ -1240,7 +1240,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Commits buffered typing in every open page.</summary>
     public void FlushAllEditors()
     {
-        foreach (var t in Tabs.ToList()) t.Editor.FlushPending();
+        if (_disposed || !Workspace.IsOpen) return;
+        foreach (var t in Tabs.ToList())
+        {
+            if (t.IsEditingTitle)
+            {
+                t.IsEditingTitle = false;
+                t.CommitTitle();
+            }
+            t.Editor.FlushPending();
+        }
     }
 
     // ------------------------------------------------------------------ language and layout
@@ -1299,20 +1308,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private bool _disposed;
+    private bool _preparedForClose;
+
+    public bool IsDisposed => _disposed;
+
+    /// <summary>
+    /// Synchronously flushes all buffered edits and settings while SQLite is still open,
+    /// then detaches every open tab, editor, and AutoSave source BEFORE UI teardown or Vault disposal.
+    /// </summary>
+    public void PrepareForCloseOrSwitch(string reason = "close")
+    {
+        if (_preparedForClose || _disposed) return;
+        if (Workspace.IsOpen)
+        {
+            AutoSave.FlushNow(reason);
+            FlushAllEditors();
+            SaveSettings();
+            _sessionSaver.Dispose();
+            SaveSessionNow();
+        }
+        else
+        {
+            _sessionSaver.Dispose();
+        }
+        AutoSave.Shutdown(reason);
+        foreach (var tab in Tabs.ToList())
+            tab.Detach();
+        _preparedForClose = true;
+    }
 
     public void Dispose()
     {
         if (_disposed) return;
+        PrepareForCloseOrSwitch("close");
         _crdtBridge.Dispose();
         _smbHeartbeatTimer?.Dispose();
         _smbHeartbeatTimer = null;
         Workspace.Vault.StorageProvider.StatusChanged -= OnStorageProviderStatusChanged;
         _loc.LanguageChanged -= OnLanguageChanged;
-        AutoSave.FlushNow("close");
-        FlushAllEditors();
-        SaveSettings();
-        _sessionSaver.Dispose();
-        SaveSessionNow();
         _disposed = true;
 
         Workspace.Changed -= OnWorkspaceChanged;

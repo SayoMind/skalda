@@ -143,7 +143,17 @@ public sealed partial class PageEditorViewModel : ObservableObject
     }
 
     public IReadOnlyCollection<string> SelectedIds => _selected;
-    public bool HasPending => _pending.Count > 0;
+    public bool HasPending => !_detached && _pending.Count > 0 && !_main.IsDisposed && Ws.IsOpen;
+    private bool _detached;
+
+    internal void Detach()
+    {
+        if (_detached) return;
+        FlushPending();
+        _detached = true;
+        _pending.Clear();
+        DismissPickers();
+    }
 
     private Workspace Ws => _main.Workspace;
     private BlockCommands Commands => new(Ws);
@@ -373,7 +383,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
 
     private bool Commit(List<Operation> ops, string label)
     {
-        if (ops.Count == 0) return false;
+        if (ops.Count == 0 || _detached || _main.IsDisposed || !Ws.IsOpen) return false;
         try
         {
             _main.Editor.Commit(ops, label);
@@ -381,7 +391,8 @@ public sealed partial class PageEditorViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException)
         {
-            _main.ShowError(ex.Message);
+            if (!_detached && !_main.IsDisposed && Ws.IsOpen)
+                _main.ShowError(ex.Message);
             return false;
         }
     }
@@ -392,6 +403,11 @@ public sealed partial class PageEditorViewModel : ObservableObject
     public void FlushPending()
     {
         if (_pending.Count == 0) return;
+        if (_detached || _main.IsDisposed || !Ws.IsOpen)
+        {
+            _pending.Clear();
+            return;
+        }
         var ops = new List<Operation>();
         foreach (var (id, content) in _pending)
         {
@@ -407,7 +423,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>The view reports the block's new text and caret after each edit.</summary>
     public void TextChanged(BlockViewModel b, RichText content, int caret)
     {
-        if (IsReadOnly) return;
+        if (IsReadOnly || _detached || _main.IsDisposed || !Ws.IsOpen) return;
         b.SetContentFromView(content);
         _pending[b.Id] = content;
         PendingChanged?.Invoke(this, EventArgs.Empty);

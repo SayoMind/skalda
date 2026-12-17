@@ -76,8 +76,7 @@ public sealed class ShareDialog : ContentDialog
         };
     }
 
-    private static bool EffectiveDark(ElementTheme theme) =>
-        theme == ElementTheme.Default ? ThemeResolver.IsDark : theme == ElementTheme.Dark;
+    private static bool EffectiveDark(ElementTheme theme) => Helpers.ThemeResolver.IsEffectiveDark(theme);
 
     private void BuildContent(P2PViewModel p2p, string sectionPageId, string sectionTitle, bool dark)
     {

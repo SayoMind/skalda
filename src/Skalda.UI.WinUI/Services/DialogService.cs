@@ -30,7 +30,7 @@ internal sealed class DialogService : IDialogService
     private ContentDialog Dialog(string title, object content, string primary, ContentDialogButton defaultButton = ContentDialogButton.Primary)
     {
         var root = RootElement;
-        var theme = root.ActualTheme;
+        var theme = Helpers.ThemeResolver.IsEffectiveDark(root) ? ElementTheme.Dark : ElementTheme.Light;
         var dialog = new ContentDialog
         {
             XamlRoot = root.XamlRoot,
@@ -67,7 +67,7 @@ internal sealed class DialogService : IDialogService
 
     public async Task<string?> PromptPinAsync(string title, Func<string, string?>? validate = null)
     {
-        var dark = RootElement.ActualTheme == ElementTheme.Dark;
+        var dark = Helpers.ThemeResolver.IsEffectiveDark(RootElement);
         var errorBrush = Helpers.ThemeResolver.Brush("SystemFillColorCriticalBrush", dark);
         var box = new PasswordBox { PlaceholderText = L.T("id.pinEnter") };
         AutomationProperties.SetAutomationId(box, "PinBox");
@@ -158,7 +158,11 @@ internal sealed class DialogService : IDialogService
             {
                 await _one.WaitAsync();
                 (byte[] Large, byte[] Small)? result;
-                try { result = await Views.PhotoCropDialog.CropAsync(RootElement.XamlRoot, RootElement.ActualTheme, path); }
+                try
+                {
+                    var effTheme = Helpers.ThemeResolver.IsEffectiveDark(RootElement) ? ElementTheme.Dark : ElementTheme.Light;
+                    result = await Views.PhotoCropDialog.CropAsync(RootElement.XamlRoot, effTheme, path);
+                }
                 finally { _one.Release(); }
                 if (result is { } r) editor.SetPhoto(r.Large, r.Small);
             }
@@ -184,7 +188,7 @@ internal sealed class DialogService : IDialogService
         AutomationProperties.SetName(grid, L.T("id.avatar"));
         grid.ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
             "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock Text=\"{Binding}\" FontSize=\"22\" FontFamily=\"Segoe UI Emoji\" /></DataTemplate>");
-        var dark = RootElement.ActualTheme == ElementTheme.Dark;
+        var dark = Helpers.ThemeResolver.IsEffectiveDark(RootElement);
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Helpers.ThemeResolver.Brush("SystemFillColorCriticalBrush", dark) };
         AutomationProperties.SetAutomationId(error, "ProfileFormError");
         var note = new TextBlock { Text = L.T("id.keyInfo"), TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark) };
@@ -206,7 +210,7 @@ internal sealed class DialogService : IDialogService
         var list = new GridView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 460, SelectedIndex = -1 };
         AutomationProperties.SetAutomationId(list, "TemplateGallery");
         AutomationProperties.SetName(list, L.T("tpl.gallery"));
-        var darkGallery = RootElement.ActualTheme == ElementTheme.Dark;
+        var darkGallery = Helpers.ThemeResolver.IsEffectiveDark(RootElement);
         var secondaryBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", darkGallery);
         foreach (var t in templates)
         {
