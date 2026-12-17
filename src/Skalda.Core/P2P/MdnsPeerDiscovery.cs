@@ -25,19 +25,27 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
     private Func<PeerIdentity?>? _identityProvider;
     private Func<int>? _portProvider;
     private Func<IReadOnlyList<string>>? _sectionsProvider;
+    private Func<IReadOnlyList<string>>? _sectionTitlesProvider;
+    private Func<string>? _deviceNameProvider;
+    private bool _networkHooksAttached;
 
     public event Action<IReadOnlyList<DiscoveredPeer>>? PeersChanged;
+    public event Action? NetworkChanged;
 
     public IReadOnlyList<DiscoveredPeer> Peers => _peers.Values.OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
 
     public void Start(
         Func<PeerIdentity?> identityProvider,
         Func<int> portProvider,
-        Func<IReadOnlyList<string>> sectionsProvider)
+        Func<IReadOnlyList<string>> sectionsProvider,
+        Func<IReadOnlyList<string>>? sectionTitlesProvider = null,
+        Func<string>? deviceNameProvider = null)
     {
         _identityProvider = identityProvider;
         _portProvider = portProvider;
         _sectionsProvider = sectionsProvider;
+        _sectionTitlesProvider = sectionTitlesProvider;
+        _deviceNameProvider = deviceNameProvider;
 
         try
         {
@@ -66,6 +74,44 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
         _listenTask = Task.Run(() => ListenLoopAsync(_cts.Token));
         _announceTask = Task.Run(() => AnnounceLoopAsync(_cts.Token));
+        if (!_networkHooksAttached)
+        {
+            _networkHooksAttached = true;
+            NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+        }
+    }
+
+    private void OnNetworkChanged(object? sender, EventArgs e)
+    {
+        NetworkChanged?.Invoke();
+        _ = AnnounceOnceAsync(_cts.Token);
+    }
+
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+    {
+        NetworkChanged?.Invoke();
+        if (e.IsAvailable) _ = AnnounceOnceAsync(_cts.Token);
+    }
+
+    public async Task AnnounceOnceAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var id = _identityProvider?.Invoke();
+            var port = _portProvider?.Invoke() ?? 0;
+            if (id is null || port <= 0 || _udp is null) return;
+            var localIp = GetPrimaryLanIPv4() ?? IPAddress.Loopback;
+            var sections = _sectionsProvider?.Invoke() ?? [];
+            var titles = _sectionTitlesProvider?.Invoke() ?? [];
+            var deviceName = _deviceNameProvider?.Invoke() ?? Environment.MachineName;
+            var packet = BuildAnnouncementPacket(id, localIp, port, sections, titles, deviceName);
+            await _udp.SendAsync(packet, packet.Length, new IPEndPoint(MulticastAddress, MdnsPort)).WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignore transient multicast errors
+        }
     }
 
     public async Task SendQueryAsync(CancellationToken ct = default)
@@ -89,15 +135,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         {
             try
             {
-                var id = _identityProvider?.Invoke();
-                var port = _portProvider?.Invoke() ?? 0;
-                if (id is not null && port > 0 && _udp is not null)
-                {
-                    var localIp = GetPrimaryLanIPv4() ?? IPAddress.Loopback;
-                    var sections = _sectionsProvider?.Invoke() ?? [];
-                    var packet = BuildAnnouncementPacket(id, localIp, port, sections);
-                    await _udp.SendAsync(packet, packet.Length, new IPEndPoint(MulticastAddress, MdnsPort)).WaitAsync(ct).ConfigureAwait(false);
-                }
+                await AnnounceOnceAsync(ct).ConfigureAwait(false);
                 PruneStalePeers();
                 await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
             }
@@ -119,6 +157,11 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             try
             {
                 var result = await _udp.ReceiveAsync(ct).ConfigureAwait(false);
+                if (IsPtrQueryForSkalda(result.Buffer))
+                {
+                    await AnnounceOnceAsync(ct).ConfigureAwait(false);
+                    continue;
+                }
                 var parsed = TryParseAnnouncement(result.Buffer, result.RemoteEndPoint.Address);
                 if (parsed is not null)
                 {
@@ -167,18 +210,47 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         return ms.ToArray();
     }
 
-    public static byte[] BuildAnnouncementPacket(PeerIdentity identity, IPAddress ip, int port, IReadOnlyList<string> sectionIds)
+    public static bool IsPtrQueryForSkalda(byte[] buffer)
     {
+        if (buffer.Length < 12) return false;
+        var flags = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(2, 2));
+        if ((flags & 0x8000) != 0) return false; // Response, not query
+        var qdCount = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(4, 2));
+        var offset = 12;
+        for (var i = 0; i < qdCount; i++)
+        {
+            var qName = ReadDnsName(buffer, ref offset);
+            if (qName is null || offset + 4 > buffer.Length) return false;
+            var qType = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(offset, 2));
+            offset += 4;
+            if ((qType == 12 || qType == 255) && qName.Equals(ServiceType, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    public static byte[] BuildAnnouncementPacket(
+        PeerIdentity identity,
+        IPAddress ip,
+        int port,
+        IReadOnlyList<string> sectionIds,
+        IReadOnlyList<string>? sectionTitles = null,
+        string? deviceName = null)
+    {
+        var dev = string.IsNullOrWhiteSpace(deviceName) ? Environment.MachineName : deviceName.Trim();
         var instanceName = $"{SanitizeLabel(identity.PeerId)}.{ServiceType}";
-        var hostTarget = $"{SanitizeLabel(Environment.MachineName)}.local";
+        var hostTarget = $"{SanitizeLabel(dev)}.local";
         var txtEntries = new List<string>
         {
             $"pid={identity.PeerId}",
             $"name={identity.DisplayName}",
             $"fp={identity.KeyFingerprint}",
             $"dom={identity.DomainAccount ?? ""}",
+            $"dev={dev}",
             $"sec={string.Join(',', sectionIds.Take(16))}"
         };
+        if (sectionTitles is { Count: > 0 })
+            txtEntries.Add($"titles={string.Join('|', sectionTitles.Take(4).Select(t => t.Length > 36 ? t[..36] : t))}");
 
         using var ms = new MemoryStream();
         Span<byte> hdr = stackalloc byte[12];
@@ -242,6 +314,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
         var isSkaldaService = false;
         int port = 0;
+        var srvTargetHost = "";
         var txt = new Dictionary<string, string>(StringComparer.Ordinal);
         IPAddress? aRecordIp = null;
 
@@ -264,6 +337,14 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             else if (type == 33 && rdLen >= 6)
             {
                 port = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(rdataStart + 4, 2));
+                var targetOffset = rdataStart + 6;
+                var target = ReadDnsName(buffer, ref targetOffset);
+                if (!string.IsNullOrWhiteSpace(target))
+                {
+                    srvTargetHost = target.TrimEnd('.');
+                    if (srvTargetHost.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+                        srvTargetHost = srvTargetHost[..^6];
+                }
             }
             else if (type == 16)
             {
@@ -292,34 +373,34 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
         txt.TryGetValue("name", out var displayName);
         txt.TryGetValue("dom", out var domain);
+        txt.TryGetValue("dev", out var devName);
         var sections = txt.TryGetValue("sec", out var secStr) && !string.IsNullOrWhiteSpace(secStr)
             ? secStr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             : [];
+        var titles = txt.TryGetValue("titles", out var titlesStr) && !string.IsNullOrWhiteSpace(titlesStr)
+            ? titlesStr.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+        var resolvedIp = aRecordIp is not null && !IPAddress.IsLoopback(aRecordIp) && !aRecordIp.Equals(IPAddress.Any)
+            ? aRecordIp
+            : remoteIp;
 
         return new DiscoveredPeer(
             pid,
             string.IsNullOrWhiteSpace(displayName) ? pid : displayName,
             string.IsNullOrWhiteSpace(domain) ? null : domain,
-            (aRecordIp ?? remoteIp).ToString(),
+            resolvedIp.ToString(),
             port,
             fp,
             sections,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            string.IsNullOrWhiteSpace(devName) ? srvTargetHost : devName,
+            titles);
     }
 
     private static IPAddress? GetPrimaryLanIPv4()
     {
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (ni.OperationalStatus != OperationalStatus.Up ||
-                ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-            foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-            {
-                if (ua.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ua.Address))
-                    return ua.Address;
-            }
-        }
-        return null;
+        var ip = P2PNetworkInterfaceHelper.GetPrimaryLanIp();
+        return IPAddress.TryParse(ip, out var parsed) ? parsed : null;
     }
 
     private static string SanitizeLabel(string s)
@@ -414,6 +495,12 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_networkHooksAttached)
+        {
+            _networkHooksAttached = false;
+            NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+        }
         _cts.Cancel();
         _udp?.Dispose();
         if (_listenTask is not null) await _listenTask.ConfigureAwait(false);

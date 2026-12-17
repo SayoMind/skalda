@@ -21,7 +21,7 @@ public sealed partial class InlinePickerViewModel : ObservableObject
     [ObservableProperty] public partial bool IsOpen { get; set; }
     [ObservableProperty] public partial int SelectedIndex { get; set; } = -1;
     [ObservableProperty] public partial string Query { get; set; } = "";
-    internal BlockViewModel? Block { get; private set; }
+    public BlockViewModel? Block { get; private set; }
     /// <summary>Index of the trigger ('/', '@' or "[[") in the block text.</summary>
     internal int Start { get; private set; }
     /// <summary>What opened the picker: "/", "@" or "[[" (the wiki-link form lists pages only).</summary>
@@ -756,20 +756,21 @@ public sealed partial class PageEditorViewModel : ObservableObject
         else _main.NavigateCurrentTab(pageId);
     }
 
-    /// <summary>The "+" handle: inserts an empty paragraph after the block and opens the slash menu on it.</summary>
+    /// <summary>The "+" handle: inserts an empty paragraph after the block, focuses it, and opens the slash menu on it.</summary>
     public void InsertBelowWithMenu(BlockViewModel b)
     {
+        if (IsReadOnly) return;
         FlushPending();
         var stored = Ws.Blocks.Get(b.Id);
         if (stored?.ParentId is null) return;
         var id = Ids.New();
         if (!Commit([Ops.CreateBlock(BlockTypes.Paragraph, stored.ParentId, Ws.Blocks.KeyAfter(b.Id), RichText.Plain("/"), id: id)], "Insert block")) return;
+        Focus(id, 1);
         if (Find(id) is { } vm)
         {
             Slash.Open(vm, 0, "/");
             FillPicker(Slash);
         }
-        Focus(id, 1);
     }
 
     /// <summary>Click below the last block / Enter in the title: focus the first (or a new) empty paragraph.</summary>
@@ -1119,25 +1120,51 @@ public sealed partial class PageEditorViewModel : ObservableObject
     // ================================================================== clipboard
 
     /// <summary>
-    /// Paste into a text block. One line is inserted at the caret; several lines become blocks after the
-    /// block (Markdown structure is recognised), with the text after the caret moved to the end.
+    /// Paste plain text into a text block.
     /// </summary>
-    public void Paste(BlockViewModel b, int caret, string text)
+    public void Paste(BlockViewModel b, int caret, string text) => Paste(b, caret, text, html: null);
+
+    /// <summary>
+    /// Lossless paste into a text block supporting both Windows <c>CF_HTML</c> (Notion / browser rich structure)
+    /// and <c>CF_UNICODETEXT</c> plain text / Markdown with automatic fallback and single-transaction Undo/Redo.
+    /// </summary>
+    public void Paste(BlockViewModel b, int caret, string? plainText, string? html)
     {
-        if (IsReadOnly || string.IsNullOrEmpty(text)) return;
+        if (IsReadOnly || (string.IsNullOrEmpty(plainText) && string.IsNullOrEmpty(html))) return;
+        caret = Math.Clamp(caret, 0, b.Content.Length());
+
         // a copied page link (skalda://page/<id>) becomes a live mention of that page
-        if (PageLinks.TryParse(text, out var linkedPage) && InsertMention(b, caret, linkedPage)) return;
-        text = text.Replace("\r\n", "\n");
-        if (!text.Contains('\n'))
+        if (!string.IsNullOrWhiteSpace(plainText) && PageLinks.TryParse(plainText.Trim(), out var linkedPage) && InsertMention(b, caret, linkedPage))
+            return;
+
+        if (string.IsNullOrWhiteSpace(html) && !string.IsNullOrEmpty(plainText))
         {
-            var content = b.Content.InsertText(caret, text);
-            b.SetContentFromModel(content);
-            _pending[b.Id] = content;
-            Focus(b.Id, caret + text.Length);
+            var normalized = plainText.Replace("\r\n", "\n").Replace('\r', '\n');
+            if (!normalized.Contains('\n'))
+            {
+                var content = b.Content.InsertText(caret, normalized);
+                b.SetContentFromModel(content);
+                _pending[b.Id] = content;
+                Focus(b.Id, caret + normalized.Length);
+                return;
+            }
+        }
+
+        var blocks = ClipboardPasteParser.Parse(html, plainText).ToList();
+        if (blocks.Count == 0) return;
+
+        // Single inline paragraph pasted into an existing text block: merge rich-text spans inline at caret
+        if (blocks.Count == 1 && blocks[0].Type == BlockTypes.Paragraph && (blocks[0].Children is null or { Count: 0 }) && b.IsText && !b.Content.IsEmpty)
+        {
+            var leftInline = b.Content.Slice(0, caret);
+            var rightInline = b.Content.Slice(caret, b.Content.Length());
+            var merged = RichText.From(leftInline.Spans.Concat(blocks[0].Content.Spans).Concat(rightInline.Spans));
+            b.SetContentFromModel(merged);
+            _pending[b.Id] = merged;
+            Focus(b.Id, caret + blocks[0].Content.Length());
             return;
         }
-        var blocks = PlainTextBlocks.Parse(text).ToList();
-        if (blocks.Count == 0) return;
+
         var stored = Ws.Blocks.Get(b.Id);
         if (stored?.ParentId is null) return;
         FlushPending();

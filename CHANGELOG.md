@@ -5,7 +5,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 Skalda is developed with AI assistance. It is public alpha software: keep regular backups of your notes.
 
-## [Unreleased]
+## [0.3.0-alpha.1] - 2026-12-17
 
 *Public Alpha — Developed with AI assistance.*
 
@@ -13,6 +13,12 @@ Skalda is developed with AI assistance. It is public alpha software: keep regula
 - **Permanent Vertical `LeftActivityRail` (`48 DIP`) & `RailP2PFlyout` (`MainWindow.xaml`, `MainWindow.Sidebar.cs`, `Views/RailP2PFlyout.cs`):** Consolidated all 7 utility actions (Toggle Tree, Search `Ctrl+P`, Nearby/P2P with live active-session green indicator & quick flyout, Templates, Trash, Settings `Ctrl+,`, Profile/Avatar) onto one stationary `48 DIP` vertical tonal rail (`36×36 DIP` targets), freeing 100% of `WorkspaceTreePane` height for Favorites, the Workspace tree, and Shared over network.
 - **Unified Windows 11 `SettingsCard` Layout & Live Calendar Formats (`Views/SettingsCard.cs`, `SettingsView.xaml`, `SettingsViewModel.cs`, `DatabaseViewModel.cs`, `DatabaseView.cs`):** Rebuilt all Settings sections with horizontal `SettingsCard` components, added `Open backup folder` in Storage & Backups, wired `WeekStart` and `Clock24` live to database Calendar views inside General & Language, and consolidated Settings to 6 100%-functional categories (removing unimplemented stub pages).
 - **`SkaldaMotion` GPU Animation System (`MotionTokens.cs`, `Helpers/Motion.cs`):** Added unified `160–220 ms` cubic-bezier `(0.16, 1.0, 0.3, 1.0)` GPU transitions and timerless `Motion.HoverReveal` / `Motion.ContentSwitch` across cover actions, block `+`/`⋮⋮` gutters, tab `×` close buttons, `WorkspaceTreePane` collapse/expand, tab switches, and newly inserted blocks (respecting `UISettings.AnimationsEnabled`).
+- **Lossless Notion Clipboard Paste (`ClipboardPasteParser.cs`, `PageEditorViewModel.cs`, `BlockView.xaml.cs`):** Added full Windows `CF_HTML` (UTF-8 byte-offset fragment extraction preventing Cyrillic/Unicode truncation) + `CF_UNICODETEXT` cross-verified fallback parser preserving headings, paragraphs, `<br>`, nested `<ul>`/`<ol>` lists, checkboxes, quotes, code blocks with language, nested `<div>` wrappers, inline bold/italic/underline/strike/code/links, and atomic Undo/Redo (`NotionClipboardPasteTests`, `NotionPasteEditorTests`).
+- **Human-First 2-Click P2P UX & Android Protocol Parity (`ShareDialog.cs`, `RailP2PFlyout.cs`, `P2PCoordinator.cs`, `MdnsPeerDiscovery.cs`, `P2PNetwork.cs`, `P2PViewModel.cs`):**
+  - Unified default port `47820`, added `ShareInvite (60)` / `ShareInviteAck (61)` wire messages, `dev=` and `titles=` mDNS TXT records, immediate PTR query replies, automatic empty-`SectionPageId` resolution on host, and live network-change / VPN tunnel filtering with a user-friendly VPN LAN hint.
+  - Added Auto-Ready P2P host + mDNS startup on opening Share/Nearby, 1-click nearby device invitations and 1-click join for shared pages, Page/Branch + Edit-together/View-only pills, QR code + Windows Nearby Share row, and collapsed-by-default IP fallback accordion.
+  - Localized all 45 new strings across all 12 supported languages (`LocalizationCompletenessTests`).
+- **Automated Regression Audits (`EveryButtonActionAuditTests.cs`, `CrossPlatformP2PParityTests.cs`):** Added end-to-end button action verification across shell/editor/page/database/settings/trash controls plus static XAML button wiring audit and cross-platform Android wire-contract parity E2E tests.
 
 ### Changed
 - **2-Tier Floating Card Stack Elevation (`MainWindow.Surface.cs`, `MainWindow.xaml`):** Upgraded Tier-1 workspace levitation to a 2-layer Composition `DropShadow` (`Blur = 34` ambient + `Blur = 26` key) hosted in `ShellLayer` so left elevation fades smoothly across the `8 DIP` `ShellOuterGap` corridor without sharp cutoff or rail bleed, and added Tier-2 directional contact occlusion on background inactive tab spines (`InactiveTabOcclusionLayer` + seamless `TabTailHost` gradient continuation).
@@ -20,6 +26,7 @@ Skalda is developed with AI assistance. It is public alpha software: keep regula
 - **Off-by-Default `1×1 px` Micro-Grain (`PaperTexture.cs`, `PaperLayer.cs`, `ColorWheel.cs`, `AppSettings.cs`):** Disabled paper/grain noise by default (`false` / `0.0`) and replaced coarse pulp/fibre noise with seamless high-frequency `1×1 px` monochrome micro-grain capped strictly at `1.5–3%` opacity.
 
 ### Fixed
+- **Editor `+` Block Insert Button (`BlockView.xaml`, `BlockView.xaml.cs`, `PageEditorView.xaml.cs`, `PageEditorViewModel.cs`, `Helpers/Motion.cs`):** Fixed non-interactive `HoverPlate` stealing hit-tests via `Motion.HoverReveal(isInteractive: false)`, eliminated composition-only `Translation` hit-test drift on interactive `Gutter`/`PageActionsGrid`, preserved gutter visibility while `PlusButton.IsPressed`, guarded read-only pages, and ordered focus + `FillPicker` + `PickerPopup` anchoring on the newly inserted block so clicking `+` reliably inserts a block below, plays `Motion.ContentSwitch`, focuses input, and opens the slash picker right below it.
 - **Zero White Corner Fringe Under Colored/Image Covers (`MainWindow.Surface.cs`, `PageView.xaml`, `PageView.xaml.cs`):** Matched `PageHost.Background` to the cover's opaque top-edge tone (`ComputeCoverBackingColor`) and started `PageBodySurfaceBacking` strictly below the cover (`Y = 264 DIP`), eliminating `1–2 px` white anti-aliasing pixels on `ContentSheet`'s `10 DIP` top-left rounded arc under an inactive first tab.
 - **Populated Windows Firewall Card & Collapsible Advanced Network Settings (`P2PViewModel.cs`, `SettingsView.xaml`):** `FirewallStatusCard` in LAN Collaboration now always displays live OS firewall status and working UAC shield / Copy admin parameters buttons on open (without probing firewall at cold app startup), aligns `DeviceName`, and groups TCP port (`47820` default) and direct `IP:Port` connect inside `AdvancedNetworkExpander`.
 

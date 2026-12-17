@@ -318,9 +318,10 @@ public static class Motion
         Vector2 hiddenOffsetDip,
         double enterMs = Skalda.Core.Theming.MotionTokens.HoverRevealMs,
         double exitMs = Skalda.Core.Theming.MotionTokens.FadeMs,
-        bool keepHitTestableWhenHidden = false)
+        bool keepHitTestableWhenHidden = false,
+        bool isInteractive = true)
     {
-        element.IsHitTestVisible = visible || keepHitTestableWhenHidden;
+        element.IsHitTestVisible = isInteractive && (visible || keepHitTestableWhenHidden);
         var duration = AnimationConfigService.Duration(visible ? enterMs : exitMs);
         if (duration == TimeSpan.Zero || element.XamlRoot is null)
         {

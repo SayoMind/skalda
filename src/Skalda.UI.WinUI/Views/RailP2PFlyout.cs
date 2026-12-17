@@ -26,7 +26,10 @@ internal static class RailP2PFlyout
         flyout.Content = host;
         flyout.Opening += (_, _) =>
         {
-            main.P2P.RefreshFirewallStatus();
+            if (main.P2P.IsAuthenticated)
+                main.P2P.EnsureAutoReady();
+            else
+                main.P2P.RefreshFirewallStatus();
             var dark = ThemeResolver.IsDark;
             host.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
             host.Child = BuildBody(main, flyout, requestSharePage, dark);
@@ -89,7 +92,32 @@ internal static class RailP2PFlyout
             BorderThickness = new Thickness(1),
         };
         var peersStack = new StackPanel { Spacing = 6 };
-        if (p2p.ActiveSessions.Count > 0)
+        // Incoming invitations (1-click Accept right from the rail flyout)
+        if (p2p.IncomingInvites.Count > 0)
+        {
+            foreach (var inv in p2p.IncomingInvites.Take(2))
+            {
+                var invRow = new StackPanel { Spacing = 4 };
+                invRow.Children.Add(new TextBlock
+                {
+                    Text = L.T("p2p.inviteCardTitle", inv.DisplayName, inv.SectionTitle),
+                    FontSize = 12,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = pri,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+                var invBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                var acc = Toolbar.Accent(new Button { Content = L.T("p2p.accept") });
+                acc.Click += async (_, _) => { flyout.Hide(); await p2p.AcceptShareInviteAsync(inv.InviteId); };
+                var dec = Toolbar.Subtle(new Button { Content = L.T("p2p.decline") });
+                dec.Click += (_, _) => { p2p.DeclineShareInvite(inv.InviteId); flyout.Hide(); };
+                invBtns.Children.Add(acc);
+                invBtns.Children.Add(dec);
+                invRow.Children.Add(invBtns);
+                peersStack.Children.Add(invRow);
+            }
+        }
+        else if (p2p.ActiveSessions.Count > 0)
         {
             foreach (var sess in p2p.ActiveSessions.Take(4))
             {
@@ -129,22 +157,29 @@ internal static class RailP2PFlyout
         {
             foreach (var peer in p2p.DiscoveredPeers.Take(4))
             {
+                var devLabel = string.IsNullOrWhiteSpace(peer.DeviceName)
+                    ? peer.DisplayName
+                    : $"{peer.DisplayName} ({peer.DeviceName})";
                 var btn = Toolbar.Subtle(new Button
                 {
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                     Content = new TextBlock
                     {
-                        Text = $"{peer.DisplayName} ({peer.Host}:{peer.Port})",
+                        Text = devLabel,
                         TextTrimming = TextTrimming.CharacterEllipsis,
                         Foreground = pri,
                     },
                 });
-                btn.Click += (_, _) =>
+                btn.Click += async (_, _) =>
                 {
                     flyout.Hide();
-                    p2p.DirectAddressInput = $"{peer.Host}:{peer.Port}";
-                    main.Settings.Open(SettingsCategoryId.Collaboration);
+                    if (peer.SharedSectionIds.Count > 0)
+                        await p2p.ConnectToPeerSectionAsync(peer.Host, peer.Port, peer.SharedSectionIds[0]);
+                    else if (main.SelectedTab is { IsRemote: false } tab)
+                        requestSharePage(tab.PageId, tab.DisplayTitle);
+                    else
+                        await p2p.ConnectToPeerSectionAsync(peer.Host, peer.Port, "");
                 };
                 peersStack.Children.Add(btn);
             }

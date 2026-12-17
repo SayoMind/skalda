@@ -21,13 +21,16 @@ public sealed class P2PCoordinator : IAsyncDisposable
     private readonly ConcurrentDictionary<string, ActiveSessionEntry> _sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _pendingOutgoingSessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingRequestEntry> _pendingRequests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, IncomingShareInvite> _incomingInvites = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PeerPresenceState> _presenceByPeer = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cts = new();
 
+    private volatile string? _lastSharedSectionId;
     private P2PTransportHost? _host;
     private MdnsPeerDiscovery? _discovery;
     private AuthorInfo _author = AuthorInfo.Anonymous;
     private IReadOnlyList<string> _authorGroups = [];
+    public string DeviceName { get; set; } = Environment.MachineName;
 
     private sealed class ActiveSessionEntry
     {
@@ -54,7 +57,9 @@ public sealed class P2PCoordinator : IAsyncDisposable
     public bool IsAuthenticatedProfile => !IsAnonymousAuthor(_author);
 
     public event Action? StateChanged;
+    public event Action? NetworkChanged;
     public event Action<PendingAccessRequest>? AccessRequested;
+    public event Action<IncomingShareInvite>? ShareInviteReceived;
     public event Action<IReadOnlyList<DiscoveredPeer>>? DiscoveredPeersChanged;
     public event Action<IReadOnlyList<PeerPresenceState>>? PresenceChanged;
     public event Action<CrdtOperation>? RemoteOperationApplied;
@@ -117,7 +122,13 @@ public sealed class P2PCoordinator : IAsyncDisposable
         {
             _discovery = new MdnsPeerDiscovery();
             _discovery.PeersChanged += peers => DiscoveredPeersChanged?.Invoke(peers);
-            _discovery.Start(GetLocalIdentity, () => BoundPort, () => _sharedSections.Keys.ToList());
+            _discovery.NetworkChanged += () => NetworkChanged?.Invoke();
+            _discovery.Start(
+                GetLocalIdentity,
+                () => BoundPort,
+                () => _sharedSections.Keys.ToList(),
+                () => _sharedSections.Values.Select(p => p.SectionTitle).ToList(),
+                () => DeviceName);
         }
 
         StateChanged?.Invoke();
@@ -139,6 +150,7 @@ public sealed class P2PCoordinator : IAsyncDisposable
             await entry.Connection.DisposeAsync().ConfigureAwait(false);
         _sessions.Clear();
         _pendingRequests.Clear();
+        _incomingInvites.Clear();
         _presenceByPeer.Clear();
         PresenceChanged?.Invoke([]);
         StateChanged?.Invoke();
@@ -149,17 +161,22 @@ public sealed class P2PCoordinator : IAsyncDisposable
         if (IsAnonymousAuthor(_author))
             throw new InvalidOperationException("Anonymous P2P is prohibited.");
         _sharedSections[policy.SectionPageId] = policy;
+        _lastSharedSectionId = policy.SectionPageId;
+        if (_discovery is not null) _ = _discovery.AnnounceOnceAsync(_cts.Token);
         StateChanged?.Invoke();
     }
 
     public async Task UnshareSectionAsync(string sectionPageId)
     {
         _sharedSections.TryRemove(sectionPageId, out _);
+        if (_lastSharedSectionId == sectionPageId)
+            _lastSharedSectionId = _sharedSections.Keys.FirstOrDefault();
         foreach (var (sid, entry) in _sessions)
         {
             if (entry.Info.IsIncoming && entry.SectionPageId == sectionPageId)
                 await KickPeerAsync(sid, "Section unshared").ConfigureAwait(false);
         }
+        if (_discovery is not null) _ = _discovery.AnnounceOnceAsync(_cts.Token);
         StateChanged?.Invoke();
     }
 
@@ -167,6 +184,9 @@ public sealed class P2PCoordinator : IAsyncDisposable
     public bool IsSectionShared(string sectionPageId) => !string.IsNullOrEmpty(sectionPageId) && _sharedSections.ContainsKey(sectionPageId);
     public IReadOnlyList<ActivePeerSession> GetActiveSessions() => _sessions.Values.Select(s => s.Info with { AccessLevel = s.AccessLevel }).ToList();
     public IReadOnlyList<PendingAccessRequest> GetPendingRequests() => _pendingRequests.Values.Select(p => p.Request).ToList();
+    public IReadOnlyList<IncomingShareInvite> GetIncomingInvites() => _incomingInvites.Values.OrderByDescending(i => i.ReceivedAtUtc).ToList();
+    public IReadOnlyList<DiscoveredPeer> GetDiscoveredPeers() => _discovery?.Peers ?? [];
+    public Task RefreshDiscoveryAsync(CancellationToken ct = default) => _discovery?.SendQueryAsync(ct) ?? Task.CompletedTask;
     public IReadOnlyList<PeerPresenceState> GetPresenceForPage(string pageId) =>
         _presenceByPeer.Values.Where(p => p.PageId == pageId).OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
 
@@ -199,10 +219,11 @@ public sealed class P2PCoordinator : IAsyncDisposable
                 throw new UnauthorizedAccessException(decision?.Reason ?? "Access denied by host.");
             }
 
+            var resolvedSectionId = !string.IsNullOrWhiteSpace(decision.SectionPageId) ? decision.SectionPageId : sectionPageId;
             var session = new ActivePeerSession(
                 conn.ConnectionId,
                 conn.RemotePeer,
-                sectionPageId,
+                resolvedSectionId,
                 decision.AccessLevel,
                 IsIncoming: false,
                 DateTimeOffset.UtcNow);
@@ -212,7 +233,7 @@ public sealed class P2PCoordinator : IAsyncDisposable
                 Info = session,
                 Connection = conn,
                 AccessLevel = decision.AccessLevel,
-                SectionPageId = sectionPageId
+                SectionPageId = resolvedSectionId
             };
 
             sessionReady.TrySetResult();
@@ -226,6 +247,91 @@ public sealed class P2PCoordinator : IAsyncDisposable
             sessionReady.TrySetResult();
             _pendingOutgoingSessions.TryRemove(conn.ConnectionId, out _);
         }
+    }
+
+    /// <summary>
+    /// 1-click human P2P share: ensures local host is running, shares <paramref name="sectionPageId"/>,
+    /// verifies the target peer over TLS+Ed25519, pre-approves its fingerprint, and pushes a <c>ShareInvite</c>.
+    /// </summary>
+    public async Task<PeerIdentity> SendShareInviteToPeerAsync(
+        string targetHost,
+        int targetPort,
+        string sectionPageId,
+        string sectionTitle,
+        ShareAccessLevel accessLevel,
+        string? localHostIpOverride = null,
+        CancellationToken ct = default)
+    {
+        var localId = GetLocalIdentity()
+            ?? throw new InvalidOperationException("Anonymous P2P is prohibited. Sign in first.");
+
+        if (_host is null)
+        {
+            try { StartHost(47820, enableDiscovery: true); }
+            catch { StartHost(0, enableDiscovery: true); }
+        }
+
+        if (!_sharedSections.TryGetValue(sectionPageId, out var policy))
+        {
+            policy = new SharePolicy
+            {
+                SectionPageId = sectionPageId,
+                SectionTitle = sectionTitle,
+                DefaultAccess = accessLevel,
+                AdmissionMode = ShareAdmissionMode.ManualApproval
+            };
+        }
+        else
+        {
+            policy.SectionTitle = sectionTitle;
+            policy.DefaultAccess = accessLevel;
+        }
+        ShareSection(policy);
+
+        await using var conn = await P2PPeerClient.ConnectAsync(targetHost, targetPort, localId, _author.Sign!, ct).ConfigureAwait(false);
+        policy.ApprovedPeers[conn.RemotePeer.KeyFingerprint] = accessLevel;
+
+        var advertiseIp = !string.IsNullOrWhiteSpace(localHostIpOverride) && localHostIpOverride != "127.0.0.1"
+            ? localHostIpOverride
+            : P2PNetworkInterfaceHelper.GetPrimaryLanIp();
+
+        var payload = new ShareInvitePayload(
+            Guid.NewGuid().ToString("N"),
+            sectionPageId,
+            sectionTitle,
+            advertiseIp,
+            BoundPort,
+            localId.DisplayName,
+            DeviceName,
+            accessLevel);
+
+        try
+        {
+            await conn.RequestAsync(P2PMessage.Create(P2PMessageType.ShareInvite, payload), TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Target peer might be an older build without ShareInviteAck; pre-approval still stands
+        }
+
+        return conn.RemotePeer;
+    }
+
+    public async Task<ActivePeerSession> AcceptShareInviteAsync(string inviteId, CancellationToken ct = default)
+    {
+        if (!_incomingInvites.TryRemove(inviteId, out var invite))
+            throw new InvalidOperationException("Invitation expired or not found.");
+        StateChanged?.Invoke();
+        var hostIp = !string.IsNullOrWhiteSpace(invite.HostIp) && invite.HostIp != "0.0.0.0"
+            ? invite.HostIp
+            : invite.FromPeer.Host;
+        return await ConnectToPeerAsync(hostIp, invite.HostPort, invite.SectionPageId, ct).ConfigureAwait(false);
+    }
+
+    public void DeclineShareInvite(string inviteId)
+    {
+        if (_incomingInvites.TryRemove(inviteId, out _))
+            StateChanged?.Invoke();
     }
 
     public async Task ResolvePendingRequestAsync(string requestId, bool grant, ShareAccessLevel accessLevel = ShareAccessLevel.ReadOnly)
@@ -327,6 +433,45 @@ public sealed class P2PCoordinator : IAsyncDisposable
                     await HandleAccessRequestAsync(conn, req, msg.CorrelationId).ConfigureAwait(false);
                     break;
                 }
+                case P2PMessageType.AccessDecision:
+                {
+                    var dec = msg.Deserialize<AccessDecisionPayload>();
+                    if (dec is null) return;
+                    if (_sessions.TryGetValue(conn.ConnectionId, out var sess))
+                    {
+                        sess.AccessLevel = dec.AccessLevel;
+                        if (_remoteSections.TryGetValue(dec.SectionPageId, out var curTree))
+                            _remoteSections[dec.SectionPageId] = curTree with { AccessLevel = dec.AccessLevel };
+                        StateChanged?.Invoke();
+                    }
+                    break;
+                }
+                case P2PMessageType.ShareInvite:
+                {
+                    var inv = msg.Deserialize<ShareInvitePayload>();
+                    if (inv is null) return;
+                    var resolvedIp = !string.IsNullOrWhiteSpace(inv.HostIp) && inv.HostIp != "0.0.0.0"
+                        ? inv.HostIp
+                        : conn.RemotePeer.Host;
+                    var incoming = new IncomingShareInvite(
+                        inv.InviteId,
+                        conn.RemotePeer,
+                        inv.SectionPageId,
+                        inv.SectionTitle,
+                        resolvedIp,
+                        inv.HostPort,
+                        inv.HostDeviceName,
+                        inv.AccessLevel,
+                        DateTimeOffset.UtcNow);
+                    _incomingInvites[inv.InviteId] = incoming;
+                    await conn.SendAsync(P2PMessage.Create(
+                        P2PMessageType.ShareInviteAck,
+                        new ShareInviteAckPayload(inv.InviteId, true),
+                        msg.CorrelationId)).ConfigureAwait(false);
+                    ShareInviteReceived?.Invoke(incoming);
+                    StateChanged?.Invoke();
+                    break;
+                }
                 case P2PMessageType.CrdtOperations:
                 {
                     if (_pendingOutgoingSessions.TryGetValue(conn.ConnectionId, out var pendingReady))
@@ -387,6 +532,8 @@ public sealed class P2PCoordinator : IAsyncDisposable
                 }
                 case P2PMessageType.SectionTreeSync:
                 {
+                    if (_pendingOutgoingSessions.TryGetValue(conn.ConnectionId, out var pendingReady))
+                        await pendingReady.Task.ConfigureAwait(false);
                     var tree = msg.Deserialize<SectionTreeSyncPayload>();
                     if (tree is null) return;
                     _remoteSections[tree.SectionPageId] = tree;
@@ -444,11 +591,15 @@ public sealed class P2PCoordinator : IAsyncDisposable
 
     private async Task HandleAccessRequestAsync(P2PConnection conn, AccessRequestPayload req, string? correlationId)
     {
-        if (!_sharedSections.TryGetValue(req.SectionPageId, out var policy))
+        var targetSectionId = req.SectionPageId;
+        if (string.IsNullOrWhiteSpace(targetSectionId))
+            targetSectionId = _lastSharedSectionId ?? _sharedSections.Keys.FirstOrDefault() ?? "";
+
+        if (string.IsNullOrWhiteSpace(targetSectionId) || !_sharedSections.TryGetValue(targetSectionId, out var policy))
         {
             await conn.SendAsync(P2PMessage.Create(
                 P2PMessageType.AccessDecision,
-                new AccessDecisionPayload(req.SectionPageId, false, ShareAccessLevel.ReadOnly, "Section is not shared"),
+                new AccessDecisionPayload(targetSectionId, false, ShareAccessLevel.ReadOnly, "Section is not shared"),
                 correlationId)).ConfigureAwait(false);
             return;
         }
@@ -456,14 +607,14 @@ public sealed class P2PCoordinator : IAsyncDisposable
         // 1. Check explicitly approved list
         if (policy.ApprovedPeers.TryGetValue(conn.RemotePeer.KeyFingerprint, out var explicitAccess))
         {
-            await AdmitIncomingPeerAsync(conn, req.SectionPageId, explicitAccess, correlationId).ConfigureAwait(false);
+            await AdmitIncomingPeerAsync(conn, targetSectionId, explicitAccess, correlationId).ConfigureAwait(false);
             return;
         }
 
         // 2. Check AD Domain / Security Group auto-admission
         if (policy.AdmissionMode == ShareAdmissionMode.AdDomainOrGroup && MatchesAdPolicy(conn.RemotePeer, policy))
         {
-            await AdmitIncomingPeerAsync(conn, req.SectionPageId, policy.DefaultAccess, correlationId).ConfigureAwait(false);
+            await AdmitIncomingPeerAsync(conn, targetSectionId, policy.DefaultAccess, correlationId).ConfigureAwait(false);
             return;
         }
 
@@ -471,7 +622,7 @@ public sealed class P2PCoordinator : IAsyncDisposable
         var pending = new PendingAccessRequest(
             Guid.NewGuid().ToString("N"),
             conn.RemotePeer,
-            req.SectionPageId,
+            targetSectionId,
             policy.SectionTitle,
             DateTimeOffset.UtcNow);
 

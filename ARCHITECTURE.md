@@ -24,7 +24,7 @@ Skalda.sln
 │  ├─ Skalda.Core/            net10.0 — NO Windows/WinUI references (enforced by ArchitectureTests)
 │  │  ├─ Storage/            SQLite connection, migrations, repositories, FTS5 indexer
 │  │  ├─ Model/              Block, Page, RichText (spans + marks), Database schema types
-│  │  ├─ Editing/            Operations (insert/delete/update/move), Undo/Redo stack, block transforms
+│  │  ├─ Editing/            Operations (insert/delete/update/move), Undo/Redo stack, block transforms, lossless ClipboardPasteParser (CF_HTML + PlainText)
 │  │  ├─ Databases/          Property types, values, filters (AND/OR trees), sorts, grouping, rollups
 │  │  ├─ Formulas/           Lexer → Pratt parser → AST → evaluator (Notion 2.0-compatible syntax)
 │  │  ├─ Assets/             Content-addressed file store (SHA-256) under <vault>/assets

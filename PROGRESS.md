@@ -36,6 +36,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 28. Monolithic `SidebarRoot` & 3-layer Z-order, unified `ShellCornerRadius = 10 DIP`, OKLCH tonal plates, custom `TabViewItem` spine (`ΔX=0`, zero corner triangles), responsive DB view bar, `PaperLayer` clip crash fix & P2P CRDT race fixes (`v0.2.2-alpha.1`) | ✅ Done (2026-12-08) |
 | 29. Index Card Stack tab/`ContentSheet` physics (`+16 DIP` GPU `SpriteVisual` tail behind opaque `PageHost`, strict `ZIndex` layering, zero corner-pocket gap, strict `ΔX = 0 px`, 6x visual verification) (`v0.2.3-alpha.1`) | ✅ Done (2026-12-08) |
 | 30. Permanent `LeftActivityRail` (`48 DIP`) + `WorkspaceTreePane`, 2-tier floating card stack (`0` white corner pixels under covers), readable tonal plates + `1 DIP` rim, off-by-default `1×1 px` micro-grain, `SkaldaMotion` GPU animations & `SettingsCard` Settings overhaul (`v0.3.0-alpha.1` Part 1/2) | ✅ Done (2026-12-17) |
+| 31. Editor `+` fix & full UI button audit (`EveryButtonActionAuditTests`), lossless Notion `CF_HTML`+`PlainText` paste (`ClipboardPasteParser`), Android-parity 2-click P2P UX (`ShareInvite`, `dev`/`titles` mDNS, VPN hint, port `47820`), 12-language i18n & release **`v0.3.0-alpha.1`** (Part 2/2) | ✅ Done (2026-12-17) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -76,6 +77,19 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 31 — Editor `+` Fix, Full Button Audit, Lossless Notion Paste, Android-Parity 2-Click P2P UX & `v0.3.0-alpha.1` Release (Part 2/2) ✅ (2026-12-17)
+
+1. **Editor `+` Button Fix & Total UI Button Audit (`BlockView.xaml`, `BlockView.xaml.cs`, `PageEditorView.xaml.cs`, `PageEditorViewModel.cs`, `Helpers/Motion.cs`, `EveryButtonActionAuditTests.cs`):**
+   - Fixed `Motion.HoverReveal` unconditionally enabling `IsHitTestVisible` on decorative `HoverPlate` (added `isInteractive: false`), eliminated composition-only `Translation` hit-test offset on interactive `Gutter` and `PageActionsGrid`, preserved `Gutter` visibility while `PlusButton.IsPressed` / `Handle.IsPressed`, guarded `IsReadOnly`, and ordered `Focus(id, 1)` + `Slash` open/fill + `PickerPopup` anchoring on the newly inserted block (`Motion.ContentSwitch`).
+   - Audited every `Button`, `ToggleButton`, `AppBarButton`, `MenuFlyoutItem`, `SplitButton`, and `HyperlinkButton` across all views and added `EveryButtonActionAuditTests` (live state-transition checks + static XAML button wiring audit).
+2. **Lossless Notion Clipboard Paste (`ClipboardPasteParser.cs`, `PageEditorViewModel.cs`, `BlockView.xaml.cs`, `NotionClipboardPasteTests.cs`, `NotionPasteEditorTests.cs`):**
+   - Implemented `ClipboardPasteParser` reading both `StandardDataFormats.Html` (`CF_HTML` with UTF-8 byte-offset fragment slicing & marker handling) and `StandardDataFormats.Text` (`CF_UNICODETEXT`), converting Notion headings, paragraphs, `<br>`, nested lists, checkboxes, quotes, code blocks, nested `<div>`s, and inline marks/links, with automatic cross-verified plain-text fallback and atomic single-transaction Undo/Redo.
+3. **Android-Parity 2-Click P2P UX & Protocol (`P2PProtocol.cs`, `P2PModels.cs`, `P2PNetwork.cs`, `MdnsPeerDiscovery.cs`, `P2PCoordinator.cs`, `P2PViewModel.cs`, `ShareDialog.cs`, `RailP2PFlyout.cs`, `CrossPlatformP2PParityTests.cs`):**
+   - Added `ShareInvite (60)` / `ShareInviteAck (61)` wire messages, `dev=` and `titles=` mDNS TXT records + immediate PTR query replies, automatic empty-`SectionPageId` resolution on host, unified port `47820`, live `NetworkChange` re-announcement, and VPN interface filtering + human VPN LAN hint.
+   - Rebuilt `ShareDialog` and `RailP2PFlyout` around Auto-Ready host + mDNS, Step 1 (page + Page/Branch + Edit-together/View-only pills), Step 2 (1-click nearby device invite + 1-click join for nearby shared pages), QR code + Windows Nearby Share row, and collapsed-by-default IP accordion.
+   - Added 18 new P2P localization keys across all 12 languages via `tools/strings/part2-p2p-simple-ux.json`.
+4. **Verification:** Release build (`0` errors, `0` warnings), `Skalda.Core.Tests` **828/828**, `Skalda.ViewModels.Tests` **276/276**, `Skalda.Setup.Tests` **22/22**, 3x consecutive `P2PRealNetworkE2ETests` + `CrossPlatformP2PParityTests` (**7/7 × 3**), and live `Skalda.UI.Tests` UIA suites **18/18**; hygiene check verified `0` forbidden strings and no `.verify-shots/`.
 
 ## Stage 30 — Permanent `LeftActivityRail`, 2-Tier Floating Card Stack, Readable Tonal Plates, `1×1 px` Micro-Grain, `SkaldaMotion` & Settings Overhaul (Part 1/2) ✅ (2026-12-17)
 

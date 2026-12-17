@@ -613,9 +613,19 @@ public sealed partial class BlockView : UserControl
 
     private async void TextBox_Paste(object sender, TextControlPasteEventArgs e)
     {
-        if (Block is null || Editor is not { } ed) return;
+        if (Block is null || Editor is not { } ed || ed.IsReadOnly) return;
         e.Handled = true;
+        // Sync any buffered keystrokes from RichEditBox into Block.Content before reading selection & pasting
+        var live = RichTextBridge.Read(TextEditor, out _map);
         var (start, end) = RichTextBridge.Selection(TextEditor, _map);
+        if (!live.Equals(Block.Content))
+        {
+            _lastSent = live;
+            ed.TextChanged(Block, live, start);
+            start = Math.Min(start, Block.Content.Length());
+            end = Math.Min(end, Block.Content.Length());
+        }
+
         var content = DataTransferManagerContent();
         if (content.Contains(StandardDataFormats.StorageItems))
         {
@@ -629,14 +639,27 @@ public sealed partial class BlockView : UserControl
             if (path is not null) ed.DropFiles(Block, [path]);
             return;
         }
-        if (!content.Contains(StandardDataFormats.Text)) return;
-        var text = await content.GetTextAsync();
+
+        string? html = null;
+        string? plainText = null;
+        if (content.Contains(StandardDataFormats.Html))
+        {
+            try { html = await content.GetHtmlFormatAsync(); }
+            catch (Exception) { html = null; }
+        }
+        if (content.Contains(StandardDataFormats.Text))
+        {
+            try { plainText = await content.GetTextAsync(); }
+            catch (Exception) { plainText = null; }
+        }
+        if (string.IsNullOrEmpty(html) && string.IsNullOrEmpty(plainText)) return;
+
         if (end > start)
         {
             var cut = Block.Content.Delete(start, end);
             ed.TextChanged(Block, cut, start);
         }
-        ed.Paste(ed.Find(Block.Id) ?? Block, start, text);
+        ed.Paste(ed.Find(Block.Id) ?? Block, start, plainText, html);
     }
 
     private static DataPackageView DataTransferManagerContent() => Clipboard.GetContent();
@@ -1041,7 +1064,12 @@ public sealed partial class BlockView : UserControl
     }
 
     private bool ShouldKeepGutter() =>
-        _pointerInRow || _gutterMenuOpen || _gutterFocus || (_slashMenuTriggered && Editor?.Slash.IsOpen == true);
+        _pointerInRow
+        || _gutterMenuOpen
+        || _gutterFocus
+        || PlusButton.IsPressed
+        || Handle.IsPressed
+        || (_slashMenuTriggered && Editor?.Slash.IsOpen == true);
 
     private void UpdateRowHoverVisuals()
     {
@@ -1065,7 +1093,8 @@ public sealed partial class BlockView : UserControl
     {
         if (_gutterShown == show) return;
         _gutterShown = show;
-        Helpers.Motion.HoverReveal(Gutter, show, new System.Numerics.Vector2(-4f, 0f));
+        // Interactive controls must never shift via composition-only Translation so XAML hit-test bounds stay 1:1 with pixels.
+        Helpers.Motion.HoverReveal(Gutter, show, System.Numerics.Vector2.Zero);
     }
 
     /// <summary>For the UI tests: whether the + / drag handles are shown.</summary>
@@ -1080,12 +1109,12 @@ public sealed partial class BlockView : UserControl
         target.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => HandleRowExited(e)), handledEventsToo: true);
     }
 
-    /// <summary>Smooth zero-timer row background highlight.</summary>
+    /// <summary>Smooth zero-timer row background highlight (decorative only, never hit-testable).</summary>
     private void SetHover(bool on)
     {
         if (_hovered == on) return;
         _hovered = on;
-        Helpers.Motion.HoverReveal(HoverPlate, on, System.Numerics.Vector2.Zero, enterMs: 130, exitMs: 110);
+        Helpers.Motion.HoverReveal(HoverPlate, on, System.Numerics.Vector2.Zero, enterMs: 130, exitMs: 110, isInteractive: false);
     }
 
     /// <summary>For the UI tests: whether this block's row is lit.</summary>
@@ -1093,11 +1122,11 @@ public sealed partial class BlockView : UserControl
 
     private void Plus_Click(object sender, RoutedEventArgs e)
     {
-        if (Block is null) return;
+        if (Block is null || Editor is null || Editor.IsReadOnly) return;
         _slashMenuTriggered = true;
         _host?.SetHoveredRow(this);
         UpdateRowHoverVisuals();
-        Editor?.InsertBelowWithMenu(Block);
+        Editor.InsertBelowWithMenu(Block);
     }
 
     private void Handle_Click(object sender, RoutedEventArgs e)

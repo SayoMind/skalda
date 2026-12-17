@@ -100,6 +100,8 @@ public sealed partial class PageEditorView : UserControl
             Helpers.Motion.ContentSwitch(view);
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ApplyFocus(f));
         }
+        if (Editor is { Slash.IsOpen: true } && Editor.Slash.Block?.Id == view.Block.Id)
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => UpdatePickerPosition(view));
     }
 
     internal void Unregister(BlockView view)
@@ -207,10 +209,13 @@ public sealed partial class PageEditorView : UserControl
                 {
                     PickerList.ItemsSource = picker.Items;
                     PickerList.SelectedIndex = picker.SelectedIndex;
-                    if (_active is not null) UpdatePickerPosition(_active);
+                    var anchorView = picker.Block is { } pb ? (FindBlock(pb.Id) ?? _active) : _active;
+                    if (anchorView is not null) UpdatePickerPosition(anchorView);
                     var wasOpen = PickerPopup.IsOpen;
                     PickerPopup.IsOpen = true;
                     if (!wasOpen && PickerPopup.Child is FrameworkElement menu) Helpers.Motion.Pop(menu);
+                    if (anchorView is not null)
+                        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => UpdatePickerPosition(anchorView));
                 }
                 else if (!Editor.Slash.IsOpen && !Editor.Mention.IsOpen)
                 {

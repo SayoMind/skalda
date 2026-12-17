@@ -216,7 +216,7 @@ public sealed partial class PageView : UserControl
         }
         if (_actionsShown == show) return;
         _actionsShown = show;
-        Helpers.Motion.HoverReveal(PageActionsGrid, show, new System.Numerics.Vector2(0f, 5f));
+        Helpers.Motion.HoverReveal(PageActionsGrid, show, System.Numerics.Vector2.Zero);
     }
 
     private bool IsPointOverElement(FrameworkElement element, Windows.Foundation.Point pointInPageRoot)

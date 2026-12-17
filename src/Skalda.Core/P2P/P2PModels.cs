@@ -62,7 +62,20 @@ public sealed record DiscoveredPeer(
     int Port,
     string KeyFingerprint,
     IReadOnlyList<string> SharedSectionIds,
-    DateTimeOffset LastSeenUtc);
+    DateTimeOffset LastSeenUtc,
+    string DeviceName = "",
+    IReadOnlyList<string>? SharedSectionTitles = null);
+
+public sealed record IncomingShareInvite(
+    string InviteId,
+    PeerIdentity FromPeer,
+    string SectionPageId,
+    string SectionTitle,
+    string HostIp,
+    int HostPort,
+    string HostDeviceName,
+    ShareAccessLevel AccessLevel,
+    DateTimeOffset ReceivedAtUtc);
 
 public sealed record ActivePeerSession(
     string SessionId,

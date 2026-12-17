@@ -25,6 +25,8 @@ public enum P2PMessageType
     ChunkDataRequest = 42,
     ChunkDataResponse = 43,
     KickRevoke = 50,
+    ShareInvite = 60,
+    ShareInviteAck = 61,
     Error = 99
 }
 
@@ -110,6 +112,20 @@ public sealed record ChunkDataResponsePayload(
 
 public sealed record KickRevokePayload(
     string Reason);
+
+public sealed record ShareInvitePayload(
+    string InviteId,
+    string SectionPageId,
+    string SectionTitle,
+    string HostIp,
+    int HostPort,
+    string HostDisplayName,
+    string HostDeviceName = "",
+    ShareAccessLevel AccessLevel = ShareAccessLevel.Edit);
+
+public sealed record ShareInviteAckPayload(
+    string InviteId,
+    bool Received = true);
 
 public sealed record P2PErrorPayload(
     string Code,
