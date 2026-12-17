@@ -180,6 +180,7 @@ public static class Bind
     private static Windows.UI.Color ToColor(Skalda.Core.Theming.Rgb c) => Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
 
     public static Thickness IconMargin(bool hasCover) => hasCover ? new Thickness(-4, -78, 0, 4) : new Thickness(-4, 0, 0, 4);
+    public static Thickness IconMarginForPage(bool hasCover, bool isRemote) => (hasCover && !isRemote) ? new Thickness(-4, -78, 0, 4) : new Thickness(-4, 0, 0, 4);
 
     /// <summary>The cover background for gradients, colors and patterns; an image cover is drawn by an Image (it can be repositioned).</summary>
     public static Brush CoverBackground(string? cover, string? imagePath) =>

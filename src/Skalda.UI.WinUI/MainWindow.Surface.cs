@@ -688,10 +688,10 @@ public sealed partial class MainWindow
 
     private void HookTabCloseButtonReveal(TabViewItem item)
     {
-        item.PointerEntered += (_, _) => { _hoveredTabs.Add(item); UpdateTabCloseButtonReveal(item); };
-        item.PointerExited += (_, _) => { _hoveredTabs.Remove(item); UpdateTabCloseButtonReveal(item); };
-        item.PointerCanceled += (_, _) => { _hoveredTabs.Remove(item); UpdateTabCloseButtonReveal(item); };
-        item.Unloaded += (_, _) => _hoveredTabs.Remove(item);
+        item.PointerEntered += (_, _) => { _hoveredTabs.Add(item); UpdateTabCloseButtonReveal(item); UpdateInactiveTabsDepthOcclusion(); };
+        item.PointerExited += (_, _) => { _hoveredTabs.Remove(item); UpdateTabCloseButtonReveal(item); UpdateInactiveTabsDepthOcclusion(); };
+        item.PointerCanceled += (_, _) => { _hoveredTabs.Remove(item); UpdateTabCloseButtonReveal(item); UpdateInactiveTabsDepthOcclusion(); };
+        item.Unloaded += (_, _) => { if (_hoveredTabs.Remove(item)) UpdateInactiveTabsDepthOcclusion(); };
         UpdateTabCloseButtonReveal(item);
     }
 
@@ -750,12 +750,22 @@ public sealed partial class MainWindow
             if (Descendants(layer).OfType<Border>().FirstOrDefault(b => b.Name == "InactiveLeftEdgeShadow") is { } leftEdge)
             {
                 var isRightNeighborOfActive = selectedIdx >= 0 && idx == selectedIdx + 1;
-                leftEdge.Visibility = isRightNeighborOfActive ? Visibility.Visible : Visibility.Collapsed;
+                var isInactiveOverlap = !isRightNeighborOfActive && idx > 0 && !_hoveredTabs.Contains(item);
+                leftEdge.Visibility = (isRightNeighborOfActive || isInactiveOverlap) ? Visibility.Visible : Visibility.Collapsed;
                 if (isRightNeighborOfActive)
                 {
                     var lg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
                     lg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(sideAlpha, 0, 0, 0) });
                     lg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(0, 0, 0, 0) });
+                    leftEdge.Background = lg;
+                }
+                else if (isInactiveOverlap)
+                {
+                    var overlapAlpha = dark ? (byte)0x26 : (byte)0x14;
+                    var lg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
+                    lg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(overlapAlpha, 0, 0, 0) });
+                    lg.GradientStops.Add(new GradientStop { Offset = 0.4, Color = Color.FromArgb((byte)(overlapAlpha / 3), 0, 0, 0) });
+                    lg.GradientStops.Add(new GradientStop { Offset = 0.85, Color = Color.FromArgb(0, 0, 0, 0) });
                     leftEdge.Background = lg;
                 }
             }

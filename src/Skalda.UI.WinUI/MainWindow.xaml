@@ -226,7 +226,6 @@
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPointerOver}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPointerOver}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPointerOver}" />
-                                                                <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonBackground}" />
                                                                 <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonForeground}" />
                                                             </VisualState.Setters>
                                                         </VisualState>
@@ -235,7 +234,6 @@
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPressed}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPressed}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPressed}" />
-                                                                <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonBackground}" />
                                                                 <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonForeground}" />
                                                             </VisualState.Setters>
                                                         </VisualState>
@@ -254,7 +252,6 @@
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
-                                                                <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonBackground}" />
                                                                 <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonForeground}" />
                                                                 <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
                                                             </VisualState.Setters>
@@ -264,7 +261,6 @@
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
-                                                                <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonBackground}" />
                                                                 <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonForeground}" />
                                                                 <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
                                                             </VisualState.Setters>
@@ -494,8 +490,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{x:Bind DisplayIcon, Mode=OneWay}" FontSize="14" FontFamily="{StaticResource SkaldaEmojiFont}" VerticalAlignment="Center" />
-                                        <PathIcon Grid.Column="1" h:Icons.Name="network" Width="12" Height="12" Margin="4,0,0,0" VerticalAlignment="Center"
-                                                  Visibility="{x:Bind h:Bind.Visible(IsRemote), Mode=OneWay}" />
+                                        <Viewbox Grid.Column="1" Width="12" Height="12" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="{x:Bind h:Bind.Visible(IsRemote), Mode=OneWay}"><PathIcon h:Icons.Name="network" Width="16" Height="16" /></Viewbox>
                                         <TextBlock x:Name="TabTitleText" Grid.Column="2" Margin="6,0,0,0" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
                                     </Grid>
                                 </TabViewItem.Header>

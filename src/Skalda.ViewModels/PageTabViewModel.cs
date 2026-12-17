@@ -277,7 +277,7 @@ public sealed partial class PageTabViewModel : ObservableObject
 
     public string DisplayTitle => Title.Length == 0 ? L.T("common.untitled") : Title;
     public bool HasIcon => Icon is { Length: > 0 };
-    public bool HasCover => Cover is { Length: > 0 };
+    public bool HasCover => Cover is { Length: > 0 } && (!Cover.StartsWith("asset:", StringComparison.Ordinal) || (CoverImagePath is { Length: > 0 } p && System.IO.File.Exists(p)));
     public string DisplayIcon => HasIcon && !Icon!.StartsWith("asset:", StringComparison.Ordinal) ? Icon! : IsDatabase ? "🗃️" : "📄";
 
     public MainViewModel Main => _main;
@@ -460,7 +460,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     [ObservableProperty] public partial double CoverOffset { get; set; } = 0.5;
 
     public bool HasImageCover => CoverImagePath is not null;
-    partial void OnCoverImagePathChanged(string? value) => OnPropertyChanged(nameof(HasImageCover));
+    partial void OnCoverImagePathChanged(string? value) { OnPropertyChanged(nameof(HasImageCover)); OnPropertyChanged(nameof(HasCover)); }
 
     /// <summary>Moves an image cover; the drag previews, the release (<paramref name="commit"/>) saves one undo step.</summary>
     public void SetCoverOffset(double offset, bool commit)

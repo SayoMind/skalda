@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Builds, packages and publishes a Skalda milestone (pre-release) on GitHub.
 
@@ -55,7 +55,11 @@ function Invoke-Native {
     param([string]$Exe, [string[]]$Arguments)
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'   # git/gh print progress on stderr
-    try { & $Exe @Arguments } finally { $ErrorActionPreference = $prev }
+    try {
+        & $Exe @Arguments 2>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { Write-Host $_.ToString() } else { $_ }
+        }
+    } finally { $ErrorActionPreference = $prev }
     if ($LASTEXITCODE -ne 0) { throw "'$Exe $($Arguments -join ' ')' failed with exit code $LASTEXITCODE" }
 }
 

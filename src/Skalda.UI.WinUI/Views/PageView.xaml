@@ -189,7 +189,7 @@
                 <Button x:Name="IconButton" AutomationProperties.AutomationId="PageIconButton" h:Loc.AutomationName="page.icon"
                         Visibility="{x:Bind h:Bind.Visible(Tab.HasIcon), Mode=OneWay}"
                         IsEnabled="{x:Bind h:Bind.Not(Tab.IsReadOnlyEffective), Mode=OneWay}"
-                        Background="Transparent" BorderThickness="0" Padding="4" Margin="{x:Bind h:Bind.IconMargin(Tab.HasCover), Mode=OneWay}" Canvas.ZIndex="2">
+                        Background="Transparent" BorderThickness="0" Padding="4" Margin="{x:Bind h:Bind.IconMarginForPage(Tab.HasCover, Tab.IsRemote), Mode=OneWay}" Canvas.ZIndex="2">
                     <TextBlock Text="{x:Bind Tab.DisplayIcon, Mode=OneWay}" FontSize="64" FontFamily="{StaticResource SkaldaEmojiFont}" />
                     <Button.Flyout>
                         <Flyout x:Name="IconFlyout" Opening="IconFlyout_Opening">
