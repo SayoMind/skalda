@@ -90,15 +90,14 @@ public class ThemeContrastUiTests
         var lightPlateColor = s.SampleRect(new Rectangle(R(s, "PageActionsPlate").Left + (int)(2 * k), R(s, "PageActionsPlate").Bottom - (int)(4 * k), 4, 3));
         Assert.True(Luminance(lightPlateColor) > 0.55, $"Light theme cover plate is light scrim (lum={Luminance(lightPlateColor):0.00}, {lightPlateColor})");
 
-        // Verify sidebar top & bottom plates have no bright glow / top specular strip (sample flat top middle, clear of the 8 DIP corner arc)
-        foreach (var plateId in new[] { "SidebarTogglePlate", "SidebarFooterCard" })
+        // Verify LeftActivityRail has a clean matte top edge without specular glare (accounting for its subtle 1 DIP tonal rim)
         {
-            var pr = R(s, plateId);
+            var pr = R(s, "LeftActivityRail");
             var midX = pr.Left + pr.Width / 2 - (int)(3 * k);
-            var edge = s.SampleRect(new Rectangle(midX, pr.Top, 6, 1));
-            var body = s.SampleRect(new Rectangle(midX, pr.Top + (int)(2 * k), 6, 2));
-            var delta = Math.Max(Math.Abs(edge.R - body.R), Math.Max(Math.Abs(edge.G - body.G), Math.Abs(edge.B - body.B)));
-            Assert.True(delta <= 10, $"Light {plateId} top edge has no bright glow ({edge} vs {body})");
+            var bodyTop = s.SampleRect(new Rectangle(midX, pr.Top + (int)Math.Ceiling(2 * k), 6, 2));
+            var bodyMid = s.SampleRect(new Rectangle(midX, pr.Top + pr.Height / 2, 6, 4));
+            var delta = Math.Max(Math.Abs(bodyTop.R - bodyMid.R), Math.Max(Math.Abs(bodyTop.G - bodyMid.G), Math.Abs(bodyTop.B - bodyMid.B)));
+            Assert.True(delta <= 4, $"Light LeftActivityRail matte body has no top glow ({bodyTop} vs {bodyMid})");
         }
 
         // Now switch Light -> Dark: PageActionsPlate MUST switch to dark scrim without sticking in light!

@@ -7,7 +7,7 @@ namespace Skalda.UI.WinUI.Helpers;
 /// A <see cref="Grid"/> drawn as a card (background, 1 DIP stroke, rounded corners) that UI Automation can see: a plain panel has no
 /// automation peer, so tests could not find or measure it. Used for the plate behind the sidebar's four footer buttons.
 /// </summary>
-public sealed partial class CardGrid : Grid
+public partial class CardGrid : Grid
 {
     protected override AutomationPeer OnCreateAutomationPeer() => new CardGridAutomationPeer(this);
 

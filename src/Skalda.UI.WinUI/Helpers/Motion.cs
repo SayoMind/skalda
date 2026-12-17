@@ -305,6 +305,118 @@ public static class Motion
         catch (Exception) { }
     }
 
+    private static readonly Dictionary<UIElement, CompositionScopedBatch> HoverHideBatches = [];
+
+    /// <summary>
+    /// Unified zero-timer SkaldaMotion hover reveal/hide (cover action bar, block + / ⋮⋮ gutter, tab close ×):
+    /// smoothly animates Composition Opacity (0 ↔ 1) and micro-translation (<paramref name="hiddenOffsetDip"/> ↔ 0)
+    /// over 160 ms ease-out on enter / 120 ms on exit, and switches instantly when animations are disabled in Skalda or Windows UISettings.
+    /// </summary>
+    public static void HoverReveal(
+        UIElement element,
+        bool visible,
+        Vector2 hiddenOffsetDip,
+        double enterMs = Skalda.Core.Theming.MotionTokens.HoverRevealMs,
+        double exitMs = Skalda.Core.Theming.MotionTokens.FadeMs,
+        bool keepHitTestableWhenHidden = false)
+    {
+        element.IsHitTestVisible = visible || keepHitTestableWhenHidden;
+        var duration = AnimationConfigService.Duration(visible ? enterMs : exitMs);
+        if (duration == TimeSpan.Zero || element.XamlRoot is null)
+        {
+            HoverHideBatches.Remove(element);
+            try
+            {
+                var v = ElementCompositionPreview.GetElementVisual(element);
+                v.StopAnimation("Opacity");
+                v.StopAnimation("Translation");
+                v.Opacity = 1f;
+                ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+                v.Properties.InsertVector3("Translation", Vector3.Zero);
+            }
+            catch (Exception) { }
+            element.Opacity = visible ? 1.0 : 0.0;
+            return;
+        }
+
+        try
+        {
+            HoverHideBatches.Remove(element);
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var c = visual.Compositor;
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+
+            if (visible)
+            {
+                var startOpacity = element.Opacity < 0.99 ? 0f : visual.Opacity;
+                element.Opacity = 1.0;
+                var ease = Ease(c);
+
+                var fade = c.CreateScalarKeyFrameAnimation();
+                fade.InsertKeyFrame(0f, Math.Clamp(startOpacity, 0f, 1f));
+                fade.InsertKeyFrame(1f, 1f, ease);
+                fade.Duration = duration;
+                visual.StartAnimation("Opacity", fade);
+
+                if (hiddenOffsetDip.LengthSquared() >= 0.25f)
+                {
+                    var slide = c.CreateVector3KeyFrameAnimation();
+                    slide.InsertKeyFrame(0f, new Vector3(hiddenOffsetDip.X * (1f - Math.Clamp(startOpacity, 0f, 1f)), hiddenOffsetDip.Y * (1f - Math.Clamp(startOpacity, 0f, 1f)), 0f));
+                    slide.InsertKeyFrame(1f, Vector3.Zero, ease);
+                    slide.Duration = duration;
+                    visual.StartAnimation("Translation", slide);
+                }
+            }
+            else
+            {
+                if (element.Opacity < 0.01) return;
+                var easeOut = Ease(c);
+                var batch = c.CreateScopedBatch(CompositionBatchTypes.Animation);
+
+                var fade = c.CreateScalarKeyFrameAnimation();
+                fade.InsertKeyFrame(1f, 0f, easeOut);
+                fade.Duration = duration;
+                visual.StartAnimation("Opacity", fade);
+
+                if (hiddenOffsetDip.LengthSquared() >= 0.25f)
+                {
+                    var slide = c.CreateVector3KeyFrameAnimation();
+                    slide.InsertKeyFrame(1f, new Vector3(hiddenOffsetDip.X, hiddenOffsetDip.Y, 0f), easeOut);
+                    slide.Duration = duration;
+                    visual.StartAnimation("Translation", slide);
+                }
+
+                batch.End();
+                HoverHideBatches[element] = batch;
+                batch.Completed += (_, _) => element.DispatcherQueue?.TryEnqueue(() =>
+                {
+                    if (!HoverHideBatches.TryGetValue(element, out var cur) || !ReferenceEquals(cur, batch)) return;
+                    HoverHideBatches.Remove(element);
+                    element.Opacity = 0.0;
+                    try
+                    {
+                        visual.Opacity = 1f;
+                        visual.Properties.InsertVector3("Translation", Vector3.Zero);
+                    }
+                    catch (Exception) { }
+                });
+            }
+        }
+        catch (Exception)
+        {
+            element.Opacity = visible ? 1.0 : 0.0;
+        }
+    }
+
+    /// <summary>
+    /// Smooth GPU tab switch / newly inserted block entrance (165 ms ease-out Opacity 0 → 1 + 4 DIP micro-rise).
+    /// </summary>
+    public static void ContentSwitch(UIElement element)
+    {
+        if (!AnimationConfigService.IsEnabled || element.XamlRoot is null) return;
+        Present(element, Skalda.Core.Theming.MotionTokens.ContentSwitchTransition);
+    }
+
     /// <summary>
     /// Fades an element out, then runs <paramref name="done"/> and restores its opacity (a toggle closing, output being cleared).
     /// With animations off <paramref name="done"/> runs at once.

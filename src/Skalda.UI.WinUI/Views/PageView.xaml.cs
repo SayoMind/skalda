@@ -107,7 +107,8 @@ public sealed partial class PageView : UserControl
             ? Math.Max(0, (visibleCoverHeight - plateHeight) / 2.0) // exact center on visible cover: 34 DIP top & 34 DIP bottom
             : PageTopBar.Height + 8;
         var targetMargin = new Thickness(0, topOffset, rightMargin, 0);
-        if (PageActionsGrid.Margin != targetMargin) PageActionsGrid.Margin = targetMargin;
+        if (PageActionsScrollAnchor.Margin != targetMargin) PageActionsScrollAnchor.Margin = targetMargin;
+        if (PageActionsGrid.Margin != default) PageActionsGrid.Margin = new Thickness(0);
 
         // Keep Presence avatars + SMB badge strictly clear to the left of PageActionsPlate (under □) so they never overlap
         var topBarRightClearance = Math.Max(0, rightMargin + plateWidth + 8 - PageTopBar.Padding.Right);
@@ -133,8 +134,8 @@ public sealed partial class PageView : UserControl
 
     private void SyncActionsScrollTransform()
     {
-        if (PageActionsGrid.RenderTransform is not Microsoft.UI.Xaml.Media.TranslateTransform tt)
-            PageActionsGrid.RenderTransform = tt = new Microsoft.UI.Xaml.Media.TranslateTransform();
+        if (PageActionsScrollAnchor.RenderTransform is not Microsoft.UI.Xaml.Media.TranslateTransform tt)
+            PageActionsScrollAnchor.RenderTransform = tt = new Microsoft.UI.Xaml.Media.TranslateTransform();
         tt.Y = -Scroller.VerticalOffset;
     }
 
@@ -215,8 +216,7 @@ public sealed partial class PageView : UserControl
         }
         if (_actionsShown == show) return;
         _actionsShown = show;
-        PageActionsGrid.Opacity = show ? 1 : 0;
-        PageActionsGrid.IsHitTestVisible = show;
+        Helpers.Motion.HoverReveal(PageActionsGrid, show, new System.Numerics.Vector2(0f, 5f));
     }
 
     private bool IsPointOverElement(FrameworkElement element, Windows.Foundation.Point pointInPageRoot)
@@ -599,6 +599,10 @@ public sealed partial class PageView : UserControl
     /// </summary>
     private void UpdateCover()
     {
+        var hasCover = Tab is { HasCover: true };
+        // Keep opaque white/page backing strictly below the visible cover window so top corner arcs never bleed white AA pixels
+        PageBodySurfaceBacking.Margin = hasCover ? new Thickness(0, 264, 0, 0) : new Thickness(0);
+
         var kind = Helpers.CoverPaint.KindOf(Tab?.Cover, Tab?.CoverImagePath);
         if (kind == Helpers.CoverPaint.Kind.Picture)
         {
@@ -609,7 +613,7 @@ public sealed partial class PageView : UserControl
                 _coverSource = key;
             }
             CoverImage.Visibility = Visibility.Visible;
-            CoverArea.Background = null;
+            CoverArea.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(ComputeCoverBackingColor(Tab, ResolveEffectiveDark()));
         }
         else
         {
@@ -655,6 +659,37 @@ public sealed partial class PageView : UserControl
 
     private bool ResolveEffectiveDark() => Tab?.Main is { } m ? m.IsDarkTheme : Helpers.ThemeResolver.IsDark;
 
+    internal static Windows.UI.Color ComputeCoverBackingColor(PageTabViewModel? tab, bool dark)
+    {
+        if (tab is not { HasCover: true } || string.IsNullOrEmpty(tab.Cover))
+            return Helpers.PageSurface.ColorFor(tab?.Palette, dark);
+
+        var cov = tab.Cover;
+        if (cov.StartsWith("color:", StringComparison.Ordinal) && Skalda.Core.Theming.Rgb.TryParse(cov[6..], out var rgb))
+            return Windows.UI.Color.FromArgb(255, rgb.R, rgb.G, rgb.B);
+
+        if (cov.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cov[9..], out var gn))
+        {
+            var band = Skalda.Core.Theming.CoverGradients.SampleTabBand(gn, 1000, CoverHeight);
+            if (band.Count > 0)
+            {
+                var first = band.First();
+                return Windows.UI.Color.FromArgb(255, first.R, first.G, first.B);
+            }
+        }
+
+        var tone = cov.StartsWith("asset:", StringComparison.Ordinal)
+            ? Skalda.Core.Theming.CoverToneAnalyzer.Cached(cov[6..])
+            : Skalda.Core.Theming.CoverToneAnalyzer.ForValue(cov);
+        if (tone is { } t)
+        {
+            var v = (byte)Math.Clamp(Math.Round(Skalda.Core.Theming.ColorSpace.LinearToSrgb(Math.Clamp(t.Mean, 0.02, 0.85)) * 255.0), 18, 220);
+            return Windows.UI.Color.FromArgb(255, v, v, v);
+        }
+
+        return dark ? Windows.UI.Color.FromArgb(255, 32, 35, 42) : Windows.UI.Color.FromArgb(255, 52, 58, 70);
+    }
+
     /// <summary>
     /// Refreshes all page surface colors, page action buttons, breadcrumbs, title/editor foregrounds, and block colors on
     /// theme switches (Light ↔ Dark), page-color changes, or cover changes so nothing ever sticks in a prior theme.
@@ -671,27 +706,26 @@ public sealed partial class PageView : UserControl
             var c = Skalda.Core.Theming.HeaderPlates.ScrimColor(dark);
             var alpha = Skalda.Core.Theming.HeaderPlates.ScrimOpacity(dark);
             PageActionsPlate.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * alpha), c.R, c.G, c.B));
+            var (rimRgb, rimAlpha) = Skalda.Core.Theming.AdaptiveContrastEngine.ComputeTonalPlateBorder(c, dark);
+            PageActionsPlate.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(rimAlpha, rimRgb.R, rimRgb.G, rimRgb.B));
+            PageActionsPlate.BorderThickness = new Thickness(1);
             // Compute guaranteed WCAG AA ink against the semi-opaque scrim composited over black/white covers
             var overDark = Skalda.Core.Theming.Wcag.CompositeOver(c, alpha, new Skalda.Core.Theming.Rgb(0, 0, 0));
             var overLight = Skalda.Core.Theming.Wcag.CompositeOver(c, alpha, new Skalda.Core.Theming.Rgb(255, 255, 255));
             var scrimPalette = Skalda.Core.Theming.Wcag.ComputeAdaptivePalette([overDark, overLight]);
             foreach (var b in actionButtons) Helpers.Toolbar.SetCustomSurface(b, scrimPalette);
         }
-        else if (Tab?.Palette is { } pagePalette)
-        {
-            var plateBase = Helpers.ThemeResolver.ToRgb(Helpers.ThemeResolver.ColorValue("SkaldaPlateFill", dark));
-            var plateOpacity = dark ? 0.14 : 0.08;
-            var composite = Skalda.Core.Theming.Wcag.CompositeOver(plateBase, plateOpacity, pagePalette.Background);
-            PageActionsPlate.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * plateOpacity), plateBase.R, plateBase.G, plateBase.B));
-            var surfacePalette = Skalda.Core.Theming.Wcag.ComputeAdaptivePalette(composite);
-            foreach (var b in actionButtons) Helpers.Toolbar.SetCustomSurface(b, surfacePalette);
-        }
         else
         {
-            PageActionsPlate.Background = Helpers.ThemeResolver.Brush("SkaldaPlateFill", dark);
-            foreach (var b in actionButtons) Helpers.Toolbar.ClearCustomSurface(b, dark);
+            var pageRgb = Helpers.ThemeResolver.ToRgb(Helpers.PageSurface.ColorFor(Tab?.Palette, dark));
+            var disableTransparency = Tab?.Main.Appearance.DisableTransparency ?? false;
+            var (plateRgb, plateAlpha, platePalette) = Skalda.Core.Theming.AdaptiveContrastEngine.ComputeTonalShellPlate([pageRgb], dark, disableTransparency);
+            var (rimRgb, rimAlpha) = Skalda.Core.Theming.AdaptiveContrastEngine.ComputeTonalPlateBorder(plateRgb, dark);
+            PageActionsPlate.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(plateAlpha, plateRgb.R, plateRgb.G, plateRgb.B));
+            PageActionsPlate.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(rimAlpha, rimRgb.R, rimRgb.G, rimRgb.B));
+            PageActionsPlate.BorderThickness = new Thickness(1);
+            foreach (var b in actionButtons) Helpers.Toolbar.SetCustomSurface(b, platePalette);
         }
-        PageActionsPlate.BorderThickness = new Thickness(0);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PageActionsPlate, Tab?.HasCover == true ? "plate=cover" : "plate=quiet");
 
         ApplyPageContentContrast(dark);
@@ -1071,7 +1105,7 @@ public sealed partial class PageView : UserControl
 
     private void ApplyPaper()
     {
-        var on = Tab?.Main.Settings.PaperTexture ?? true;
+        var on = Tab?.Main.Settings.PaperTexture ?? false;
         var hasCover = Tab is { HasCover: true };
         TopBarPaper.IsOn = on && !hasCover;
         Paper.IsOn = on;

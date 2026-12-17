@@ -50,8 +50,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             new(SettingsCategoryId.Accounts, "cat.accounts", ""),
             new(SettingsCategoryId.Storage, "cat.storage", ""),
             new(SettingsCategoryId.Collaboration, "cat.p2p", ""),
-            new(SettingsCategoryId.Calendar, "cat.calendar", ""),
-            new(SettingsCategoryId.Ai, "cat.ai", ""),
             new(SettingsCategoryId.About, "cat.about", ""),
         ];
         _selected = Categories[0];
@@ -73,8 +71,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _selected, value))
+            {
+                if (IsOpen && _selected.Id == SettingsCategoryId.Collaboration)
+                    P2P.RefreshFirewallStatus();
                 foreach (var n in new[] { nameof(IsGeneral), nameof(IsAppearance), nameof(IsAccounts), nameof(IsStorage), nameof(StorageStatus), nameof(IsCollaboration), nameof(IsCalendar), nameof(IsAi), nameof(IsAbout), nameof(SelectedTitle) })
                     OnPropertyChanged(n);
+            }
         }
     }
 
@@ -88,13 +90,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsAbout => _selected.Id == SettingsCategoryId.About;
     public string SelectedTitle => _selected.Title;
 
-    /// <summary>The features behind these categories are not implemented yet; the page says so.</summary>
-    public bool ShowNotAvailable => _selected.Id is SettingsCategoryId.Calendar or SettingsCategoryId.Ai;
+    /// <summary>Zero placeholder sections remain in navigation; every visible category is 100% functional.</summary>
+    public bool ShowNotAvailable => false;
 
     [RelayCommand]
     public void Open(SettingsCategoryId? category = null)
     {
-        if (category is { } c) SelectedCategory = Categories.First(x => x.Id == c);
+        if (category is { } c && Categories.FirstOrDefault(x => x.Id == c) is { } found)
+            SelectedCategory = found;
+        P2P.RefreshFirewallStatus();
         RefreshLocalized();
         IsOpen = true;
     }
@@ -151,7 +155,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         RefreshLocalized();
     }
 
-    public string SampleDate => _loc.FormatDate(DateTime.Now, DateStyle.Long);
+    public string SampleDate
+    {
+        get
+        {
+            var now = DateTime.Now;
+            var timeFmt = Clock24 ? "HH:mm" : "h:mm tt";
+            return $"{_loc.FormatDate(now, DateStyle.Long)} · {now.ToString(timeFmt, _loc.Culture)}";
+        }
+    }
     public string SampleNumber => _loc.FormatNumber(1234567.89, "N2");
     public string SampleSize => _loc.FormatFileSize(3_145_728);
     public string SamplePlural => string.Join(" · ", new long[] { 1, 2, 5 }.Select(n => _loc.Plural("count.pages", n)));
@@ -162,6 +174,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         RebuildLanguages();
         foreach (var c in Categories) c.Refresh();
+        if (IsOpen) P2P.RefreshFirewallStatus();
+        else P2P.RelocalizeFirewallStatus();
         OnPropertyChanged(string.Empty); // every bound text and sample changes with the language
     }
 
@@ -309,6 +323,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenBackupFolder()
+    {
+        var path = BackupFolder;
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            Directory.CreateDirectory(path);
+            _main.Dialogs.OpenFolder(path);
+            StorageNotice = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StorageNotice = ex.Message;
+        }
+    }
+
+    [RelayCommand]
     private void BackupNow()
     {
         _main.BackupNow();
@@ -342,10 +373,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool Discoverable { get => _s.Collaboration.Discoverable; set => Set(Discoverable, value, v => _s.Collaboration.Discoverable = v); }
     public bool RequirePairing { get => _s.Collaboration.RequirePairing; set => Set(RequirePairing, value, v => _s.Collaboration.RequirePairing = v); }
 
-    // ------------------------------------------------------------------ calendars and notifications (stored only)
+    // ------------------------------------------------------------------ regional calendar formats (wired live to Database Calendar views)
 
-    public int WeekStartIndex { get => _s.Calendar.WeekStart; set => Set(WeekStartIndex, Math.Clamp(value, 0, 2), v => _s.Calendar.WeekStart = v); }
-    public bool Clock24 { get => _s.Calendar.Clock24; set => Set(Clock24, value, v => _s.Calendar.Clock24 = v); }
+    public int WeekStartIndex
+    {
+        get => _s.Calendar.WeekStart;
+        set => Set(WeekStartIndex, Math.Clamp(value, 0, 2), v => _s.Calendar.WeekStart = v, () => _main.RefreshOpenDatabasesCalendar());
+    }
+
+    public bool Clock24
+    {
+        get => _s.Calendar.Clock24;
+        set => Set(Clock24, value, v => _s.Calendar.Clock24 = v, () =>
+        {
+            OnPropertyChanged(nameof(SampleDate));
+            _main.RefreshOpenDatabasesCalendar();
+        });
+    }
     public bool Notifications { get => _s.Calendar.Notifications; set => Set(Notifications, value, v => _s.Calendar.Notifications = v); }
     public bool Sound { get => _s.Calendar.Sound; set => Set(Sound, value, v => _s.Calendar.Sound = v); }
     public double ReminderMinutes { get => _s.Calendar.ReminderMinutes; set => Set(ReminderMinutes, Clamp(value, 0, 1440), v => _s.Calendar.ReminderMinutes = (int)v); }

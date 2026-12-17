@@ -93,8 +93,8 @@ public sealed class AppearanceSettings
     [JsonPropertyName("gradient")] public ThemeSpec Gradient { get; set; } = new ThemeSpec { Name = "Aurora" }.Normalize();
     /// <summary>Themes the user saved.</summary>
     [JsonPropertyName("myThemes")] public List<ThemeSpec> MyThemes { get; set; } = [];
-    /// <summary>A subtle paper texture on the page (procedural, drawn above the page colour; never on the window chrome).</summary>
-    [JsonPropertyName("paperTexture")] public bool PaperTexture { get; set; } = true;
+    /// <summary>A subtle 1×1 px micro-grain texture on the page (off by default for clean profiles; 1.5–3% opacity when enabled).</summary>
+    [JsonPropertyName("paperTexture")] public bool PaperTexture { get; set; } = false;
     /// <summary>
     /// No transparency anywhere: no window material, opaque sidebar, tab strip, menus, flyouts and dialogs. The light/dark
     /// theme and the gradient palette still apply, as solid colours.
@@ -137,7 +137,7 @@ public sealed class CollaborationSettings
 {
     [JsonPropertyName("enabled")] public bool Enabled { get; set; }
     [JsonPropertyName("deviceName")] public string DeviceName { get; set; } = Environment.MachineName;
-    [JsonPropertyName("port")] public int Port { get; set; } = 47600;
+    [JsonPropertyName("port")] public int Port { get; set; } = 47820;
     [JsonPropertyName("discoverable")] public bool Discoverable { get; set; } = true;
     [JsonPropertyName("requirePairing")] public bool RequirePairing { get; set; } = true;
 }

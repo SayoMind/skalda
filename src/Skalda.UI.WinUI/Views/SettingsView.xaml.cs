@@ -9,7 +9,7 @@ namespace Skalda.UI.WinUI.Views;
 public sealed partial class SettingsView : UserControl
 {
     private const double NarrowBelow = 760;
-    public const double PanelWidth = 1000, PanelHeight = 720;
+    public const double PanelWidth = 1020, PanelHeight = 730;
     private bool _syncing;
     private Skalda.Core.Theming.AdaptiveControlPalette? _navPalette;
     private Skalda.Core.Theming.ThemePalette? _zenPalette;
@@ -259,6 +259,14 @@ public sealed partial class SettingsView : UserControl
                 case NumberBox nb:
                     nb.Foreground = primary;
                     break;
+                case SettingsCard sc:
+                    sc.Background = cardBg ?? Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
+                    sc.BorderBrush = borderBrush ?? Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
+                    sc.TitleElement.Foreground = primary;
+                    sc.DescriptionElement.Foreground = secondary;
+                    sc.IconElement.Foreground = primary;
+                    sc.SeparatorElement.Background = borderBrush ?? Helpers.ThemeResolver.Brush("DividerStrokeColorDefaultBrush", dark);
+                    break;
                 case Helpers.CardGrid cg:
                     cg.Background = cardBg ?? Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
                     cg.BorderBrush = borderBrush ?? Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
@@ -358,11 +366,11 @@ public sealed partial class SettingsView : UserControl
     {
         var narrow = e.NewSize.Width < NarrowBelow;
         NavPane.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
-        NavColumn.Width = narrow ? new GridLength(0) : new GridLength(260);
+        NavColumn.Width = narrow ? new GridLength(0) : new GridLength(252);
         NavCombo.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
         SectionTitle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         Panel.Margin = narrow ? new Thickness(0) : new Thickness(24);
-        Panel.CornerRadius = narrow ? new CornerRadius(0) : new CornerRadius(8);
+        Panel.CornerRadius = narrow ? new CornerRadius(0) : new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
         // A fixed size: switching categories or languages never resizes the dialog; only the right-hand page scrolls.
         Panel.Width = narrow ? e.NewSize.Width : Math.Max(320, Math.Min(PanelWidth, e.NewSize.Width - 48));
         Panel.Height = narrow ? e.NewSize.Height : Math.Max(320, Math.Min(PanelHeight, e.NewSize.Height - 48));

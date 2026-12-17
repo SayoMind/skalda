@@ -976,7 +976,8 @@ public sealed partial class DatabaseView : UserControl
         AutomationProperties.SetAutomationId(grid, "DatabaseCalendar");
         for (var i = 0; i < 7; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var names = Enumerable.Range(1, 7).Select(i => L.Service.Culture.DateTimeFormat.AbbreviatedDayNames[i % 7]).ToArray();
+        var firstDay = (int)Vm.FirstDayOfWeek;
+        var names = Enumerable.Range(0, 7).Select(i => L.Service.Culture.DateTimeFormat.AbbreviatedDayNames[(firstDay + i) % 7]).ToArray();
         for (var i = 0; i < 7; i++)
         {
             var h = DbUi.Text(names[i], 12, DbUi.Secondary);

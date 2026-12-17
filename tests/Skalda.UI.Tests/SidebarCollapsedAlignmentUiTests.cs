@@ -28,51 +28,45 @@ public class SidebarCollapsedAlignmentUiTests
     }
 
     private static readonly string[] Centred =
-        ["SidebarTogglePlate", "SidebarToggleButton", "SidebarSearchButton", "SidebarFooterCard", "ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"];
+        ["LeftActivityRail", "SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton"];
 
     private static bool Inside(Rectangle outer, Rectangle inner) =>
         inner.Left >= outer.Left && inner.Top >= outer.Top && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
 
     [Fact]
-    public void TheRail_CentresEveryIconOnOneAxis_AndTheSidebarButtonHasAPlate()
+    public void TheRail_CentresEveryIconOnOneAxis_InBothOpenAndCollapsedStates()
     {
         using var s = new AppSession();
         var k = Scale(s);
-        // open: the top plate holds both SidebarToggleButton and SidebarSearchButton side by side on the sidebar's left line
-        var plate = R(s, "SidebarTogglePlate");
-        var toggleBtn = R(s, "SidebarToggleButton");
-        var searchBtn = R(s, "SidebarSearchButton");
-        Assert.True(Inside(plate, toggleBtn), "the sidebar button is on its plate");
-        Assert.True(Inside(plate, searchBtn), "the search button shares the top plate when expanded");
-        Assert.True(Math.Abs(plate.Height / k - 44) <= 1.5 && Math.Abs(plate.Right - R(s, "SidebarFooterCard").Right) <= 1.5 * k,
-            $"stretched 44 DIP high top plate flush with footer right ({plate.Width / k:0.#} × {plate.Height / k:0.#})");
-        Assert.True(Math.Abs(plate.Left - R(s, "SidebarFooterCard").Left) <= 1.5 * k, "open: the top plate aligns with footer card left line");
-
-        s.ById("SidebarToggleButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => { var c = new[] { "TemplatesButton", "SettingsButton" }.Select(id => R(s, id)).ToArray(); return Math.Abs(c[0].Left - c[1].Left) <= 1; }, 5), "the rail's column");
-        Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Centred.Select(id => R(s, id)))), "the rail has settled");
-
-        // the rail's plates start at 8 DIP from window left (52 DIP rail): centre axis = 8 + 22 = 30 DIP
-        var axis = ClientLeft(s.Hwnd) + 30 * k;
+        var rail = R(s, "LeftActivityRail");
+        var axis = ClientLeft(s.Hwnd) + 32 * k; // 8 DIP outer gap + 24 DIP half of 48 DIP rail
         foreach (var id in Centred)
         {
-            var c = CentreX(R(s, id));
-            Assert.True(Math.Abs(c - axis) <= 1.5 + 0.5 * k, $"{id} is centred on the rail (centre {c:0.#}, axis {axis:0.#})");
+            var r = R(s, id);
+            Assert.True(Inside(rail, r), $"open: {id} ({r}) sits inside LeftActivityRail ({rail})");
+            var c = CentreX(r);
+            Assert.True(Math.Abs(c - axis) <= 1.5 + 0.5 * k, $"open: {id} is centred on axis (centre {c:0.#}, axis {axis:0.#})");
         }
-        // exact 8 DIP (ShellOuterGap) margins on both left edge and right gap to ContentSheet for BOTH rail plates
-        var sheetLeft = R(s, "ContentSheet").Left;
-        foreach (var plateId in new[] { "SidebarTogglePlate", "SidebarFooterCard" })
+
+        s.ById("SidebarToggleButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => (R(s, "ContentSheet").Left - ClientLeft(s.Hwnd)) / k <= 66.0, 5), "collapsed to rail");
+        Assert.True(AppSession.WaitUntilStable(() => R(s, "ContentSheet").ToString()), "the rail has settled");
+
+        foreach (var id in Centred)
         {
-            var pRect = R(s, plateId);
-            var left = pRect.Left - ClientLeft(s.Hwnd);
-            var right = sheetLeft - pRect.Right;
-            Assert.True(Math.Abs(left / k - 8) <= 1.5 && Math.Abs(right / k - 8) <= 1.5, $"{plateId}: left {left / k:0.#} DIP, right-to-sheet {right / k:0.#} DIP");
+            var r = R(s, id);
+            Assert.True(Inside(R(s, "LeftActivityRail"), r), $"closed: {id} sits inside LeftActivityRail");
+            var c = CentreX(r);
+            Assert.True(Math.Abs(c - axis) <= 1.5 + 0.5 * k, $"closed: {id} is centred on the rail (centre {c:0.#}, axis {axis:0.#})");
         }
-        Assert.True(Inside(R(s, "SidebarTogglePlate"), R(s, "SidebarToggleButton")), "the sidebar button keeps its plate on the rail");
-        Assert.True(Inside(R(s, "SidebarTogglePlate"), R(s, "SidebarSearchButton")), "the search button shares the vertical rail plate");
-        Assert.True(R(s, "SidebarSearchButton").Top >= R(s, "SidebarToggleButton").Bottom, "rail: search sits vertically beneath toggle");
-        // nothing of the tree shows in the rail
-        Assert.True(s.Find("PagesTree") is null || s.ById("PagesTree").BoundingRectangle.Width == 0 || s.ById("PagesTree").IsOffscreen, "the tree is hidden in the rail");
+        // exact 8 DIP (ShellOuterGap) margins on both left edge and right gap to ContentSheet for LeftActivityRail
+        var sheetLeft = R(s, "ContentSheet").Left;
+        var pRect = R(s, "LeftActivityRail");
+        var left = pRect.Left - ClientLeft(s.Hwnd);
+        var right = sheetLeft - pRect.Right;
+        Assert.True(Math.Abs(left / k - 8) <= 1.5 && Math.Abs(right / k - 8) <= 1.5, $"LeftActivityRail: left {left / k:0.#} DIP, right-to-sheet {right / k:0.#} DIP");
+        // nothing of the tree shows when collapsed
+        Assert.True(s.Find("PagesTree") is null || s.ById("PagesTree").BoundingRectangle.Width == 0 || s.ById("PagesTree").IsOffscreen, "the tree is hidden when collapsed");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
     }

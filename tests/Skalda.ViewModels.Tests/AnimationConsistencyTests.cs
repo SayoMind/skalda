@@ -43,10 +43,10 @@ public class AnimationConsistencyTests
         var entrance = MotionTokens.WindowEntrance;
         var overlay = MotionTokens.OverlayTransition;
         Assert.Equal(entrance.EnterMs, overlay.EnterMs); // the same tempo as the main window's start
-        Assert.InRange(overlay.EnterMs, 140, 170);
+        Assert.InRange(overlay.EnterMs, 160, 220);
         Assert.Equal(0.97, overlay.FromScale, 3);
         Assert.Equal(MotionTokens.FlyoutTransition.EnterMs, overlay.EnterMs);
-        Assert.Equal((0.1, 0.9, 0.2, 1.0), MotionTokens.Decelerate);
+        Assert.Equal((0.16, 1.0, 0.3, 1.0), MotionTokens.Decelerate);
     }
 
     [Fact]

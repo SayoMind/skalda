@@ -16,7 +16,7 @@ namespace Skalda.UI.WinUI.Views;
 public sealed partial class PaperLayer : Canvas
 {
     private const int Tile = PaperTexture.DefaultSize;
-    public const double LightOpacity = 0.03, DarkOpacity = 0.02;
+    public const double LightOpacity = 0.022, DarkOpacity = 0.018;
     private static WriteableBitmap? _light, _dark;
     private int _cols, _rows;
     private double _coveredWidth, _coveredHeight, _topCornerRadius;

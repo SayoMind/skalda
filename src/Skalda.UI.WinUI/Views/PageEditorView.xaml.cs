@@ -95,7 +95,11 @@ public sealed partial class PageEditorView : UserControl
         if (view.Block is null) return;
         if (!_views.TryGetValue(view.Block.Id, out var list)) _views[view.Block.Id] = list = [];
         if (!list.Contains(view)) list.Add(view);
-        if (_pendingFocus is { } f && f.BlockId == view.Block.Id) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ApplyFocus(f));
+        if (_pendingFocus is { } f && f.BlockId == view.Block.Id)
+        {
+            Helpers.Motion.ContentSwitch(view);
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ApplyFocus(f));
+        }
     }
 
     internal void Unregister(BlockView view)

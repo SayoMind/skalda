@@ -71,27 +71,25 @@ public class V064PolishUiTests
         var pageScroller = R(s, "PageScroller");
         var sheetVisualTop = pageScroller.Top - 52.0 * k; // PageTopBar (52 DIP) starts directly at the top of the raised sheet
         var topRight = R(s, "TitleRightPlate");
-        var topLeft = R(s, "SidebarTogglePlate");
-        var footer = R(s, "SidebarFooterCard");
+        var rail = R(s, "LeftActivityRail");
+        var treePane = R(s, "WorkspaceTreePane");
 
         var sheetBottom = (client.Bottom - sheet.Bottom) / k;
         var sheetRight = (client.Right - sheet.Right) / k;
         var topRightTop = (topRight.Top - client.Top) / k;
         var topRightBottom = (sheetVisualTop - topRight.Bottom) / k;
         var topRightTrailing = (client.Right - topRight.Right) / k;
-        var topLeftTop = (topLeft.Top - client.Top) / k;
-        var topLeftLeading = (topLeft.Left - client.Left) / k;
-        var topLeftToSheet = (sheet.Left - topLeft.Right) / k;
-        var footerLeading = (footer.Left - client.Left) / k;
-        var footerBottom = (client.Bottom - footer.Bottom) / k;
-        var footerToSheet = (sheet.Left - footer.Right) / k;
+        var railTop = (rail.Top - client.Top) / k;
+        var railLeading = (rail.Left - client.Left) / k;
+        var railBottom = (client.Bottom - rail.Bottom) / k;
+        var treeToSheet = (sheet.Left - treePane.Right) / k;
 
         foreach (var (name, val) in new[]
         {
             ("sheet.Bottom", sheetBottom), ("sheet.Right", sheetRight),
             ("topRight.Top", topRightTop), ("topRight.BottomToSheet", topRightBottom), ("topRight.Trailing", topRightTrailing),
-            ("topLeft.Top", topLeftTop), ("topLeft.Leading", topLeftLeading), ("topLeft.ToSheet", topLeftToSheet),
-            ("footer.Leading", footerLeading), ("footer.Bottom", footerBottom), ("footer.ToSheet", footerToSheet),
+            ("rail.Top", railTop), ("rail.Leading", railLeading), ("rail.Bottom", railBottom),
+            ("tree.ToSheet", treeToSheet),
         })
         {
             Assert.True(Math.Abs(val - sheetBottom) <= 1.5, $"{name}={val:0.##} DIP != bottom gap {sheetBottom:0.##} DIP");
@@ -117,7 +115,7 @@ public class V064PolishUiTests
         Tabs(s)[2].Patterns.SelectionItem.Pattern.Select();
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(t => t.BoundingRectangle.ToString()))));
         // Park pointer away from tabs
-        Mouse.Position = new Point(R(s, "SidebarFooterCard").Left + 10, R(s, "SidebarFooterCard").Top - 40);
+        Mouse.Position = new Point(R(s, "LeftActivityRail").Left + 10, R(s, "LeftActivityRail").Top + R(s, "LeftActivityRail").Height / 2);
         Thread.Sleep(150);
 
         var t0 = Tabs(s)[0].BoundingRectangle;
@@ -205,8 +203,8 @@ public class V064PolishUiTests
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColor")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 5));
 
-        // Park pointer over sidebar footer: cover actions should be transparent so cover red shows cleanly at plate coordinates
-        var sidebarPark = new Point(R(s, "SidebarFooterCard").Left + 20, R(s, "SidebarFooterCard").Top - 40);
+        // Park pointer over LeftActivityRail: cover actions should be transparent so cover red shows cleanly at plate coordinates
+        var sidebarPark = new Point(R(s, "LeftActivityRail").Left + 15, R(s, "LeftActivityRail").Top + R(s, "LeftActivityRail").Height / 2);
         Mouse.Position = sidebarPark;
         Thread.Sleep(150);
 

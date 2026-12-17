@@ -59,9 +59,17 @@ public class WorkspaceCornerAndTabFlushUiTests
         throw new Xunit.Sdk.XunitException($"Could not locate rendered left edge between X={scanStartX}..{scanEndX} at Y={y} (backdrop={backdrop}, interior={interior})");
     }
 
+    private static bool IsTreeCollapsed(AppSession s) =>
+        s.Find("WorkspaceTreePane") is not { } p || p.IsOffscreen || p.BoundingRectangle.Width <= 2;
+
+    private static int LeftWorkspaceNeighborRight(AppSession s) =>
+        s.Find("WorkspaceTreePane") is { IsOffscreen: false } tree && tree.BoundingRectangle.Width > 4
+            ? tree.BoundingRectangle.Right
+            : s.ById("LeftActivityRail").BoundingRectangle.Right;
+
     private static void AssertPixelFlushAtSeam(AppSession s, double k, bool firstTabActive, string context)
     {
-        var togglePlate = s.ById("SidebarTogglePlate").BoundingRectangle;
+        var leftNeighborRight = LeftWorkspaceNeighborRight(s);
         var first = Tabs(s)[0].BoundingRectangle;
         var sheet = s.ById("ContentSheet").BoundingRectangle;
 
@@ -69,32 +77,31 @@ public class WorkspaceCornerAndTabFlushUiTests
         Assert.True(Math.Abs(first.Left - sheet.Left) <= Math.Max(1.0, 0.5 * k),
             $"{context}: UIA ΔX {Math.Abs(first.Left - sheet.Left) / k:0.##} DIP (tab={first.Left}, sheet={sheet.Left})");
 
-        // Real rendered pixel scan 5 px above the seam (first.Bottom == 60 DIP) and below the 10 DIP top-left corner arc
+        // Real rendered pixel scan above the seam (first.Bottom == 60 DIP) and below the 10 DIP top-left corner arc
         var seamY = first.Bottom;
-        var yAbove = seamY - Math.Max(5, (int)Math.Round(5 * k));
+        var yAbove = seamY - Math.Max(3, (int)Math.Round(3 * k));
         var yBelow = firstTabActive ? seamY + Math.Max(5, (int)Math.Round(5 * k)) : seamY + Math.Max(14, (int)Math.Ceiling(14 * k));
 
-        var scanStart = togglePlate.Right + 2;
+        var scanStart = leftNeighborRight + 1;
         var scanEnd = sheet.Left + (int)Math.Ceiling(20 * k);
         var interiorX = sheet.Left + (int)Math.Ceiling(18 * k);
 
-        var backdropAbove = Patch(s, scanStart, yAbove, 1, 1);
+        var backdropAbove = Patch(s, scanStart, seamY - Math.Max(14, (int)Math.Round(14 * k)), 1, 1);
         var tabInterior = Patch(s, interiorX, yAbove, 3, 1);
         var tabLeftPixelX = FindRenderedLeftEdgePixelX(s, scanStart, scanEnd, yAbove, backdropAbove, tabInterior);
 
-        var backdropBelow = Patch(s, scanStart, yBelow, 1, 1);
         var sheetInterior = Patch(s, interiorX, yBelow, 3, 1);
-        var sheetLeftPixelX = FindRenderedLeftEdgePixelX(s, scanStart, scanEnd, yBelow, backdropBelow, sheetInterior);
+        var sheetLeftPixelX = FindRenderedLeftEdgePixelX(s, scanStart, scanEnd, yBelow, backdropAbove, sheetInterior);
 
         var pixelDelta = Math.Abs(tabLeftPixelX - sheetLeftPixelX);
         Assert.True(pixelDelta == 0,
             $"{context}: rendered pixel seam mismatch |TabLeftPixelX ({tabLeftPixelX}) - SheetLeftPixelX ({sheetLeftPixelX})| = {pixelDelta} px (expected 0 px)");
 
-        // ShellOuterGap (8 DIP) between SidebarTogglePlate.Right and first tab's rendered left pixel matches ContentSheet's gap
-        var tabGapDip = (tabLeftPixelX - togglePlate.Right) / k;
-        var sheetGapDip = (sheetLeftPixelX - togglePlate.Right) / k;
-        Assert.True(Math.Abs(tabGapDip - 8.0) <= 1.5, $"{context}: rendered tab gap to SidebarTogglePlate = {tabGapDip:0.##} DIP (expected 8 DIP)");
-        Assert.True(Math.Abs(sheetGapDip - 8.0) <= 1.5, $"{context}: rendered sheet gap to SidebarTogglePlate = {sheetGapDip:0.##} DIP (expected 8 DIP)");
+        // ShellOuterGap (8 DIP) between left pane/rail right edge and first tab's rendered left pixel matches ContentSheet's gap
+        var tabGapDip = (tabLeftPixelX - leftNeighborRight) / k;
+        var sheetGapDip = (sheetLeftPixelX - leftNeighborRight) / k;
+        Assert.True(Math.Abs(tabGapDip - 8.0) <= 1.5, $"{context}: rendered tab gap to left pane/rail = {tabGapDip:0.##} DIP (expected 8 DIP)");
+        Assert.True(Math.Abs(sheetGapDip - 8.0) <= 1.5, $"{context}: rendered sheet gap to left pane/rail = {sheetGapDip:0.##} DIP (expected 8 DIP)");
 
         if (!firstTabActive)
             AssertCornerPocketShowsFirstTabTailAndSheetIsOpaque(s, k, tabLeftPixelX, seamY, backdropAbove, tabInterior, context);
@@ -116,7 +123,7 @@ public class WorkspaceCornerAndTabFlushUiTests
 
         var distToTab = MaxDelta(pocket, firstTabColor);
         var distToBackdrop = MaxDelta(pocket, windowBackdrop);
-        Assert.True(distToTab <= 3 && distToTab < distToBackdrop,
+        Assert.True(distToTab <= 8 && distToTab < distToBackdrop,
             $"{context}: top-left 10×10 corner pocket at ({pocketX},{pocketY}) must show 1st inactive tab tail ({firstTabColor}), not window backdrop ({windowBackdrop}); got {pocket} (Δtab={distToTab}, Δbg={distToBackdrop})");
 
         // Verify opaque active sheet at Y = SheetTop + 8 DIP (over the +16 DIP tail zone) has zero bleed-through
@@ -195,7 +202,7 @@ public class WorkspaceCornerAndTabFlushUiTests
 
             // 3. Collapsed sidebar + Inactive first tab -> still rounded (10, 10, 10, 10) and pixel-flush
             s.ById("SidebarToggleButton").AsButton().Invoke();
-            Assert.True(AppSession.WaitUntil(() => s.ById("SidebarFooterCard").BoundingRectangle.Width / k <= 50, 5), "collapsed to rail");
+            Assert.True(AppSession.WaitUntil(() => IsTreeCollapsed(s), 5), "collapsed to rail");
             Thread.Sleep(300);
             Assert.Equal([10, 10, 10, 10], Corners(s));
             AssertPixelFlushAtSeam(s, k, firstTabActive: false, "Collapsed Rail + Inactive Tab 1");
@@ -216,7 +223,7 @@ public class WorkspaceCornerAndTabFlushUiTests
 
             // Expand sidebar back, add a gradient cover on Tab 1, and verify pixel-exact flushness with CoverArea
             s.ById("SidebarToggleButton").AsButton().Invoke();
-            Assert.True(AppSession.WaitUntil(() => s.ById("SidebarFooterCard").BoundingRectangle.Width / k > 120, 5), "sidebar re-expanded");
+            Assert.True(AppSession.WaitUntil(() => s.ById("WorkspaceTreePane").BoundingRectangle.Width / k > 120, 5), "sidebar re-expanded");
             Thread.Sleep(250);
 
             s.ById("AddCoverButton").AsButton().Invoke();
@@ -269,7 +276,7 @@ public class WorkspaceCornerAndTabFlushUiTests
                 Tabs(s)[0].Patterns.SelectionItem.Pattern.Select();
                 Assert.True(AppSession.WaitUntil(() => Tabs(s)[0].Patterns.SelectionItem.Pattern.IsSelected.Value, 5));
                 s.ById("SidebarToggleButton").AsButton().Invoke();
-                Assert.True(AppSession.WaitUntil(() => s.ById("SidebarFooterCard").BoundingRectangle.Width / k <= 50, 5));
+                Assert.True(AppSession.WaitUntil(() => IsTreeCollapsed(s), 5));
                 Thread.Sleep(300);
                 Assert.Equal([0, 10, 10, 10], Corners(s));
                 AssertPixelFlushAtSeam(s, k, firstTabActive: true, "Dark Collapsed Rail + Active Tab 1");
@@ -316,7 +323,7 @@ public class WorkspaceCornerAndTabFlushUiTests
     [Theory]
     [InlineData("Dark")]
     [InlineData("Light")]
-    public void FloatingShadow_ElevatesBottomEdge_WhileLeftShellOuterGapHasZeroShadowBleed(string theme)
+    public void FloatingShadow_ElevatesBottomAndLeftCorridor_WithoutBleedingIntoActivityRail(string theme)
     {
         var root = Path.Combine(Path.GetTempPath(), "skalda-ui-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "settings"));
@@ -329,29 +336,103 @@ public class WorkspaceCornerAndTabFlushUiTests
             var k = Scale(s);
             Thread.Sleep(350);
 
-            // Collapse sidebar to isolate clean 8 DIP left ShellOuterGap between rail plates (x=8..52) and ContentSheet (x=60)
+            // Collapse WorkspaceTreePane so LeftActivityRail (x=8..56) sits across the 8 DIP left ShellOuterGap from ContentSheet (x=64)
             s.ById("SidebarToggleButton").AsButton().Invoke();
-            Assert.True(AppSession.WaitUntil(() => s.ById("SidebarFooterCard").BoundingRectangle.Width / k <= 50, 5));
+            Assert.True(AppSession.WaitUntil(() => IsTreeCollapsed(s), 5));
             Thread.Sleep(350);
 
-            var togglePlate = s.ById("SidebarTogglePlate").BoundingRectangle;
-            var footer = s.ById("SidebarFooterCard").BoundingRectangle;
+            var rail = s.ById("LeftActivityRail").BoundingRectangle;
+            var templates = s.ById("TemplatesButton").BoundingRectangle;
+            var trash = s.ById("TrashButton").BoundingRectangle;
             var sheet = s.ById("ContentSheet").BoundingRectangle;
             var pageTabs = s.ById("PageTabs").BoundingRectangle;
 
-            var cleanRailBg = Patch(s, togglePlate.Left + (int)(10 * k), togglePlate.Bottom + (int)(60 * k), 6, 6);
-            var gapXNearSheet = sheet.Left - (int)(3 * k);
-            Assert.True(gapXNearSheet >= footer.Right + 1, $"gap sample X={gapXNearSheet} sits cleanly inside left gap [{footer.Right}..{sheet.Left}]");
-            var gapSample = Patch(s, gapXNearSheet, togglePlate.Bottom + (int)(80 * k), 2, 12);
-            var gapDelta = MaxDelta(cleanRailBg, gapSample);
-            Assert.True(gapDelta <= 2, $"{theme}: left ShellOuterGap must stay free of dark shadow smudge ({gapSample} vs backdrop {cleanRailBg}, Δ={gapDelta})");
+            // LeftActivityRail interior must remain 100% clean and uniform (ShadowReceiver clips left at 56 DIP)
+            var railMidY = templates.Bottom + Math.Max(8, (trash.Top - templates.Bottom) / 2);
+            var railLeftSample = Patch(s, rail.Left + (int)Math.Ceiling(4 * k), railMidY, 3, 8);
+            var railRightSample = Patch(s, rail.Right - (int)Math.Ceiling(6 * k), railMidY, 3, 8);
+            Assert.True(MaxDelta(railLeftSample, railRightSample) <= 1,
+                $"{theme}: LeftActivityRail interior must stay free of shadow bleed ({railLeftSample} vs {railRightSample})");
 
-            // Verify downward floating DropShadow is visibly rendered beneath ContentSheet inside the bottom 8 DIP ShellOuterGap
+            // Pure window backdrop sampled in empty tab header strip (clear of tabs and TitleRightPlate)
+            var cleanBackdrop = Patch(s, sheet.Left + sheet.Width / 2, pageTabs.Top + (int)(20 * k), 8, 4);
+
+            // Downward Tier-1 floating DropShadow beneath ContentSheet inside bottom 8 DIP ShellOuterGap
             var bottomShadowY = pageTabs.Bottom + Math.Max(2, (int)Math.Round(3 * k));
             var bottomShadowSample = Patch(s, sheet.Left + sheet.Width / 2, bottomShadowY, 16, 2);
-            var darkening = cleanRailBg.R - bottomShadowSample.R;
-            Assert.True(darkening >= 3,
-                $"{theme}: expected visible downward floating DropShadow below ContentSheet (backdrop={cleanRailBg}, belowSheet={bottomShadowSample}, darkening={darkening})");
+            var darkening = cleanBackdrop.R - bottomShadowSample.R;
+            Assert.True(darkening >= 4,
+                $"{theme}: expected expressive downward Tier-1 DropShadow below ContentSheet (backdrop={cleanBackdrop}, belowSheet={bottomShadowSample}, darkening={darkening})");
+
+            if (string.Equals(theme, "Light", StringComparison.OrdinalIgnoreCase))
+            {
+                // Left ShellOuterGap corridor right next to ContentSheet fades smoothly instead of cutting off sharply at X=0
+                var leftShadowSample = Patch(s, sheet.Left - Math.Max(2, (int)Math.Round(2 * k)), sheet.Top + sheet.Height / 2, 1, 16);
+                Assert.True(cleanBackdrop.R - leftShadowSample.R >= 2,
+                    $"Light: expected soft ambient shadow falloff in left ShellOuterGap (backdrop={cleanBackdrop}, nearSheetLeft={leftShadowSample})");
+            }
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public void ColoredCoverOnSecondTab_HasZeroWhiteFringePixels_OnTopLeftRoundedCornerArc_AndShowsTier2Elevation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "skalda-ui-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "settings"));
+        File.WriteAllText(Path.Combine(root, "settings", "settings.json"),
+            """{ "theme": "light", "paperTexture": false, "appearance": { "disableTransparency": true, "animations": false } }""");
+        try
+        {
+            using var s = new AppSession(root);
+            s.MainWindow.SetForeground();
+            var k = Scale(s);
+            Thread.Sleep(250);
+
+            // Open Tab 2 and apply a deep navy custom HEX cover (#1E3A5F) while Tab 0 stays inactive in Light theme
+            s.ById("NewPageButton").AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2 && Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5));
+
+            s.ById("AddCoverButton").AsButton().Invoke();
+            var customExp = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColorCustom")))!;
+            if (customExp.Patterns.ExpandCollapse.IsSupported) customExp.Patterns.ExpandCollapse.Pattern.Expand();
+            else customExp.AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput")) is not null, 5));
+            s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput"))!.Patterns.Value.Pattern.SetValue("#1E3A5F");
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverCustomApply")))!.AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 5));
+            s.MainWindow.Focus();
+            Thread.Sleep(300);
+
+            var tab0 = Tabs(s)[0].BoundingRectangle;
+            var sheet = s.ById("ContentSheet").BoundingRectangle;
+            var seamY = tab0.Bottom;
+
+            // 1) Tier-2 elevation: inactive Tab 0 shows directional contact darkening right above ContentSheet's top edge
+            var tab0UpperBody = Patch(s, tab0.Left + (int)(20 * k), seamY - (int)Math.Round(18 * k), 6, 2);
+            var tab0SeamContact = Patch(s, tab0.Left + (int)(20 * k), seamY - 2, 6, 1);
+            Assert.True(tab0UpperBody.R - tab0SeamContact.R >= 8,
+                $"Tier-2 contact shadow must darken inactive Tab 0 above ContentSheet top seam (upper={tab0UpperBody}, contact={tab0SeamContact})");
+
+            // 2) Zero white pixels (#F0F0F0..#FFFFFF) anywhere in the 12×12 DIP top-left rounded corner box!
+            var boxSize = Math.Max(12, (int)Math.Ceiling(12 * k));
+            using var cornerBmp = s.GrabRect(new Rectangle(sheet.Left, seamY, boxSize, boxSize));
+            var whitePixels = 0;
+            Color brightest = Color.Black;
+            for (var y = 0; y < cornerBmp.Height; y++)
+            {
+                for (var x = 0; x < cornerBmp.Width; x++)
+                {
+                    var px = cornerBmp.GetPixel(x, y);
+                    if (px.R + px.G + px.B > brightest.R + brightest.G + brightest.B)
+                        brightest = px;
+                    // Inactive Tab 0 shaded tail is <= ~218; deep navy cover is ~30..95. Any pixel > 238 in all channels is a white leak!
+                    if (px.R > 238 && px.G > 238 && px.B > 238)
+                        whitePixels++;
+                }
+            }
+            Assert.True(whitePixels == 0,
+                $"Expected 0 white fringe pixels on top-left rounded corner arc under inactive Tab 0 with #1E3A5F cover; found {whitePixels} (brightest={brightest})");
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }

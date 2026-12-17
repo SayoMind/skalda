@@ -30,8 +30,8 @@ public sealed class ThemeSpec
     [JsonPropertyName("spread")] public double Spread { get; set; } = 0.5;
     /// <summary>Color intensity 0..1 (0.5 keeps the colors as picked).</summary>
     [JsonPropertyName("intensity")] public double Intensity { get; set; } = 0.6;
-    /// <summary>Noise overlay 0..0.15 (0–15%).</summary>
-    [JsonPropertyName("grain")] public double Grain { get; set; } = 0.04;
+    /// <summary>Noise overlay 0..0.15 (slider range; off by default for clean profiles).</summary>
+    [JsonPropertyName("grain")] public double Grain { get; set; } = 0.0;
     [JsonPropertyName("zone")] public GradientZone Zone { get; set; } = GradientZone.Frame;
     /// <summary>Master switch: false = no gradient, the plain system theme.</summary>
     [JsonPropertyName("enabled")] public bool Enabled { get; set; }
@@ -117,5 +117,5 @@ public static class ThemePresets
     ];
 
     private static ThemeSpec Make(string name, string[] colors, HarmonyMode harmony, double angle, double intensity = 0.6) =>
-        new ThemeSpec { Name = name, Colors = [.. colors], Harmony = harmony, Angle = angle, Intensity = intensity, Grain = 0.04, Enabled = true }.Normalize();
+        new ThemeSpec { Name = name, Colors = [.. colors], Harmony = harmony, Angle = angle, Intensity = intensity, Grain = 0.0, Enabled = true }.Normalize();
 }

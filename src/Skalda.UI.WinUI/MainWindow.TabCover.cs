@@ -334,6 +334,7 @@ public sealed partial class MainWindow
         if (_windowClosed) return;
         foreach (var (i, t) in _tabItems.ToList())
             if (t.Cover == cover) ApplyTabCover(i, t);
+        if (ViewModel.SelectedTab?.Cover == cover) ApplySheetColour();
     }
 
     private static Color ComputeCoveredTailColor(Brush? fillBrush, Rgb veilColor, double veilOpacity)

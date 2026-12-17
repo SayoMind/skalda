@@ -10,37 +10,42 @@
     xmlns:views="using:Skalda.UI.WinUI.Views">
 
     <UserControl.Resources>
-        <!-- A ToggleSwitch shows "On"/"Off" in the language of Windows; the setting's own header says what it does, so no label at all -->
         <Style TargetType="ToggleSwitch">
             <Setter Property="OnContent" Value="" />
             <Setter Property="OffContent" Value="" />
+            <Setter Property="MinWidth" Value="0" />
         </Style>
     </UserControl.Resources>
 
-    <!-- Overlay like search and trash: a scrim over the window, so open tabs are never touched. -->
+    <!-- Full-screen modal overlay above ShellLayer (Layer 2, ZIndex = 100) -->
     <Grid x:Name="Scrim" AutomationProperties.AutomationId="SettingsPanel" Background="{ThemeResource SmokeFillColorDefaultBrush}"
           Tapped="Scrim_Tapped" SizeChanged="Scrim_SizeChanged">
-        <Border x:Name="Panel" HorizontalAlignment="Center" VerticalAlignment="Center" Width="1000" Height="720" Margin="24"
+        <Border x:Name="Panel" HorizontalAlignment="Center" VerticalAlignment="Center" Width="1020" Height="730" Margin="24"
                 CornerRadius="{StaticResource ShellCornerRadius}" Background="{ThemeResource SkaldaSettingsContentBackground}" BorderThickness="1"
                 BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" Tapped="Panel_Tapped">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="NavColumn" Width="260" />
+                    <ColumnDefinition x:Name="NavColumn" Width="252" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left menu of categories -->
+                <!-- Left navigation rail of the 6 functional categories -->
                 <Border x:Name="NavPane" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="10,0,0,10" Padding="8,12">
                     <ListView x:Name="NavList" AutomationProperties.AutomationId="SettingsNav" h:Loc.AutomationName="settings.categories"
                               ItemsSource="{x:Bind Vm.Categories, Mode=OneWay}" SelectionMode="Single" SelectionChanged="NavList_SelectionChanged">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="set:SettingsCategory">
-                                <Grid ColumnSpacing="12" MinHeight="32" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+                                <Grid ColumnSpacing="12" MinHeight="36" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <PathIcon Data="{x:Bind h:Bind.IconFromGlyph(Glyph)}" Width="16" Height="16" />
+                                    <PathIcon Data="{x:Bind h:Bind.IconFromGlyph(Glyph)}" Width="16" Height="16" VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,4" />
                                 </Grid>
                             </DataTemplate>
@@ -48,10 +53,9 @@
                     </ListView>
                 </Border>
 
-                <!-- Content -->
-                <Grid x:Name="CategoryContent" Grid.Column="1" Padding="24,16,16,16" RowSpacing="8">
+                <!-- Right content sheet -->
+                <Grid x:Name="CategoryContent" Grid.Column="1" Padding="24,18,16,18" RowSpacing="12">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
@@ -62,7 +66,6 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <!-- Narrow windows: the menu becomes a drop-down here -->
                         <ComboBox x:Name="NavCombo" AutomationProperties.AutomationId="SettingsNavCombo" h:Loc.AutomationName="settings.categories"
                                   Visibility="Collapsed" MinWidth="200" ItemsSource="{x:Bind Vm.Categories, Mode=OneWay}" DisplayMemberPath="Title"
                                   SelectionChanged="NavCombo_SelectionChanged" />
@@ -74,512 +77,692 @@
                         </Button>
                     </Grid>
 
-                    <InfoBar Grid.Row="1" IsOpen="True" IsClosable="False" Severity="Informational" IsTabStop="False"
-                             Visibility="{x:Bind h:Bind.Visible(Vm.ShowNotAvailable), Mode=OneWay}">
-                        <InfoBar.Content>
-                            <TextBlock h:Loc.Text="settings.notAvailable" TextWrapping="Wrap" Margin="0,0,0,8" />
-                        </InfoBar.Content>
-                    </InfoBar>
-
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" Padding="0,0,12,0">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" Padding="0,0,12,0">
                         <Grid>
-                            <!-- ============ 1. General and language ============ -->
-                            <StackPanel Spacing="14" Visibility="{x:Bind h:Bind.Visible(Vm.IsGeneral), Mode=OneWay}">
-                                <TextBlock h:Loc.Text="gen.language" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock h:Loc.Text="gen.languageDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBox AutomationProperties.AutomationId="LanguageSearch" h:Loc.Placeholder="gen.languageSearch" h:Loc.AutomationName="gen.languageSearch"
-                                         Text="{x:Bind Vm.LanguageQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                <ListView x:Name="LanguageList" AutomationProperties.AutomationId="LanguageList" h:Loc.AutomationName="gen.language" MaxHeight="300"
-                                          ItemsSource="{x:Bind Vm.Languages, Mode=OneWay}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="LanguageList_ItemClick">
-                                    <ListView.ItemTemplate>
-                                        <DataTemplate x:DataType="set:LanguageOption">
-                                            <Grid ColumnSpacing="12" MinHeight="36" AutomationProperties.Name="{x:Bind NativeName}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="24" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{x:Bind NativeName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="1" Text="{x:Bind EnglishName}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
-                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                                <PathIcon Grid.Column="2" Data="{x:Bind h:Bind.IconFromGlyph(Check)}" Visibility="{x:Bind h:Bind.VisibleIfText(Check)}"
-                                                          Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListView.ItemTemplate>
-                                </ListView>
-                                <TextBlock h:Loc.Text="gen.noLanguages" Visibility="{x:Bind h:Bind.Visible(Vm.HasNoLanguages), Mode=OneWay}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <!-- =========================================================================
+                                 1. GENERAL & LANGUAGE (unified SettingsCard layout + live calendar formats)
+                                 ========================================================================= -->
+                            <StackPanel Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.IsGeneral), Mode=OneWay}">
+                                <views:SettingsCard Icon="globe" TitleKey="gen.language" DescriptionKey="gen.languageDesc">
+                                    <views:SettingsCard.ActionContent>
+                                        <TextBox AutomationProperties.AutomationId="LanguageSearch" Width="220"
+                                                 h:Loc.Placeholder="gen.languageSearch" h:Loc.AutomationName="gen.languageSearch"
+                                                 Text="{x:Bind Vm.LanguageQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </views:SettingsCard.ActionContent>
+                                    <views:SettingsCard.BottomContent>
+                                        <StackPanel Spacing="6">
+                                            <ListView x:Name="LanguageList" AutomationProperties.AutomationId="LanguageList" h:Loc.AutomationName="gen.language" MaxHeight="260"
+                                                      ItemsSource="{x:Bind Vm.Languages, Mode=OneWay}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="LanguageList_ItemClick">
+                                                <ListView.ItemTemplate>
+                                                    <DataTemplate x:DataType="set:LanguageOption">
+                                                        <Grid ColumnSpacing="12" MinHeight="34" AutomationProperties.Name="{x:Bind NativeName}">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="24" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{x:Bind NativeName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="1" Text="{x:Bind EnglishName}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                            <PathIcon Grid.Column="2" Data="{x:Bind h:Bind.IconFromGlyph(Check)}" Visibility="{x:Bind h:Bind.VisibleIfText(Check)}"
+                                                                      Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListView.ItemTemplate>
+                                            </ListView>
+                                            <TextBlock h:Loc.Text="gen.noLanguages" Visibility="{x:Bind h:Bind.Visible(Vm.HasNoLanguages), Mode=OneWay}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
 
-                                <!-- Continue where you left off (on by default): tabs, scroll positions, database views and the window come back -->
-                                <ToggleSwitch AutomationProperties.AutomationId="RestoreSessionSwitch" h:Loc.Header="gen.restoreSession" h:Loc.AutomationName="gen.restoreSession"
-                                              IsOn="{x:Bind Vm.RestoreSession, Mode=TwoWay}" Margin="0,8,0,0" />
-                                <TextBlock h:Loc.Text="gen.restoreSessionDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
+                                <views:SettingsCard Icon="history" TitleKey="gen.restoreSession" DescriptionKey="gen.restoreSessionDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="RestoreSessionSwitch" h:Loc.AutomationName="gen.restoreSession"
+                                                  IsOn="{x:Bind Vm.RestoreSession, Mode=TwoWay}" />
+                                </views:SettingsCard>
 
-                                <TextBlock h:Loc.Text="gen.formats" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
-                                <Grid ColumnSpacing="16" RowSpacing="6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock h:Loc.Text="gen.sampleDate" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Vm.SampleDate, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                    <TextBlock Grid.Row="1" h:Loc.Text="gen.sampleNumber" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind Vm.SampleNumber, Mode=OneWay}" IsTextSelectionEnabled="True" />
-                                    <TextBlock Grid.Row="2" h:Loc.Text="gen.sampleSize" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind Vm.SampleSize, Mode=OneWay}" IsTextSelectionEnabled="True" />
-                                    <TextBlock Grid.Row="3" h:Loc.Text="gen.samplePlural" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind Vm.SamplePlural, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                    <TextBlock Grid.Row="4" h:Loc.Text="gen.direction" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind Vm.DirectionText, Mode=OneWay}" TextWrapping="Wrap" />
-                                </Grid>
-                                <!-- example content -->
-                                <MenuFlyoutSeparator />
-                                <TextBlock h:Loc.Text="demo.section" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock h:Loc.Text="demo.addDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <Button AutomationProperties.AutomationId="AddExamplesButton" Command="{x:Bind Vm.AddExamplePagesCommand}" HorizontalAlignment="Left">
-                                    <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon h:Icons.Name="sparkle" Width="16" Height="16" /><TextBlock h:Loc.Text="demo.add" /></StackPanel>
-                                </Button>
+                                <TextBlock h:Loc.Text="cal.sectionTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,10,0,2" />
+
+                                <views:SettingsCard Icon="calendar" TitleKey="cal.weekStart" DescriptionKey="cal.weekStartDesc">
+                                    <ComboBox AutomationProperties.AutomationId="WeekStartCombo" h:Loc.AutomationName="cal.weekStart"
+                                              MinWidth="180" SelectedIndex="{x:Bind Vm.WeekStartIndex, Mode=TwoWay}">
+                                        <ComboBoxItem h:Loc.Content="day.monday" />
+                                        <ComboBoxItem h:Loc.Content="day.sunday" />
+                                        <ComboBoxItem h:Loc.Content="day.saturday" />
+                                    </ComboBox>
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="history" TitleKey="cal.clock" DescriptionKey="cal.clockDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="Clock24Switch" h:Loc.AutomationName="cal.clock"
+                                                  IsOn="{x:Bind Vm.Clock24, Mode=TwoWay}" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="info" TitleKey="gen.formats">
+                                    <views:SettingsCard.BottomContent>
+                                        <Grid ColumnSpacing="16" RowSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <TextBlock h:Loc.Text="gen.sampleDate" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Vm.SampleDate, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                            <TextBlock Grid.Row="1" h:Loc.Text="gen.sampleNumber" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind Vm.SampleNumber, Mode=OneWay}" IsTextSelectionEnabled="True" />
+                                            <TextBlock Grid.Row="2" h:Loc.Text="gen.sampleSize" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind Vm.SampleSize, Mode=OneWay}" IsTextSelectionEnabled="True" />
+                                            <TextBlock Grid.Row="3" h:Loc.Text="gen.samplePlural" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind Vm.SamplePlural, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                            <TextBlock Grid.Row="4" h:Loc.Text="gen.direction" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind Vm.DirectionText, Mode=OneWay}" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="sparkle" TitleKey="demo.section" DescriptionKey="demo.addDesc">
+                                    <Button AutomationProperties.AutomationId="AddExamplesButton" Command="{x:Bind Vm.AddExamplePagesCommand}" Height="32">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <PathIcon h:Icons.Name="sparkle" Width="16" Height="16" />
+                                            <TextBlock h:Loc.Text="demo.add" />
+                                        </StackPanel>
+                                    </Button>
+                                </views:SettingsCard>
                                 <TextBlock AutomationProperties.AutomationId="DemoNotice" Text="{x:Bind Vm.DemoNotice, Mode=OneWay}" TextWrapping="Wrap"
-                                           Visibility="{x:Bind h:Bind.VisibleIfText(Vm.DemoNotice), Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                           Visibility="{x:Bind h:Bind.VisibleIfText(Vm.DemoNotice), Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="4,0,0,0" />
                             </StackPanel>
 
-                            <!-- ============ 2. Appearance and themes ============ -->
-                            <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsAppearance), Mode=OneWay}">
-                                <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <ComboBox AutomationProperties.AutomationId="ThemeCombo" h:Loc.Header="app.theme" MaxWidth="320" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind Vm.ThemeIndex, Mode=TwoWay}">
+                            <!-- =========================================================================
+                                 2. APPEARANCE & THEMES
+                                 ========================================================================= -->
+                            <StackPanel Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.IsAppearance), Mode=OneWay}">
+                                <views:SettingsCard Icon="palette" TitleKey="app.theme" DescriptionKey="app.themeDesc">
+                                    <ComboBox AutomationProperties.AutomationId="ThemeCombo" h:Loc.AutomationName="app.theme"
+                                              MinWidth="190" SelectedIndex="{x:Bind Vm.ThemeIndex, Mode=TwoWay}">
                                         <ComboBoxItem h:Loc.Content="shell.themeSystem" />
                                         <ComboBoxItem h:Loc.Content="shell.themeLight" />
                                         <ComboBoxItem h:Loc.Content="shell.themeDark" />
                                     </ComboBox>
-                                    <!-- one click back to the factory look -->
-                                    <Button Grid.Column="1" AutomationProperties.AutomationId="ResetAppearanceButton" Command="{x:Bind Vm.ResetAppearanceCommand}" VerticalAlignment="Bottom">
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="page" TitleKey="thm.paper" DescriptionKey="thm.paperDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="PaperTextureSwitch" h:Loc.AutomationName="thm.paper"
+                                                  IsOn="{x:Bind Vm.PaperTexture, Mode=TwoWay}" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="eye-off" TitleKey="thm.noTransparency" DescriptionKey="thm.noTransparencyDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="DisableTransparencySwitch" h:Loc.AutomationName="thm.noTransparency"
+                                                  IsOn="{x:Bind Vm.DisableAllTransparency, Mode=TwoWay}" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="layout" TitleKey="app.density" DescriptionKey="app.densityDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="DensityCompactSwitch" h:Loc.AutomationName="app.density"
+                                                  IsOn="{x:Bind Vm.DensityCompact, Mode=TwoWay}" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="align-left" TitleKey="app.limitWidth" DescriptionKey="app.limitWidthDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="LimitWidthSwitch" h:Loc.AutomationName="app.limitWidth"
+                                                  IsOn="{x:Bind Vm.LimitTextWidth, Mode=TwoWay}" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="layout" TitleKey="app.sidebarCollapsed" DescriptionKey="app.sidebarCollapsedDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="StartCollapsedSwitch" h:Loc.AutomationName="app.sidebarCollapsed"
+                                                  IsOn="{x:Bind Vm.StartSidebarCollapsed, Mode=TwoWay}" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="refresh" TitleKey="thm.reset" DescriptionKey="thm.resetDesc">
+                                    <Button AutomationProperties.AutomationId="ResetAppearanceButton" Command="{x:Bind Vm.ResetAppearanceCommand}" Height="32">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <PathIcon h:Icons.Name="refresh" Width="16" Height="16" />
-                                            <TextBlock h:Loc.Text="thm.reset" TextWrapping="Wrap" />
+                                            <TextBlock h:Loc.Text="thm.reset" />
                                         </StackPanel>
                                     </Button>
-                                </Grid>
-                                <TextBlock h:Loc.Text="app.themeDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                <!-- surface: the paper texture of the page and the switch that turns every transparency off -->
-                                <ToggleSwitch AutomationProperties.AutomationId="PaperTextureSwitch" h:Loc.Header="thm.paper" IsOn="{x:Bind Vm.PaperTexture, Mode=TwoWay}" />
-                                <TextBlock h:Loc.Text="thm.paperDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                <ToggleSwitch AutomationProperties.AutomationId="DisableTransparencySwitch" h:Loc.Header="thm.noTransparency" IsOn="{x:Bind Vm.DisableAllTransparency, Mode=TwoWay}" />
-                                <TextBlock h:Loc.Text="thm.noTransparencyDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                <ToggleSwitch AutomationProperties.AutomationId="DensityCompactSwitch" h:Loc.Header="app.density" IsOn="{x:Bind Vm.DensityCompact, Mode=TwoWay}">
-                                    <ToggleSwitch.OnContent><TextBlock h:Loc.Text="app.densityCompact" /></ToggleSwitch.OnContent>
-                                    <ToggleSwitch.OffContent><TextBlock h:Loc.Text="app.densityStandard" /></ToggleSwitch.OffContent>
-                                </ToggleSwitch>
-                                <ToggleSwitch AutomationProperties.AutomationId="LimitWidthSwitch" h:Loc.Header="app.limitWidth" IsOn="{x:Bind Vm.LimitTextWidth, Mode=TwoWay}" />
-                                <TextBlock h:Loc.Text="app.limitWidthDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                <ToggleSwitch AutomationProperties.AutomationId="StartCollapsedSwitch" h:Loc.Header="app.sidebarCollapsed" IsOn="{x:Bind Vm.StartSidebarCollapsed, Mode=TwoWay}" />
+                                </views:SettingsCard>
+
                                 <TextBlock AutomationProperties.AutomationId="LayoutInfo" Text="{x:Bind Vm.LayoutInfo, Mode=OneWay}" TextWrapping="Wrap"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                           FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="4,0,0,0" />
                                 <TextBlock AutomationProperties.AutomationId="ResetNotice" Text="{x:Bind Vm.ResetNotice, Mode=OneWay}" TextWrapping="Wrap"
-                                           Visibility="{x:Bind h:Bind.VisibleIfText(Vm.ResetNotice), Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                           Visibility="{x:Bind h:Bind.VisibleIfText(Vm.ResetNotice), Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="4,0,0,0" />
 
-                                <!-- gradient palette -->
-                                <MenuFlyoutSeparator />
-                                <TextBlock h:Loc.Text="thm.gradient" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock h:Loc.Text="thm.gradientDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                <ToggleSwitch AutomationProperties.AutomationId="GradientSwitch" h:Loc.Header="thm.gradientEnable" IsOn="{x:Bind Vm.GradientEnabled, Mode=TwoWay}" />
+                                <!-- Zen Gradient Palette -->
+                                <TextBlock h:Loc.Text="thm.gradient" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,10,0,2" />
 
-                                <TextBlock h:Loc.Text="thm.presets" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <ItemsControl AutomationProperties.AutomationId="PresetList" ItemsSource="{x:Bind Vm.Presets}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="th:ThemeSpec">
-                                            <Button Click="Preset_Click" Tag="{x:Bind}" HorizontalContentAlignment="Left" AutomationProperties.Name="{x:Bind Name}" Margin="0,0,6,6" Width="200">
-                                                <Grid ColumnSpacing="8">
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                                    <Border Width="28" Height="18" CornerRadius="4" Background="{x:Bind h:Bind.ColorsGradient(Colors)}" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                </Grid>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <views:SettingsCard Icon="sparkle" TitleKey="thm.gradientEnable" DescriptionKey="thm.gradientDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="GradientSwitch" h:Loc.AutomationName="thm.gradientEnable"
+                                                  IsOn="{x:Bind Vm.GradientEnabled, Mode=TwoWay}" />
+                                </views:SettingsCard>
 
-                                <views:ColorWheelView Vm="{x:Bind Vm}" />
+                                <views:SettingsCard Icon="palette" TitleKey="thm.presets">
+                                    <views:SettingsCard.BottomContent>
+                                        <StackPanel Spacing="12">
+                                            <ItemsControl AutomationProperties.AutomationId="PresetList" ItemsSource="{x:Bind Vm.Presets}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6" /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="th:ThemeSpec">
+                                                        <Button Click="Preset_Click" Tag="{x:Bind}" HorizontalContentAlignment="Left" AutomationProperties.Name="{x:Bind Name}" Width="164" Height="34">
+                                                            <Grid ColumnSpacing="8">
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                                <Border Width="24" Height="16" CornerRadius="4" Background="{x:Bind h:Bind.ColorsGradient(Colors)}" />
+                                                                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <views:ColorWheelView Vm="{x:Bind Vm}" />
+                                        </StackPanel>
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
 
-                                <ComboBox AutomationProperties.AutomationId="HarmonyCombo" h:Loc.Header="thm.harmony" MaxWidth="320" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind Vm.HarmonyIndex, Mode=TwoWay}">
-                                    <ComboBoxItem h:Loc.Content="thm.harmonyAnalogous" />
-                                    <ComboBoxItem h:Loc.Content="thm.harmonyComplementary" />
-                                    <ComboBoxItem h:Loc.Content="thm.harmonySplit" />
-                                    <ComboBoxItem h:Loc.Content="thm.harmonyTriadic" />
-                                    <ComboBoxItem h:Loc.Content="thm.harmonyCustom" />
-                                </ComboBox>
-                                <!-- every slider: flexible width capped at 320 DIP, value on the right -->
-                                <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                                    <Slider AutomationProperties.AutomationId="AngleSlider" h:Loc.Header="thm.angle" Minimum="0" Maximum="360" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientAngle, Mode=TwoWay}" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Degrees(Vm.GradientAngle), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
-                                </Grid>
-                                <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                                    <Slider AutomationProperties.AutomationId="SpreadSlider" h:Loc.Header="thm.spread" Minimum="15" Maximum="85" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientSpread, Mode=TwoWay}" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientSpread), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
-                                </Grid>
-                                <ComboBox AutomationProperties.AutomationId="ZoneCombo" h:Loc.Header="thm.zone" MaxWidth="320" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind Vm.ZoneIndex, Mode=TwoWay}">
-                                    <ComboBoxItem h:Loc.Content="thm.zoneFrame" />
-                                    <ComboBoxItem h:Loc.Content="thm.zoneWorkspace" />
-                                </ComboBox>
+                                <views:SettingsCard Icon="palette" TitleKey="thm.harmony" DescriptionKey="thm.harmonyDesc">
+                                    <ComboBox AutomationProperties.AutomationId="HarmonyCombo" h:Loc.AutomationName="thm.harmony"
+                                              MinWidth="190" SelectedIndex="{x:Bind Vm.HarmonyIndex, Mode=TwoWay}">
+                                        <ComboBoxItem h:Loc.Content="thm.harmonyAnalogous" />
+                                        <ComboBoxItem h:Loc.Content="thm.harmonyComplementary" />
+                                        <ComboBoxItem h:Loc.Content="thm.harmonySplit" />
+                                        <ComboBoxItem h:Loc.Content="thm.harmonyTriadic" />
+                                        <ComboBoxItem h:Loc.Content="thm.harmonyCustom" />
+                                    </ComboBox>
+                                </views:SettingsCard>
 
-                                <!-- experimental: materials and fine effects -->
-                                <Expander AutomationProperties.AutomationId="ExperimentalExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                                <views:SettingsCard Icon="swap" TitleKey="thm.angle">
+                                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                        <Slider AutomationProperties.AutomationId="AngleSlider" h:Loc.AutomationName="thm.angle"
+                                                Minimum="0" Maximum="360" StepFrequency="1" Width="180" VerticalAlignment="Center" Value="{x:Bind Vm.GradientAngle, Mode=TwoWay}" />
+                                        <TextBlock Text="{x:Bind h:Bind.Degrees(Vm.GradientAngle), Mode=OneWay}" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="arrows-vertical" TitleKey="thm.spread">
+                                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                        <Slider AutomationProperties.AutomationId="SpreadSlider" h:Loc.AutomationName="thm.spread"
+                                                Minimum="15" Maximum="85" StepFrequency="1" Width="180" VerticalAlignment="Center" Value="{x:Bind Vm.GradientSpread, Mode=TwoWay}" />
+                                        <TextBlock Text="{x:Bind h:Bind.Percent(Vm.GradientSpread), Mode=OneWay}" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="layout" TitleKey="thm.zone" DescriptionKey="thm.zoneDesc">
+                                    <ComboBox AutomationProperties.AutomationId="ZoneCombo" h:Loc.AutomationName="thm.zone"
+                                              MinWidth="190" SelectedIndex="{x:Bind Vm.ZoneIndex, Mode=TwoWay}">
+                                        <ComboBoxItem h:Loc.Content="thm.zoneFrame" />
+                                        <ComboBoxItem h:Loc.Content="thm.zoneWorkspace" />
+                                    </ComboBox>
+                                </views:SettingsCard>
+
+                                <!-- Experimental materials, micro-grain & animations -->
+                                <Expander AutomationProperties.AutomationId="ExperimentalExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False"
+                                          CornerRadius="{StaticResource ShellCornerRadius}">
                                     <Expander.Header>
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <PathIcon h:Icons.Name="shield" Width="16" Height="16" />
-                                            <TextBlock h:Loc.Text="thm.experimental" VerticalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10" MinHeight="42">
+                                            <PathIcon h:Icons.Name="shield" Width="16" Height="16" VerticalAlignment="Center" />
+                                            <TextBlock h:Loc.Text="thm.experimental" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             <Border CornerRadius="4" Padding="6,1" Background="{ThemeResource SystemFillColorCautionBackgroundBrush}" VerticalAlignment="Center">
                                                 <TextBlock h:Loc.Text="thm.experimentalBadge" FontSize="11" />
                                             </Border>
                                         </StackPanel>
                                     </Expander.Header>
-                                    <StackPanel Spacing="16">
-                                        <TextBlock h:Loc.Text="thm.experimentalDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <StackPanel Spacing="10">
+                                        <TextBlock h:Loc.Text="thm.experimentalDesc" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <InfoBar AutomationProperties.AutomationId="TransparencyOffNotice" IsOpen="True" IsClosable="False" Severity="Informational" IsTabStop="False"
                                                  Visibility="{x:Bind h:Bind.VisibleIfText(Vm.TransparencyNotice), Mode=OneWay}">
                                             <InfoBar.Content>
                                                 <TextBlock Text="{x:Bind Vm.TransparencyNotice, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
                                             </InfoBar.Content>
                                         </InfoBar>
-                                        <TextBlock h:Loc.Text="thm.material" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                        <TextBlock h:Loc.Text="thm.materialDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                        <ComboBox AutomationProperties.AutomationId="BackdropCombo" h:Loc.AutomationName="thm.material" MaxWidth="320" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind Vm.BackdropIndex, Mode=TwoWay}" IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}">
-                                            <ComboBoxItem h:Loc.Content="thm.mica" />
-                                            <ComboBoxItem h:Loc.Content="thm.micaAlt" />
-                                            <ComboBoxItem h:Loc.Content="thm.acrylic" />
-                                            <ComboBoxItem h:Loc.Content="thm.solid" />
-                                        </ComboBox>
+
+                                        <views:SettingsCard Icon="layout" TitleKey="thm.material" DescriptionKey="thm.materialDesc">
+                                            <ComboBox AutomationProperties.AutomationId="BackdropCombo" h:Loc.AutomationName="thm.material"
+                                                      MinWidth="170" SelectedIndex="{x:Bind Vm.BackdropIndex, Mode=TwoWay}" IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}">
+                                                <ComboBoxItem h:Loc.Content="thm.mica" />
+                                                <ComboBoxItem h:Loc.Content="thm.micaAlt" />
+                                                <ComboBoxItem h:Loc.Content="thm.acrylic" />
+                                                <ComboBoxItem h:Loc.Content="thm.solid" />
+                                            </ComboBox>
+                                        </views:SettingsCard>
+
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning" IsTabStop="False" Visibility="{x:Bind h:Bind.Visible(Vm.HasBackdropNotice), Mode=OneWay}">
                                             <InfoBar.Content>
                                                 <TextBlock Text="{x:Bind Vm.BackdropNotice, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
                                             </InfoBar.Content>
                                         </InfoBar>
-                                        <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                                            <Slider IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TintSlider" h:Loc.Header="thm.tint" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.TintPercent, Mode=TwoWay}" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.TintPercent), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                                            <Slider IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="LuminositySlider" h:Loc.Header="thm.luminosity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.LuminosityPercent, Mode=TwoWay}" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.LuminosityPercent), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
-                                        </Grid>
-                                        <ToggleSwitch IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TranslucentSidebarSwitch" h:Loc.Header="thm.sidebarGlass" IsOn="{x:Bind Vm.TranslucentSidebar, Mode=TwoWay}" />
-                                        <ToggleSwitch IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TranslucentPopupsSwitch" h:Loc.Header="thm.popupGlass" IsOn="{x:Bind Vm.TranslucentPopups, Mode=TwoWay}" />
-                                        <Grid ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                                            <Slider AutomationProperties.AutomationId="IntensitySlider" h:Loc.Header="thm.intensity" Minimum="0" Maximum="100" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientIntensity, Mode=TwoWay}" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientIntensity), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                                            <Slider AutomationProperties.AutomationId="GrainSlider" h:Loc.Header="thm.grain" Minimum="0" Maximum="15" StepFrequency="1" HorizontalAlignment="Stretch" Value="{x:Bind Vm.GradientGrain, Mode=TwoWay}" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind h:Bind.Percent(Vm.GradientGrain), Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,10" />
-                                        </Grid>
 
-                                        <!-- Animations: on/off and speed, with a live preview next to the slider -->
-                                        <TextBlock h:Loc.Text="anim.title" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
-                                        <TextBlock h:Loc.Text="anim.desc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0" />
-                                        <ToggleSwitch x:Name="AnimationsSwitch" AutomationProperties.AutomationId="AnimationsSwitch" h:Loc.Header="anim.enabled" IsOn="{x:Bind Vm.AnimationsEnabled, Mode=TwoWay}" Toggled="AnimationSetting_Changed" />
-                                        <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.AnimationsEnabled), Mode=OneWay}">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                            <Slider x:Name="AnimationSpeedSlider" AutomationProperties.AutomationId="AnimationSpeedSlider" h:Loc.Header="anim.speed" Minimum="0" Maximum="4" StepFrequency="1" TickFrequency="1"
-                                                    TickPlacement="BottomRight" SnapsTo="Ticks" IsThumbToolTipEnabled="False" HorizontalAlignment="Stretch"
-                                                    Value="{x:Bind Vm.AnimationSpeedIndex, Mode=TwoWay}" ValueChanged="AnimationSpeed_ValueChanged" />
-                                            <TextBlock Grid.Column="1" AutomationProperties.AutomationId="AnimationSpeedLabel" Text="{x:Bind Vm.AnimationSpeedLabel, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,18" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                            <!-- the preview: a pill that slides like the view indicator of databases, at the chosen speed -->
-                                            <Border x:Name="AnimationPreview" AutomationProperties.AutomationId="AnimationPreview" Height="44" CornerRadius="{StaticResource ShellCornerRadius}" Padding="12,0"
-                                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                                                <Grid>
-                                                    <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
-                                                        <TextBlock h:Loc.Text="db.view.table" />
-                                                        <TextBlock h:Loc.Text="db.view.board" />
-                                                        <TextBlock h:Loc.Text="db.view.calendar" />
-                                                    </StackPanel>
-                                                    <Border x:Name="AnimationPreviewPill" Width="18" Height="3" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,0,0,4"
-                                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                                </Grid>
-                                            </Border>
-                                            <Button Grid.Column="1" AutomationProperties.AutomationId="AnimationPreviewButton" h:Loc.Content="anim.preview" Click="AnimationPreview_Click" VerticalAlignment="Center" />
-                                        </Grid>
+                                        <views:SettingsCard TitleKey="thm.tint" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
+                                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                <Slider IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TintSlider" h:Loc.AutomationName="thm.tint"
+                                                        Minimum="0" Maximum="100" StepFrequency="1" Width="170" Value="{x:Bind Vm.TintPercent, Mode=TwoWay}" />
+                                                <TextBlock Text="{x:Bind h:Bind.Percent(Vm.TintPercent), Mode=OneWay}" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </views:SettingsCard>
+
+                                        <views:SettingsCard TitleKey="thm.luminosity" Visibility="{x:Bind h:Bind.Visible(Vm.BackdropHasTint), Mode=OneWay}">
+                                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                <Slider IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="LuminositySlider" h:Loc.AutomationName="thm.luminosity"
+                                                        Minimum="0" Maximum="100" StepFrequency="1" Width="170" Value="{x:Bind Vm.LuminosityPercent, Mode=TwoWay}" />
+                                                <TextBlock Text="{x:Bind h:Bind.Percent(Vm.LuminosityPercent), Mode=OneWay}" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </views:SettingsCard>
+
+                                        <views:SettingsCard TitleKey="thm.sidebarGlass">
+                                            <ToggleSwitch IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TranslucentSidebarSwitch"
+                                                          h:Loc.AutomationName="thm.sidebarGlass" IsOn="{x:Bind Vm.TranslucentSidebar, Mode=TwoWay}" />
+                                        </views:SettingsCard>
+
+                                        <views:SettingsCard TitleKey="thm.popupGlass">
+                                            <ToggleSwitch IsEnabled="{x:Bind Vm.TransparencyAllowed, Mode=OneWay}" AutomationProperties.AutomationId="TranslucentPopupsSwitch"
+                                                          h:Loc.AutomationName="thm.popupGlass" IsOn="{x:Bind Vm.TranslucentPopups, Mode=TwoWay}" />
+                                        </views:SettingsCard>
+
+                                        <views:SettingsCard TitleKey="thm.intensity">
+                                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                <Slider AutomationProperties.AutomationId="IntensitySlider" h:Loc.AutomationName="thm.intensity"
+                                                        Minimum="0" Maximum="100" StepFrequency="1" Width="170" Value="{x:Bind Vm.GradientIntensity, Mode=TwoWay}" />
+                                                <TextBlock Text="{x:Bind h:Bind.Percent(Vm.GradientIntensity), Mode=OneWay}" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </views:SettingsCard>
+
+                                        <views:SettingsCard TitleKey="thm.grain">
+                                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                <Slider AutomationProperties.AutomationId="GrainSlider" h:Loc.AutomationName="thm.grain"
+                                                        Minimum="0" Maximum="15" StepFrequency="1" Width="170" Value="{x:Bind Vm.GradientGrain, Mode=TwoWay}" />
+                                                <TextBlock Text="{x:Bind h:Bind.Percent(Vm.GradientGrain), Mode=OneWay}" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </views:SettingsCard>
+
+                                        <views:SettingsCard Icon="sparkle" TitleKey="anim.enabled" DescriptionKey="anim.desc">
+                                            <ToggleSwitch x:Name="AnimationsSwitch" AutomationProperties.AutomationId="AnimationsSwitch" h:Loc.AutomationName="anim.enabled"
+                                                          IsOn="{x:Bind Vm.AnimationsEnabled, Mode=TwoWay}" Toggled="AnimationSetting_Changed" />
+                                            <views:SettingsCard.BottomContent>
+                                                <StackPanel Spacing="10">
+                                                    <Grid ColumnSpacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.AnimationsEnabled), Mode=OneWay}">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                        <Slider x:Name="AnimationSpeedSlider" AutomationProperties.AutomationId="AnimationSpeedSlider" h:Loc.AutomationName="anim.speed"
+                                                                Minimum="0" Maximum="4" StepFrequency="1" TickFrequency="1"
+                                                                TickPlacement="BottomRight" SnapsTo="Ticks" IsThumbToolTipEnabled="False" HorizontalAlignment="Stretch"
+                                                                Value="{x:Bind Vm.AnimationSpeedIndex, Mode=TwoWay}" ValueChanged="AnimationSpeed_ValueChanged" />
+                                                        <TextBlock Grid.Column="1" AutomationProperties.AutomationId="AnimationSpeedLabel" Text="{x:Bind Vm.AnimationSpeedLabel, Mode=OneWay}" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                    <Grid ColumnSpacing="12">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                        <Border x:Name="AnimationPreview" AutomationProperties.AutomationId="AnimationPreview" Height="42" CornerRadius="{StaticResource ShellCornerRadius}" Padding="12,0"
+                                                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                                            <Grid>
+                                                                <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
+                                                                    <TextBlock h:Loc.Text="db.view.table" />
+                                                                    <TextBlock h:Loc.Text="db.view.board" />
+                                                                    <TextBlock h:Loc.Text="db.view.calendar" />
+                                                                </StackPanel>
+                                                                <Border x:Name="AnimationPreviewPill" Width="18" Height="3" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,0,0,4"
+                                                                        Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                                                            </Grid>
+                                                        </Border>
+                                                        <Button Grid.Column="1" AutomationProperties.AutomationId="AnimationPreviewButton" h:Loc.Content="anim.preview" Click="AnimationPreview_Click" Height="32" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </views:SettingsCard.BottomContent>
+                                        </views:SettingsCard>
                                     </StackPanel>
                                 </Expander>
 
-                                <!-- live preview of both themes, with the contrast check -->
-                                <TextBlock h:Loc.Text="thm.preview" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock AutomationProperties.AutomationId="ContrastText" Text="{x:Bind Vm.ContrastSummary, Mode=OneWay}" TextWrapping="Wrap" />
-                                <Border CornerRadius="8" Padding="16" Background="{x:Bind h:Bind.PaletteGradient(Vm.LightPalette), Mode=OneWay}" MaxWidth="420" HorizontalAlignment="Left">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock h:Loc.Text="thm.previewLight" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind h:Bind.PaletteSecondary(Vm.LightPalette), Mode=OneWay}" />
-                                        <TextBlock h:Loc.Text="thm.sampleTitle" Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{x:Bind h:Bind.PaletteText(Vm.LightPalette), Mode=OneWay}" />
-                                        <TextBlock h:Loc.Text="thm.sampleText" TextWrapping="Wrap" Foreground="{x:Bind h:Bind.PaletteSecondary(Vm.LightPalette), Mode=OneWay}" />
-                                        <Border CornerRadius="4" Padding="12,6" HorizontalAlignment="Left" Background="{x:Bind h:Bind.PaletteAccent(Vm.LightPalette), Mode=OneWay}">
-                                            <TextBlock h:Loc.Text="thm.sampleButton" Foreground="{x:Bind h:Bind.PaletteOnAccent(Vm.LightPalette), Mode=OneWay}" />
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-                                <Border CornerRadius="8" Padding="16" Background="{x:Bind h:Bind.PaletteGradient(Vm.DarkPalette), Mode=OneWay}" MaxWidth="420" HorizontalAlignment="Left">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock h:Loc.Text="thm.previewDark" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind h:Bind.PaletteSecondary(Vm.DarkPalette), Mode=OneWay}" />
-                                        <TextBlock h:Loc.Text="thm.sampleTitle" Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{x:Bind h:Bind.PaletteText(Vm.DarkPalette), Mode=OneWay}" />
-                                        <TextBlock h:Loc.Text="thm.sampleText" TextWrapping="Wrap" Foreground="{x:Bind h:Bind.PaletteSecondary(Vm.DarkPalette), Mode=OneWay}" />
-                                        <Border CornerRadius="4" Padding="12,6" HorizontalAlignment="Left" Background="{x:Bind h:Bind.PaletteAccent(Vm.DarkPalette), Mode=OneWay}">
-                                            <TextBlock h:Loc.Text="thm.sampleButton" Foreground="{x:Bind h:Bind.PaletteOnAccent(Vm.DarkPalette), Mode=OneWay}" />
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- save and share -->
-                                <Button AutomationProperties.AutomationId="SaveThemeButton" Command="{x:Bind Vm.SaveThemeCommand}" HorizontalAlignment="Left"><TextBlock h:Loc.Text="thm.save" TextWrapping="Wrap" /></Button>
-                                <Button AutomationProperties.AutomationId="ExportThemeButton" Command="{x:Bind Vm.ExportThemeCommand}" HorizontalAlignment="Left"><TextBlock h:Loc.Text="thm.export" TextWrapping="Wrap" /></Button>
-                                <Button AutomationProperties.AutomationId="ImportThemeButton" Command="{x:Bind Vm.ImportThemeCommand}" HorizontalAlignment="Left"><TextBlock h:Loc.Text="thm.import" TextWrapping="Wrap" /></Button>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" IsTabStop="False" Visibility="{x:Bind h:Bind.Visible(Vm.HasThemeNotice), Mode=OneWay}">
-                                    <InfoBar.Content>
-                                        <TextBlock AutomationProperties.AutomationId="ThemeNotice" Text="{x:Bind Vm.ThemeNotice, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    </InfoBar.Content>
-                                </InfoBar>
-                                <StackPanel Spacing="6" Visibility="{x:Bind h:Bind.Visible(Vm.HasMyThemes), Mode=OneWay}">
-                                    <TextBlock h:Loc.Text="thm.myThemes" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <ItemsControl AutomationProperties.AutomationId="MyThemesList" ItemsSource="{x:Bind Vm.MyThemes, Mode=OneWay}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="th:ThemeSpec">
-                                                <Grid ColumnSpacing="6" Margin="0,0,0,6">
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                                    <Button Click="Preset_Click" Tag="{x:Bind}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{x:Bind Name}">
-                                                        <Grid ColumnSpacing="8">
-                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                                            <Border Width="28" Height="18" CornerRadius="4" Background="{x:Bind h:Bind.ColorsGradient(Colors)}" />
-                                                            <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                        </Grid>
-                                                    </Button>
-                                                    <Button Grid.Column="1" Click="DeleteTheme_Click" Tag="{x:Bind}" h:Loc.AutomationName="thm.delete" h:Loc.Tooltip="thm.delete" h:Toolbar.Kind="Subtle" Width="32" Padding="0">
-                                                        <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
-                                                    </Button>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
+                                <!-- Contrast summary, previews & theme save/export -->
+                                <views:SettingsCard Icon="check" TitleKey="thm.preview">
+                                    <views:SettingsCard.ActionContent>
+                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                            <Button AutomationProperties.AutomationId="SaveThemeButton" Command="{x:Bind Vm.SaveThemeCommand}" Height="32"><TextBlock h:Loc.Text="thm.save" /></Button>
+                                            <Button AutomationProperties.AutomationId="ExportThemeButton" Command="{x:Bind Vm.ExportThemeCommand}" Height="32"><TextBlock h:Loc.Text="thm.export" /></Button>
+                                            <Button AutomationProperties.AutomationId="ImportThemeButton" Command="{x:Bind Vm.ImportThemeCommand}" Height="32"><TextBlock h:Loc.Text="thm.import" /></Button>
+                                        </h:WrapPanel>
+                                    </views:SettingsCard.ActionContent>
+                                    <views:SettingsCard.BottomContent>
+                                        <StackPanel Spacing="10">
+                                            <TextBlock AutomationProperties.AutomationId="ContrastText" Text="{x:Bind Vm.ContrastSummary, Mode=OneWay}" TextWrapping="Wrap" />
+                                            <Grid ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <Border CornerRadius="8" Padding="14" Background="{x:Bind h:Bind.PaletteGradient(Vm.LightPalette), Mode=OneWay}">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock h:Loc.Text="thm.previewLight" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind h:Bind.PaletteSecondary(Vm.LightPalette), Mode=OneWay}" />
+                                                        <TextBlock h:Loc.Text="thm.sampleTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{x:Bind h:Bind.PaletteText(Vm.LightPalette), Mode=OneWay}" />
+                                                        <TextBlock h:Loc.Text="thm.sampleText" FontSize="12" TextWrapping="Wrap" Foreground="{x:Bind h:Bind.PaletteSecondary(Vm.LightPalette), Mode=OneWay}" />
+                                                        <Border CornerRadius="4" Padding="10,4" Margin="0,4,0,0" HorizontalAlignment="Left" Background="{x:Bind h:Bind.PaletteAccent(Vm.LightPalette), Mode=OneWay}">
+                                                            <TextBlock h:Loc.Text="thm.sampleButton" FontSize="12" Foreground="{x:Bind h:Bind.PaletteOnAccent(Vm.LightPalette), Mode=OneWay}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Grid.Column="1" CornerRadius="8" Padding="14" Background="{x:Bind h:Bind.PaletteGradient(Vm.DarkPalette), Mode=OneWay}">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock h:Loc.Text="thm.previewDark" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind h:Bind.PaletteSecondary(Vm.DarkPalette), Mode=OneWay}" />
+                                                        <TextBlock h:Loc.Text="thm.sampleTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{x:Bind h:Bind.PaletteText(Vm.DarkPalette), Mode=OneWay}" />
+                                                        <TextBlock h:Loc.Text="thm.sampleText" FontSize="12" TextWrapping="Wrap" Foreground="{x:Bind h:Bind.PaletteSecondary(Vm.DarkPalette), Mode=OneWay}" />
+                                                        <Border CornerRadius="4" Padding="10,4" Margin="0,4,0,0" HorizontalAlignment="Left" Background="{x:Bind h:Bind.PaletteAccent(Vm.DarkPalette), Mode=OneWay}">
+                                                            <TextBlock h:Loc.Text="thm.sampleButton" FontSize="12" Foreground="{x:Bind h:Bind.PaletteOnAccent(Vm.DarkPalette), Mode=OneWay}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+                                            <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" IsTabStop="False" Visibility="{x:Bind h:Bind.Visible(Vm.HasThemeNotice), Mode=OneWay}">
+                                                <InfoBar.Content>
+                                                    <TextBlock AutomationProperties.AutomationId="ThemeNotice" Text="{x:Bind Vm.ThemeNotice, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                                </InfoBar.Content>
+                                            </InfoBar>
+                                            <StackPanel Spacing="6" Visibility="{x:Bind h:Bind.Visible(Vm.HasMyThemes), Mode=OneWay}">
+                                                <TextBlock h:Loc.Text="thm.myThemes" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <ItemsControl AutomationProperties.AutomationId="MyThemesList" ItemsSource="{x:Bind Vm.MyThemes, Mode=OneWay}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="th:ThemeSpec">
+                                                            <Grid ColumnSpacing="6" Margin="0,0,0,6">
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                                <Button Click="Preset_Click" Tag="{x:Bind}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{x:Bind Name}">
+                                                                    <Grid ColumnSpacing="8">
+                                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                                        <Border Width="28" Height="18" CornerRadius="4" Background="{x:Bind h:Bind.ColorsGradient(Colors)}" />
+                                                                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                    </Grid>
+                                                                </Button>
+                                                                <Button Grid.Column="1" Click="DeleteTheme_Click" Tag="{x:Bind}" h:Loc.AutomationName="thm.delete" h:Loc.Tooltip="thm.delete" h:Toolbar.Kind="Subtle" Width="32" Padding="0">
+                                                                    <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
+                                                                </Button>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
                             </StackPanel>
 
-                            <!-- ============ 3. Accounts and domain ============ -->
+                            <!-- =========================================================================
+                                 3. ACCOUNTS & DOMAIN
+                                 ========================================================================= -->
                             <views:AccountsPanel x:Name="AccountsHost" Visibility="{x:Bind h:Bind.Visible(Vm.IsAccounts), Mode=OneWay}" />
 
-                            <!-- ============ 4. Storage and backups ============ -->
-                            <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsStorage), Mode=OneWay}">
-                                <StackPanel Spacing="4">
-                                    <TextBlock h:Loc.Text="sto.vault" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock AutomationProperties.AutomationId="StorageKindText" Text="{x:Bind Vm.StorageKindLabel, Mode=OneWay}"
-                                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock AutomationProperties.AutomationId="VaultPathText" Text="{x:Bind Vm.VaultPath, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <StackPanel Spacing="2" Margin="0,4,0,0" Visibility="{x:Bind h:Bind.Visible(Vm.HasStorageCachePath), Mode=OneWay}">
-                                        <TextBlock h:Loc.Text="sto.cachePath" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock AutomationProperties.AutomationId="StorageCachePathText" Text="{x:Bind Vm.StorageCachePath, Mode=OneWay}"
-                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </StackPanel>
-                                </StackPanel>
-                                <StackPanel Spacing="8">
-                                    <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                        <Button AutomationProperties.AutomationId="OpenVaultFolderButton" Command="{x:Bind Vm.OpenVaultFolderCommand}" h:Loc.AutomationName="sto.openFolder">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" />
-                                                <TextBlock h:Loc.Text="sto.openFolder" VerticalAlignment="Center" />
+                            <!-- =========================================================================
+                                 4. STORAGE & BACKUPS (aligned SettingsCard grid + Open Backup Folder)
+                                 ========================================================================= -->
+                            <StackPanel Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.IsStorage), Mode=OneWay}">
+                                <views:SettingsCard Icon="folder" TitleKey="sto.vault">
+                                    <views:SettingsCard.ActionContent>
+                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                            <Button AutomationProperties.AutomationId="OpenVaultFolderButton" Command="{x:Bind Vm.OpenVaultFolderCommand}" h:Loc.AutomationName="sto.openFolder" Height="32">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" />
+                                                    <TextBlock h:Loc.Text="sto.openFolder" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button AutomationProperties.AutomationId="SettingsOpenVault" h:Loc.Content="sto.openVault" Command="{x:Bind Vm.Main.OpenVaultCommand}" Height="32" />
+                                        </h:WrapPanel>
+                                    </views:SettingsCard.ActionContent>
+                                    <views:SettingsCard.BottomContent>
+                                        <StackPanel Spacing="6">
+                                            <TextBlock AutomationProperties.AutomationId="StorageKindText" Text="{x:Bind Vm.StorageKindLabel, Mode=OneWay}"
+                                                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock AutomationProperties.AutomationId="VaultPathText" Text="{x:Bind Vm.VaultPath, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                                       FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <StackPanel Spacing="2" Visibility="{x:Bind h:Bind.Visible(Vm.HasStorageCachePath), Mode=OneWay}">
+                                                <TextBlock h:Loc.Text="sto.cachePath" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock AutomationProperties.AutomationId="StorageCachePathText" Text="{x:Bind Vm.StorageCachePath, Mode=OneWay}"
+                                                           FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>
-                                        </Button>
-                                        <Button AutomationProperties.AutomationId="SettingsOpenVault" h:Loc.Content="sto.openVault" Command="{x:Bind Vm.Main.OpenVaultCommand}" />
-                                    </h:WrapPanel>
-                                    <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                        <Button AutomationProperties.AutomationId="StorageWizardButton" Command="{x:Bind Vm.OpenStorageWizardCommand}" h:Loc.AutomationName="smb.wiz.open">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
-                                                <TextBlock h:Loc.Text="smb.wiz.open" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button AutomationProperties.AutomationId="SyncSmbNowButton" h:Loc.Content="smb.syncNow" Command="{x:Bind Vm.SyncSmbNowCommand}"
-                                                Visibility="{x:Bind h:Bind.Visible(Vm.IsSmbVault), Mode=OneWay}" />
-                                    </h:WrapPanel>
-                                </StackPanel>
-                                <TextBlock AutomationProperties.AutomationId="StorageNoticeText" Text="{x:Bind Vm.StorageNotice, Mode=OneWay}" TextWrapping="Wrap"
-                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind h:Bind.VisibleIfText(Vm.StorageNotice), Mode=OneWay}" />
-                                <!-- Diagnostics (was at the bottom of the sidebar): storage state, SQLite version, FTS5 -->
-                                <Border x:Name="StorageStatusCard" Padding="12" CornerRadius="{StaticResource ShellCornerRadius}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                                    <StackPanel Spacing="4">
-                                        <TextBlock h:Loc.Text="sto.status" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                        <TextBlock x:Name="StorageStatusText" AutomationProperties.AutomationId="StorageStatusText" Text="{x:Bind Vm.StorageStatus, Mode=OneWay}"
-                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock AutomationProperties.AutomationId="StorageChunkSummary" Text="{x:Bind Vm.StorageChunkSummary, Mode=OneWay}"
-                                                   TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel Spacing="2" Visibility="{x:Bind h:Bind.Visible(Vm.HasRecentVaults), Mode=OneWay}">
-                                    <TextBlock h:Loc.Text="shell.recentVaults" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <ItemsControl AutomationProperties.AutomationId="RecentVaults" ItemsSource="{x:Bind Vm.RecentVaults, Mode=OneWay}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="x:String">
-                                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" h:Toolbar.Kind="Subtle"
-                                                        Click="RecentVault_Click" Tag="{x:Bind}" ToolTipService.ToolTip="{x:Bind}" AutomationProperties.Name="{x:Bind}">
-                                                    <TextBlock Text="{x:Bind}" TextTrimming="CharacterEllipsis" />
+                                            <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6" Margin="0,4,0,0">
+                                                <Button AutomationProperties.AutomationId="StorageWizardButton" Command="{x:Bind Vm.OpenStorageWizardCommand}" h:Loc.AutomationName="smb.wiz.open" Height="32">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <PathIcon h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
+                                                        <TextBlock h:Loc.Text="smb.wiz.open" VerticalAlignment="Center" />
+                                                    </StackPanel>
                                                 </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                                <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                    <Button AutomationProperties.AutomationId="SettingsImport" h:Loc.Content="shell.import" Command="{x:Bind Vm.Main.ImportCommand}" />
-                                    <Button AutomationProperties.AutomationId="SettingsImportFolder" h:Loc.Content="shell.importFolder" Command="{x:Bind Vm.Main.ImportFolderCommand}" />
-                                </h:WrapPanel>
-                                <!-- Standalone databases: import / export single tables (.skaldadb.zip, Notion .zip, CSV, JSON, Excel) -->
-                                <TextBlock h:Loc.Text="dbx.settingsTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
-                                <TextBlock h:Loc.Text="dbx.settingsDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                    <Button AutomationProperties.AutomationId="SettingsImportDatabaseButton" Command="{x:Bind Vm.ImportDatabaseCommand}" h:Loc.AutomationName="dbx.importMenu">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <PathIcon h:Icons.Name="upload" Width="16" Height="16" VerticalAlignment="Center" />
-                                            <TextBlock h:Loc.Text="dbx.importMenu" VerticalAlignment="Center" />
+                                                <Button AutomationProperties.AutomationId="SyncSmbNowButton" h:Loc.Content="smb.syncNow" Command="{x:Bind Vm.SyncSmbNowCommand}"
+                                                        Height="32" Visibility="{x:Bind h:Bind.Visible(Vm.IsSmbVault), Mode=OneWay}" />
+                                            </h:WrapPanel>
+                                            <StackPanel Spacing="2" Margin="0,4,0,0" Visibility="{x:Bind h:Bind.Visible(Vm.HasRecentVaults), Mode=OneWay}">
+                                                <TextBlock h:Loc.Text="shell.recentVaults" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <ItemsControl AutomationProperties.AutomationId="RecentVaults" ItemsSource="{x:Bind Vm.RecentVaults, Mode=OneWay}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" h:Toolbar.Kind="Subtle"
+                                                                    Click="RecentVault_Click" Tag="{x:Bind}" ToolTipService.ToolTip="{x:Bind}" AutomationProperties.Name="{x:Bind}">
+                                                                <TextBlock Text="{x:Bind}" TextTrimming="CharacterEllipsis" />
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
                                         </StackPanel>
-                                    </Button>
-                                    <Button AutomationProperties.AutomationId="SettingsExportDatabaseButton" Command="{x:Bind Vm.ExportDatabaseCommand}" h:Loc.AutomationName="dbx.exportMenu">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <PathIcon h:Icons.Name="export" Width="16" Height="16" VerticalAlignment="Center" />
-                                            <TextBlock h:Loc.Text="dbx.exportMenu" VerticalAlignment="Center" />
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
+
+                                <TextBlock AutomationProperties.AutomationId="StorageNoticeText" Text="{x:Bind Vm.StorageNotice, Mode=OneWay}" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind h:Bind.VisibleIfText(Vm.StorageNotice), Mode=OneWay}" Margin="4,0,0,0" />
+
+                                <views:SettingsCard x:Name="StorageStatusCard" Icon="check" TitleKey="sto.status"
+                                                    CustomDescription="{x:Bind Vm.StorageStatus, Mode=OneWay}"
+                                                    DescriptionAutomationId="StorageStatusText">
+                                    <views:SettingsCard.BottomContent>
+                                        <TextBlock AutomationProperties.AutomationId="StorageChunkSummary" Text="{x:Bind Vm.StorageChunkSummary, Mode=OneWay}"
+                                                   FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
+
+                                <!-- Automatic Backups (strictly aligned SettingsCards — zero vertical NumberBox stagger) -->
+                                <views:SettingsCard Icon="history" TitleKey="sto.autoBackup" DescriptionKey="sto.autoBackupDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="AutoBackupSwitch" h:Loc.AutomationName="sto.autoBackup"
+                                                  IsOn="{x:Bind Vm.AutoBackup, Mode=TwoWay}" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="calendar" TitleKey="sto.interval" DescriptionKey="sto.intervalDesc">
+                                    <NumberBox AutomationProperties.AutomationId="BackupIntervalBox" h:Loc.AutomationName="sto.interval"
+                                               Minimum="1" Maximum="365" SmallChange="1" SpinButtonPlacementMode="Inline"
+                                               Value="{x:Bind Vm.BackupIntervalDays, Mode=TwoWay}" Width="140" VerticalAlignment="Center" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="save" TitleKey="sto.keep" DescriptionKey="sto.keepDesc">
+                                    <NumberBox AutomationProperties.AutomationId="BackupKeepBox" h:Loc.AutomationName="sto.keep"
+                                               Minimum="1" Maximum="100" SmallChange="1" SpinButtonPlacementMode="Inline"
+                                               Value="{x:Bind Vm.BackupKeep, Mode=TwoWay}" Width="140" VerticalAlignment="Center" />
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="folder" TitleKey="sto.folder" CustomDescription="{x:Bind Vm.BackupFolder, Mode=OneWay}">
+                                    <views:SettingsCard.ActionContent>
+                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                            <Button AutomationProperties.AutomationId="OpenBackupFolderButton" Command="{x:Bind Vm.OpenBackupFolderCommand}" Height="32">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <PathIcon h:Icons.Name="external" Width="16" Height="16" />
+                                                    <TextBlock h:Loc.Text="sto.openBackupFolder" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button AutomationProperties.AutomationId="BackupFolderButton" Command="{x:Bind Vm.PickBackupFolderCommand}"
+                                                    h:Loc.AutomationName="sto.folder" h:Loc.Tooltip="sto.folder" Height="32">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <PathIcon h:Icons.Name="folder" Width="16" Height="16" />
+                                                    <TextBlock h:Loc.Text="sto.changeFolder" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button AutomationProperties.AutomationId="BackupNowButton" h:Loc.Content="sto.backupNow" Command="{x:Bind Vm.BackupNowCommand}"
+                                                    Style="{StaticResource AccentButtonStyle}" Height="32" />
+                                        </h:WrapPanel>
+                                    </views:SettingsCard.ActionContent>
+                                    <views:SettingsCard.BottomContent>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{x:Bind Vm.LastBackupText, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                            <TextBlock h:Loc.Text="sto.backupFormat" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         </StackPanel>
-                                    </Button>
-                                </h:WrapPanel>
-                                <!-- Markdown: import notes (files or a folder tree) and export the whole workspace as .md files -->
-                                <TextBlock h:Loc.Text="sto.markdown" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
-                                <TextBlock h:Loc.Text="sto.markdownDesc" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <!-- one button per line, each as wide as its own text (a wrap grid gives every cell the first one's size and clips) -->
-                                <StackPanel Spacing="8" HorizontalAlignment="Left">
-                                    <Button AutomationProperties.AutomationId="SettingsImportMarkdownFiles" h:Loc.AutomationName="md.importFiles" Command="{x:Bind Vm.Main.ImportMarkdownFilesCommand}" HorizontalAlignment="Left">
-                                        <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                            <PathIcon h:Icons.Name="page" Width="16" Height="16" VerticalAlignment="Center" /><TextBlock Grid.Column="1" h:Loc.Text="md.importFiles" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
-                                    </Button>
-                                    <Button AutomationProperties.AutomationId="SettingsImportMarkdownFolder" h:Loc.AutomationName="md.importFolder" Command="{x:Bind Vm.Main.ImportMarkdownFolderCommand}" HorizontalAlignment="Left">
-                                        <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                            <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" /><TextBlock Grid.Column="1" h:Loc.Text="md.importFolder" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
-                                    </Button>
-                                    <Button AutomationProperties.AutomationId="SettingsExportMarkdown" h:Loc.AutomationName="md.exportWorkspace" Command="{x:Bind Vm.Main.ExportWorkspaceMarkdownCommand}" HorizontalAlignment="Left">
-                                        <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                            <PathIcon h:Icons.Name="export" Width="16" Height="16" VerticalAlignment="Center" /><TextBlock Grid.Column="1" h:Loc.Text="md.exportWorkspace" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
-                                    </Button>
-                                </StackPanel>
-                                <MenuFlyoutSeparator />
-                                <ToggleSwitch AutomationProperties.AutomationId="AutoBackupSwitch" h:Loc.Header="sto.autoBackup" IsOn="{x:Bind Vm.AutoBackup, Mode=TwoWay}" />
-                                <StackPanel Orientation="Horizontal" Spacing="16">
-                                    <NumberBox AutomationProperties.AutomationId="BackupIntervalBox" h:Loc.Header="sto.interval" Minimum="1" Maximum="365" SmallChange="1" SpinButtonPlacementMode="Inline"
-                                               Value="{x:Bind Vm.BackupIntervalDays, Mode=TwoWay}" Width="160" />
-                                    <NumberBox AutomationProperties.AutomationId="BackupKeepBox" h:Loc.Header="sto.keep" Minimum="1" Maximum="100" SmallChange="1" SpinButtonPlacementMode="Inline"
-                                               Value="{x:Bind Vm.BackupKeep, Mode=TwoWay}" Width="160" />
-                                </StackPanel>
-                                <StackPanel Spacing="4">
-                                    <TextBlock h:Loc.Text="sto.folder" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="{x:Bind Vm.BackupFolder, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <Button AutomationProperties.AutomationId="BackupNowButton" h:Loc.Content="sto.backupNow" Command="{x:Bind Vm.BackupNowCommand}" Style="{StaticResource AccentButtonStyle}" />
-                                    <Button AutomationProperties.AutomationId="BackupFolderButton" Command="{x:Bind Vm.PickBackupFolderCommand}" h:Loc.AutomationName="sto.folder" h:Loc.Tooltip="sto.folder">
-                                        <PathIcon h:Icons.Name="folder" Width="16" Height="16" />
-                                    </Button>
-                                    <TextBlock Text="{x:Bind Vm.LastBackupText, Mode=OneWay}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <TextBlock h:Loc.Text="sto.backupFormat" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
+
+                                <!-- Import / Export Databases, Markdown & Archives -->
+                                <views:SettingsCard Icon="table" TitleKey="dbx.settingsTitle" DescriptionKey="dbx.settingsDesc">
+                                    <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                        <Button AutomationProperties.AutomationId="SettingsImportDatabaseButton" Command="{x:Bind Vm.ImportDatabaseCommand}" h:Loc.AutomationName="dbx.importMenu" Height="32">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <PathIcon h:Icons.Name="upload" Width="16" Height="16" />
+                                                <TextBlock h:Loc.Text="dbx.importMenu" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button AutomationProperties.AutomationId="SettingsExportDatabaseButton" Command="{x:Bind Vm.ExportDatabaseCommand}" h:Loc.AutomationName="dbx.exportMenu" Height="32">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <PathIcon h:Icons.Name="export" Width="16" Height="16" />
+                                                <TextBlock h:Loc.Text="dbx.exportMenu" />
+                                            </StackPanel>
+                                        </Button>
+                                    </h:WrapPanel>
+                                </views:SettingsCard>
+
+                                <views:SettingsCard Icon="page" TitleKey="sto.markdown" DescriptionKey="sto.markdownDesc">
+                                    <views:SettingsCard.BottomContent>
+                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                            <Button AutomationProperties.AutomationId="SettingsImportMarkdownFiles" h:Loc.AutomationName="md.importFiles" Command="{x:Bind Vm.Main.ImportMarkdownFilesCommand}" Height="32">
+                                                <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon h:Icons.Name="page" Width="16" Height="16" /><TextBlock h:Loc.Text="md.importFiles" /></StackPanel>
+                                            </Button>
+                                            <Button AutomationProperties.AutomationId="SettingsImportMarkdownFolder" h:Loc.AutomationName="md.importFolder" Command="{x:Bind Vm.Main.ImportMarkdownFolderCommand}" Height="32">
+                                                <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon h:Icons.Name="folder" Width="16" Height="16" /><TextBlock h:Loc.Text="md.importFolder" /></StackPanel>
+                                            </Button>
+                                            <Button AutomationProperties.AutomationId="SettingsExportMarkdown" h:Loc.AutomationName="md.exportWorkspace" Command="{x:Bind Vm.Main.ExportWorkspaceMarkdownCommand}" Height="32">
+                                                <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon h:Icons.Name="export" Width="16" Height="16" /><TextBlock h:Loc.Text="md.exportWorkspace" /></StackPanel>
+                                            </Button>
+                                            <Button AutomationProperties.AutomationId="SettingsImport" h:Loc.Content="shell.import" Command="{x:Bind Vm.Main.ImportCommand}" Height="32" />
+                                            <Button AutomationProperties.AutomationId="SettingsImportFolder" h:Loc.Content="shell.importFolder" Command="{x:Bind Vm.Main.ImportFolderCommand}" Height="32" />
+                                        </h:WrapPanel>
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
                             </StackPanel>
 
-                            <!-- ============ 5. LAN collaboration ============ -->
-                            <StackPanel Spacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.IsCollaboration), Mode=OneWay}">
+                            <!-- =========================================================================
+                                 5. LAN COLLABORATION (filled Firewall card + Advanced Network Expander)
+                                 ========================================================================= -->
+                            <StackPanel Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.IsCollaboration), Mode=OneWay}">
                                 <!-- Anonymous profile gate -->
-                                <h:CardGrid AutomationProperties.AutomationId="P2PAnonGateCard" Padding="12" CornerRadius="{StaticResource ShellCornerRadius}"
-                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                                            Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAnonymousBlocked), Mode=OneWay}">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock h:Loc.Text="p2p.anonBlockedTitle" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                                        <TextBlock h:Loc.Text="p2p.anonBlockedDesc" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                        <Button AutomationProperties.AutomationId="P2PSignInButton" h:Loc.Content="p2p.signInAction"
-                                                Command="{x:Bind Vm.P2P.OpenAccountSwitcherCommand}" h:Toolbar.Kind="Subtle" Height="32" HorizontalAlignment="Left" />
-                                    </StackPanel>
-                                </h:CardGrid>
+                                <views:SettingsCard AutomationProperties.AutomationId="P2PAnonGateCard" Icon="user"
+                                                    TitleKey="p2p.anonBlockedTitle" DescriptionKey="p2p.anonBlockedDesc"
+                                                    Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAnonymousBlocked), Mode=OneWay}">
+                                    <Button AutomationProperties.AutomationId="P2PSignInButton" h:Loc.Content="p2p.signInAction"
+                                            Command="{x:Bind Vm.P2P.OpenAccountSwitcherCommand}" Style="{StaticResource AccentButtonStyle}" Height="32" />
+                                </views:SettingsCard>
 
-                                <ToggleSwitch AutomationProperties.AutomationId="CollabSwitch" h:Loc.Header="p2p.enable"
-                                              IsOn="{x:Bind Vm.CollabEnabled, Mode=TwoWay}"
-                                              IsEnabled="{x:Bind Vm.P2P.IsAuthenticated, Mode=OneWay}" />
+                                <views:SettingsCard Icon="network" TitleKey="p2p.enable" DescriptionKey="p2p.enableDesc">
+                                    <ToggleSwitch AutomationProperties.AutomationId="CollabSwitch" h:Loc.AutomationName="p2p.enable"
+                                                  IsOn="{x:Bind Vm.CollabEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{x:Bind Vm.P2P.IsAuthenticated, Mode=OneWay}" />
+                                    <views:SettingsCard.BottomContent>
+                                        <Grid ColumnSpacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HostRunning), Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointDisplay, Mode=OneWay}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointsSummary, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" AutomationProperties.AutomationId="CopyLocalEndpointButton" h:Loc.Content="p2p.copyEndpoint"
+                                                    Command="{x:Bind Vm.P2P.CopyLocalEndpointCommand}" Height="32" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
 
-                                <!-- Authenticated LAN node controls -->
-                                <StackPanel Spacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAuthenticated), Mode=OneWay}">
-                                    <StackPanel Spacing="4" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HostRunning), Mode=OneWay}">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointDisplay, Mode=OneWay}" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <Button AutomationProperties.AutomationId="CopyLocalEndpointButton" h:Loc.Content="p2p.copyEndpoint"
-                                                    Command="{x:Bind Vm.P2P.CopyLocalEndpointCommand}" h:Toolbar.Kind="Subtle" Height="32" />
-                                        </StackPanel>
-                                        <TextBlock Text="{x:Bind Vm.P2P.LocalEndpointsSummary, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBox AutomationProperties.AutomationId="DeviceNameBox" h:Loc.Header="p2p.deviceName" Text="{x:Bind Vm.DeviceName, Mode=TwoWay}" MaxWidth="320" HorizontalAlignment="Stretch" />
-                                    <NumberBox AutomationProperties.AutomationId="PortBox" h:Loc.Header="p2p.port" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline" Value="{x:Bind Vm.Port, Mode=TwoWay}" Width="160" HorizontalAlignment="Left" />
-                                    <ToggleSwitch h:Loc.Header="p2p.discoverable" IsOn="{x:Bind Vm.Discoverable, Mode=TwoWay}" />
-                                    <ToggleSwitch h:Loc.Header="p2p.pairing" IsOn="{x:Bind Vm.RequirePairing, Mode=TwoWay}" />
+                                <!-- Windows Firewall status card: ALWAYS populated and visible with actual OS status & shield UAC / copy-admin action -->
+                                <views:SettingsCard AutomationProperties.AutomationId="FirewallStatusCard" Icon="shield" TitleKey="p2p.fw.title"
+                                                    CustomDescription="{x:Bind Vm.P2P.FirewallStatusText, Mode=OneWay}"
+                                                    DescriptionAutomationId="FirewallStatusText">
+                                    <views:SettingsCard.ActionContent>
+                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                            <Button AutomationProperties.AutomationId="AllowFirewallButton"
+                                                    Command="{x:Bind Vm.P2P.AllowFirewallAccessCommand}" Height="32"
+                                                    Visibility="{x:Bind h:Bind.Visible(Vm.P2P.FirewallActionNeeded), Mode=OneWay}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <PathIcon h:Icons.Name="shield" Width="16" Height="16" />
+                                                    <TextBlock h:Loc.Text="p2p.fw.allowButton" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button AutomationProperties.AutomationId="CopyAdminFirewallButton"
+                                                    Command="{x:Bind Vm.P2P.CopyAdminParametersCommand}" Height="32"
+                                                    Visibility="{x:Bind h:Bind.Visible(Vm.P2P.FirewallRestricted), Mode=OneWay}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <PathIcon h:Icons.Name="copy" Width="16" Height="16" />
+                                                    <TextBlock h:Loc.Text="p2p.fw.copyAdmin" />
+                                                </StackPanel>
+                                            </Button>
+                                        </h:WrapPanel>
+                                    </views:SettingsCard.ActionContent>
+                                </views:SettingsCard>
 
-                                    <!-- Windows Firewall status block -->
-                                    <h:CardGrid AutomationProperties.AutomationId="FirewallStatusCard" Padding="12" CornerRadius="{StaticResource ShellCornerRadius}"
-                                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <!-- Authenticated LAN node cards -->
+                                <StackPanel Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAuthenticated), Mode=OneWay}">
+                                    <views:SettingsCard Icon="building" TitleKey="p2p.deviceName" DescriptionKey="p2p.deviceNameDesc">
+                                        <TextBox AutomationProperties.AutomationId="DeviceNameBox" h:Loc.AutomationName="p2p.deviceName"
+                                                 Text="{x:Bind Vm.DeviceName, Mode=TwoWay}" Width="220" VerticalAlignment="Center" />
+                                    </views:SettingsCard>
+
+                                    <views:SettingsCard Icon="radio" TitleKey="p2p.discoverable" DescriptionKey="p2p.discoverableDesc">
+                                        <ToggleSwitch h:Loc.AutomationName="p2p.discoverable" IsOn="{x:Bind Vm.Discoverable, Mode=TwoWay}" />
+                                    </views:SettingsCard>
+
+                                    <views:SettingsCard Icon="lock" TitleKey="p2p.pairing" DescriptionKey="p2p.pairingDesc">
+                                        <ToggleSwitch h:Loc.AutomationName="p2p.pairing" IsOn="{x:Bind Vm.RequirePairing, Mode=TwoWay}" />
+                                    </views:SettingsCard>
+
+                                    <!-- Collapsible Advanced Network Parameters (TCP Port 47820 + Direct IP:Port Connect) -->
+                                    <Expander x:Name="AdvancedNetworkExpander" AutomationProperties.AutomationId="AdvancedNetworkExpander"
+                                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False"
+                                              CornerRadius="{StaticResource ShellCornerRadius}">
+                                        <Expander.Header>
+                                            <Grid ColumnSpacing="14" MinHeight="48" Padding="4,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <PathIcon h:Icons.Name="terminal" Width="16" Height="16" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                    <TextBlock h:Loc.Text="p2p.advancedTitle" FontWeight="SemiBold" FontSize="14" />
+                                                    <TextBlock h:Loc.Text="p2p.advancedDesc" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Expander.Header>
                                         <StackPanel Spacing="8">
-                                            <TextBlock h:Loc.Text="p2p.fw.title" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock AutomationProperties.AutomationId="FirewallStatusText" Text="{x:Bind Vm.P2P.FirewallStatusText, Mode=OneWay}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                            <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                                <Button AutomationProperties.AutomationId="AllowFirewallButton" h:Loc.Content="p2p.fw.allowButton"
-                                                        Command="{x:Bind Vm.P2P.AllowFirewallAccessCommand}" h:Toolbar.Kind="Subtle" Height="32"
-                                                        Visibility="{x:Bind h:Bind.Visible(Vm.P2P.FirewallActionNeeded), Mode=OneWay}" />
-                                                <Button AutomationProperties.AutomationId="CopyAdminFirewallButton" h:Loc.Content="p2p.fw.copyAdmin"
-                                                        Command="{x:Bind Vm.P2P.CopyAdminParametersCommand}" h:Toolbar.Kind="Subtle" Height="32"
-                                                        Visibility="{x:Bind h:Bind.Visible(Vm.P2P.FirewallRestricted), Mode=OneWay}" />
-                                            </h:WrapPanel>
-                                        </StackPanel>
-                                    </h:CardGrid>
+                                            <views:SettingsCard Icon="network" TitleKey="p2p.port" DescriptionKey="p2p.portDesc">
+                                                <NumberBox AutomationProperties.AutomationId="PortBox" h:Loc.AutomationName="p2p.port"
+                                                           Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline"
+                                                           Value="{x:Bind Vm.Port, Mode=TwoWay}" Width="148" VerticalAlignment="Center" />
+                                            </views:SettingsCard>
 
-                                    <!-- Direct IP:Port connect -->
-                                    <h:CardGrid Padding="12" CornerRadius="{StaticResource ShellCornerRadius}"
-                                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock h:Loc.Text="p2p.directConnectTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                                <TextBox AutomationProperties.AutomationId="DirectAddressBox" Width="220"
-                                                         h:Loc.Placeholder="p2p.directAddressPlaceholder"
-                                                         Text="{x:Bind Vm.P2P.DirectAddressInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                                <TextBox AutomationProperties.AutomationId="DirectSectionBox" Width="160"
-                                                         h:Loc.Placeholder="p2p.directSectionPlaceholder"
-                                                         Text="{x:Bind Vm.P2P.DirectSectionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                                <Button AutomationProperties.AutomationId="DirectConnectButton" h:Loc.Content="p2p.connectButton"
-                                                        Command="{x:Bind Vm.P2P.ConnectDirectCommand}" h:Toolbar.Kind="Subtle" Height="32" />
-                                            </h:WrapPanel>
-                                            <TextBlock x:Name="DirectConnectErrorText" AutomationProperties.AutomationId="DirectConnectErrorText"
-                                                       Text="{x:Bind Vm.P2P.DirectConnectError, Mode=OneWay}"
-                                                       Visibility="{x:Bind h:Bind.VisibleIfText(Vm.P2P.DirectConnectError), Mode=OneWay}"
-                                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                                       TextWrapping="Wrap" />
+                                            <views:SettingsCard Icon="link" TitleKey="p2p.directConnectTitle" DescriptionKey="p2p.directConnectDesc">
+                                                <views:SettingsCard.BottomContent>
+                                                    <StackPanel Spacing="8">
+                                                        <Grid ColumnSpacing="8">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="150" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBox AutomationProperties.AutomationId="DirectAddressBox"
+                                                                     h:Loc.Placeholder="p2p.directAddressPlaceholder"
+                                                                     Text="{x:Bind Vm.P2P.DirectAddressInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                            <TextBox Grid.Column="1" AutomationProperties.AutomationId="DirectSectionBox"
+                                                                     h:Loc.Placeholder="p2p.directSectionPlaceholder"
+                                                                     Text="{x:Bind Vm.P2P.DirectSectionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                            <Button Grid.Column="2" AutomationProperties.AutomationId="DirectConnectButton"
+                                                                    Command="{x:Bind Vm.P2P.ConnectDirectCommand}" Style="{StaticResource AccentButtonStyle}" Height="32">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                    <PathIcon h:Icons.Name="network" Width="16" Height="16" />
+                                                                    <TextBlock h:Loc.Text="p2p.connectButton" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </Grid>
+                                                        <TextBlock x:Name="DirectConnectErrorText" AutomationProperties.AutomationId="DirectConnectErrorText"
+                                                                   Text="{x:Bind Vm.P2P.DirectConnectError, Mode=OneWay}"
+                                                                   Visibility="{x:Bind h:Bind.VisibleIfText(Vm.P2P.DirectConnectError), Mode=OneWay}"
+                                                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                                   FontSize="12" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </views:SettingsCard.BottomContent>
+                                            </views:SettingsCard>
                                         </StackPanel>
-                                    </h:CardGrid>
+                                    </Expander>
 
                                     <!-- Active peer sessions with Kick / Revoke -->
-                                    <StackPanel Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HasActiveSessions), Mode=OneWay}">
-                                        <TextBlock h:Loc.Text="p2p.activePeersTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <StackPanel Spacing="6" Visibility="{x:Bind h:Bind.Visible(Vm.P2P.HasActiveSessions), Mode=OneWay}">
+                                        <TextBlock h:Loc.Text="p2p.activePeersTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,6,0,2" />
                                         <ItemsRepeater ItemsSource="{x:Bind Vm.P2P.ActiveSessions, Mode=OneWay}">
                                             <ItemsRepeater.Layout><StackLayout Spacing="6" /></ItemsRepeater.Layout>
                                             <ItemsRepeater.ItemTemplate>
                                                 <DataTemplate x:DataType="collab:ActiveSessionItem">
-                                                    <h:CardGrid Padding="10,8" CornerRadius="8"
+                                                    <h:CardGrid Padding="14,10" CornerRadius="{StaticResource ShellCornerRadius}"
                                                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                                         <Grid ColumnSpacing="8">
@@ -592,8 +775,8 @@
                                                                 <TextBlock Text="{x:Bind DisplayName}" FontWeight="SemiBold" />
                                                                 <TextBlock Text="{x:Bind DomainAccount}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                             </StackPanel>
-                                                            <Button Grid.Column="1" Content="{x:Bind AccessLabel, Mode=OneWay}" Command="{x:Bind ToggleAccessCommand}" h:Toolbar.Kind="Subtle" Height="32" />
-                                                            <Button Grid.Column="2" h:Loc.Content="p2p.kickButton" Command="{x:Bind KickCommand}" h:Toolbar.Kind="Subtle" Height="32" />
+                                                            <Button Grid.Column="1" Content="{x:Bind AccessLabel, Mode=OneWay}" Command="{x:Bind ToggleAccessCommand}" Height="32" />
+                                                            <Button Grid.Column="2" h:Loc.Content="p2p.kickButton" Command="{x:Bind KickCommand}" Height="32" />
                                                         </Grid>
                                                     </h:CardGrid>
                                                 </DataTemplate>
@@ -603,92 +786,83 @@
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- ============ 6. Calendars and notifications ============ -->
-                            <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsCalendar), Mode=OneWay}">
-                                <ComboBox AutomationProperties.AutomationId="WeekStartCombo" h:Loc.Header="cal.weekStart" MinWidth="240" SelectedIndex="{x:Bind Vm.WeekStartIndex, Mode=TwoWay}">
-                                    <ComboBoxItem h:Loc.Content="day.monday" />
-                                    <ComboBoxItem h:Loc.Content="day.sunday" />
-                                    <ComboBoxItem h:Loc.Content="day.saturday" />
-                                </ComboBox>
-                                <ToggleSwitch h:Loc.Header="cal.clock" IsOn="{x:Bind Vm.Clock24, Mode=TwoWay}">
-                                    <ToggleSwitch.OnContent><TextBlock h:Loc.Text="cal.clock24" /></ToggleSwitch.OnContent>
-                                    <ToggleSwitch.OffContent><TextBlock h:Loc.Text="cal.clock12" /></ToggleSwitch.OffContent>
-                                </ToggleSwitch>
-                                <ToggleSwitch h:Loc.Header="cal.notifications" IsOn="{x:Bind Vm.Notifications, Mode=TwoWay}" />
-                                <ToggleSwitch h:Loc.Header="cal.sound" IsOn="{x:Bind Vm.Sound, Mode=TwoWay}" />
-                                <NumberBox h:Loc.Header="cal.reminderLead" Minimum="0" Maximum="1440" SmallChange="5" SpinButtonPlacementMode="Inline" Value="{x:Bind Vm.ReminderMinutes, Mode=TwoWay}" Width="160" HorizontalAlignment="Left" />
-                            </StackPanel>
-
-                            <!-- ============ 7. AI assistant ============ -->
-                            <StackPanel Spacing="16" Visibility="{x:Bind h:Bind.Visible(Vm.IsAi), Mode=OneWay}">
-                                <ToggleSwitch AutomationProperties.AutomationId="AiSwitch" h:Loc.Header="ai.enable" IsOn="{x:Bind Vm.AiEnabled, Mode=TwoWay}" />
-                                <ComboBox h:Loc.Header="ai.provider" MinWidth="280" SelectedIndex="{x:Bind Vm.AiProviderIndex, Mode=TwoWay}">
-                                    <ComboBoxItem h:Loc.Content="ai.providerLocal" />
-                                    <ComboBoxItem h:Loc.Content="ai.providerCustom" />
-                                </ComboBox>
-                                <TextBox h:Loc.Header="ai.endpoint" Text="{x:Bind Vm.AiEndpoint, Mode=TwoWay}" MaxWidth="420" HorizontalAlignment="Stretch" />
-                                <TextBox h:Loc.Header="ai.model" Text="{x:Bind Vm.AiModel, Mode=TwoWay}" MaxWidth="320" HorizontalAlignment="Stretch" />
-                                <ToggleSwitch h:Loc.Header="ai.sendContent" IsOn="{x:Bind Vm.AiSendContent, Mode=TwoWay}" />
-                                <TextBlock h:Loc.Text="ai.privacy" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-
-                            <!-- ============ 8. About and licenses ============ -->
-                            <StackPanel Spacing="12" Visibility="{x:Bind h:Bind.Visible(Vm.IsAbout), Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                    <Viewbox Width="40" Height="40" VerticalAlignment="Center">
-                                        <Grid Width="512" Height="512">
-                                            <Rectangle Width="510.5" Height="510.5" RadiusX="112" RadiusY="112" StrokeThickness="1.5">
-                                                <Rectangle.Fill>
-                                                    <LinearGradientBrush StartPoint="64,0" EndPoint="448,512" MappingMode="Absolute">
-                                                        <GradientStop Color="#10131A" Offset="0" />
-                                                        <GradientStop Color="#181D29" Offset="1" />
-                                                    </LinearGradientBrush>
-                                                </Rectangle.Fill>
-                                                <Rectangle.Stroke>
-                                                    <LinearGradientBrush StartPoint="256,0" EndPoint="256,512" MappingMode="Absolute">
-                                                        <GradientStop Color="#29FFFFFF" Offset="0" />
-                                                        <GradientStop Color="#08FFFFFF" Offset="1" />
-                                                    </LinearGradientBrush>
-                                                </Rectangle.Stroke>
-                                            </Rectangle>
-                                            <Path Data="M 396 100 L 172 100 L 116 156 L 116 226 L 172 282 L 202 282 L 254 230 L 194 230 L 168 204 L 168 178 L 194 152 L 344 152 Z">
-                                                <Path.Fill>
-                                                    <LinearGradientBrush StartPoint="116,100" EndPoint="396,282" MappingMode="Absolute">
-                                                        <GradientStop Color="#E2F1FF" Offset="0" />
-                                                        <GradientStop Color="#93DCFC" Offset="0.55" />
-                                                        <GradientStop Color="#60A5FA" Offset="1" />
-                                                    </LinearGradientBrush>
-                                                </Path.Fill>
-                                            </Path>
-                                            <Path Data="M 116 412 L 340 412 L 396 356 L 396 286 L 340 230 L 310 230 L 258 282 L 318 282 L 344 308 L 344 334 L 318 360 L 168 360 Z">
-                                                <Path.Fill>
-                                                    <LinearGradientBrush StartPoint="116,230" EndPoint="396,412" MappingMode="Absolute">
-                                                        <GradientStop Color="#7DD3FC" Offset="0" />
-                                                        <GradientStop Color="#6366F1" Offset="0.5" />
-                                                        <GradientStop Color="#4F46E5" Offset="1" />
-                                                    </LinearGradientBrush>
-                                                </Path.Fill>
-                                            </Path>
-                                        </Grid>
-                                    </Viewbox>
-                                    <TextBlock Text="Skalda" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock AutomationProperties.AutomationId="VersionText" Text="{x:Bind Vm.VersionText, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind Vm.RuntimeText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{x:Bind Vm.OsText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <StackPanel Spacing="6">
-                                    <TextBlock h:Loc.Text="about.logs" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Text="{x:Bind Vm.LogsFolder}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button AutomationProperties.AutomationId="OpenLogsButton" h:Loc.Content="about.openLogs" Command="{x:Bind Vm.OpenLogsFolderCommand}" />
-                                        <Button AutomationProperties.AutomationId="CopyLastErrorButton" h:Loc.Content="about.copyError" Command="{x:Bind Vm.CopyLastErrorCommand}" />
+                            <!-- =========================================================================
+                                 6. ABOUT & LICENSES
+                                 ========================================================================= -->
+                            <StackPanel Spacing="8" Visibility="{x:Bind h:Bind.Visible(Vm.IsAbout), Mode=OneWay}">
+                                <h:CardGrid Padding="16" CornerRadius="{StaticResource ShellCornerRadius}"
+                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                    <StackPanel Spacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                            <Viewbox Width="42" Height="42" VerticalAlignment="Center">
+                                                <Grid Width="512" Height="512">
+                                                    <Rectangle Width="510.5" Height="510.5" RadiusX="112" RadiusY="112" StrokeThickness="1.5">
+                                                        <Rectangle.Fill>
+                                                            <LinearGradientBrush StartPoint="64,0" EndPoint="448,512" MappingMode="Absolute">
+                                                                <GradientStop Color="#10131A" Offset="0" />
+                                                                <GradientStop Color="#181D29" Offset="1" />
+                                                            </LinearGradientBrush>
+                                                        </Rectangle.Fill>
+                                                        <Rectangle.Stroke>
+                                                            <LinearGradientBrush StartPoint="256,0" EndPoint="256,512" MappingMode="Absolute">
+                                                                <GradientStop Color="#29FFFFFF" Offset="0" />
+                                                                <GradientStop Color="#08FFFFFF" Offset="1" />
+                                                            </LinearGradientBrush>
+                                                        </Rectangle.Stroke>
+                                                    </Rectangle>
+                                                    <Path Data="M 396 100 L 172 100 L 116 156 L 116 226 L 172 282 L 202 282 L 254 230 L 194 230 L 168 204 L 168 178 L 194 152 L 344 152 Z">
+                                                        <Path.Fill>
+                                                            <LinearGradientBrush StartPoint="116,100" EndPoint="396,282" MappingMode="Absolute">
+                                                                <GradientStop Color="#E2F1FF" Offset="0" />
+                                                                <GradientStop Color="#93DCFC" Offset="0.55" />
+                                                                <GradientStop Color="#60A5FA" Offset="1" />
+                                                            </LinearGradientBrush>
+                                                        </Path.Fill>
+                                                    </Path>
+                                                    <Path Data="M 116 412 L 340 412 L 396 356 L 396 286 L 340 230 L 310 230 L 258 282 L 318 282 L 344 308 L 344 334 L 318 360 L 168 360 Z">
+                                                        <Path.Fill>
+                                                            <LinearGradientBrush StartPoint="116,230" EndPoint="396,412" MappingMode="Absolute">
+                                                                <GradientStop Color="#7DD3FC" Offset="0" />
+                                                                <GradientStop Color="#6366F1" Offset="0.5" />
+                                                                <GradientStop Color="#4F46E5" Offset="1" />
+                                                            </LinearGradientBrush>
+                                                        </Path.Fill>
+                                                    </Path>
+                                                </Grid>
+                                            </Viewbox>
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Text="Skalda" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                                <TextBlock AutomationProperties.AutomationId="VersionText" Text="{x:Bind Vm.VersionText, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="{x:Bind Vm.RuntimeText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind Vm.OsText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
-                                    <TextBlock AutomationProperties.AutomationId="LogNoticeText" Text="{x:Bind Vm.LogNotice, Mode=OneWay}" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <TextBlock h:Loc.Text="about.stage" TextWrapping="Wrap" />
-                                <TextBlock h:Loc.Text="about.ai" TextWrapping="Wrap" />
-                                <TextBlock h:Loc.Text="about.license" TextWrapping="Wrap" Margin="0,8,0,0" />
-                                <TextBlock x:Name="ThirdParty" h:Loc.Text="about.third" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </h:CardGrid>
+
+                                <views:SettingsCard Icon="terminal" TitleKey="about.logs" CustomDescription="{x:Bind Vm.LogsFolder}">
+                                    <views:SettingsCard.ActionContent>
+                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                            <Button AutomationProperties.AutomationId="OpenLogsButton" h:Loc.Content="about.openLogs" Command="{x:Bind Vm.OpenLogsFolderCommand}" Height="32" />
+                                            <Button AutomationProperties.AutomationId="CopyLastErrorButton" h:Loc.Content="about.copyError" Command="{x:Bind Vm.CopyLastErrorCommand}" Height="32" />
+                                        </h:WrapPanel>
+                                    </views:SettingsCard.ActionContent>
+                                    <views:SettingsCard.BottomContent>
+                                        <TextBlock AutomationProperties.AutomationId="LogNoticeText" Text="{x:Bind Vm.LogNotice, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" />
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
+
+                                <h:CardGrid Padding="16,12" CornerRadius="{StaticResource ShellCornerRadius}"
+                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock h:Loc.Text="about.stage" FontSize="13" TextWrapping="Wrap" />
+                                        <TextBlock h:Loc.Text="about.ai" FontSize="13" TextWrapping="Wrap" />
+                                        <TextBlock h:Loc.Text="about.license" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <TextBlock x:Name="ThirdParty" h:Loc.Text="about.third" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </h:CardGrid>
                             </StackPanel>
                         </Grid>
                     </ScrollViewer>

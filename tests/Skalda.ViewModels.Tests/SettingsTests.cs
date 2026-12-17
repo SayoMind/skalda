@@ -10,14 +10,29 @@ public class NonParallelGlobalLanguage;
 public class SettingsTests
 {
     [Fact]
-    public void HasTheEightCategories_InOrder()
+    public void HasTheSixCategories_InOrder_WithNoUnimplementedStubs()
     {
         using var h = new Harness();
         Assert.Equal(
             [SettingsCategoryId.General, SettingsCategoryId.Appearance, SettingsCategoryId.Accounts, SettingsCategoryId.Storage,
-             SettingsCategoryId.Collaboration, SettingsCategoryId.Calendar, SettingsCategoryId.Ai, SettingsCategoryId.About],
+             SettingsCategoryId.Collaboration, SettingsCategoryId.About],
             h.Main.Settings.Categories.Select(c => c.Id));
+        Assert.False(h.Main.Settings.ShowNotAvailable);
         Assert.All(h.Main.Settings.Categories, c => Assert.False(string.IsNullOrWhiteSpace(h.Loc[c.TitleKey]) || h.Loc[c.TitleKey] == c.TitleKey));
+    }
+
+    [Fact]
+    public void FirewallStatus_IsPopulatedOnOpen_AndOpenBackupFolder_OpensTargetDir()
+    {
+        using var h = new Harness();
+        var dir = Path.Combine(h.Root, "custom-backups");
+        h.Settings.Backup.Folder = dir;
+        h.Main.Settings.Open(SettingsCategoryId.Collaboration);
+        Assert.False(string.IsNullOrWhiteSpace(h.Main.P2P.FirewallStatusText));
+
+        h.Main.Settings.OpenBackupFolderCommand.Execute(null);
+        Assert.True(Directory.Exists(dir));
+        Assert.Contains(dir, h.Dialogs.OpenedFolders);
     }
 
     [Fact]

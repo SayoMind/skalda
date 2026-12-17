@@ -5,6 +5,24 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 Skalda is developed with AI assistance. It is public alpha software: keep regular backups of your notes.
 
+## [Unreleased]
+
+*Public Alpha — Developed with AI assistance.*
+
+### Added
+- **Permanent Vertical `LeftActivityRail` (`48 DIP`) & `RailP2PFlyout` (`MainWindow.xaml`, `MainWindow.Sidebar.cs`, `Views/RailP2PFlyout.cs`):** Consolidated all 7 utility actions (Toggle Tree, Search `Ctrl+P`, Nearby/P2P with live active-session green indicator & quick flyout, Templates, Trash, Settings `Ctrl+,`, Profile/Avatar) onto one stationary `48 DIP` vertical tonal rail (`36×36 DIP` targets), freeing 100% of `WorkspaceTreePane` height for Favorites, the Workspace tree, and Shared over network.
+- **Unified Windows 11 `SettingsCard` Layout & Live Calendar Formats (`Views/SettingsCard.cs`, `SettingsView.xaml`, `SettingsViewModel.cs`, `DatabaseViewModel.cs`, `DatabaseView.cs`):** Rebuilt all Settings sections with horizontal `SettingsCard` components, added `Open backup folder` in Storage & Backups, wired `WeekStart` and `Clock24` live to database Calendar views inside General & Language, and consolidated Settings to 6 100%-functional categories (removing unimplemented stub pages).
+- **`SkaldaMotion` GPU Animation System (`MotionTokens.cs`, `Helpers/Motion.cs`):** Added unified `160–220 ms` cubic-bezier `(0.16, 1.0, 0.3, 1.0)` GPU transitions and timerless `Motion.HoverReveal` / `Motion.ContentSwitch` across cover actions, block `+`/`⋮⋮` gutters, tab `×` close buttons, `WorkspaceTreePane` collapse/expand, tab switches, and newly inserted blocks (respecting `UISettings.AnimationsEnabled`).
+
+### Changed
+- **2-Tier Floating Card Stack Elevation (`MainWindow.Surface.cs`, `MainWindow.xaml`):** Upgraded Tier-1 workspace levitation to a 2-layer Composition `DropShadow` (`Blur = 34` ambient + `Blur = 26` key) hosted in `ShellLayer` so left elevation fades smoothly across the `8 DIP` `ShellOuterGap` corridor without sharp cutoff or rail bleed, and added Tier-2 directional contact occlusion on background inactive tab spines (`InactiveTabOcclusionLayer` + seamless `TabTailHost` gradient continuation).
+- **Readable Tonal Shell Plates & `1 DIP` Rim (`AdaptiveContrastEngine.cs`, `MainWindow.Appearance.cs`, `PageView.xaml.cs`):** Strengthened hue-preserving OKLCH lightness separation on `LeftActivityRail`, `TitleRightPlate`, and `PageActionsPlate` and added a `1 DIP` tonal border (`alpha ~ 0.106–0.12`).
+- **Off-by-Default `1×1 px` Micro-Grain (`PaperTexture.cs`, `PaperLayer.cs`, `ColorWheel.cs`, `AppSettings.cs`):** Disabled paper/grain noise by default (`false` / `0.0`) and replaced coarse pulp/fibre noise with seamless high-frequency `1×1 px` monochrome micro-grain capped strictly at `1.5–3%` opacity.
+
+### Fixed
+- **Zero White Corner Fringe Under Colored/Image Covers (`MainWindow.Surface.cs`, `PageView.xaml`, `PageView.xaml.cs`):** Matched `PageHost.Background` to the cover's opaque top-edge tone (`ComputeCoverBackingColor`) and started `PageBodySurfaceBacking` strictly below the cover (`Y = 264 DIP`), eliminating `1–2 px` white anti-aliasing pixels on `ContentSheet`'s `10 DIP` top-left rounded arc under an inactive first tab.
+- **Populated Windows Firewall Card & Collapsible Advanced Network Settings (`P2PViewModel.cs`, `SettingsView.xaml`):** `FirewallStatusCard` in LAN Collaboration now always displays live OS firewall status and working UAC shield / Copy admin parameters buttons on open (without probing firewall at cold app startup), aligns `DeviceName`, and groups TCP port (`47820` default) and direct `IP:Port` connect inside `AdvancedNetworkExpander`.
+
 ## [0.2.3-alpha.1] - 2026-12-08
 
 *Public Alpha — Developed with AI assistance.*

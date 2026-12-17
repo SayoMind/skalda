@@ -62,7 +62,7 @@ public class TabCoverRenderingUiTests
             AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(t => t.Properties.HelpText.ValueOrDefault)));
             s.Screenshot($"tabcover-{theme}-2");
             s.ById("SidebarToggleButton").AsButton().Invoke();
-            AppSession.WaitUntilStable(() => s.ById("SidebarFooterCard").BoundingRectangle.ToString());
+            AppSession.WaitUntilStable(() => s.ById("ContentSheet").BoundingRectangle.ToString());
             s.Screenshot($"tabcover-{theme}-3-rail");
         }
     }

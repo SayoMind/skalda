@@ -86,6 +86,7 @@ public sealed partial class MainWindow
             var target = node.Value.View;
             if (!ReferenceEquals(_activePageView, target))
             {
+                var hadPrevious = _activePageView is not null;
                 if (_activePageView is not null)
                 {
                     _activePageView.Visibility = Visibility.Collapsed;
@@ -94,6 +95,8 @@ public sealed partial class MainWindow
                 target.Visibility = Visibility.Visible;
                 target.IsHitTestVisible = true;
                 _activePageView = target;
+                if (hadPrevious && _startupTabsSettled)
+                    Helpers.Motion.ContentSwitch(target);
             }
             return;
         }

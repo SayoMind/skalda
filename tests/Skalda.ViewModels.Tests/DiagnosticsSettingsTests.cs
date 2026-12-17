@@ -48,7 +48,7 @@ public class ResetAppearanceTests
         Assert.Equal(0, s.BackdropIndex);
         Assert.Equal(50, s.TintPercent);
         Assert.False(s.GradientEnabled);
-        Assert.Equal(4, s.GradientGrain);
+        Assert.Equal(0, s.GradientGrain);
         Assert.Equal(60, s.GradientIntensity);
         Assert.False(s.DensityCompact);
         Assert.Equal(saved, s.MyThemes.Count);

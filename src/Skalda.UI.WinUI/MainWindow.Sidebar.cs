@@ -1,5 +1,3 @@
-using System.Numerics;
-using Skalda.UI.WinUI.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -7,35 +5,40 @@ using Microsoft.UI.Xaml.Media;
 namespace Skalda.UI.WinUI;
 
 /// <summary>
-/// Monolithic 3-row sidebar (<see cref="SidebarRoot"/>):
-/// Row 0 (Auto): top plate (<c>SidebarToggleButton</c> + <c>SidebarSearchButton</c>);
-/// Row 1 (*): scrollable workspace tree + LAN shared sections (Collapsed in rail mode, keeping Row 1 * as vertical spacer);
-/// Row 2 (Auto): footer plate (<c>ProfileButton</c>, <c>TemplatesButton</c>, <c>TrashButton</c>, <c>SettingsButton</c>).
-/// In collapsed mode, <see cref="SidebarRoot"/> narrows to a self-contained 52 DIP rail where both plates sit strictly inside
-/// [8..52] on the 30 DIP vertical axis with zero floating layers, negative margins, or timer-delayed transforms.
+/// Monolithic two-column left shell zone (<see cref="SidebarRoot"/>):
+/// Col 0 (48 DIP): permanent vertical <c>LeftActivityRail</c> (Top: Toggle, Search, P2P with active green dot, Templates;
+/// Bottom: Trash, Settings, Profile/Avatar) on one tonal capsule (<c>ShellCornerRadius = 10 DIP</c>, 1 DIP tonal rim);
+/// Col 1 (*): 100%-height <c>WorkspaceTreePane</c> (Favorites, Workspace tree, Shared over network) with zero top/bottom chrome plates.
+/// When the tree collapses, <c>WorkspaceTreePane</c> smoothly folds to 0 DIP while <c>LeftActivityRail</c> stays rock-solid at X = 8..56 DIP.
 /// </summary>
 public sealed partial class MainWindow
 {
     /// <summary>
-    /// The rail: 52 DIP (8 DIP left inset + 44 DIP plate), leaving 8 DIP via the splitter gap on the right to ContentSheet.
+    /// Collapsed left column width: 56 DIP (8 DIP left inset + 48 DIP LeftActivityRail), leaving 8 DIP via the splitter gap to ContentSheet.
     /// </summary>
     public const double RailWidth = Skalda.Core.Theming.CoverGeometry.CollapsedRailWidth;
 
-    /// <summary>The width of every sidebar plate around a 36 DIP button: 36 + 2 × 4 padding (0 stroke).</summary>
+    /// <summary>Width of the permanent vertical LeftActivityRail (6 + 36 + 6 = 48 DIP).</summary>
+    public const double ActivityRailWidth = Skalda.Core.Theming.CoverGeometry.ActivityRailWidth;
+
+    /// <summary>Width of a single-button header/page plate (4 + 36 + 4 = 44 DIP).</summary>
     public const double PlateWidth = Skalda.Core.Theming.CoverGeometry.SidebarPlateWidth;
 
     /// <summary>The shell's outer and inter-node margin on every edge (ShellOuterGap = 8 DIP).</summary>
     public static double RailInset => OpenInset;
 
-    /// <summary>The open sidebar's left/right/bottom outer inset (ShellOuterGap = 8 DIP).</summary>
+    /// <summary>The open sidebar's left/top/bottom outer inset (ShellOuterGap = 8 DIP).</summary>
     public const double OpenInset = Skalda.Core.Theming.CoverGeometry.ShellOuterGap;
+
+    /// <summary>Horizontal clearance between LeftActivityRail (X = 8..56) and WorkspaceTreePane content.</summary>
+    private const double TreePaneLeadingGap = 10;
 
     private bool? _railState;
 
-    /// <summary>True when <see cref="SidebarRoot"/> renders in its narrow 52 DIP collapsed rail shape.</summary>
+    /// <summary>True when <see cref="WorkspaceTreePane"/> is collapsed, leaving only the 48 DIP <see cref="LeftActivityRail"/>.</summary>
     private bool RailMode => !ViewModel.IsSidebarOpen;
 
-    /// <summary>Lays out the monolithic 3-row <see cref="SidebarRoot"/> symmetrically in expanded or collapsed-rail state.</summary>
+    /// <summary>Updates the two-column left zone without ever moving or rearranging buttons on <see cref="LeftActivityRail"/>.</summary>
     private void ApplySidebarShape()
     {
         var overlayOpen = ViewModel.Metrics.SidebarOverlay && ViewModel.IsSidebarOpen;
@@ -47,6 +50,12 @@ public sealed partial class MainWindow
             ? new CornerRadius(0, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, Skalda.Core.Theming.CoverGeometry.ShellCornerRadius, 0)
             : new CornerRadius(0);
 
+        LeftActivityRail.Width = ActivityRailWidth;
+        LeftActivityRail.Padding = new Thickness(Math.Max(0, Skalda.Core.Theming.CoverGeometry.ActivityRailPadding - 1));
+        LeftActivityRail.CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
+        LeftActivityRail.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
+        LeftActivityRail.Shadow = null;
+
         if (_railState == rail)
         {
             QueueTitleBarRegions();
@@ -54,132 +63,45 @@ public sealed partial class MainWindow
         }
         _railState = rail;
 
-        // Row 0 (Auto): Top button group inside SidebarRoot
-        SidebarTogglePlate.BorderThickness = new Thickness(0);
-        SidebarTogglePlate.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        SidebarTogglePlate.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
-        SidebarTogglePlate.Shadow = null;
-        SidebarTogglePlate.Padding = new Thickness(Skalda.Core.Theming.CoverGeometry.ShellPlatePadding);
-        SidebarTogglePlate.CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
-        SidebarTogglePlate.Margin = new Thickness(0);
-
-        SidebarTopIcons.ColumnDefinitions.Clear();
-        SidebarTopIcons.RowDefinitions.Clear();
-        if (rail)
-        {
-            SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            SidebarTopIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            SidebarTopIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            SidebarTopIcons.ColumnSpacing = 0;
-            SidebarTopIcons.RowSpacing = 4;
-            Grid.SetRow(SidebarToggleButton, 0);
-            Grid.SetColumn(SidebarToggleButton, 0);
-            Grid.SetRow(SidebarSearchButton, 1);
-            Grid.SetColumn(SidebarSearchButton, 0);
-            SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Center;
-            SidebarTogglePlate.VerticalAlignment = VerticalAlignment.Top;
-            SidebarTogglePlate.Width = PlateWidth;
-        }
-        else
-        {
-            SidebarTopIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            SidebarTopIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            SidebarTopIcons.ColumnSpacing = 0;
-            SidebarTopIcons.RowSpacing = 0;
-            Grid.SetRow(SidebarToggleButton, 0);
-            Grid.SetColumn(SidebarToggleButton, 0);
-            Grid.SetRow(SidebarSearchButton, 0);
-            Grid.SetColumn(SidebarSearchButton, 2);
-            SidebarTogglePlate.HorizontalAlignment = HorizontalAlignment.Stretch;
-            SidebarTogglePlate.VerticalAlignment = VerticalAlignment.Top;
-            SidebarTogglePlate.Width = double.NaN;
-        }
-
-        // Row 1 (*): Workspace tree + shared sections (Collapsed in rail; Row 1 * preserves the vertical strut!)
-        SidebarTreeArea.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
-
-        // Row 2 (Auto): Bottom button group inside SidebarRoot
-        FooterIcons.ColumnDefinitions.Clear();
-        FooterIcons.RowDefinitions.Clear();
-        var buttons = FooterButtons();
-        if (rail)
-        {
-            FooterIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            for (var i = 0; i < buttons.Length; i++)
-                FooterIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        }
-        else
-        {
-            FooterIcons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            for (var i = 0; i < buttons.Length; i++)
-                FooterIcons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        }
-        FooterIcons.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        FooterIcons.RowSpacing = rail ? 4 : 0;
-        FooterIcons.ColumnSpacing = rail ? 0 : 4;
-        for (var i = 0; i < buttons.Length; i++)
-        {
-            Grid.SetRow(buttons[i], rail ? i : 0);
-            Grid.SetColumn(buttons[i], rail ? 0 : i);
-        }
-
-        ResetFooterGlide();
-        ShapeFooterCard(rail);
+        WorkspaceTreePane.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
 
         ToolTipService.SetToolTip(SidebarSearchButton, Skalda.Core.Localization.L.T("shell.searchTip"));
+        ToolTipService.SetToolTip(RailP2PButton, Skalda.Core.Localization.L.T("shell.p2pTip"));
+        ToolTipService.SetToolTip(TemplatesButton, Skalda.Core.Localization.L.T("tpl.gallery") + " (Ctrl+Shift+N)");
+        ToolTipService.SetToolTip(TrashButton, Skalda.Core.Localization.L.T("shell.trash"));
+        ToolTipService.SetToolTip(SettingsButton, Skalda.Core.Localization.L.T("shell.settingsTip"));
         QueueTitleBarRegions();
     }
 
-    /// <summary>The footer plate's resting shape: stretched evenly inside SidebarRoot when open; 44 DIP centered column in the 52 DIP rail.</summary>
-    private void ShapeFooterCard(bool rail)
-    {
-        Helpers.Motion.Stop(FooterCard);
-        FooterCard.BorderThickness = new Thickness(0);
-        FooterCard.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        FooterCard.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
-        FooterCard.Shadow = null;
-        FooterCard.Padding = new Thickness(Skalda.Core.Theming.CoverGeometry.ShellPlatePadding);
-        FooterCard.CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
-        FooterCard.Width = rail ? PlateWidth : double.NaN;
-        FooterCard.Height = double.NaN;
-        FooterCard.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        FooterCard.VerticalAlignment = VerticalAlignment.Bottom;
-        FooterCard.Margin = new Thickness(0);
-    }
+    private Button[] RailButtons() =>
+    [
+        SidebarToggleButton,
+        SidebarSearchButton,
+        RailP2PButton,
+        TemplatesButton,
+        TrashButton,
+        SettingsButton,
+        ProfileButton,
+    ];
 
-    /// <summary>Stops any transform and puts every footer button strictly inside its layout cell.</summary>
-    private void ResetFooterGlide()
-    {
-        foreach (var b in FooterButtons())
-        {
-            Helpers.Motion.Stop(b);
-            if (b.RenderTransform is TranslateTransform t) { t.X = 0; t.Y = 0; }
-        }
-    }
-
-    private Button[] FooterButtons() => [ProfileButton, TemplatesButton, TrashButton, SettingsButton];
-
-    /// <summary>For the audit and tests: the footer plate's bounds in window DIPs.</summary>
-    internal Windows.Foundation.Rect FooterCardBounds() =>
-        FooterCard.TransformToVisual(RootGrid).TransformBounds(new Windows.Foundation.Rect(0, 0, FooterCard.ActualWidth, FooterCard.ActualHeight));
+    /// <summary>For the audit and tests: LeftActivityRail bounds in window DIPs.</summary>
+    internal Windows.Foundation.Rect ActivityRailBounds() =>
+        LeftActivityRail.TransformToVisual(RootGrid).TransformBounds(new Windows.Foundation.Rect(0, 0, LeftActivityRail.ActualWidth, LeftActivityRail.ActualHeight));
 
     /// <summary>
-    /// Nothing of the sidebar shows outside <see cref="SidebarRoot"/>: a strict clip to its own bounds guarantees
-    /// top/bottom buttons and tree items never protrude outside the rail or panel at any width or animation frame.
+    /// Strict clip to <see cref="SidebarRoot"/> bounds guarantees tree labels and icons never protrude outside the left zone at any width or animation frame.
     /// </summary>
     private void ClipSidebar(Windows.Foundation.Size size) =>
         SidebarRoot.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, size.Width), Math.Max(0, size.Height)) };
 
-    /// <summary>For the UI tests: the horizontal centres (window DIPs) of the rail's axis and of its plates.</summary>
+    /// <summary>For the UI tests: the horizontal centres (window DIPs) of LeftActivityRail's vertical axis and of every rail button.</summary>
     internal (double Axis, double[] Plates)? RailCentres()
     {
         try
         {
             double Centre(FrameworkElement e) => e.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(e.ActualWidth / 2, 0)).X;
-            var railAxis = SidebarRoot.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(OpenInset + PlateWidth / 2, 0)).X;
-            return (railAxis, [Centre(SidebarTogglePlate), Centre(SidebarSearchButton), Centre(FooterCard)]);
+            var railAxis = SidebarRoot.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(OpenInset + ActivityRailWidth / 2, 0)).X;
+            return (railAxis, [Centre(LeftActivityRail), .. RailButtons().Select(Centre)]);
         }
         catch (ArgumentException) { return null; }
     }
@@ -216,13 +138,13 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>For the UI tests: the left edge (window DIPs) of the sidebar button and of each footer button.</summary>
-    internal (double Toggle, double[] Footer)? SidebarLeftLine()
+    /// <summary>For the UI tests: the left edge (window DIPs) of every button on LeftActivityRail.</summary>
+    internal (double Toggle, double[] Rail)? SidebarLeftLine()
     {
         try
         {
             double X(FrameworkElement e) => e.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
-            return (X(SidebarToggleButton), FooterButtons().Select(b => X(b)).ToArray());
+            return (X(SidebarToggleButton), RailButtons().Select(X).ToArray());
         }
         catch (ArgumentException) { return null; }
     }

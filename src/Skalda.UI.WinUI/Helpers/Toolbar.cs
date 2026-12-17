@@ -161,7 +161,46 @@ public static class Toolbar
         c.Height = c.MinHeight = c.MaxHeight = ShellSize;
         c.Width = c.MinWidth = ShellSize;
         c.Padding = new Thickness(0);
+        HookShellHoverMicroMotion(c);
         return c;
+    }
+
+    private static readonly DependencyProperty ShellMotionHookedProperty = DependencyProperty.RegisterAttached(
+        "ShellMotionHooked", typeof(bool), typeof(Toolbar), new PropertyMetadata(false));
+
+    private static void HookShellHoverMicroMotion(Control c)
+    {
+        if ((bool)c.GetValue(ShellMotionHookedProperty)) return;
+        c.SetValue(ShellMotionHookedProperty, true);
+        void AnimateScale(float toScale, double ms)
+        {
+            if (c.XamlRoot is null) return;
+            try
+            {
+                var target = c is ContentControl { Content: UIElement inner } ? inner : c;
+                var v = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(target);
+                if (!Services.AnimationConfigService.IsEnabled)
+                {
+                    v.StopAnimation("Scale");
+                    v.Scale = System.Numerics.Vector3.One;
+                    return;
+                }
+                var comp = v.Compositor;
+                v.StartAnimation("CenterPoint", comp.CreateExpressionAnimation("Vector3(this.Target.Size.X * 0.5, this.Target.Size.Y * 0.5, 0)"));
+                var anim = comp.CreateVector3KeyFrameAnimation();
+                var (x1, y1, x2, y2) = Skalda.Core.Theming.MotionTokens.Decelerate;
+                anim.InsertKeyFrame(1f, new System.Numerics.Vector3(toScale, toScale, 1f),
+                    comp.CreateCubicBezierEasingFunction(new System.Numerics.Vector2((float)x1, (float)y1), new System.Numerics.Vector2((float)x2, (float)y2)));
+                anim.Duration = Services.AnimationConfigService.Duration(ms);
+                v.StartAnimation("Scale", anim);
+            }
+            catch (Exception) { }
+        }
+        c.PointerEntered += (_, _) => AnimateScale(1.06f, 150);
+        c.PointerExited += (_, _) => AnimateScale(1.0f, 130);
+        c.PointerPressed += (_, _) => AnimateScale(0.95f, 90);
+        c.PointerReleased += (_, _) => AnimateScale(1.06f, 130);
+        c.PointerCanceled += (_, _) => AnimateScale(1.0f, 120);
     }
 
     /// <summary>A shell-height (36 DIP) button that widens cleanly for a count badge (e.g. comments).</summary>

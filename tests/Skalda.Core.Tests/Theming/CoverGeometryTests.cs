@@ -76,8 +76,9 @@ public class CoverGeometryTests
     public void ShellOuterGap_AndDerivedTitleRailConstants_AreMathematicallyConsistent()
     {
         Assert.Equal(8.0, CoverGeometry.ShellOuterGap);
+        Assert.Equal(48.0, CoverGeometry.ActivityRailWidth);
         Assert.Equal(CoverGeometry.ShellOuterGap + CoverGeometry.TitleBarPlateHeight + CoverGeometry.ShellOuterGap, CoverGeometry.TitleBarHeight);
         Assert.Equal(CoverGeometry.TitleBarHeight - CoverGeometry.ShellOuterGap, CoverGeometry.TabReach);
-        Assert.Equal(CoverGeometry.ShellOuterGap + CoverGeometry.SidebarPlateWidth, CoverGeometry.CollapsedRailWidth);
+        Assert.Equal(CoverGeometry.ShellOuterGap + CoverGeometry.ActivityRailWidth, CoverGeometry.CollapsedRailWidth);
     }
 }

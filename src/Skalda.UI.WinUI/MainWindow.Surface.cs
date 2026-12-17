@@ -100,15 +100,18 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Confines DropShadow to X &gt;= 0 (protecting the left 8 DIP ShellOuterGap and sidebar plates from any dark smudge)
-    /// and Y &gt;= 60 (below the tab strip), while extending across the bottom and right 8 DIP ShellOuterGap margins.
+    /// Clips the Tier-1 workspace DropShadow host so the left ambient/key shadow fades naturally across the 8 DIP ShellOuterGap
+    /// corridor left of ContentSheet without sharp cutoff at X = WorkArea.Left, while keeping LeftActivityRail itself clean.
     /// </summary>
     private void ClipShadowReceiver(Windows.Foundation.Size size)
     {
         if (size.Width <= 0 || size.Height <= 0) return;
+        var rtl = RootGrid.FlowDirection == FlowDirection.RightToLeft;
+        var leftClear = rtl ? 0.0 : RailWidth;
+        var width = Math.Max(0, size.Width - RailWidth);
         ShadowReceiver.Clip = new RectangleGeometry
         {
-            Rect = new Windows.Foundation.Rect(0, 60, size.Width + 36, Math.Max(0, size.Height - 24))
+            Rect = new Windows.Foundation.Rect(leftClear, 4, width + 32, Math.Max(0, size.Height + 24))
         };
     }
 
@@ -128,10 +131,10 @@ public sealed partial class MainWindow
         Microsoft.UI.Composition.DropShadow TabShadow,
         Microsoft.UI.Composition.CompositionColorBrush Fill);
 
-    /// <summary>Horizontal 4 DIP caster inset keeps lateral blur away from the left ShellOuterGap and inside 10 DIP corners.</summary>
-    internal const float ShadowHorizontalInset = 4f;
-    private const float ShadowTopInset = 4f;
-    private const float ShadowBottomInset = 2f;
+    /// <summary>Horizontal caster inset per layer: wide ambient layer (1.5 DIP) softly enters left/right ShellOuterGap; key layer (3.5 DIP) focuses downward.</summary>
+    internal const float ShadowHorizontalInset = 2f;
+    private const float ShadowTopInset = 3f;
+    private const float ShadowBottomInset = 1.5f;
 
     private void QueueSheetShadow()
     {
@@ -145,15 +148,18 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Downward floating levitation shadow under ContentSheet (Offset = (0, 7), BlurRadius = 28, #000000, Opacity = 0.36 Dark / 0.18 Light).
+    /// Two-layer Tier-1 workspace levitation DropShadow behind ContentSheet:
+    /// Layer 0 = wide soft ambient halo (Blur = 34, OffsetY = 4) fading smoothly across left/right/bottom ShellOuterGap;
+    /// Layer 1 = focused downward key shadow (Blur = 26, OffsetY = 10).
     /// </summary>
     internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
-        ? [(0f, 0f, 0f), (0.36f, 28f, 7f)]
-        : [(0f, 0f, 0f), (0.18f, 28f, 7f)];
+        ? [(0.30f, 34f, 4f), (0.42f, 26f, 10f)]
+        : [(0.16f, 34f, 4f), (0.22f, 26f, 10f)];
 
-    /// <summary>Active tabs join the sheet purely via exact surface continuity, without lateral tab halos.</summary>
-    internal static (float Opacity, float Blur, float OffsetY)[] TabShadowSpecs(bool dark) =>
-        [(0f, 0f, 0f), (0f, 0f, 0f)];
+    /// <summary>Ambient elevation behind the active tab spine so the unified front card (active spine + ContentSheet) floats cohesively.</summary>
+    internal static (float Opacity, float Blur, float OffsetY)[] TabShadowSpecs(bool dark) => dark
+        ? [(0.20f, 22f, 2f), (0f, 0f, 0f)]
+        : [(0.10f, 22f, 2f), (0f, 0f, 0f)];
 
     /// <summary>Square top-left corner when joined to an active first tab; rounded ShellCornerRadius (10 DIP) on all free corners.</summary>
     internal static CornerRadius SheetCorners => new(0, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);
@@ -188,11 +194,16 @@ public sealed partial class MainWindow
         {
             var dark = RootGrid.ActualTheme == ElementTheme.Dark;
             var sheet = PageHost.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, PageHost.ActualWidth, PageHost.ActualHeight));
+            var sheetInWorkArea = PageHost.TransformToVisual(WorkArea).TransformBounds(new Windows.Foundation.Rect(0, 0, PageHost.ActualWidth, PageHost.ActualHeight));
             var tab = Windows.Foundation.Rect.Empty;
+            var tabInWorkArea = Windows.Foundation.Rect.Empty;
             if (PageTabs.SelectedItem is { } selected && PageTabs.ContainerFromItem(selected) is TabViewItem item && item.ActualWidth > 0)
+            {
                 tab = item.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight + WorkAreaRadius));
-            var page = PageSurface.Active.Color;
-            PlaceTabPaper(tab.IsEmpty ? tab : new Windows.Foundation.Rect(tab.X, tab.Y, tab.Width, Math.Max(0, tab.Height - WorkAreaRadius)), sheet);
+                tabInWorkArea = item.TransformToVisual(WorkArea).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
+            }
+            var page = ResolveTopSheetBackingColor(dark);
+            PlaceTabPaper(tabInWorkArea, sheetInWorkArea);
             if (_shadowRoot is not null && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && page == _lastShadowFill) return;
             _lastSheetRect = sheet; _lastTabRect = tab; _lastShadowDark = dark; _lastShadowFill = page;
 
@@ -226,6 +237,7 @@ public sealed partial class MainWindow
             for (var i = 0; i < _shadowCasters.Count; i++)
             {
                 var l = _shadowCasters[i];
+                var hInset = i == 0 ? 1.5f : 3.5f;
                 l.SheetShadow.Opacity = specs[i].Opacity;
                 l.SheetShadow.BlurRadius = specs[i].Blur;
                 l.SheetShadow.Offset = new Vector3(0, specs[i].OffsetY, 0);
@@ -233,18 +245,18 @@ public sealed partial class MainWindow
                 l.TabShadow.BlurRadius = tabSpecs[i].Blur;
                 l.TabShadow.Offset = new Vector3(0, tabSpecs[i].OffsetY, 0);
                 l.Fill.Color = page;
-                if (specs[i].Opacity <= 0) l.Sheet.Size = Vector2.Zero; else Place(l.Sheet, sheet);
-                if (tabSpecs[i].Opacity <= 0 || tab.IsEmpty) l.Tab.Size = Vector2.Zero; else Place(l.Tab, tab);
+                if (specs[i].Opacity <= 0) l.Sheet.Size = Vector2.Zero; else Place(l.Sheet, sheet, hInset);
+                if (tabSpecs[i].Opacity <= 0 || tab.IsEmpty) l.Tab.Size = Vector2.Zero; else Place(l.Tab, tab, 2.5f);
             }
         }
         catch (Exception ex) { Skalda.Core.Diagnostics.Log.Info($"Sheet shadow not available: {ex.Message}"); }
     }
 
-    private static void Place(Microsoft.UI.Composition.SpriteVisual v, Windows.Foundation.Rect r)
+    private static void Place(Microsoft.UI.Composition.SpriteVisual v, Windows.Foundation.Rect r, float horizontalInset = ShadowHorizontalInset)
     {
-        v.Offset = new Vector3((float)r.X + ShadowHorizontalInset, (float)r.Y + ShadowTopInset, 0);
+        v.Offset = new Vector3((float)r.X + horizontalInset, (float)r.Y + ShadowTopInset, 0);
         v.Size = new Vector2(
-            Math.Max(0, (float)r.Width - 2 * ShadowHorizontalInset),
+            Math.Max(0, (float)r.Width - 2 * horizontalInset),
             Math.Max(0, (float)r.Height - ShadowTopInset - ShadowBottomInset));
     }
 
@@ -266,7 +278,7 @@ public sealed partial class MainWindow
 
     private readonly Dictionary<TabViewItem, PageTabViewModel> _tabItems = [];
     private readonly Dictionary<TabViewItem, PropertyChangedEventHandler> _tabHandlers = [];
-    private readonly Dictionary<TabViewItem, (Microsoft.UI.Composition.SpriteVisual Visual, Microsoft.UI.Composition.CompositionColorBrush Brush)> _tabTails = [];
+    private readonly Dictionary<TabViewItem, (Microsoft.UI.Composition.SpriteVisual Visual, Microsoft.UI.Composition.CompositionColorGradientStop TopStop, Microsoft.UI.Composition.CompositionColorGradientStop BottomStop)> _tabTails = [];
     private readonly Dictionary<TabViewItem, Color> _tabTailCoverOverride = [];
     private readonly HashSet<TabViewItem> _hookedTabContainers = [];
     private static readonly SolidColorBrush ClearBrush = new(Microsoft.UI.Colors.Transparent);
@@ -288,6 +300,7 @@ public sealed partial class MainWindow
         if (_hookedTabContainers.Add(item))
         {
             item.UseLayoutRounding = true;
+            item.UseSystemFocusVisuals = false;
             item.Background = ClearBrush;
             item.BorderThickness = new Thickness(0);
             item.Margin = new Thickness(0);
@@ -298,6 +311,7 @@ public sealed partial class MainWindow
                 layoutRoot.Background = ClearBrush;
             }
             HookTabCover(item);
+            HookTabCloseButtonReveal(item);
             item.DataContextChanged += (_, _) => HookTabColour(item);
             item.Unloaded += (_, _) => UnhookTabContainer(item);
             if (TabTailHostOf(item) is { } tailHost)
@@ -325,6 +339,9 @@ public sealed partial class MainWindow
                     EnforceFirstTabContainerFlush(item, container);
                     if (TabSpineOf(item) is { } sp) EnforceFirstTabContainerFlush(item, sp);
                     SyncSheetCorners();
+                    UpdateInactiveTabsDepthOcclusion();
+                    SyncTabTailBrush(item);
+                    UpdateTabCloseButtonReveal(item);
                 });
             }
         }
@@ -381,6 +398,19 @@ public sealed partial class MainWindow
     /// Creates a pure Composition <see cref="Microsoft.UI.Composition.SpriteVisual"/> extending +16 DIP below the 52 DIP tab spine
     /// (Y = 50..68 inside the tab, i.e. Y = 58..76 in WorkArea behind opaque PageHost) without adding any XAML/UIA bounding-box height.
     /// </summary>
+    private static byte InactiveContactBottomAlpha(bool dark) => dark ? (byte)0x3C : (byte)0x1E;
+
+    private static Color BlendShadowOver(Color src, byte blackAlpha)
+    {
+        if (src.A == 0 || blackAlpha == 0) return src;
+        var k = 1.0 - blackAlpha / 255.0;
+        return Color.FromArgb(
+            src.A,
+            (byte)Math.Clamp(Math.Round(src.R * k), 0, 255),
+            (byte)Math.Clamp(Math.Round(src.G * k), 0, 255),
+            (byte)Math.Clamp(Math.Round(src.B * k), 0, 255));
+    }
+
     private void EnsureTabTailVisual(TabViewItem item, Border tailHost)
     {
         try
@@ -388,13 +418,19 @@ public sealed partial class MainWindow
             if (_tabTails.ContainsKey(item)) return;
             var hostVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(tailHost);
             var c = hostVisual.Compositor;
-            var brush = c.CreateColorBrush(Microsoft.UI.Colors.Transparent);
+            var brush = c.CreateLinearGradientBrush();
+            brush.StartPoint = new Vector2(0f, 0f);
+            brush.EndPoint = new Vector2(0f, 1f);
+            var topStop = c.CreateColorGradientStop(0.0f, Microsoft.UI.Colors.Transparent);
+            var bottomStop = c.CreateColorGradientStop(0.65f, Microsoft.UI.Colors.Transparent);
+            brush.ColorStops.Add(topStop);
+            brush.ColorStops.Add(bottomStop);
             var sprite = c.CreateSpriteVisual();
             sprite.Brush = brush;
             sprite.Offset = new Vector3(0, 52f, 0);
             sprite.Size = new Vector2((float)Math.Max(0, tailHost.ActualWidth), (float)TabTailHeight);
             Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(tailHost, sprite);
-            _tabTails[item] = (sprite, brush);
+            _tabTails[item] = (sprite, topStop, bottomStop);
             SyncTabTailBrush(item);
         }
         catch (Exception) { }
@@ -410,15 +446,26 @@ public sealed partial class MainWindow
     private void SyncTabTailBrush(TabViewItem item)
     {
         if (!_tabTails.TryGetValue(item, out var tail)) return;
+        Color baseColor;
         if (_tabTailCoverOverride.TryGetValue(item, out var coverColor))
-        {
-            tail.Brush.Color = coverColor;
-            return;
-        }
-        if (TabSpineOf(item)?.Background is SolidColorBrush scb)
-            tail.Brush.Color = scb.Color;
+            baseColor = coverColor;
+        else if (TabSpineOf(item)?.Background is SolidColorBrush scb)
+            baseColor = scb.Color;
         else
-            tail.Brush.Color = Microsoft.UI.Colors.Transparent;
+            baseColor = Microsoft.UI.Colors.Transparent;
+
+        if (item.IsSelected || baseColor.A == 0)
+        {
+            tail.TopStop.Color = baseColor;
+            tail.BottomStop.Color = baseColor;
+        }
+        else
+        {
+            var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+            var alpha = InactiveContactBottomAlpha(dark);
+            tail.TopStop.Color = BlendShadowOver(baseColor, alpha);
+            tail.BottomStop.Color = BlendShadowOver(baseColor, (byte)Math.Round(alpha * 0.45));
+        }
     }
 
     internal void SetTabTailCoverColor(TabViewItem item, Color? color)
@@ -504,18 +551,20 @@ public sealed partial class MainWindow
         {
             var zenPalette = GradientEngine.Generate(ViewModel.Appearance.Gradient, dark);
             var (plateRgb, plateAlpha, _) = AdaptiveContrastEngine.ComputeTonalShellPlate([zenPalette.Surface], dark, disableTransparency: false);
-            var hoverLch = ColorSpace.ToOklch(plateRgb);
-            var hoverRgb = ColorSpace.ToRgb(hoverLch with { L = Math.Clamp(hoverLch.L + (dark ? 0.04 : -0.03), 0, 1) });
-            inactive = new SolidColorBrush(Color.FromArgb((byte)Math.Round(plateAlpha * 0.78), plateRgb.R, plateRgb.G, plateRgb.B));
+            var calmLch = ColorSpace.ToOklch(plateRgb);
+            var calmRgb = ColorSpace.ToRgb(calmLch with { L = Math.Clamp(calmLch.L + (dark ? -0.02 : -0.02), 0.08, 0.94) });
+            var hoverRgb = ColorSpace.ToRgb(calmLch with { L = Math.Clamp(calmLch.L + (dark ? 0.035 : -0.04), 0, 1) });
+            inactive = new SolidColorBrush(Color.FromArgb((byte)Math.Round(plateAlpha * 0.84), calmRgb.R, calmRgb.G, calmRgb.B));
             hover = new SolidColorBrush(Color.FromArgb(plateAlpha, hoverRgb.R, hoverRgb.G, hoverRgb.B));
         }
         else
         {
             var baseRgb = new Rgb(SolidBase(dark).R, SolidBase(dark).G, SolidBase(dark).B);
             var (plateRgb, plateAlpha, _) = AdaptiveContrastEngine.ComputeTonalShellPlate([baseRgb], dark, disableTransparency: false);
-            var hoverLch = ColorSpace.ToOklch(plateRgb);
-            var hoverRgb = ColorSpace.ToRgb(hoverLch with { L = Math.Clamp(hoverLch.L + (dark ? 0.04 : -0.03), 0, 1) });
-            inactive = new SolidColorBrush(Color.FromArgb((byte)Math.Round(plateAlpha * 0.82), plateRgb.R, plateRgb.G, plateRgb.B));
+            var calmLch = ColorSpace.ToOklch(plateRgb);
+            var calmRgb = ColorSpace.ToRgb(calmLch with { L = Math.Clamp(calmLch.L + (dark ? -0.015 : -0.015), 0.08, 0.92) });
+            var hoverRgb = ColorSpace.ToRgb(calmLch with { L = Math.Clamp(calmLch.L + (dark ? 0.035 : -0.04), 0, 1) });
+            inactive = new SolidColorBrush(Color.FromArgb((byte)Math.Round(plateAlpha * 0.86), calmRgb.R, calmRgb.G, calmRgb.B));
             hover = new SolidColorBrush(Color.FromArgb(plateAlpha, hoverRgb.R, hoverRgb.G, hoverRgb.B));
         }
 
@@ -584,6 +633,11 @@ public sealed partial class MainWindow
 
     private bool IsFirstTab(PageTabViewModel tab) => ViewModel.Tabs.Count > 0 && ReferenceEquals(ViewModel.Tabs[0], tab);
 
+    private Color ResolveTopSheetBackingColor(bool dark) =>
+        ViewModel.SelectedTab is { HasCover: true } covered
+            ? Views.PageView.ComputeCoverBackingColor(covered, dark)
+            : PageSurface.Active.Color;
+
     private void ApplySheetColour()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
@@ -601,13 +655,109 @@ public sealed partial class MainWindow
             }
         }
         RefreshTabCovers();
+        UpdateInactiveTabsDepthOcclusion();
         SyncSheetCorners();
         QueueSheetShadow();
         QueueTabGeometry();
         PageHost.BorderThickness = new Thickness(0);
         PageHost.BorderBrush = ClearBrush;
-        if (!ReferenceEquals(PageHost.Background, PageSurface.Active)) PageHost.Background = PageSurface.Active;
-        foreach (var item in _tabItems.Keys) SyncTabTailBrush(item);
+        // Critical structural fix for top-left rounded corner under inactive Tab 0:
+        // When the active tab has a cover, PageHost's top backing MUST match the cover's top edge tone (never white PageSurface.Active!),
+        // eliminating 100% of white anti-aliasing pixels along the 10 DIP rounded arc.
+        if (ViewModel.SelectedTab is { HasCover: true } coveredTab)
+        {
+            var coverTopColor = Views.PageView.ComputeCoverBackingColor(coveredTab, dark);
+            PageHost.Background = new SolidColorBrush(coverTopColor);
+        }
+        else if (!ReferenceEquals(PageHost.Background, PageSurface.Active))
+        {
+            PageHost.Background = PageSurface.Active;
+        }
+        foreach (var item in _tabItems.Keys)
+        {
+            SyncTabTailBrush(item);
+            UpdateTabCloseButtonReveal(item);
+        }
+    }
+
+    // ------------------------------------------------------------------ Tier-2 card stack depth & tab close button hover reveal
+
+    private readonly HashSet<TabViewItem> _hoveredTabs = [];
+
+    private void HookTabCloseButtonReveal(TabViewItem item)
+    {
+        item.PointerEntered += (_, _) => { _hoveredTabs.Add(item); UpdateTabCloseButtonReveal(item); };
+        item.PointerExited += (_, _) => { _hoveredTabs.Remove(item); UpdateTabCloseButtonReveal(item); };
+        item.PointerCanceled += (_, _) => { _hoveredTabs.Remove(item); UpdateTabCloseButtonReveal(item); };
+        item.Unloaded += (_, _) => _hoveredTabs.Remove(item);
+        UpdateTabCloseButtonReveal(item);
+    }
+
+    private void UpdateTabCloseButtonReveal(TabViewItem item)
+    {
+        if (Descendants(item).OfType<Button>().FirstOrDefault(b => b.Name == "CloseButton") is not { } closeBtn) return;
+        var show = item.IsSelected || _hoveredTabs.Contains(item);
+        Helpers.Motion.HoverReveal(closeBtn, show, new Vector2(4f, 0f), keepHitTestableWhenHidden: true);
+    }
+
+    /// <summary>
+    /// Tier-2 elevation: casts a subtle directional contact shadow from ContentSheet's top edge and the active tab spine's
+    /// side edges onto background inactive tab spines (strictly clipped inside inactive TabSpine; zero impact on active seam).
+    /// </summary>
+    private void UpdateInactiveTabsDepthOcclusion()
+    {
+        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var selectedIdx = ViewModel.SelectedTab is { } sel ? ViewModel.Tabs.IndexOf(sel) : -1;
+        var bottomAlpha = InactiveContactBottomAlpha(dark);
+        var sideAlpha = dark ? (byte)0x38 : (byte)0x1C;
+
+        foreach (var (item, tab) in _tabItems)
+        {
+            if (Descendants(item).OfType<Grid>().FirstOrDefault(g => g.Name == "InactiveTabOcclusionLayer") is not { } layer)
+                continue;
+
+            var idx = ViewModel.Tabs.IndexOf(tab);
+            var isSelected = idx >= 0 && idx == selectedIdx;
+            if (isSelected)
+            {
+                layer.Visibility = Visibility.Collapsed;
+                continue;
+            }
+
+            layer.Visibility = Visibility.Visible;
+            if (Descendants(layer).OfType<Border>().FirstOrDefault(b => b.Name == "InactiveBottomContactShadow") is { } bottom)
+            {
+                var bg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1) };
+                bg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(0, 0, 0, 0) });
+                bg.GradientStops.Add(new GradientStop { Offset = 0.55, Color = Color.FromArgb((byte)(bottomAlpha / 3), 0, 0, 0) });
+                bg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(bottomAlpha, 0, 0, 0) });
+                bottom.Background = bg;
+            }
+            if (Descendants(layer).OfType<Border>().FirstOrDefault(b => b.Name == "InactiveRightEdgeShadow") is { } rightEdge)
+            {
+                var isLeftNeighborOfActive = selectedIdx > 0 && idx == selectedIdx - 1;
+                rightEdge.Visibility = isLeftNeighborOfActive ? Visibility.Visible : Visibility.Collapsed;
+                if (isLeftNeighborOfActive)
+                {
+                    var rg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
+                    rg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(0, 0, 0, 0) });
+                    rg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(sideAlpha, 0, 0, 0) });
+                    rightEdge.Background = rg;
+                }
+            }
+            if (Descendants(layer).OfType<Border>().FirstOrDefault(b => b.Name == "InactiveLeftEdgeShadow") is { } leftEdge)
+            {
+                var isRightNeighborOfActive = selectedIdx >= 0 && idx == selectedIdx + 1;
+                leftEdge.Visibility = isRightNeighborOfActive ? Visibility.Visible : Visibility.Collapsed;
+                if (isRightNeighborOfActive)
+                {
+                    var lg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
+                    lg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(sideAlpha, 0, 0, 0) });
+                    lg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(0, 0, 0, 0) });
+                    leftEdge.Background = lg;
+                }
+            }
+        }
     }
 
     private void RefreshAllTabColours()

@@ -126,35 +126,31 @@ public class AlphaPolishUiTests
     }
 
     [Fact]
-    public void FooterButtons_DistributeEvenlyOpen_AndAlignOnTheRailClosed()
+    public void ActivityRailButtons_AlignVerticallyAndStayStationary_OpenAndClosed()
     {
         using var s = new AppSession();
         Thread.Sleep(800);
         var k = Scale(s);
-        string[] ids = ["ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"];
-        var toggle = R(s, "SidebarTogglePlate");
-        var card = R(s, "SidebarFooterCard");
+        string[] ids = ["SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton"];
+        var rail = R(s, "LeftActivityRail");
         var open = ids.Select(id => R(s, id)).ToArray();
-        var inset = 4 * k; // the plate's 1 DIP stroke + 3 DIP padding
-        Assert.True(open.All(r => Math.Abs(r.Top - open[0].Top) <= 1), "open: one row of four");
-        Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, "open: the plate starts on the sidebar button plate's left line");
-        Assert.True(open.All(r => r.Left >= card.Left && r.Right <= card.Right), "open: buttons inside full-width footer card");
-        var g0 = open[1].Left - open[0].Right;
-        var g1 = open[2].Left - open[1].Right;
-        var g2 = open[3].Left - open[2].Right;
-        Assert.True(Math.Abs(g0 - g1) <= 2 * k && Math.Abs(g1 - g2) <= 2 * k, $"open: even horizontal gaps ({g0:0}, {g1:0}, {g2:0})");
-        Assert.True(Math.Abs((open[0].Left - card.Left) - (card.Right - open[3].Right)) <= 2 * k, "open: symmetric left/right padding");
+        Assert.True(open.All(r => Math.Abs(r.Left - open[0].Left) <= 1), "open: one vertical column of seven");
+        Assert.True(open.All(r => r.Left >= rail.Left && r.Right <= rail.Right), "open: buttons inside 48 DIP LeftActivityRail");
+        Assert.True(Math.Abs((open[0].Left - rail.Left) - (rail.Right - open[0].Right)) <= 2 * k, "open: symmetric left/right padding inside rail");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => { var c = ids.Select(id => R(s, id)).ToArray(); return c.All(r => Math.Abs(r.Left - c[0].Left) <= 1); }, 5), "closed: one column");
-        Assert.True(AppSession.WaitUntilStable(() => string.Join(";", ids.Select(id => R(s, id)))), "the spring settles");
+        Assert.True(AppSession.WaitUntil(() => s.Find("WorkspaceTreePane") is not { } p || p.IsOffscreen || p.BoundingRectangle.Width <= 2, 5), "closed: WorkspaceTreePane collapsed");
+        Assert.True(AppSession.WaitUntilStable(() => R(s, "ContentSheet").ToString()), "settled");
         var closed = ids.Select(id => R(s, id)).ToArray();
-        toggle = R(s, "SidebarTogglePlate");
-        Assert.All(closed, r => Assert.True(Math.Abs(r.Left - toggle.Left - inset) <= 1.5 * k, $"closed: on the rail's axis with the sidebar button ({r.Left} vs {toggle.Left})"));
+        var railClosed = R(s, "LeftActivityRail");
+        Assert.True(Math.Abs(rail.Left - railClosed.Left) <= 1, "LeftActivityRail stays anchored");
+        for (var i = 0; i < ids.Length; i++)
+            Assert.True(Math.Abs(open[i].Left - closed[i].Left) <= 1 && Math.Abs(open[i].Top - closed[i].Top) <= 1,
+                $"{ids[i]} never shifts ({open[i]} vs {closed[i]})");
         Assert.True(closed.Zip(closed.Skip(1)).All(p => p.First.Bottom <= p.Second.Top), "closed: top to bottom");
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => { var c = ids.Select(id => R(s, id)).ToArray(); return c.All(r => Math.Abs(r.Top - c[0].Top) <= 1); }, 5), "open again: a row");
+        Assert.True(AppSession.WaitUntil(() => R(s, "WorkspaceTreePane").Width / k >= 150, 5), "open again: WorkspaceTreePane expanded");
     }
 
     [Fact]

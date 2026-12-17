@@ -15,10 +15,12 @@
 
     <!-- the title strip: 8 DIP top inset + 44 DIP shell plates + 8 DIP bottom sheet clearance (total 60 DIP) -->
     <x:Double x:Key="SkaldaTitleBarHeight">60</x:Double>
-    <!-- icon buttons of the shell (sidebar button, Undo / Redo, search in the rail, footer icons) -->
+    <!-- icon buttons of the shell (LeftActivityRail, Undo / Redo, caption buttons) -->
     <x:Double x:Key="SkaldaIconButtonSize">36</x:Double>
-    <!-- the closed sidebar rail: 8 DIP left inset + 44 DIP plate (52 DIP), leaving 8 DIP splitter gap before ContentSheet -->
-    <x:Double x:Key="SkaldaRailWidth">52</x:Double>
+    <!-- permanent vertical LeftActivityRail width (6 + 36 + 6 = 48 DIP) -->
+    <x:Double x:Key="SkaldaActivityRailWidth">48</x:Double>
+    <!-- collapsed left rail zone: 8 DIP left inset + 48 DIP LeftActivityRail (56 DIP), leaving 8 DIP splitter gap before ContentSheet -->
+    <x:Double x:Key="SkaldaRailWidth">56</x:Double>
 
     <!-- the sheet floats 8 DIP away from the window's right and bottom edges and from the sidebar -->
     <Thickness x:Key="SkaldaWorkAreaMargin">0,0,8,8</Thickness>

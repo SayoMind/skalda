@@ -9,9 +9,9 @@
     xmlns:db="using:Skalda.UI.WinUI.Views.Database"
     xmlns:collab="using:Skalda.ViewModels.Collaboration">
 
-    <!-- The page is always opaque (the window material and the gradient are chrome only): the theme's page colour or the
-         colour chosen for this page, adapted to the theme. The active tab has the same colour. -->
-    <Grid x:Name="PageRoot" AutomationProperties.AutomationId="PageRoot" Background="{StaticResource ActivePageSurfaceBrush}">
+    <!-- When a cover is active, top backing matches the cover's top tone (never white!) so top rounded corner arcs never leak white AA fringes;
+         the opaque page surface begins strictly below the cover window (PageBodySurfaceBacking + SheetSurface). -->
+    <Grid x:Name="PageRoot" AutomationProperties.AutomationId="PageRoot" Background="Transparent">
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -20,6 +20,8 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
     </Grid.RowDefinitions>
+
+    <Border x:Name="PageBodySurfaceBacking" Grid.RowSpan="2" Background="{StaticResource ActivePageSurfaceBrush}" IsHitTestVisible="False" />
 
     <!-- Cover layer: from the very top of the sheet (y = 0, right under the active tab) down behind the top bar and the cover area,
          so the tab, the top bar and the cover read as one surface. -->
@@ -289,14 +291,15 @@
     </ScrollViewer>
     </Grid>
 
-    <!-- Vertical page actions: centered strictly on the visible cover height (y=34..238) or top-right header zone without cover,
-         horizontally aligned under WindowMaximizeButton (□), and revealed strictly on cursor bounds (zero timers). -->
-    <Grid x:Name="PageActionsGrid" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Width="44"
-          HorizontalAlignment="Right" VerticalAlignment="Top" Canvas.ZIndex="10"
+    <!-- Vertical page actions: outer anchor tracks vertical scroll, inner PageActionsGrid plays GPU hover fade + micro-shift (zero timers). -->
+    <Grid x:Name="PageActionsScrollAnchor" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2"
+          HorizontalAlignment="Right" VerticalAlignment="Top" Canvas.ZIndex="10" IsHitTestVisible="True">
+    <Grid x:Name="PageActionsGrid" Width="44"
+          HorizontalAlignment="Right" VerticalAlignment="Top"
           Opacity="0" IsHitTestVisible="False">
         <h:CardGrid x:Name="PageActionsPlate"
                     AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
-                    CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="0" IsHitTestVisible="False" />
+                    CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="1" BackgroundSizing="InnerBorderEdge" IsHitTestVisible="False" />
         <Grid x:Name="PageActionsButtons" Padding="4" RowSpacing="4">
             <Grid.RowDefinitions>
                 <RowDefinition Height="36" />
@@ -402,6 +405,7 @@
                 </Button.Flyout>
             </Button>
         </Grid>
+    </Grid>
     </Grid>
 
     <!-- Side panel: comments or version history (built in code) -->

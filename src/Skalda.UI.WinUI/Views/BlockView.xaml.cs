@@ -1060,13 +1060,12 @@ public sealed partial class BlockView : UserControl
         }
     }
 
-    /// <summary>Instant zero-timer gutter reveal/hide strictly bound to the single active row under cursor or open menu.</summary>
+    /// <summary>Zero-timer SkaldaMotion gutter reveal/hide strictly bound to the single active row under cursor or open menu.</summary>
     private void SetGutter(bool show)
     {
         if (_gutterShown == show) return;
         _gutterShown = show;
-        Gutter.Opacity = show ? 1 : 0;
-        Gutter.IsHitTestVisible = show;
+        Helpers.Motion.HoverReveal(Gutter, show, new System.Numerics.Vector2(-4f, 0f));
     }
 
     /// <summary>For the UI tests: whether the + / drag handles are shown.</summary>
@@ -1081,12 +1080,12 @@ public sealed partial class BlockView : UserControl
         target.AddHandler(PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => HandleRowExited(e)), handledEventsToo: true);
     }
 
-    /// <summary>Instant row background highlight without lingering fade timers.</summary>
+    /// <summary>Smooth zero-timer row background highlight.</summary>
     private void SetHover(bool on)
     {
         if (_hovered == on) return;
         _hovered = on;
-        HoverPlate.Opacity = on ? 1f : 0f;
+        Helpers.Motion.HoverReveal(HoverPlate, on, System.Numerics.Vector2.Zero, enterMs: 130, exitMs: 110);
     }
 
     /// <summary>For the UI tests: whether this block's row is lit.</summary>

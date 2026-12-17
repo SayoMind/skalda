@@ -238,25 +238,17 @@ public class LayoutOverlapUiTests
         {
             using var s = new AppSession(root);
             Resize(s, 1600); // a docked sidebar (narrower windows float it and close it)
-            var footer = Rects(s, ["ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"]);
-            Assert.Equal(4, footer.Count);
-            AssertNoOverlap(footer, "sidebar footer");
-            // the avatar, Templates, Trash and Settings: one row of equal 36×36 buttons with one step between them
-            var icons = footer.Select(x => x.R).ToList();
+            var railButtons = Rects(s, ["SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton"]);
+            Assert.Equal(7, railButtons.Count);
+            AssertNoOverlap(railButtons, "left activity rail");
+            var icons = railButtons.Select(x => x.R).ToList();
             var k = Scale(s);
-            Assert.True(icons.All(r => Math.Abs(r.Top - icons[0].Top) <= 1 && Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5), "one row of 36×36 DIP buttons");
-            var steps = icons.Zip(icons.Skip(1), (a, b) => b.Left - a.Left).ToList();
-            Assert.True(steps.Max() - steps.Min() <= (int)Math.Ceiling(2 * k), $"even spacing between the buttons ({string.Join(", ", steps)})");
-            // The footer plate aligns strictly with SidebarTogglePlate on both left and right edges, and Search sits inside the top plate's right slot.
-            var toggle = s.ById("SidebarTogglePlate").BoundingRectangle;
-            var card = s.ById("SidebarFooterCard").BoundingRectangle;
-            var toggleBtn = s.ById("SidebarToggleButton").BoundingRectangle;
-            var searchBtn = s.ById("SidebarSearchButton").BoundingRectangle;
-            Assert.True(Math.Abs(card.Left - toggle.Left) <= 1.5 * k, $"the plate starts under the sidebar button's plate ({card.Left} vs {toggle.Left})");
-            Assert.True(Math.Abs(card.Right - toggle.Right) <= 1.5 * k, $"the footer plate aligns with the right edge of the top plate ({card.Right} vs {toggle.Right})");
-            Assert.True(icons[0].Left >= card.Left + 3 * k, $"the avatar sits inside the plate ({icons[0].Left} vs {card.Left})");
-            Assert.True(Math.Abs((icons[0].Left - card.Left) - (card.Right - icons[3].Right)) <= 2 * k, $"outer padding symmetric ({icons[0].Left - card.Left} vs {card.Right - icons[3].Right})");
-            Assert.True(Math.Abs((toggleBtn.Left - toggle.Left) - (toggle.Right - searchBtn.Right)) <= 2 * k, $"toggle and search slots sit symmetrically inside SidebarTogglePlate ({toggleBtn.Left - toggle.Left} vs {toggle.Right - searchBtn.Right})");
+            Assert.True(icons.All(r => Math.Abs(r.Left - icons[0].Left) <= 1 && Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5),
+                "one vertical column of 36×36 DIP buttons on LeftActivityRail");
+            var rail = s.ById("LeftActivityRail").BoundingRectangle;
+            Assert.True(icons[0].Left >= rail.Left + 4 * k, $"icons sit inside LeftActivityRail ({icons[0].Left} vs {rail.Left})");
+            Assert.True(Math.Abs((icons[0].Left - rail.Left) - (rail.Right - icons[0].Right)) <= 2 * k,
+                $"horizontal padding symmetric ({icons[0].Left - rail.Left} vs {rail.Right - icons[0].Right})");
             // no separate "Not signed in / click to sign in" line: the status is the avatar's name and lives in the account switcher
             Assert.Null(s.Find("SidebarProfileName"));
             Assert.Null(s.Find("SidebarIdentityStatus"));

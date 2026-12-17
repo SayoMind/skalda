@@ -40,11 +40,17 @@ public static class CoverGeometry
     /// <summary>Total height of the title strip: top ShellOuterGap + plate height + bottom ShellOuterGap (8 + 44 + 8 = 60 DIP).</summary>
     public const double TitleBarHeight = ShellOuterGap + TitleBarPlateHeight + ShellOuterGap;
 
-    /// <summary>Width of a single-button collapsed rail plate (4 + 36 + 4 DIP).</summary>
+    /// <summary>Width of a single-button header/page plate (4 + 36 + 4 DIP).</summary>
     public const double SidebarPlateWidth = 44;
 
-    /// <summary>Width of the collapsed sidebar column (ShellOuterGap + SidebarPlateWidth = 52 DIP), keeping 8 DIP on both sides via the 8 DIP splitter.</summary>
-    public const double CollapsedRailWidth = ShellOuterGap + SidebarPlateWidth;
+    /// <summary>Width of the permanent vertical LeftActivityRail (6 + 36 + 6 = 48 DIP).</summary>
+    public const double ActivityRailWidth = 48;
+
+    /// <summary>Inner padding of LeftActivityRail (6 DIP around 36×36 DIP slots).</summary>
+    public const double ActivityRailPadding = 6;
+
+    /// <summary>Width of the collapsed left rail column (ShellOuterGap + ActivityRailWidth = 56 DIP), keeping 8 DIP on both sides via the 8 DIP splitter gap.</summary>
+    public const double CollapsedRailWidth = ShellOuterGap + ActivityRailWidth;
 
     /// <summary>The height of a tab: the virtual cover reaches this far above the page (60 − 8 = 52 DIP).</summary>
     public const double TabReach = TitleBarHeight - ShellOuterGap;

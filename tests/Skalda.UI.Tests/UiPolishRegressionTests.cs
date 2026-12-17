@@ -153,7 +153,7 @@ public class UiPolishRegressionTests
         Thread.Sleep(600);
 
         var client = ClientRect(s.Hwnd);
-        var leftPill = R(s, "SidebarTogglePlate");
+        var leftRail = R(s, "LeftActivityRail");
         var rightPill = R(s, "TitleRightPlate");
         var undo = R(s, "UndoButton");
         var redo = R(s, "RedoButton");
@@ -162,16 +162,13 @@ public class UiPolishRegressionTests
         var close = R(s, "WindowCloseButton");
         var more = R(s, "PageMenuButton");
 
-        // Symmetric top/side margins and identical height between left and right header pills
-        Assert.True((leftPill.Top - client.Top) / k >= 6.0, $"LeftPill.Top is {(leftPill.Top - client.Top) / k:0.#} DIP (>= 6 DIP)");
-        Assert.True(Math.Abs(leftPill.Top - rightPill.Top) <= Math.Max(1.0, 0.5 * k), $"|LeftPill.Top - RightPill.Top| = {Math.Abs(leftPill.Top - rightPill.Top) / k:0.##} DIP");
-        Assert.True(Math.Abs(leftPill.Height - rightPill.Height) <= Math.Max(1.0, 0.5 * k), $"LeftPill.Height ({leftPill.Height / k:0.#}) == RightPill.Height ({rightPill.Height / k:0.#})");
-        Assert.True(Math.Abs((leftPill.Left - client.Left) - (client.Right - rightPill.Right)) <= 1.5 * k,
-            $"symmetric outer inset: left={(leftPill.Left - client.Left) / k:0.#} DIP vs right={(client.Right - rightPill.Right) / k:0.#} DIP");
+        // Symmetric top/side margins between LeftActivityRail and TitleRightPlate
+        Assert.True((leftRail.Top - client.Top) / k >= 6.0, $"LeftActivityRail.Top is {(leftRail.Top - client.Top) / k:0.#} DIP (>= 6 DIP)");
+        Assert.True(Math.Abs(leftRail.Top - rightPill.Top) <= Math.Max(1.0, 0.5 * k), $"|LeftActivityRail.Top - RightPill.Top| = {Math.Abs(leftRail.Top - rightPill.Top) / k:0.##} DIP");
+        Assert.True(Math.Abs((leftRail.Left - client.Left) - (client.Right - rightPill.Right)) <= 1.5 * k,
+            $"symmetric outer inset: left={(leftRail.Left - client.Left) / k:0.#} DIP vs right={(client.Right - rightPill.Right) / k:0.#} DIP");
 
         var rightCenterY = rightPill.Top + rightPill.Height / 2.0;
-        var leftCenterY = leftPill.Top + leftPill.Height / 2.0;
-        Assert.True(Math.Abs(rightCenterY - leftCenterY) <= Math.Max(1.0, 0.5 * k), "left and right header pills share vertical center");
 
         foreach (var (name, r) in new[] { ("Min", min), ("Max", max), ("Close", close), ("Undo", undo), ("Redo", redo), ("More", more) })
             Assert.True(Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5, $"{name} is 36×36 DIP ({r.Width / k:0.#}×{r.Height / k:0.#})");
@@ -241,14 +238,12 @@ public class UiPolishRegressionTests
             Assert.True(wsTop - favBottom >= 8 * k, $"Favorites -> Workspace gap ({(wsTop - favBottom) / k:0.#} DIP >= 8 DIP)");
         }
 
-        // Open footer: all 4 buttons distributed evenly across FooterCard width.
-        var card = R(s, "SidebarFooterCard");
-        var btns = new[] { "ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton" }.Select(id => R(s, id)).ToArray();
-        var g0 = btns[1].Left - btns[0].Right;
-        var g1 = btns[2].Left - btns[1].Right;
-        var g2 = btns[3].Left - btns[2].Right;
-        Assert.True(Math.Abs(g0 - g1) <= 2 * k && Math.Abs(g1 - g2) <= 2 * k, $"even footer spacing ({g0}, {g1}, {g2})");
-        Assert.True(Math.Abs((btns[0].Left - card.Left) - (card.Right - btns[3].Right)) <= 2 * k, "symmetric outer margins in footer");
+        // LeftActivityRail: all 7 buttons aligned vertically with symmetric 6 DIP horizontal padding inside the 48 DIP rail.
+        var rail = R(s, "LeftActivityRail");
+        var btns = new[] { "SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton" }
+            .Select(id => R(s, id)).ToArray();
+        Assert.True(btns.All(b => Math.Abs(b.Left - btns[0].Left) <= 1), "vertical column alignment in LeftActivityRail");
+        Assert.True(Math.Abs((btns[0].Left - rail.Left) - (rail.Right - btns[0].Right)) <= 2 * k, "symmetric horizontal margins in LeftActivityRail");
     }
 
     [Fact]

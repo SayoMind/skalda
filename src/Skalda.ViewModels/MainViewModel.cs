@@ -122,7 +122,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SaveSessionNow();
     }
 
-    public const double MinSidebarWidth = 210, DefaultSidebarWidth = 270, MaxSidebarWidth = 420;
+    public const double MinSidebarWidth = 244, DefaultSidebarWidth = 288, MaxSidebarWidth = 440;
 
     public Workspace Workspace { get; }
     /// <summary>Writes every edit without a Save button (see <see cref="Skalda.Core.Saving.AutoSaveCoordinator"/>).</summary>
@@ -1208,6 +1208,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public event EventHandler? AppearanceChanged;
 
     public void NotifyAppearanceChanged() => AppearanceChanged?.Invoke(this, EventArgs.Empty);
+
+    internal void RefreshOpenDatabasesCalendar()
+    {
+        foreach (var tab in Tabs)
+        {
+            tab.Database?.Refresh();
+            foreach (var b in tab.Editor.AllBlocks())
+                b.Database?.Refresh();
+        }
+    }
 
     public void SaveSettings()
     {

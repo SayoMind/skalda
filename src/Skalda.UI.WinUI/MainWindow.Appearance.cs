@@ -17,8 +17,8 @@ public sealed partial class MainWindow
     private Brush? _gradientBrush;
     private WriteableBitmap? _grain;
     private bool _applyingAppearance;
-    private AdaptiveControlPalette? _topLeftPalette, _topCenterPalette, _topRightPalette, _footerPlatePalette, _sidebarPalette, _navPalette;
-    private Color? _topLeftPlateColor, _topRightPlateColor, _footerPlateColor;
+    private AdaptiveControlPalette? _railPlatePalette, _topCenterPalette, _topRightPalette, _sidebarPalette, _navPalette;
+    private Color? _railPlateColor, _railPlateBorderColor, _topRightPlateColor, _topRightPlateBorderColor;
 
     private static Color ToColor(Rgb c) => Color.FromArgb(255, c.R, c.G, c.B);
 
@@ -103,9 +103,12 @@ public sealed partial class MainWindow
             _gradientBrush = null;
             _topCenterPalette = _sidebarPalette = _navPalette = null;
             var defaultPlate = AdaptiveContrastEngine.ComputeTonalShellPlate([baseRgb], dark, ap.DisableTransparency);
+            var defaultBorder = AdaptiveContrastEngine.ComputeTonalPlateBorder(defaultPlate.Color, dark);
             var defaultColor = Color.FromArgb(defaultPlate.Alpha, defaultPlate.Color.R, defaultPlate.Color.G, defaultPlate.Color.B);
-            _topLeftPlateColor = _topRightPlateColor = _footerPlateColor = defaultColor;
-            _topLeftPalette = _topRightPalette = _footerPlatePalette = defaultPlate.Palette;
+            var defaultBorderColor = Color.FromArgb(defaultBorder.Alpha, defaultBorder.Color.R, defaultBorder.Color.G, defaultBorder.Color.B);
+            _railPlateColor = _topRightPlateColor = defaultColor;
+            _railPlateBorderColor = _topRightPlateBorderColor = defaultBorderColor;
+            _railPlatePalette = _topRightPalette = defaultPlate.Palette;
             return;
         }
 
@@ -131,24 +134,25 @@ public sealed partial class MainWindow
         var yStrip = Math.Clamp(28.0 / totalH, 0.01, 0.12);
         var splitX = Math.Clamp((ViewModel.IsSidebarOpen && !ViewModel.Metrics.SidebarOverlay ? ViewModel.SidebarWidth : RailWidth) / totalW, 0.04, 0.30);
 
-        var topLeftSamples = SampleGradientStrip(palette, x0, y0, x1, y1, 0.01, splitX, yStrip);
+        var railSamples = SampleGradientSidebar(palette, x0, y0, x1, y1, Math.Clamp(32.0 / totalW, 0.01, 0.08));
         var topRightSamples = SampleGradientStrip(palette, x0, y0, x1, y1, 0.80, 0.99, yStrip);
-        var footerSamples = SampleGradientSidebar(palette, x0, y0, x1, y1, splitX * 0.5);
+        var treeSamples = SampleGradientSidebar(palette, x0, y0, x1, y1, splitX * 0.55);
         var sidebarTransparent = SidebarBrush() is null;
         var sidebarVeil = !sidebarTransparent && !ap.DisableTransparency ? 153.0 / 255.0 : 0.0;
 
-        (_topLeftPlateColor, _topLeftPalette) = TonalPlateForRegion(topLeftSamples, dark, ap.DisableTransparency, baseRgb, sidebarVeil);
-        (_topRightPlateColor, _topRightPalette) = TonalPlateForRegion(topRightSamples, dark, ap.DisableTransparency);
-        (_footerPlateColor, _footerPlatePalette) = TonalPlateForRegion(footerSamples, dark, ap.DisableTransparency, baseRgb, sidebarVeil);
+        (_railPlateColor, _railPlateBorderColor, _railPlatePalette) = TonalPlateForRegion(railSamples, dark, ap.DisableTransparency, baseRgb, sidebarVeil);
+        (_topRightPlateColor, _topRightPlateBorderColor, _topRightPalette) = TonalPlateForRegion(topRightSamples, dark, ap.DisableTransparency);
         _topCenterPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, splitX + 0.01, 0.80, yStrip));
         _navPalette = Wcag.ComputeAdaptivePalette(palette.Sample(5).Select(s => s.Color).ToList());
-        _sidebarPalette = sidebarTransparent ? Wcag.ComputeAdaptivePalette(footerSamples) : null;
+        _sidebarPalette = sidebarTransparent ? Wcag.ComputeAdaptivePalette(treeSamples) : null;
 
         if (spec.Grain > 0.0005)
         {
             EnsureGrain();
             GrainImage.Source = _grain;
-            GrainImage.Opacity = Math.Clamp(spec.Grain / ThemeSpec.MaxGrain, 0, 1);
+            // Subtle high-frequency 1×1 px micro-grain capped strictly at 3% maximum visual opacity (zero coarse blotches)
+            GrainImage.Stretch = Stretch.None;
+            GrainImage.Opacity = Math.Clamp(spec.Grain / ThemeSpec.MaxGrain, 0, 1) * 0.03;
             GrainImage.Visibility = Visibility.Visible;
         }
         else GrainImage.Visibility = Visibility.Collapsed;
@@ -184,7 +188,7 @@ public sealed partial class MainWindow
         return samples;
     }
 
-    private static (Color PlateColor, AdaptiveControlPalette Palette) TonalPlateForRegion(
+    private static (Color PlateColor, Color BorderColor, AdaptiveControlPalette Palette) TonalPlateForRegion(
         List<Rgb> samples,
         bool dark,
         bool disableTransparency,
@@ -195,25 +199,28 @@ public sealed partial class MainWindow
             ? samples.Select(s => Wcag.CompositeOver(vb, veilOpacity, s)).ToList()
             : samples;
         var (rgb, alpha, palette) = AdaptiveContrastEngine.ComputeTonalShellPlate(effectiveSamples, dark, disableTransparency);
-        return (Color.FromArgb(alpha, rgb.R, rgb.G, rgb.B), palette);
+        var (rimRgb, rimAlpha) = AdaptiveContrastEngine.ComputeTonalPlateBorder(rgb, dark);
+        return (Color.FromArgb(alpha, rgb.R, rgb.G, rgb.B), Color.FromArgb(rimAlpha, rimRgb.R, rimRgb.G, rimRgb.B), palette);
     }
 
-    /// <summary>Updates opaque matte shell plate fills and adapts all top-bar and sidebar chrome foregrounds for WCAG AA contrast.</summary>
+    /// <summary>Updates tonal shell plate fills + 1 DIP tonal rims and adapts all rail, top-bar, and tree foregrounds for WCAG AA contrast.</summary>
     private void ApplyChromeContrast(AppearanceSettings ap, bool dark)
     {
-        SidebarTogglePlate.Background = _topLeftPlateColor is { } tlc ? new SolidColorBrush(tlc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
-        FooterCard.Background = _footerPlateColor is { } fc ? new SolidColorBrush(fc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
+        LeftActivityRail.Background = _railPlateColor is { } rc ? new SolidColorBrush(rc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
+        LeftActivityRail.BorderBrush = _railPlateBorderColor is { } rbc ? new SolidColorBrush(rbc) : Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
+        LeftActivityRail.BorderThickness = new Thickness(1);
         TitleRightPlate.Background = _topRightPlateColor is { } trc ? new SolidColorBrush(trc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
+        TitleRightPlate.BorderBrush = _topRightPlateBorderColor is { } trbc ? new SolidColorBrush(trbc) : Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
+        TitleRightPlate.BorderThickness = new Thickness(1);
 
-        if (_topLeftPalette is { } lp)
+        var railControls = RailButtons();
+        if (_railPlatePalette is { } rpp)
         {
-            Helpers.Toolbar.SetCustomSurface(SidebarToggleButton, lp);
-            Helpers.Toolbar.SetCustomSurface(SidebarSearchButton, lp);
+            foreach (var b in railControls) Helpers.Toolbar.SetCustomSurface(b, rpp);
         }
         else
         {
-            Helpers.Toolbar.ClearCustomSurface(SidebarToggleButton, dark);
-            Helpers.Toolbar.ClearCustomSurface(SidebarSearchButton, dark);
+            foreach (var b in railControls) Helpers.Toolbar.ClearCustomSurface(b, dark);
         }
 
         if (_topCenterPalette is { } cp)
@@ -233,17 +240,6 @@ public sealed partial class MainWindow
         }
         ConfigureCloseButtonPalette();
 
-        var footerControls = new Microsoft.UI.Xaml.Controls.Button[]
-            { ProfileButton, TemplatesButton, TrashButton, SettingsButton };
-        if (_footerPlatePalette is { } fp)
-        {
-            foreach (var b in footerControls) Helpers.Toolbar.SetCustomSurface(b, fp);
-        }
-        else
-        {
-            foreach (var b in footerControls) Helpers.Toolbar.ClearCustomSurface(b, dark);
-        }
-
         var sidebarTreeControls = new Microsoft.UI.Xaml.Controls.Button[] { NewMenuButton, NewPageButton };
         if (_sidebarPalette is { } sp)
         {
@@ -255,7 +251,7 @@ public sealed partial class MainWindow
             RemoteSectionsHeader.Foreground = secBrush;
             PagesTree.Foreground = priBrush;
             FavoritesList.Foreground = priBrush;
-            ProfileAvatarText.Foreground = _footerPlatePalette is { } fpp ? Helpers.ThemeResolver.ToBrush(fpp.PrimaryText) : priBrush;
+            ProfileAvatarText.Foreground = _railPlatePalette is { } fpp ? Helpers.ThemeResolver.ToBrush(fpp.PrimaryText) : priBrush;
             RefreshRemoteSectionsContrast(sp, dark);
         }
         else
@@ -268,7 +264,7 @@ public sealed partial class MainWindow
             RemoteSectionsHeader.Foreground = secBrush;
             PagesTree.Foreground = priBrush;
             FavoritesList.Foreground = priBrush;
-            ProfileAvatarText.Foreground = _footerPlatePalette is { } fpp ? Helpers.ThemeResolver.ToBrush(fpp.PrimaryText) : priBrush;
+            ProfileAvatarText.Foreground = _railPlatePalette is { } fpp ? Helpers.ThemeResolver.ToBrush(fpp.PrimaryText) : priBrush;
             RefreshRemoteSectionsContrast(null, dark);
         }
     }
@@ -301,7 +297,7 @@ public sealed partial class MainWindow
     private void EnsureGrain()
     {
         if (_grain is not null) return;
-        const int size = 1024;
+        const int size = 2048;
         var pixels = Grain.Create(size, ThemeSpec.MaxGrain, seed: 7);
         _grain = new WriteableBitmap(size, size);
         using var stream = _grain.PixelBuffer.AsStream();

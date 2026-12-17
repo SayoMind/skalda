@@ -78,9 +78,10 @@ public sealed partial class MainWindow
 
         AppTitleBar.SizeChanged += (_, _) => QueueTitleBarRegions();
         PageTabs.LayoutUpdated += (_, _) => QueueTitleBarRegions();
-        SidebarTogglePlate.SizeChanged += (_, _) => QueueTitleBarRegions();
+        LeftActivityRail.SizeChanged += (_, _) => QueueTitleBarRegions();
         SidebarToggleButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         SidebarSearchButton.SizeChanged += (_, _) => QueueTitleBarRegions();
+        WorkspaceTreePane.SizeChanged += (_, _) => QueueTitleBarRegions();
         TitleRightPlate.SizeChanged += (_, _) => QueueTitleBarRegions();
         WindowMaximizeButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         WindowCloseButton.SizeChanged += (_, _) => QueueTitleBarRegions();
@@ -196,8 +197,9 @@ public sealed partial class MainWindow
             if (ActiveOverlayPanel() is { } panel) yield return panel;
             yield break;
         }
-        yield return SidebarToggleButton;
-        yield return SidebarSearchButton;
+        yield return LeftActivityRail;
+        if (ViewModel.IsSidebarOpen && WorkspaceTreePane.Visibility == Visibility.Visible)
+            yield return WorkspaceTreePane;
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
         if (_tabList is not null) yield return _tabList;
         yield return AddTabButton;

@@ -34,34 +34,34 @@ public sealed class ShellRefactorRegressionUiTests
     }
 
     [Fact]
-    public void CollapsedSidebar_IsMonolithic_AndKeepsAllControlsInside52DipRail()
+    public void CollapsedSidebar_IsMonolithic_AndKeepsAllControlsInside56DipRail()
     {
         using var s = new AppSession();
         var k = Scale(s);
 
         s.ById("SidebarToggleButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.ById("SidebarFooterCard").BoundingRectangle.Width / k <= 50, 5), "collapsed to 52 DIP rail");
+        Assert.True(AppSession.WaitUntil(() => s.Find("WorkspaceTreePane") is not { } p || p.IsOffscreen || p.BoundingRectangle.Width <= 2, 5), "collapsed to 56 DIP rail");
         Thread.Sleep(250);
 
         var client = ClientRect(s.Hwnd);
-        var railRight = client.Left + 52.0 * k + 2.0 * k;
+        var railRight = client.Left + 56.0 * k + 2.0 * k;
         var sheetLeft = s.ById("ContentSheet").BoundingRectangle.Left;
 
         foreach (var id in new[]
         {
-            "SidebarTogglePlate", "SidebarToggleButton", "SidebarSearchButton",
-            "SidebarFooterCard", "ProfileButton", "TemplatesButton", "TrashButton", "SettingsButton"
+            "LeftActivityRail", "SidebarToggleButton", "SidebarSearchButton", "RailP2PButton",
+            "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton"
         })
         {
             var r = s.ById(id).BoundingRectangle;
             Assert.True(r.Width > 0 && r.Height > 0, $"{id} must be visible in collapsed rail");
             Assert.True(r.Left >= client.Left - 1 && r.Right <= railRight,
-                $"{id} ({r}) must stay strictly inside the 52 DIP rail (railRight={railRight:0.#})");
+                $"{id} ({r}) must stay strictly inside the 56 DIP rail (railRight={railRight:0.#})");
             Assert.True(r.Right < sheetLeft,
                 $"{id} ({r}) must never protrude into ContentSheet (sheetLeft={sheetLeft})");
         }
 
-        Assert.Null(s.Find("WorkspaceHeader"));
+        Assert.True(s.Find("WorkspaceHeader") is null || s.ById("WorkspaceHeader").BoundingRectangle.Width <= 2 || s.ById("WorkspaceHeader").IsOffscreen);
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class ShellRefactorRegressionUiTests
         using var s = new AppSession();
         Thread.Sleep(400);
 
-        var sidebarToggleRect = s.ById("SidebarTogglePlate").BoundingRectangle;
+        var treeRect = s.ById("WorkspaceTreePane").BoundingRectangle;
         s.ById("SettingsButton").AsButton().Invoke();
 
         var settingsTitle = s.ById("SettingsTitle");
@@ -78,8 +78,8 @@ public sealed class ShellRefactorRegressionUiTests
         var settingsClose = s.ById("SettingsClose");
         Assert.True(settingsTitle.BoundingRectangle.Width > 0);
         Assert.True(settingsNav.BoundingRectangle.Width > 150);
-        Assert.True(settingsNav.BoundingRectangle.Left < sidebarToggleRect.Right,
-            $"Settings nav ({settingsNav.BoundingRectangle}) must render cleanly over the expanded sidebar band ({sidebarToggleRect})");
+        Assert.True(settingsNav.BoundingRectangle.Left < treeRect.Right,
+            $"Settings nav ({settingsNav.BoundingRectangle}) must render cleanly over the expanded sidebar band ({treeRect})");
 
         settingsClose.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("SettingsClose") is null, 5), "Settings overlay closed cleanly");

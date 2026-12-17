@@ -49,30 +49,48 @@ public static class ColorWheel
     }
 }
 
-/// <summary>Procedural film-grain tile for the theme background.</summary>
+/// <summary>Procedural 1×1 px monochrome micro-grain tile for the theme background (high-frequency, zero blotches).</summary>
 public static class Grain
 {
     /// <summary>
-    /// A <paramref name="size"/>×<paramref name="size"/> BGRA (premultiplied) noise tile. <paramref name="amount"/> is 0..0.15: it is
-    /// the mean opacity of the speckles, so 0 gives a fully transparent tile. The same seed always gives the same tile.
+    /// A <paramref name="size"/>×<paramref name="size"/> BGRA (premultiplied) monochrome 1×1 px micro-grain tile.
+    /// <paramref name="amount"/> is 0..0.15: 0 gives a fully transparent tile. Deterministic for a given seed.
     /// </summary>
     public static byte[] Create(int size, double amount, int seed = 1)
     {
         amount = double.IsFinite(amount) ? Math.Clamp(amount, 0, ThemeSpec.MaxGrain) : 0;
         var pixels = new byte[size * size * 4];
-        if (amount <= 0) return pixels;
+        if (amount <= 0 || size <= 0) return pixels;
+
+        var total = size * size;
+        var raw = new double[total];
         var state = (uint)seed * 2654435761u + 1;
-        for (var i = 0; i < size * size; i++)
+        for (var i = 0; i < total; i++)
         {
             state = Next(state);
-            var gray = (state >> 8) & 0xFF;
-            state = Next(state);
-            var alpha = (byte)Math.Min(255, Math.Round(amount * 2 * 255 * ((state >> 8) & 0xFF) / 255.0)); // uniform 0..2·amount, mean = amount
-            var p = (byte)(gray * alpha / 255);
-            pixels[i * 4] = p;
-            pixels[i * 4 + 1] = p;
-            pixels[i * 4 + 2] = p;
-            pixels[i * 4 + 3] = alpha;
+            raw[i] = ((state >> 8) & 0xFFFF) / 65535.0 - 0.5;
+        }
+
+        for (var y = 0; y < size; y++)
+        {
+            var yn = ((y - 1 + size) % size) * size;
+            var yc = y * size;
+            var ys = ((y + 1) % size) * size;
+            for (var x = 0; x < size; x++)
+            {
+                var xw = (x - 1 + size) % size;
+                var xe = (x + 1) % size;
+                var hp = raw[yc + x] - 0.45 * 0.25 * (raw[yn + x] + raw[ys + x] + raw[yc + xw] + raw[yc + xe]);
+                var light = hp >= 0;
+                var mag = Math.Clamp(Math.Abs(hp) * 2.0, 0.0, 1.0);
+                var alpha = (byte)Math.Min(255, Math.Round(amount * 2.0 * 255.0 * mag));
+                var p = light ? alpha : (byte)0;
+                var idx = (yc + x) * 4;
+                pixels[idx] = p;
+                pixels[idx + 1] = p;
+                pixels[idx + 2] = p;
+                pixels[idx + 3] = alpha;
+            }
         }
         return pixels;
     }

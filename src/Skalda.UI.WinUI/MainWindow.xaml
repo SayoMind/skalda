@@ -47,16 +47,17 @@
              ========================================================================= -->
         <Grid x:Name="ShellLayer" Canvas.ZIndex="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="SidebarColumn" Width="260" />
-                <!-- 8 DIP ShellOuterGap between SidebarRoot and WorkArea; dragging resizes sidebar (no visible divider) -->
+                <ColumnDefinition x:Name="SidebarColumn" Width="288" />
+                <!-- 8 DIP ShellOuterGap corridor between SidebarRoot and WorkArea; dragging resizes tree pane (no visible divider) -->
                 <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- ============ Work area (Col 2, X = 0): Index Card Stack (Shadow=0 < PageTabs=1 < PageHost=2 < TabPaper=3) ============ -->
-            <Grid x:Name="WorkArea" Grid.Column="2" Canvas.ZIndex="0" Background="Transparent" Margin="{StaticResource SkaldaWorkAreaMargin}" UseLayoutRounding="True">
-                <!-- Downward levitation DropShadow host (clipped at X >= 0, Y >= 60 so zero shadow bleeds into left ShellOuterGap) -->
-                <Grid x:Name="ShadowReceiver" Canvas.ZIndex="0" Background="Transparent" IsHitTestVisible="False" />
+            <!-- Tier-1 workspace levitation DropShadow host spanning across ShellLayer behind WorkArea so left shadow fades smoothly in ShellOuterGap instead of cutting off -->
+            <Grid x:Name="ShadowReceiver" Grid.ColumnSpan="3" Canvas.ZIndex="0" Background="Transparent" IsHitTestVisible="False" />
+
+            <!-- ============ Work area (Col 2, X = 0): 2-Tier Index Card Stack (PageTabs=1 < PageHost=2 < TabPaper=3) ============ -->
+            <Grid x:Name="WorkArea" Grid.Column="2" Canvas.ZIndex="1" Background="Transparent" Margin="{StaticResource SkaldaWorkAreaMargin}" UseLayoutRounding="True">
                 <Border x:Name="ContentVeil" Canvas.ZIndex="0" Height="{StaticResource SkaldaTitleBarHeight}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
                 <TabView x:Name="PageTabs" Canvas.ZIndex="1" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
                          SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
@@ -203,7 +204,7 @@
                                 <Setter Property="VerticalContentAlignment" Value="Center" />
                                 <Setter Property="MinHeight" Value="{ThemeResource TabViewItemMinHeight}" />
                                 <Setter Property="CornerRadius" Value="{StaticResource ShellTopCornerRadius}" />
-                                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                                <Setter Property="UseSystemFocusVisuals" Value="False" />
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="TabViewItem">
@@ -382,7 +383,14 @@
                                                       Background="{ThemeResource TabViewItemHeaderBackground}"
                                                       BorderBrush="Transparent" BorderThickness="0" BackgroundSizing="InnerBorderEdge"
                                                       CornerRadius="{StaticResource ShellTopCornerRadius}"
-                                                      IsHitTestVisible="False" UseLayoutRounding="True" />
+                                                      IsHitTestVisible="False" UseLayoutRounding="True">
+                                                    <!-- Tier-2 Card Stack Occlusion (strictly clipped inside inactive TabSpine; hidden on active tab so active seam stays 0-delta) -->
+                                                    <Grid x:Name="InactiveTabOcclusionLayer" Canvas.ZIndex="5" IsHitTestVisible="False">
+                                                        <Border x:Name="InactiveBottomContactShadow" Height="11" VerticalAlignment="Bottom" IsHitTestVisible="False" />
+                                                        <Border x:Name="InactiveLeftEdgeShadow" Width="10" HorizontalAlignment="Left" Visibility="Collapsed" IsHitTestVisible="False" />
+                                                        <Border x:Name="InactiveRightEdgeShadow" Width="10" HorizontalAlignment="Right" Visibility="Collapsed" IsHitTestVisible="False" />
+                                                    </Grid>
+                                                </Grid>
 
                                                 <Grid x:Name="TabContainer" Grid.Column="1"
                                                       Height="52" VerticalAlignment="Top"
@@ -440,7 +448,7 @@
                             <Grid x:Name="TitleDragArea" Grid.Column="1" MinWidth="32" Background="Transparent" />
                             <h:CardGrid x:Name="TitleRightPlate" Grid.Column="2" AutomationProperties.AutomationId="TitleRightPlate" h:Loc.AutomationName="shell.rightPlate"
                                         Margin="0,8,0,0" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                        Padding="4" CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="0" BorderBrush="Transparent" BackgroundSizing="InnerBorderEdge" Background="{ThemeResource SkaldaShellPlateBackground}">
+                                        Padding="3" CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="1" BorderBrush="{ThemeResource SkaldaPlateStroke}" BackgroundSizing="InnerBorderEdge" Background="{ThemeResource SkaldaShellPlateBackground}">
                                 <Grid x:Name="TitleRightGrid" ColumnSpacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition x:Name="UndoSlotColumn" Width="36" />
@@ -515,50 +523,116 @@
             </Grid>
 
             <!-- Resize band in the 8 DIP ShellOuterGap below the 60 DIP title strip -->
-            <h:SplitterGrid x:Name="Splitter" Grid.Column="1" Canvas.ZIndex="1" Margin="0,60,0,0" Background="Transparent" AutomationProperties.AutomationId="SidebarSplitter"
+            <h:SplitterGrid x:Name="Splitter" Grid.Column="1" Canvas.ZIndex="2" Margin="0,60,0,0" Background="Transparent" AutomationProperties.AutomationId="SidebarSplitter"
                             h:Loc.AutomationName="shell.resizeSidebar" h:Loc.Tooltip="shell.resizeSidebarTip"
                             PointerPressed="Splitter_PointerPressed" PointerMoved="Splitter_PointerMoved"
                             PointerReleased="Splitter_PointerReleased" PointerCaptureLost="Splitter_PointerCaptureLost" DoubleTapped="Splitter_DoubleTapped" />
 
             <!-- Compact layout scrim: strictly inside ShellLayer (Layer 1) beneath SidebarRoot -->
-            <Rectangle x:Name="SidebarScrim" Grid.ColumnSpan="3" Canvas.ZIndex="2" Fill="{ThemeResource SmokeFillColorDefaultBrush}" Visibility="Collapsed" Tapped="SidebarScrim_Tapped" />
+            <Rectangle x:Name="SidebarScrim" Grid.ColumnSpan="3" Canvas.ZIndex="3" Fill="{ThemeResource SmokeFillColorDefaultBrush}" Visibility="Collapsed" Tapped="SidebarScrim_Tapped" />
 
-            <!-- ============ Monolithic 3-Row SidebarRoot (Col 0) ============ -->
-            <Grid x:Name="SidebarRoot" Grid.Column="0" Canvas.ZIndex="3" AutomationProperties.AutomationId="Sidebar" Padding="8,8,0,8">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <!-- ============ Monolithic Two-Column Left Zone (Col 0): Permanent 48 DIP LeftActivityRail + 100%-Height WorkspaceTreePane ============ -->
+            <Grid x:Name="SidebarRoot" Grid.Column="0" Canvas.ZIndex="4" AutomationProperties.AutomationId="Sidebar" Padding="8,8,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="48" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-                <!-- Row 0 (Auto): Top button group (Sidebar toggle + Search) -->
-                <h:CardGrid x:Name="SidebarTogglePlate" Grid.Row="0" AutomationProperties.AutomationId="SidebarTogglePlate" h:Loc.AutomationName="shell.topPlate"
-                            HorizontalAlignment="Stretch" VerticalAlignment="Top"
-                            Padding="4" CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="0" BorderBrush="Transparent" BackgroundSizing="InnerBorderEdge" Background="{ThemeResource SkaldaShellPlateBackground}">
-                    <Grid x:Name="SidebarTopIcons" ColumnSpacing="0" RowSpacing="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                <!-- Col 0 (48 DIP): Permanent vertical LeftActivityRail (never jumps or rearranges when tree collapses) -->
+                <h:CardGrid x:Name="LeftActivityRail" Grid.Column="0" Width="48"
+                            AutomationProperties.AutomationId="LeftActivityRail" h:Loc.AutomationName="shell.activityRail"
+                            HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                            Padding="5" CornerRadius="{StaticResource ShellCornerRadius}"
+                            BorderThickness="1" BorderBrush="{ThemeResource SkaldaPlateStroke}" BackgroundSizing="InnerBorderEdge"
+                            Background="{ThemeResource SkaldaShellPlateBackground}">
+                    <Grid VerticalAlignment="Stretch" HorizontalAlignment="Center">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Button x:Name="SidebarToggleButton" Grid.Column="0" AutomationProperties.AutomationId="SidebarToggleButton" Command="{x:Bind ViewModel.ToggleSidebarCommand}"
-                                h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      Data="{x:Bind h:Bind.SidebarIcon(ViewModel.IsSidebarOpen), Mode=OneWay}" />
-                        </Button>
-                        <Button x:Name="SidebarSearchButton" Grid.Column="2" AutomationProperties.AutomationId="SidebarSearchButton" Click="Search_Click"
-                                h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                h:Loc.Tooltip="shell.searchTip" h:Loc.AutomationName="common.search">
-                            <PathIcon h:Icons.Name="search" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Button>
+
+                        <!-- Top group: Toggle Tree, Search (Ctrl+P), Nearby / P2P (with active green dot), Templates -->
+                        <StackPanel x:Name="RailTopGroup" Grid.Row="0" Spacing="4" HorizontalAlignment="Center">
+                            <Button x:Name="SidebarToggleButton" AutomationProperties.AutomationId="SidebarToggleButton"
+                                    Command="{x:Bind ViewModel.ToggleSidebarCommand}"
+                                    h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Data="{x:Bind h:Bind.SidebarIcon(ViewModel.IsSidebarOpen), Mode=OneWay}" />
+                            </Button>
+                            <Button x:Name="SidebarSearchButton" AutomationProperties.AutomationId="SidebarSearchButton"
+                                    Click="Search_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    h:Loc.Tooltip="shell.searchTip" h:Loc.AutomationName="common.search">
+                                <PathIcon h:Icons.Name="search" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <Button x:Name="RailP2PButton" AutomationProperties.AutomationId="RailP2PButton"
+                                    h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    h:Loc.Tooltip="shell.p2pTip" h:Loc.AutomationName="shell.p2p">
+                                <Grid Width="36" Height="36">
+                                    <PathIcon h:Icons.Name="network" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Border x:Name="P2PActiveDot" AutomationProperties.AutomationId="P2PActiveDot"
+                                            Width="9" Height="9" CornerRadius="4.5"
+                                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5"
+                                            Background="{ThemeResource SystemFillColorSuccessBrush}"
+                                            BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1.5"
+                                            Visibility="{x:Bind h:Bind.Visible(ViewModel.P2P.HasActiveCollaboration), Mode=OneWay}"
+                                            IsHitTestVisible="False" />
+                                </Grid>
+                            </Button>
+                            <Button x:Name="TemplatesButton" AutomationProperties.AutomationId="TemplatesButton"
+                                    h:Loc.AutomationName="new.templates" h:Loc.Tooltip="tpl.gallery"
+                                    Command="{x:Bind ViewModel.NewFromTemplateCommand}"
+                                    h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <PathIcon h:Icons.Name="templates" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Bottom group: Trash, Settings, Profile / Avatar -->
+                        <StackPanel x:Name="RailBottomGroup" Grid.Row="2" Spacing="4" HorizontalAlignment="Center">
+                            <Button x:Name="TrashButton" AutomationProperties.AutomationId="TrashButton"
+                                    h:Loc.AutomationName="shell.trash" h:Loc.Tooltip="shell.trash"
+                                    Command="{x:Bind ViewModel.Trash.OpenCommand}"
+                                    h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <PathIcon h:Icons.Name="trash" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <Button x:Name="SettingsButton" AutomationProperties.AutomationId="SettingsButton"
+                                    h:Loc.AutomationName="common.settings" h:Loc.Tooltip="shell.settingsTip"
+                                    Click="Settings_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <PathIcon h:Icons.Name="settings" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <Button x:Name="ProfileButton" AutomationProperties.AutomationId="ProfileButton"
+                                    AutomationProperties.Name="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}"
+                                    h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Grid Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <!-- Strictly concentric inner radius (6 DIP) matching ShellInnerCornerRadius -->
+                                    <Border x:Name="ProfileAvatarCircle" CornerRadius="{StaticResource ShellInnerCornerRadius}"
+                                            Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                                            BorderBrush="{ThemeResource SkaldaPlateStroke}" BorderThickness="1">
+                                        <TextBlock x:Name="ProfileAvatarText" Text="{x:Bind ViewModel.Identity.Avatar, Mode=OneWay}"
+                                                   FontFamily="{StaticResource SkaldaEmojiFont}" FontSize="13"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <Border x:Name="ProfileBadge" Width="12" Height="12" CornerRadius="4"
+                                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-3"
+                                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1"
+                                            Visibility="{x:Bind h:Bind.VisibleIfText(ViewModel.Identity.AccountBadge), Mode=OneWay}">
+                                        <Viewbox Width="7" Height="7">
+                                            <PathIcon Data="{x:Bind h:Bind.IconFromGlyph(ViewModel.Identity.AccountBadge), Mode=OneWay}"
+                                                      Width="16" Height="16" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        </Viewbox>
+                                    </Border>
+                                </Grid>
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </h:CardGrid>
 
-                <!-- Row 1 (*): Scrollable Workspace tree + LAN Shared sections (Collapsed in rail mode while Row 1 * maintains vertical spacer) -->
-                <Grid x:Name="SidebarTreeArea" Grid.Row="1" RowSpacing="4" Margin="0,8,0,8">
+                <!-- Col 1 (*): 100%-height WorkspaceTreePane ("Рабочее пространство" + "Общие по сети", zero top/bottom chrome plates) -->
+                <h:CardGrid x:Name="WorkspaceTreePane" Grid.Column="1" AutomationProperties.AutomationId="WorkspaceTreePane"
+                            Background="Transparent" BorderThickness="0"
+                            RowSpacing="4" Margin="10,4,0,4" VerticalAlignment="Stretch">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -591,7 +665,7 @@
                     </StackPanel>
 
                     <!-- Workspace header & new-page actions -->
-                    <Grid Grid.Row="1" Margin="0,4,0,4">
+                    <Grid x:Name="WorkspaceHeaderBar" Grid.Row="1" Margin="0,2,0,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -764,48 +838,6 @@
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
                     </StackPanel>
-                </Grid>
-
-                <!-- Row 2 (Auto): Bottom button group (Profile, Templates, Trash, Settings) -->
-                <h:CardGrid x:Name="FooterCard" Grid.Row="2" Padding="4" CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="0" BorderBrush="Transparent" BackgroundSizing="InnerBorderEdge"
-                            HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
-                            Background="{ThemeResource SkaldaShellPlateBackground}"
-                            AutomationProperties.AutomationId="SidebarFooterCard" h:Loc.AutomationName="shell.footer">
-                    <Grid x:Name="FooterIcons" AutomationProperties.AutomationId="SidebarFooterIcons" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                          ColumnSpacing="4" RowSpacing="0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                        <Button x:Name="ProfileButton" AutomationProperties.AutomationId="ProfileButton" AutomationProperties.Name="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.Identity.StatusText, Mode=OneWay}" h:Toolbar.Kind="Shell"
-                                HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Grid Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <!-- Strictly concentric inner radius (6 DIP) matching ShellInnerCornerRadius (no circle-in-square clash) -->
-                                <Border x:Name="ProfileAvatarCircle" CornerRadius="{StaticResource ShellInnerCornerRadius}" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{ThemeResource SkaldaPlateStroke}" BorderThickness="1">
-                                    <TextBlock x:Name="ProfileAvatarText" Text="{x:Bind ViewModel.Identity.Avatar, Mode=OneWay}" FontFamily="{StaticResource SkaldaEmojiFont}" FontSize="13"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <Border x:Name="ProfileBadge" Width="12" Height="12" CornerRadius="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-3"
-                                        Background="{ThemeResource AccentFillColorDefaultBrush}" BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1"
-                                        Visibility="{x:Bind h:Bind.VisibleIfText(ViewModel.Identity.AccountBadge), Mode=OneWay}">
-                                    <Viewbox Width="7" Height="7">
-                                        <PathIcon Data="{x:Bind h:Bind.IconFromGlyph(ViewModel.Identity.AccountBadge), Mode=OneWay}" Width="16" Height="16" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                                    </Viewbox>
-                                </Border>
-                            </Grid>
-                        </Button>
-                        <Button x:Name="TemplatesButton" Grid.Column="1" AutomationProperties.AutomationId="TemplatesButton" h:Loc.AutomationName="new.templates" h:Loc.Tooltip="tpl.gallery"
-                                Command="{x:Bind ViewModel.NewFromTemplateCommand}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <PathIcon h:Icons.Name="templates" Width="16" Height="16" />
-                        </Button>
-                        <Button x:Name="TrashButton" Grid.Column="2" AutomationProperties.AutomationId="TrashButton" h:Loc.AutomationName="shell.trash" h:Loc.Tooltip="shell.trash"
-                                Command="{x:Bind ViewModel.Trash.OpenCommand}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <PathIcon h:Icons.Name="trash" Width="16" Height="16" />
-                        </Button>
-                        <Button x:Name="SettingsButton" Grid.Column="3" AutomationProperties.AutomationId="SettingsButton" h:Loc.AutomationName="common.settings" h:Loc.Tooltip="shell.settingsTip"
-                                Click="Settings_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <PathIcon h:Icons.Name="settings" Width="16" Height="16" />
-                        </Button>
-                    </Grid>
                 </h:CardGrid>
             </Grid>
 

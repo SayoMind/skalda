@@ -101,8 +101,12 @@ public sealed partial class MainWindow : Window
         ApplyAppearance();
         SyncSelectedTab();
         InitPageHost();
-        // the profile card opens the account switcher (Windows 11 Start menu style); the avatar shows the photo when there is one
+        // the profile card opens the account switcher (Windows 11 Start menu style); RailP2PButton opens the live P2P quick flyout
         ProfileButton.Flyout = Views.AccountSwitcher.Create(ViewModel.Identity);
+        RailP2PButton.Flyout = Views.RailP2PFlyout.Create(ViewModel, (secId, secTitle) =>
+        {
+            DispatcherQueue.TryEnqueue(async () => await ShowShareDialogAsync(secId, secTitle));
+        });
         ViewModel.ShareDialogRequested += (sectionId, sectionTitle) =>
         {
             DispatcherQueue.TryEnqueue(async () =>
@@ -473,9 +477,11 @@ public sealed partial class MainWindow : Window
     {
         StopSidebarWidthAnimation();
         SidebarColumn.Width = new GridLength(TargetSidebarColumnWidth());
-        SidebarTreeArea.ClearValue(FrameworkElement.WidthProperty);
-        SidebarTreeArea.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
-        SidebarTreeArea.Opacity = 1;
+        WorkspaceTreePane.ClearValue(FrameworkElement.WidthProperty);
+        WorkspaceTreePane.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
+        WorkspaceTreePane.Opacity = 1;
+        if (WorkspaceTreePane.RenderTransform is Microsoft.UI.Xaml.Media.TranslateTransform tt) tt.X = 0;
+        QueueSheetShadow();
     }
 
     private void StopSidebarWidthAnimation()
@@ -513,10 +519,10 @@ public sealed partial class MainWindow : Window
         {
             Grid.SetColumnSpan(SidebarRoot, 3);
             SidebarRoot.HorizontalAlignment = HorizontalAlignment.Left;
-            SidebarRoot.Width = Math.Min(ViewModel.SidebarWidth, Math.Max(220, m.WidthDip * 0.85));
+            SidebarRoot.Width = Math.Min(ViewModel.SidebarWidth, Math.Max(244, m.WidthDip * 0.85));
             SidebarRoot.Background = FloatingSidebarBrush(ViewModel.Appearance, RootGrid.ActualTheme == ElementTheme.Dark);
-            Canvas.SetZIndex(SidebarScrim, 2);
-            Canvas.SetZIndex(SidebarRoot, 3);
+            Canvas.SetZIndex(SidebarScrim, 3);
+            Canvas.SetZIndex(SidebarRoot, 4);
         }
         else
         {
@@ -525,7 +531,7 @@ public sealed partial class MainWindow : Window
             SidebarRoot.ClearValue(FrameworkElement.WidthProperty);
             SidebarRoot.Background = SidebarBrush();
             Canvas.SetZIndex(SidebarScrim, 0);
-            Canvas.SetZIndex(SidebarRoot, 1);
+            Canvas.SetZIndex(SidebarRoot, 2);
         }
         SidebarScrim.Visibility = floating ? Visibility.Visible : Visibility.Collapsed;
         Splitter.Visibility = !m.SidebarOverlay && ViewModel.IsSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -540,14 +546,14 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Smoothly expands or collapses the docked sidebar column without intermediate text-wrap jitter:
-    /// SidebarTreeArea keeps its expanded width while clipped by the shrinking/growing column and crossfades cleanly.
+    /// Smoothly expands or collapses WorkspaceTreePane while LeftActivityRail (48 DIP) stays completely stationary:
+    /// WorkspaceTreePane keeps its full expanded width during the cubic-bezier ease-out clip transition so labels never wrap or jump.
     /// </summary>
     private void AnimateSidebarToggle(double fromWidth, bool opening)
     {
         StopSidebarWidthAnimation();
         var toWidth = TargetSidebarColumnWidth();
-        var durationMs = Skalda.Core.Theming.MotionTokens.MaxTransitionMs * Services.AnimationConfigService.AnimationSpeedMultiplier;
+        var durationMs = Skalda.Core.Theming.MotionTokens.PaneSlideMs * Services.AnimationConfigService.AnimationSpeedMultiplier;
         if (!Services.AnimationConfigService.IsEnabled || durationMs <= 1 || ViewModel.Metrics.SidebarOverlay || Math.Abs(fromWidth - toWidth) < 1)
         {
             ApplyLayout();
@@ -561,26 +567,30 @@ public sealed partial class MainWindow : Window
         _sidebarAnimTo = toWidth;
         _sidebarExpandedWidth = Math.Max(fromWidth, toWidth);
         _sidebarAnimStartTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        var fixedTreeWidth = Math.Max(160, _sidebarExpandedWidth - RailWidth - TreePaneLeadingGap);
+        if (WorkspaceTreePane.RenderTransform is not Microsoft.UI.Xaml.Media.TranslateTransform treeTt)
+            WorkspaceTreePane.RenderTransform = treeTt = new Microsoft.UI.Xaml.Media.TranslateTransform();
 
         if (opening)
         {
             ApplyLayout();
             SidebarColumn.Width = new GridLength(fromWidth);
-            SidebarTreeArea.HorizontalAlignment = HorizontalAlignment.Left;
-            SidebarTreeArea.Width = Math.Max(160, _sidebarExpandedWidth - OpenInset);
-            SidebarTreeArea.Opacity = 0;
+            WorkspaceTreePane.HorizontalAlignment = HorizontalAlignment.Left;
+            WorkspaceTreePane.Width = fixedTreeWidth;
+            WorkspaceTreePane.Opacity = 0;
+            treeTt.X = -6 * FlowDirectionSign();
         }
         else
         {
-            // Keep tree visible at full expanded width during collapse squeeze so labels fade smoothly without wrapping
-            SidebarTreeArea.Visibility = Visibility.Visible;
-            SidebarTreeArea.HorizontalAlignment = HorizontalAlignment.Left;
-            SidebarTreeArea.Width = Math.Max(160, _sidebarExpandedWidth - OpenInset);
+            // Keep WorkspaceTreePane visible at full expanded width during collapse squeeze so labels fade smoothly without wrapping
+            WorkspaceTreePane.Visibility = Visibility.Visible;
+            WorkspaceTreePane.HorizontalAlignment = HorizontalAlignment.Left;
+            WorkspaceTreePane.Width = fixedTreeWidth;
             SidebarColumn.Width = new GridLength(fromWidth);
             Splitter.Visibility = Visibility.Collapsed;
             _railState = null;
             ApplySidebarShape();
-            SidebarTreeArea.Visibility = Visibility.Visible;
+            WorkspaceTreePane.Visibility = Visibility.Visible;
         }
 
         _sidebarRenderTick = (_, _) =>
@@ -591,9 +601,13 @@ public sealed partial class MainWindow : Window
             var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
             var w = _sidebarAnimFrom + (_sidebarAnimTo - _sidebarAnimFrom) * eased;
             SidebarColumn.Width = new GridLength(w);
-            SidebarTreeArea.Opacity = _sidebarAnimOpening
-                ? Math.Clamp((t - 0.15) / 0.85, 0.0, 1.0)
-                : Math.Clamp(1.0 - t * 1.8, 0.0, 1.0);
+            WorkspaceTreePane.Opacity = _sidebarAnimOpening
+                ? Math.Clamp((t - 0.12) / 0.88, 0.0, 1.0)
+                : Math.Clamp(1.0 - t * 1.75, 0.0, 1.0);
+            treeTt.X = _sidebarAnimOpening
+                ? -6.0 * (1.0 - eased) * FlowDirectionSign()
+                : -4.0 * eased * FlowDirectionSign();
+            QueueSheetShadow();
 
             if (t >= 1.0)
             {
@@ -739,9 +753,11 @@ public sealed partial class MainWindow : Window
         TrashList.Foreground = primary;
         TrashPanelBorder.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
         ProfileBadge.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(SolidBase(dark));
-        SidebarTogglePlate.Background = Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
-        FooterCard.Background = Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
+        P2PActiveDot.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(SolidBase(dark));
+        LeftActivityRail.Background = Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
+        LeftActivityRail.BorderBrush = Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
         TitleRightPlate.Background = Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
+        TitleRightPlate.BorderBrush = Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
         UpdateProfileAvatar();
         SettingsOverlay.RefreshTheme(dark);
         ApplyAppearance();

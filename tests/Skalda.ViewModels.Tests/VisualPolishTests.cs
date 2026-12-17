@@ -65,9 +65,12 @@ public class VisualPolishTests
     }
 
     [Fact]
-    public void PaperTexture_IsOnByDefault_AndCanBeTurnedOff()
+    public void PaperTexture_IsOffByDefault_AndCanBeTurnedOn()
     {
         using var h = new Harness();
+        Assert.False(h.Main.Settings.PaperTexture);
+        h.Main.Settings.PaperTexture = true;
+        h.Restart();
         Assert.True(h.Main.Settings.PaperTexture);
         h.Main.Settings.PaperTexture = false;
         h.Restart();

@@ -35,6 +35,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 27. P2P profile auth fix, `ShareDialog` title fix, borderless `ContentSheet`, flush first tab (`ΔX=0`), Wi-Fi/Hotspot/QR/Nearby Share, live `CrdtWorkspaceBridge` + Presence, Remote Pages + Save Local Copy, `P2PRealNetworkE2ETests` (`v0.2.1-alpha.1`) | ✅ Done (2026-11-29) |
 | 28. Monolithic `SidebarRoot` & 3-layer Z-order, unified `ShellCornerRadius = 10 DIP`, OKLCH tonal plates, custom `TabViewItem` spine (`ΔX=0`, zero corner triangles), responsive DB view bar, `PaperLayer` clip crash fix & P2P CRDT race fixes (`v0.2.2-alpha.1`) | ✅ Done (2026-12-08) |
 | 29. Index Card Stack tab/`ContentSheet` physics (`+16 DIP` GPU `SpriteVisual` tail behind opaque `PageHost`, strict `ZIndex` layering, zero corner-pocket gap, strict `ΔX = 0 px`, 6x visual verification) (`v0.2.3-alpha.1`) | ✅ Done (2026-12-08) |
+| 30. Permanent `LeftActivityRail` (`48 DIP`) + `WorkspaceTreePane`, 2-tier floating card stack (`0` white corner pixels under covers), readable tonal plates + `1 DIP` rim, off-by-default `1×1 px` micro-grain, `SkaldaMotion` GPU animations & `SettingsCard` Settings overhaul (`v0.3.0-alpha.1` Part 1/2) | ✅ Done (2026-12-17) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -75,6 +76,26 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 30 — Permanent `LeftActivityRail`, 2-Tier Floating Card Stack, Readable Tonal Plates, `1×1 px` Micro-Grain, `SkaldaMotion` & Settings Overhaul (Part 1/2) ✅ (2026-12-17)
+
+1. **Permanent `LeftActivityRail` (`48 DIP`) + 100%-Height `WorkspaceTreePane` (`MainWindow.xaml`, `MainWindow.Sidebar.cs`, `RailP2PFlyout.cs`, `CoverGeometry.cs`):**
+   - Replaced separate horizontal top (`SidebarTogglePlate`) and bottom (`SidebarFooterCard`) sidebar bars with a permanent `48 DIP` vertical `LeftActivityRail` (`X = 8..56 DIP`, `CornerRadius = 10 DIP`, `1 DIP` tonal rim, `5 DIP` inner padding -> exact `36×36 DIP` slots) grouping Toggle, Search (`Ctrl+P`), Nearby/P2P (`RailP2PButton` + live green dot + `RailP2PFlyout`), and Templates at the top, and Trash, Settings (`Ctrl+,`), and Profile/Avatar at the bottom.
+   - Dedicated `WorkspaceTreePane` (100% height) right of the rail to Favorites, Workspace tree, and Shared over network; collapsing/expanding the tree animates smoothly (`200 ms`) while `LeftActivityRail` and all 7 icons stay 100% stationary (`ΔX = 0, ΔY = 0`), preserving strict 3-layer Z-order under Settings/Search/Trash overlays.
+2. **2-Tier Card Stack Elevation & Zero White Corner Pixels (`MainWindow.Surface.cs`, `PageView.xaml`, `PageView.xaml.cs`):**
+   - Eliminated white anti-aliasing fringe pixels on `ContentSheet`'s `10 DIP` top-left rounded corner under an inactive first tab when the active tab has a cover: `PageHost.Background` now adopts opaque `PageView.ComputeCoverBackingColor` while white/palette `PageBodySurfaceBacking` starts strictly below the cover (`Y = 264 DIP`).
+   - Upgraded Tier-1 levitation to a 2-layer Composition `DropShadow` (`Blur = 34, OffsetY = 4` ambient + `Blur = 26, OffsetY = 10` key) hosted in `ShellLayer`'s `ShadowReceiver` (clipped left at `56 DIP`), fading smoothly across the `8 DIP` left `ShellOuterGap` corridor without sharp `X = 0` cutoff and without smudging `LeftActivityRail`.
+   - Added Tier-2 card-stack occlusion (`InactiveTabOcclusionLayer` clipped inside inactive `TabSpine` + seamless `CompositionLinearGradientBrush` continuation onto inactive `+16 DIP` `TabTailHost` tails) and disabled `UseSystemFocusVisuals` on `TabViewItem` so active spines keep exact `ΔX = 0 px` in both Light and Dark themes.
+3. **Readable Tonal Plates & `1×1 px` Micro-Grain (`AdaptiveContrastEngine.cs`, `PaperTexture.cs`, `PaperLayer.cs`, `ColorWheel.cs`, `AppSettings.cs`):**
+   - Increased hue-preserving OKLCH lightness separation in `ComputeTonalShellPlate` (`-0.09 L` at `82%` alpha in Light, `+0.10 L` at `78%` alpha in Dark) and added `ComputeTonalPlateBorder` (`1 DIP` tonal rim, `alpha ~ 0.106–0.12`).
+   - Set `PaperTexture = false` and `ThemeSpec.Grain = 0.0` by default; replaced blotchy pulp/fibre noise with seamless high-frequency `1×1 px` monochrome high-pass micro-grain capped at `1.5–3%` opacity (`0.022` Light / `0.018` Dark).
+4. **Unified `SkaldaMotion` GPU Animations (`MotionTokens.cs`, `Motion.cs`, `Toolbar.cs`, `BlockView.xaml.cs`, `PageEditorView.xaml.cs`, `MainWindow.PageHost.cs`):**
+   - Unified durations (`160–220 ms`) and `Decelerate = (0.16, 1.0, 0.3, 1.0)` ease-out curve with zero hover timers and full `UISettings.AnimationsEnabled` compliance (`Motion.HoverReveal` on cover actions, block `+`/`⋮⋮` gutters, and tab `×` close buttons; `Motion.ContentSwitch` on tab switches and newly inserted blocks; scale micro-feedback on shell buttons).
+5. **Settings Redesign & 6-Category Audit (`SettingsCard.cs`, `SettingsView.xaml`, `SettingsViewModel.cs`, `AccountsPanel.cs`, `P2PViewModel.cs`, `DatabaseViewModel.cs`, `DatabaseView.cs`):**
+   - Rebuilt all Settings pages on a unified Windows 11 `SettingsCard` component (left `16×16` outline `PathIcon` + title + description, right vertically-centered control), aligning Storage backup `NumberBox` cards and adding `OpenBackupFolderCommand`.
+   - Populated `FirewallStatusCard` on every Settings open with live OS status and working UAC shield / Copy admin parameters actions (without cold-startup firewall probing when P2P is off), aligned `DeviceName`, and grouped `Port` (default `47820`) + `Direct IP:Port` into `AdvancedNetworkExpander`.
+   - Wired `WeekStartIndex` and `Clock24` live into `DatabaseViewModel` / `DatabaseView` calendar views and `General & Language`, removing the two unimplemented stub categories (`Calendar & Notifications`, `AI Assistant`) while keeping `AppSettings` JSON serialization backward-compatible. Added 27 localized keys across all 12 languages.
+6. **Verification:** Release build (`0` errors, `0` warnings), `Skalda.Core.Tests` **821/821**, `Skalda.ViewModels.Tests` **271/271**, `Skalda.Setup.Tests` **22/22**, live `Skalda.UI.Tests` shell/corner/settings suites **19/19**, plus visual inspection of all 5 `.verify-shots/` screenshots (`01_light_rail_and_floating`, `02_dark_rail_collapsed`, `03_corner_zoom_6x`, `04_settings_network_and_storage`, `05_noise_on_vs_off`).
 
 ## Stage 29 — Index Card Stack Tab & `ContentSheet` Physics (`v0.2.3-alpha.1`) ✅ (2026-12-08)
 

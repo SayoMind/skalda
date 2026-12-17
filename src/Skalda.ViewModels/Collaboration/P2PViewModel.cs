@@ -181,6 +181,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     public bool HasActiveSessions => ActiveSessions.Count > 0;
     public bool HasRemoteSections => RemoteSections.Count > 0;
     public bool HasActiveTransfer => ActiveTransfer is { IsCompleted: false };
+    public bool HasActiveCollaboration => (HostRunning && (ActiveSessions.Count > 0 || SharedSections.Count > 0)) || RemoteSections.Count > 0 || HostRunning;
+    public string NodeStatusSummary => HostRunning ? L.T("shell.p2pHostActive") : L.T("shell.p2pHostIdle");
 
     public event Action? OpenAccountSwitcherRequested;
     public event Action<string>? CopyTextRequested;
@@ -245,6 +247,9 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
                 OnPropertyChanged(nameof(HasActiveTransfer));
             });
 
+        FirewallAdminSummary = $"Skalda TCP {Port} ({_exePath})";
+        FirewallActionNeeded = true;
+        FirewallStatusText = L.T("p2p.fw.notConfigured");
         RefreshFromCoordinator();
     }
 
@@ -274,22 +279,34 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
 
     public void RefreshFirewallStatus()
     {
-        if (_firewall is null) return;
+        if (_firewall is null)
+        {
+            FirewallStatus = FirewallStatus.NotConfigured;
+            FirewallAdminSummary = $"Skalda TCP {Port} ({_exePath})";
+            FirewallActionNeeded = true;
+            FirewallRestricted = false;
+            FirewallStatusText = L.T("p2p.fw.notConfigured");
+            return;
+        }
         var res = _firewall.CheckStatus(_exePath, Port);
         FirewallStatus = res.Status;
         FirewallAdminSummary = res.AdminParametersSummary;
-        FirewallActionNeeded = res.Status is FirewallStatus.NotConfigured or FirewallStatus.Blocked;
+        FirewallActionNeeded = res.Status is FirewallStatus.NotConfigured or FirewallStatus.Blocked or FirewallStatus.PublicNetworkWarning;
         FirewallRestricted = res.Status == FirewallStatus.RestrictedByPolicy;
-        FirewallStatusText = res.Status switch
-        {
-            FirewallStatus.Allowed => L.T("p2p.fw.allowed"),
-            FirewallStatus.NotConfigured => L.T("p2p.fw.notConfigured"),
-            FirewallStatus.Blocked => L.T("p2p.fw.blocked"),
-            FirewallStatus.PublicNetworkWarning => L.T("p2p.fw.publicWarning"),
-            FirewallStatus.RestrictedByPolicy => L.T("p2p.fw.restricted"),
-            _ => ""
-        };
+        FirewallStatusText = FormatFirewallStatus(res.Status);
     }
+
+    public void RelocalizeFirewallStatus() => FirewallStatusText = FormatFirewallStatus(FirewallStatus);
+
+    private static string FormatFirewallStatus(FirewallStatus status) => status switch
+    {
+        FirewallStatus.Allowed => L.T("p2p.fw.allowed"),
+        FirewallStatus.NotConfigured => L.T("p2p.fw.notConfigured"),
+        FirewallStatus.Blocked => L.T("p2p.fw.blocked"),
+        FirewallStatus.PublicNetworkWarning => L.T("p2p.fw.publicWarning"),
+        FirewallStatus.RestrictedByPolicy => L.T("p2p.fw.restricted"),
+        _ => L.T("p2p.fw.notConfigured")
+    };
 
     [RelayCommand]
     private async Task AllowFirewallAccessAsync()
@@ -399,6 +416,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         SectionPublished?.Invoke(sectionPageId);
         if (!_coordinator.IsRunning)
             StartHost(Port);
+        RefreshFirewallStatus();
         RefreshFromCoordinator();
     }
 
@@ -500,6 +518,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
                 secId => _coordinator.DisconnectFromSectionAsync(secId)));
         }
         OnPropertyChanged(nameof(HasRemoteSections));
+        OnPropertyChanged(nameof(HasActiveCollaboration));
+        OnPropertyChanged(nameof(NodeStatusSummary));
     }
 
     public (bool IsRemote, string SectionId, string HostDisplay, ShareAccessLevel AccessLevel, RemoteSectionStatus Status)? GetRemoteInfoForPage(string pageId)

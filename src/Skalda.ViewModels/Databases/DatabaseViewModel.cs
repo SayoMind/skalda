@@ -136,6 +136,12 @@ public sealed partial class DatabaseViewModel : ObservableObject
     public bool HasGroups => Groups.Count > 0;
     public int RowCount => Rows.Count;
     public string CalendarTitle => L.Service.FormatDate(CalendarMonth, DateStyle.MonthYear);
+    public DayOfWeek FirstDayOfWeek => _main.Settings.WeekStartIndex switch
+    {
+        1 => DayOfWeek.Sunday,
+        2 => DayOfWeek.Saturday,
+        _ => DayOfWeek.Monday,
+    };
     public string? DateProperty => _config.DateProperty;
     public string? EndDateProperty => _config.EndDateProperty;
     public string CardPreview => _config.Card?.Preview ?? (ViewType == ViewTypes.Gallery ? "page_cover" : "none");
@@ -771,7 +777,9 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     private (DateTime First, DateTime Last) CalendarRange()
     {
-        var first = CalendarMonth.AddDays(-(((int)CalendarMonth.DayOfWeek + 6) % 7)); // Monday
+        var startDay = FirstDayOfWeek;
+        var diff = (7 + ((int)CalendarMonth.DayOfWeek - (int)startDay)) % 7;
+        var first = CalendarMonth.AddDays(-diff);
         return (first, first.AddDays(41));
     }
 

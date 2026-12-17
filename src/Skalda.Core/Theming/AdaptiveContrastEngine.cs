@@ -216,10 +216,11 @@ public static class AdaptiveContrastEngine
     }
 
     /// <summary>
-    /// Computes a tonal translucent (~68% alpha, or 100% opaque when <paramref name="disableTransparency"/> is true)
+    /// Computes a crisp tonal translucent (~78–82% alpha, or 100% opaque when <paramref name="disableTransparency"/> is true)
     /// shell button-plate surface in OKLCH space from the active window backdrop region:
-    /// preserves the backdrop's exact OKLCH Hue and harmonized Chroma, shifts Lightness by +7% in Dark theme (+6..8% spec)
-    /// and -5% in Light theme (-4..6% spec), and guarantees WCAG AA (&gt;= 4.5:1) contrast for all icons and labels inside.
+    /// preserves the backdrop's exact OKLCH Hue and harmonized Chroma, shifts Lightness by +10% in Dark theme
+    /// and -9% in Light theme for clear figure-ground separation without dirty neutral gray, and guarantees WCAG AA (&gt;= 4.5:1)
+    /// contrast for all icons and labels inside.
     /// </summary>
     public static (Rgb Color, byte Alpha, AdaptiveControlPalette Palette) ComputeTonalShellPlate(
         IReadOnlyCollection<Rgb> backdropSamples,
@@ -245,16 +246,16 @@ public static class AdaptiveContrastEngine
 
         var lch = ColorSpace.ToOklch(avg);
         var targetL = dark
-            ? Math.Clamp(lch.L + 0.07, 0.14, 0.36)
-            : Math.Clamp(lch.L - 0.05, 0.72, 0.94);
+            ? Math.Clamp(lch.L + 0.10, 0.19, 0.40)
+            : Math.Clamp(lch.L - 0.09, 0.68, 0.90);
 
-        // Preserve backdrop Hue and harmonized Chroma (giving default non-gradient themes a subtle cool slate tone rather than dead neutral gray)
+        // Preserve backdrop Hue and harmonized Chroma (giving default non-gradient themes a crisp architectural slate tone rather than muddy gray)
         var hue = lch.C >= 0.004 ? lch.H : 252.0;
-        var baseChroma = lch.C >= 0.004 ? lch.C * 1.05 : (dark ? 0.014 : 0.010);
+        var baseChroma = lch.C >= 0.004 ? lch.C * 1.12 : (dark ? 0.016 : 0.013);
         var targetC = Math.Min(baseChroma, ColorSpace.MaxChroma(targetL, hue) * 0.92);
         var plateRgb = ColorSpace.ToRgb(new Oklch(targetL, targetC, hue));
 
-        var alphaDouble = disableTransparency ? 1.0 : 0.68;
+        var alphaDouble = disableTransparency ? 1.0 : (dark ? 0.78 : 0.82);
         var alphaByte = disableTransparency ? (byte)255 : (byte)Math.Round(255 * alphaDouble);
 
         var composited = samples
@@ -268,6 +269,21 @@ public static class AdaptiveContrastEngine
             Icon = ink,
         };
         return (plateRgb, alphaByte, adaptive);
+    }
+
+    /// <summary>
+    /// Computes a hairline 1 DIP tonal rim (alpha ~ 0.10–0.12) matching the active plate Hue so shell capsules
+    /// (<c>LeftActivityRail</c>, <c>TitleRightPlate</c>, <c>PageActionsPlate</c>) read crisply in both Light and Dark themes.
+    /// </summary>
+    public static (Rgb Color, byte Alpha) ComputeTonalPlateBorder(Rgb plateColor, bool dark)
+    {
+        var lch = ColorSpace.ToOklch(plateColor);
+        var hue = lch.C >= 0.004 ? lch.H : 252.0;
+        var rimL = dark ? Math.Clamp(lch.L + 0.44, 0.72, 0.96) : Math.Clamp(lch.L - 0.48, 0.12, 0.36);
+        var rimC = Math.Min(Math.Max(lch.C * 0.9, 0.010), ColorSpace.MaxChroma(rimL, hue) * 0.85);
+        var rimRgb = ColorSpace.ToRgb(new Oklch(rimL, rimC, hue));
+        var alpha = dark ? (byte)31 : (byte)27; // ~0.12 Dark / ~0.106 Light
+        return (rimRgb, alpha);
     }
 
     /// <summary>
