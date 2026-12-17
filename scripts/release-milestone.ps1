@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Builds, packages and publishes a Skalda milestone (pre-release) on GitHub.
 
@@ -339,7 +339,7 @@ $assets += $fixedCopy
 $ErrorActionPreference = 'Continue'
 & gh release view $Tag --repo "$Owner/$RepoName" *> $null
 $ErrorActionPreference = 'Stop'
-$ReleaseTitle = if ($Version -like '*-beta*') { "Skalda v$Version — Public Beta" } else { "Skalda v$Version" }
+$ReleaseTitle = if ($Version -like '*-beta*') { "Skalda v$Version $([char]0x2014) Public Beta" } else { "Skalda v$Version" }
 if ($LASTEXITCODE -eq 0) {
     Info 'The release exists: updating notes and assets.'
     Invoke-Native 'gh' (@('release', 'upload', $Tag, '--repo', "$Owner/$RepoName", '--clobber') + $assets)
