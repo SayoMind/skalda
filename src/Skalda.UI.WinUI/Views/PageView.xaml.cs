@@ -334,8 +334,11 @@ public sealed partial class PageView : UserControl
             _subscribed.Main.AppearanceChanged -= Main_AppearanceChanged;
             _subscribed.Main.AutoSave.StateChanged -= AutoSave_StateChanged;
             _subscribed.Main.P2P.Coordinator.PresenceChanged -= OnPresenceChanged;
+            _subscribed.Main.P2P.Coordinator.StateChanged -= OnP2PStateChanged;
             _subscribed.Main.P2P.NavigateToBlockRequested -= OnNavigateToBlockRequested;
             _subscribed.Editor.FocusedBlockChanged -= Editor_FocusedBlockChanged;
+            _subscribed.Editor.BlocksRefreshed -= Editor_BlocksRefreshed;
+            _subscribed.Editor.PendingChanged -= Editor_PendingChangedForPresence;
         }
         _subscribed = Tab;
         if (Tab is not null)
@@ -349,10 +352,16 @@ public sealed partial class PageView : UserControl
             Tab.Main.AutoSave.StateChanged += AutoSave_StateChanged;
             Tab.Main.P2P.Coordinator.PresenceChanged -= OnPresenceChanged;
             Tab.Main.P2P.Coordinator.PresenceChanged += OnPresenceChanged;
+            Tab.Main.P2P.Coordinator.StateChanged -= OnP2PStateChanged;
+            Tab.Main.P2P.Coordinator.StateChanged += OnP2PStateChanged;
             Tab.Main.P2P.NavigateToBlockRequested -= OnNavigateToBlockRequested;
             Tab.Main.P2P.NavigateToBlockRequested += OnNavigateToBlockRequested;
             Tab.Editor.FocusedBlockChanged -= Editor_FocusedBlockChanged;
             Tab.Editor.FocusedBlockChanged += Editor_FocusedBlockChanged;
+            Tab.Editor.BlocksRefreshed -= Editor_BlocksRefreshed;
+            Tab.Editor.BlocksRefreshed += Editor_BlocksRefreshed;
+            Tab.Editor.PendingChanged -= Editor_PendingChangedForPresence;
+            Tab.Editor.PendingChanged += Editor_PendingChangedForPresence;
             ShowSaveState(Tab.Main.AutoSave.State);
         }
         else
@@ -374,13 +383,35 @@ public sealed partial class PageView : UserControl
         if (IsLoaded) BeginScrollRestore();
     }
 
+    private long _lastOutboundPresenceMs;
+
     private void OnPresenceChanged(IReadOnlyList<Skalda.Core.P2P.PeerPresenceState> _) =>
+        DispatcherQueue.TryEnqueue(UpdatePresenceStack);
+
+    private void OnP2PStateChanged() =>
+        DispatcherQueue.TryEnqueue(UpdatePresenceStack);
+
+    private void Editor_BlocksRefreshed(object? sender, EventArgs e) =>
         DispatcherQueue.TryEnqueue(UpdatePresenceStack);
 
     private void Editor_FocusedBlockChanged(object? sender, string blockId)
     {
         if (Tab is { Main.P2P.IsAuthenticated: true } tab)
+        {
+            _lastOutboundPresenceMs = Environment.TickCount64;
             _ = tab.Main.P2P.Coordinator.BroadcastPresenceAsync(tab.PageId, blockId, 0);
+        }
+    }
+
+    private void Editor_PendingChangedForPresence(object? sender, EventArgs e)
+    {
+        if (Tab is not { Main.P2P.IsAuthenticated: true } tab) return;
+        var now = Environment.TickCount64;
+        if (now - _lastOutboundPresenceMs < 4000) return;
+        var focusedBlockId = tab.FocusBlockId ?? tab.Editor.AllBlocks().FirstOrDefault(b => b.IsFocused)?.Id;
+        if (string.IsNullOrEmpty(focusedBlockId)) return;
+        _lastOutboundPresenceMs = now;
+        _ = tab.Main.P2P.Coordinator.BroadcastPresenceAsync(tab.PageId, focusedBlockId, Math.Max(0, tab.FocusCaret));
     }
 
     private void OnNavigateToBlockRequested(string pageId, string? blockId)
@@ -432,7 +463,7 @@ public sealed partial class PageView : UserControl
         var blockBadges = topBarBg == pageBodyBg ? avatarBadges : Tab.Main.P2P.GetPresenceBadges(Tab.PageId, pageBodyBg);
         PresenceStackHost.Visibility = avatarBadges.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        var sig = string.Join("|", avatarBadges.Select(b => $"{b.PeerId}:{b.Initials}:{b.BackgroundHex}:{b.ForegroundHex}:{b.DisplayName}"));
+        var sig = string.Join("|", avatarBadges.Select(b => $"{b.PeerId}:{b.Initials}:{b.BackgroundHex}:{b.ForegroundHex}:{b.BadgeLabel}"));
         if (!string.Equals(sig, _lastPresenceAvatarSignature, StringComparison.Ordinal))
         {
             _lastPresenceAvatarSignature = sig;
@@ -448,12 +479,16 @@ public sealed partial class PageView : UserControl
             if (byBlock.TryGetValue(b.Id, out var badge))
             {
                 b.PresencePeerName = badge.DisplayName;
+                b.PresenceDeviceName = badge.DeviceName;
+                b.PresenceLabel = string.IsNullOrWhiteSpace(badge.BadgeLabel) ? badge.DisplayName : badge.BadgeLabel;
                 b.PresenceBackgroundHex = badge.BackgroundHex;
                 b.PresenceForegroundHex = badge.ForegroundHex;
             }
             else if (b.HasPresence)
             {
                 b.PresencePeerName = null;
+                b.PresenceDeviceName = null;
+                b.PresenceLabel = null;
                 b.PresenceBackgroundHex = null;
                 b.PresenceForegroundHex = null;
             }
@@ -642,6 +677,8 @@ public sealed partial class PageView : UserControl
         CoverTopCornerBacking.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         CoverTopCornerBacking.Background = hasCover ? new Microsoft.UI.Xaml.Media.SolidColorBrush(ComputeCoverBackingColor(Tab, dark)) : null;
         CoverTopCornerBacking.CornerRadius = new CornerRadius(_outerCorners.TopLeft, _outerCorners.TopRight, 0, 0);
+        CoverArea.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
+        CoverSpacer.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         PageBodySurfaceBacking.Margin = hasCover ? new Thickness(0, 264, 0, 0) : new Thickness(0);
         PageBodySurfaceBacking.CornerRadius = hasCover
             ? new CornerRadius(0, 0, _outerCorners.BottomRight, _outerCorners.BottomLeft)

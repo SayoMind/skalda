@@ -175,7 +175,13 @@ public sealed partial class PageTabViewModel : ObservableObject
     [ObservableProperty] public partial string RemoteAccessLabel { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsReadOnlyEffective))] public partial bool IsRemoteReadOnly { get; set; }
     [ObservableProperty] public partial string RemoteBannerText { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsRemoteOnline), nameof(IsRemoteReconnecting), nameof(IsRemoteOffline))]
+    public partial Skalda.Core.P2P.RemoteSectionStatus RemoteStatus { get; set; } = Skalda.Core.P2P.RemoteSectionStatus.Online;
+    [ObservableProperty] public partial string RemoteStatusLabel { get; set; } = "";
 
+    public bool IsRemoteOnline => RemoteStatus == Skalda.Core.P2P.RemoteSectionStatus.Online;
+    public bool IsRemoteReconnecting => RemoteStatus == Skalda.Core.P2P.RemoteSectionStatus.Reconnecting;
+    public bool IsRemoteOffline => RemoteStatus == Skalda.Core.P2P.RemoteSectionStatus.Offline;
     public bool IsReadOnlyEffective => Locked || IsRemoteReadOnly;
 
     public void SyncRemoteStatus()
@@ -186,9 +192,16 @@ public sealed partial class PageTabViewModel : ObservableObject
             IsRemote = true;
             RemoteSectionId = r.SectionId;
             RemoteHostDisplay = r.HostDisplay;
+            RemoteStatus = r.Status;
+            RemoteStatusLabel = r.Status switch
+            {
+                Skalda.Core.P2P.RemoteSectionStatus.Online => L.T("p2p.status.online"),
+                Skalda.Core.P2P.RemoteSectionStatus.Reconnecting => L.T("p2p.status.reconnecting"),
+                _ => L.T("p2p.status.offline")
+            };
             IsRemoteReadOnly = r.AccessLevel == Skalda.Core.P2P.ShareAccessLevel.ReadOnly;
             RemoteAccessLabel = IsRemoteReadOnly ? L.T("p2p.access.readOnly") : L.T("p2p.access.edit");
-            RemoteBannerText = L.T("p2p.remoteBanner", r.HostDisplay);
+            RemoteBannerText = $"{L.T("p2p.remoteBanner", r.HostDisplay)} · {RemoteStatusLabel}";
             if (Editor is not null) Editor.IsReadOnly = IsReadOnlyEffective;
             if (Database is not null) Database.IsReadOnly = IsReadOnlyEffective;
         }
@@ -197,6 +210,8 @@ public sealed partial class PageTabViewModel : ObservableObject
             IsRemote = false;
             RemoteSectionId = "";
             RemoteHostDisplay = "";
+            RemoteStatus = Skalda.Core.P2P.RemoteSectionStatus.Offline;
+            RemoteStatusLabel = "";
             IsRemoteReadOnly = false;
             RemoteAccessLabel = "";
             RemoteBannerText = "";
@@ -242,7 +257,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     public ObservableCollection<BreadcrumbItem> Breadcrumbs { get; } = [];
 
     /// <summary>File path of an uploaded cover image (null for gradient/color covers).</summary>
-    [ObservableProperty] public partial string? CoverImagePath { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCover))] public partial string? CoverImagePath { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayTitle))] public partial string Title { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayIcon), nameof(HasIcon))] public partial string? Icon { get; set; }

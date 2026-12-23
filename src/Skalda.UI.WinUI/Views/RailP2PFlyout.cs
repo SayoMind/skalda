@@ -100,7 +100,7 @@ internal static class RailP2PFlyout
                 var invRow = new StackPanel { Spacing = 4 };
                 invRow.Children.Add(new TextBlock
                 {
-                    Text = L.T("p2p.inviteCardTitle", inv.DisplayName, inv.SectionTitle),
+                    Text = inv.CardHeadline,
                     FontSize = 12,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = pri,

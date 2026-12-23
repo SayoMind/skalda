@@ -368,7 +368,16 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
         }
     }
-    public string DeviceName { get => _s.Collaboration.DeviceName; set => Set(DeviceName, value, v => _s.Collaboration.DeviceName = v); }
+    public string DeviceName
+    {
+        get => _s.Collaboration.DeviceName;
+        set => Set(DeviceName, value, v =>
+        {
+            _s.Collaboration.DeviceName = v;
+            if (!string.IsNullOrWhiteSpace(v))
+                P2P.Coordinator.DeviceName = v.Trim();
+        });
+    }
     public double Port { get => _s.Collaboration.Port; set => Set(Port, Clamp(value, 1024, 65535), v => _s.Collaboration.Port = (int)v); }
     public bool Discoverable { get => _s.Collaboration.Discoverable; set => Set(Discoverable, value, v => _s.Collaboration.Discoverable = v); }
     public bool RequirePairing { get => _s.Collaboration.RequirePairing; set => Set(RequirePairing, value, v => _s.Collaboration.RequirePairing = v); }

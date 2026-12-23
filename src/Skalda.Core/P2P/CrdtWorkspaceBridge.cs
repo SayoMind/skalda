@@ -1,27 +1,59 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
-using Skalda.Core.Identity;
+using System.Text.RegularExpressions;
+using Skalda.Core.Assets;
 using Skalda.Core.Model;
 using Skalda.Core.P2P.Crdt;
-using Skalda.Core.Revisions;
 
 namespace Skalda.Core.P2P;
 
 /// <summary>
 /// Bidirectional, echo-loop-free bridge between a local <see cref="Workspace"/> (SQLite)
-/// and <see cref="P2PCoordinator"/> (CRDT over TLS/WebSocket).
+/// and <see cref="P2PCoordinator"/> (CRDT over TLS/WebSocket), including automatic real-time
+/// SHA-256 photo-cover and media-asset fetching with live reactive UI invalidation.
 /// </summary>
-public sealed class CrdtWorkspaceBridge : IDisposable
+public sealed partial class CrdtWorkspaceBridge : IDisposable
 {
+    [GeneratedRegex(@"asset:([0-9a-fA-F]{64})")]
+    private static partial Regex AssetPrefixRegex();
+
+    [GeneratedRegex(@"""hash""\s*:\s*""([0-9a-fA-F]{64})""")]
+    private static partial Regex AssetHashPropRegex();
+
+    [ThreadStatic]
+    private static CrdtWorkspaceBridge? t_applyingBridge;
+
+    [ThreadStatic]
+    private static int t_applyingDepth;
+
     private readonly Workspace _ws;
     private readonly P2PCoordinator _coordinator;
     private readonly Action<Action>? _dispatchWorkspace;
     private readonly ConcurrentDictionary<string, string> _knownText = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _knownType = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _knownProps = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string Title, string? Icon, string? Cover)> _knownMeta = new(StringComparer.Ordinal);
-    private readonly object _gate = new();
-    private int _applyingRemote;
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _pagesWaitingForAsset = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _blocksWaitingForAsset = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _disposed;
+
+    private bool IsApplyingRemoteOnCurrentThread => ReferenceEquals(t_applyingBridge, this) && t_applyingDepth > 0;
+
+    private void ExecuteApplyingRemote(Action work)
+    {
+        var prevBridge = t_applyingBridge;
+        var prevDepth = t_applyingDepth;
+        t_applyingBridge = this;
+        t_applyingDepth = ReferenceEquals(prevBridge, this) ? prevDepth + 1 : 1;
+        try
+        {
+            work();
+        }
+        finally
+        {
+            t_applyingBridge = prevBridge;
+            t_applyingDepth = prevDepth;
+        }
+    }
 
     public CrdtWorkspaceBridge(Workspace ws, P2PCoordinator coordinator, Action<Action>? dispatchWorkspace = null)
     {
@@ -29,9 +61,11 @@ public sealed class CrdtWorkspaceBridge : IDisposable
         _coordinator = coordinator;
         _dispatchWorkspace = dispatchWorkspace;
         _ws.Changed += OnWorkspaceChanged;
+        _coordinator.SectionSeedProvider = secId => RunOnWorkspace(() => SeedSectionSnapshot(secId, emitInitialOps: true));
         _coordinator.RemoteOperationsBatchApplied += OnRemoteOperationsBatchApplied;
         _coordinator.SectionTreeReceived += OnSectionTreeReceived;
         _coordinator.SectionDisconnected += OnSectionDisconnected;
+        _coordinator.AssetDownloaded += OnAssetDownloaded;
     }
 
     private void RunOnWorkspace(Action action)
@@ -41,27 +75,41 @@ public sealed class CrdtWorkspaceBridge : IDisposable
         {
             _dispatchWorkspace(() =>
             {
-                if (_disposed) return;
-                lock (_gate) action();
+                if (_disposed || !_ws.IsOpen) return;
+                lock (_ws.Vault.SyncRoot)
+                {
+                    if (!_disposed && _ws.IsOpen) action();
+                }
             });
         }
         else
         {
-            lock (_gate)
+            lock (_ws.Vault.SyncRoot)
             {
-                if (!_disposed) action();
+                if (!_disposed && _ws.IsOpen) action();
             }
         }
     }
 
     public void SeedSectionSnapshot(string sectionPageId, bool emitInitialOps = false)
     {
+        if (_disposed || !_ws.IsOpen) return;
+        var existingOps = emitInitialOps
+            ? _coordinator.Crdt.OperationLog.Where(o => o.SectionPageId == sectionPageId).ToList()
+            : [];
         var existingInserts = emitInitialOps
-            ? _coordinator.Crdt.OperationLog
-                .Where(o => o.SectionPageId == sectionPageId && o.Kind == CrdtOpKind.BlockInsert)
+            ? existingOps
+                .Where(o => o.Kind == CrdtOpKind.BlockInsert)
                 .Select(o => o.BlockId)
                 .ToHashSet(StringComparer.Ordinal)
             : null;
+        var latestMetaByPageAndKey = new Dictionary<(string PageId, string Key), string?>(existingOps.Count);
+        if (emitInitialOps)
+        {
+            foreach (var op in existingOps.Where(o => o.Kind == CrdtOpKind.PageMetaUpdate && o.MetaKey is not null))
+                latestMetaByPageAndKey[(op.PageId, op.MetaKey!)] = op.MetaValue;
+        }
+
         var author = _ws.Author;
         var canEmit = emitInitialOps && !P2PCoordinator.IsAnonymousAuthor(author);
 
@@ -69,18 +117,23 @@ public sealed class CrdtWorkspaceBridge : IDisposable
         {
             if (b.IsDeleted) continue;
             _knownType[b.Id] = b.Type;
+            _knownProps[b.Id] = b.PropsJson;
             if (b.IsPageLike)
             {
                 var meta = _ws.Blocks.GetPageMeta(b.Id);
                 _knownMeta[b.Id] = (meta?.Title ?? "", meta?.Icon, meta?.Cover);
                 _knownText[b.Id] = "";
-                if (canEmit && b.Id != sectionPageId && existingInserts!.Add(b.Id))
+                if (canEmit)
                 {
-                    _coordinator.Crdt.CreateBlockInsert(
-                        sectionPageId, b.PageId ?? sectionPageId, b.Id, b.ParentId, b.SortKey, b.Type,
-                        author.Id, author.Name, author.DomainAccount, author.PublicKey, b.PropsJson);
-                    if (!string.IsNullOrEmpty(meta?.Title))
-                        _coordinator.Crdt.CreatePageMetaUpdate(sectionPageId, b.Id, "title", meta.Title, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    if (b.Id != sectionPageId && existingInserts!.Add(b.Id))
+                    {
+                        _coordinator.Crdt.CreateBlockInsert(
+                            sectionPageId, b.PageId ?? sectionPageId, b.Id, b.ParentId, b.SortKey, b.Type,
+                            author.Id, author.Name, author.DomainAccount, author.PublicKey, b.PropsJson);
+                    }
+                    EmitMetaIfChanged(b.Id, "title", meta?.Title);
+                    EmitMetaIfChanged(b.Id, "icon", meta?.Icon);
+                    EmitMetaIfChanged(b.Id, "cover", meta?.Cover);
                 }
             }
             else
@@ -100,71 +153,100 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                 }
             }
         }
+
+        void EmitMetaIfChanged(string pageId, string key, string? value)
+        {
+            if (latestMetaByPageAndKey.TryGetValue((pageId, key), out var prevVal))
+            {
+                if (!string.Equals(prevVal, value, StringComparison.Ordinal))
+                    _coordinator.Crdt.CreatePageMetaUpdate(sectionPageId, pageId, key, value, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+            }
+            else if (!string.IsNullOrEmpty(value))
+            {
+                _coordinator.Crdt.CreatePageMetaUpdate(sectionPageId, pageId, key, value, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+            }
+        }
     }
 
     private void OnWorkspaceChanged(object? sender, ChangeSet change)
     {
-        if (Volatile.Read(ref _applyingRemote) > 0) return;
-        if (!_coordinator.IsAuthenticatedProfile) return;
+        if (IsApplyingRemoteOnCurrentThread) return;
+        if (_disposed || !_coordinator.IsAuthenticatedProfile || !_ws.IsOpen) return;
 
-        var author = _ws.Author;
-        var touchedIds = change.Pages.Count == 0
-            ? change.Blocks
-            : change.Blocks.Union(change.Pages);
-        foreach (var blockId in touchedIds)
+        lock (_ws.Vault.SyncRoot)
         {
-            var b = _ws.Blocks.Get(blockId);
-            if (b is null) continue;
-            var pageId = b.IsPageLike ? b.Id : (b.PageId ?? b.ParentId ?? "");
-            if (string.IsNullOrEmpty(pageId) || !_coordinator.IsSectionSharedOrRemote(pageId, out var sectionId)) continue;
+            if (_disposed || !_ws.IsOpen) return;
 
-            if (b.IsDeleted)
+            var author = _ws.Author;
+            var touchedIds = change.Pages.Count == 0
+                ? change.Blocks
+                : change.Blocks.Union(change.Pages);
+            foreach (var blockId in touchedIds)
             {
-                if (_knownType.TryRemove(b.Id, out _))
+                var b = _ws.Blocks.Get(blockId, includeDeleted: true);
+                if (b is null) continue;
+                var pageId = b.IsPageLike ? b.Id : (b.PageId ?? b.ParentId ?? "");
+                if (string.IsNullOrEmpty(pageId) || !_coordinator.IsSectionSharedOrRemote(pageId, out var sectionId)) continue;
+
+                if (b.IsDeleted)
                 {
-                    _knownText.TryRemove(b.Id, out _);
-                    _coordinator.Crdt.CreateBlockDelete(sectionId, pageId, b.Id, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    if (_knownType.TryRemove(b.Id, out _))
+                    {
+                        _knownText.TryRemove(b.Id, out _);
+                        _knownProps.TryRemove(b.Id, out _);
+                        _coordinator.Crdt.CreateBlockDelete(sectionId, pageId, b.Id, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    }
+                    continue;
                 }
-                continue;
-            }
 
-            if (!_knownType.TryGetValue(b.Id, out var prevType))
-            {
-                _knownType[b.Id] = b.Type;
-                _coordinator.Crdt.CreateBlockInsert(
-                    sectionId, pageId, b.Id, b.ParentId, b.SortKey, b.Type,
-                    author.Id, author.Name, author.DomainAccount, author.PublicKey, b.PropsJson);
-                var initialText = b.Content.PlainText;
-                _knownText[b.Id] = initialText;
-                if (!string.IsNullOrEmpty(initialText))
-                    _coordinator.Crdt.CreateTextInsert(sectionId, pageId, b.Id, 0, initialText, author.Id, author.Name, author.DomainAccount, author.PublicKey);
-            }
-            else
-            {
-                if (!string.Equals(prevType, b.Type, StringComparison.Ordinal))
+                if (!_knownType.TryGetValue(b.Id, out var prevType))
                 {
                     _knownType[b.Id] = b.Type;
-                    _coordinator.Crdt.CreateBlockTypeChange(sectionId, pageId, b.Id, b.Type, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    _knownProps[b.Id] = b.PropsJson;
+                    _coordinator.Crdt.CreateBlockInsert(
+                        sectionId, pageId, b.Id, b.ParentId, b.SortKey, b.Type,
+                        author.Id, author.Name, author.DomainAccount, author.PublicKey, b.PropsJson);
+                    var initialText = b.Content.PlainText;
+                    _knownText[b.Id] = initialText;
+                    if (!string.IsNullOrEmpty(initialText))
+                        _coordinator.Crdt.CreateTextInsert(sectionId, pageId, b.Id, 0, initialText, author.Id, author.Name, author.DomainAccount, author.PublicKey);
                 }
-                var newText = b.Content.PlainText;
-                var oldText = _knownText.GetValueOrDefault(b.Id, "");
-                if (!string.Equals(oldText, newText, StringComparison.Ordinal))
+                else
                 {
-                    _knownText[b.Id] = newText;
-                    _coordinator.SyncTextDelta(sectionId, pageId, b.Id, oldText, newText);
+                    if (!string.Equals(prevType, b.Type, StringComparison.Ordinal))
+                    {
+                        _knownType[b.Id] = b.Type;
+                        _coordinator.Crdt.CreateBlockTypeChange(sectionId, pageId, b.Id, b.Type, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    }
+                    var prevProps = _knownProps.GetValueOrDefault(b.Id, "{}");
+                    if (!string.Equals(prevProps, b.PropsJson, StringComparison.Ordinal) && !b.IsPageLike)
+                    {
+                        _knownProps[b.Id] = b.PropsJson;
+                        // Re-emit BlockInsert with higher Lamport clock carrying updated PropsJson (e.g. image/file asset hash, todo checked)
+                        _coordinator.Crdt.CreateBlockInsert(
+                            sectionId, pageId, b.Id, b.ParentId, b.SortKey, b.Type,
+                            author.Id, author.Name, author.DomainAccount, author.PublicKey, b.PropsJson);
+                    }
+                    var newText = b.Content.PlainText;
+                    var oldText = _knownText.GetValueOrDefault(b.Id, "");
+                    if (!string.Equals(oldText, newText, StringComparison.Ordinal))
+                    {
+                        _knownText[b.Id] = newText;
+                        _coordinator.SyncTextDelta(sectionId, pageId, b.Id, oldText, newText);
+                    }
                 }
-            }
 
-            if (b.IsPageLike && _ws.Blocks.GetPageMeta(b.Id) is { } meta)
-            {
-                var prev = _knownMeta.GetValueOrDefault(b.Id);
-                if (!string.Equals(prev.Title, meta.Title, StringComparison.Ordinal))
-                    _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "title", meta.Title, author.Id, author.Name, author.DomainAccount, author.PublicKey);
-                if (!string.Equals(prev.Icon, meta.Icon, StringComparison.Ordinal))
-                    _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "icon", meta.Icon, author.Id, author.Name, author.DomainAccount, author.PublicKey);
-                if (!string.Equals(prev.Cover, meta.Cover, StringComparison.Ordinal))
-                    _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "cover", meta.Cover, author.Id, author.Name, author.DomainAccount, author.PublicKey);
-                _knownMeta[b.Id] = (meta.Title, meta.Icon, meta.Cover);
+                if (b.IsPageLike && _ws.Blocks.GetPageMeta(b.Id) is { } meta)
+                {
+                    var prev = _knownMeta.GetValueOrDefault(b.Id);
+                    if (!string.Equals(prev.Title, meta.Title, StringComparison.Ordinal))
+                        _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "title", meta.Title, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    if (!string.Equals(prev.Icon, meta.Icon, StringComparison.Ordinal))
+                        _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "icon", meta.Icon, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    if (!string.Equals(prev.Cover, meta.Cover, StringComparison.Ordinal))
+                        _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "cover", meta.Cover, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    _knownMeta[b.Id] = (meta.Title, meta.Icon, meta.Cover);
+                }
             }
         }
     }
@@ -172,35 +254,41 @@ public sealed class CrdtWorkspaceBridge : IDisposable
     private void OnSectionTreeReceived(SectionTreeSyncPayload tree)
     {
         if (tree.Pages.Count == 0) return;
+
         RunOnWorkspace(() =>
         {
-            Interlocked.Increment(ref _applyingRemote);
-            try
+            var missingAssets = new List<(string Hash, string PageId)>();
+            ExecuteApplyingRemote(() =>
             {
                 var conn = _ws.Vault.Connection;
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 var touchedBlocks = new HashSet<string>(StringComparer.Ordinal);
                 var touchedPages = new HashSet<string>(StringComparer.Ordinal);
+                var remoteProps = $"{{\"p2p_remote\":\"{tree.SectionPageId}\"}}";
 
                 _ws.Vault.InTransaction(() =>
                 {
                     foreach (var p in tree.Pages)
                     {
-                        var existing = _ws.Blocks.Get(p.PageId, includeDeleted: true);
                         var blockType = p.IsDatabase ? BlockTypes.Database : BlockTypes.Page;
-                        if (existing is null)
+                        using (var cmd = conn.CreateCommand())
                         {
-                            using var cmd = conn.CreateCommand();
                             cmd.CommandText = """
-                                INSERT OR IGNORE INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
+                                INSERT INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
                                 VALUES(@id, @t, @par, @pg, @sk, '[]', @pr, @now, @now, NULL, 0)
+                                ON CONFLICT(id) DO UPDATE SET
+                                    type=excluded.type,
+                                    parent_id=excluded.parent_id,
+                                    page_id=excluded.page_id,
+                                    sort_key=excluded.sort_key,
+                                    props=CASE WHEN blocks.props='{}' THEN excluded.props ELSE blocks.props END
                                 """;
                             cmd.Parameters.AddWithValue("@id", p.PageId);
                             cmd.Parameters.AddWithValue("@t", blockType);
                             cmd.Parameters.AddWithValue("@par", (object?)p.ParentPageId ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@pg", (object?)p.ParentPageId ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@sk", string.IsNullOrEmpty(p.SortKey) ? "a0" : p.SortKey);
-                            cmd.Parameters.AddWithValue("@pr", $"{{\"p2p_remote\":\"{tree.SectionPageId}\"}}");
+                            cmd.Parameters.AddWithValue("@pr", remoteProps);
                             cmd.Parameters.AddWithValue("@now", now);
                             cmd.ExecuteNonQuery();
                         }
@@ -221,93 +309,95 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                         _knownMeta[p.PageId] = (p.Title ?? "", p.Icon, p.Cover);
                         touchedBlocks.Add(p.PageId);
                         touchedPages.Add(p.PageId);
+
+                        foreach (var hash in ExtractAssetHashes(p.Cover, p.Icon))
+                        {
+                            if (!HasLocalAssetInWorkspace(hash))
+                                missingAssets.Add((hash, p.PageId));
+                        }
                     }
                 });
 
                 if (touchedBlocks.Count > 0)
                     _ws.NotifyExternalChange(touchedBlocks, touchedPages);
-            }
-            finally
-            {
-                Interlocked.Decrement(ref _applyingRemote);
-            }
+            });
+
+            foreach (var (hash, pageId) in missingAssets)
+                QueueAssetDownload(tree.SectionPageId, hash, pageId, blockId: null);
         });
     }
 
     private void OnSectionDisconnected(string sectionPageId)
     {
         if (string.IsNullOrEmpty(sectionPageId)) return;
-        // Only remove temporary guest-projected shells marked with p2p_remote == sectionPageId
         if (_dispatchWorkspace is null) return;
-        RunOnWorkspace(() =>
+        RunOnWorkspace(() => ExecuteApplyingRemote(() =>
         {
-            Interlocked.Increment(ref _applyingRemote);
-            try
+            var conn = _ws.Vault.Connection;
+            var marker = $"\"p2p_remote\":\"{sectionPageId}\"";
+            var remoteRoots = new List<string>();
+            using (var q = conn.CreateCommand())
             {
-                var conn = _ws.Vault.Connection;
-                var marker = $"\"p2p_remote\":\"{sectionPageId}\"";
-                var remoteRoots = new List<string>();
-                using (var q = conn.CreateCommand())
+                q.CommandText = "SELECT id FROM blocks WHERE props LIKE @m";
+                q.Parameters.AddWithValue("@m", $"%{marker}%");
+                using var r = q.ExecuteReader();
+                while (r.Read()) remoteRoots.Add(r.GetString(0));
+            }
+            if (remoteRoots.Count == 0) return;
+
+            var allToRemove = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var rootId in remoteRoots)
+            {
+                foreach (var subId in _ws.Blocks.GetSubtreeIds(rootId))
                 {
-                    q.CommandText = "SELECT id FROM blocks WHERE props LIKE @m";
-                    q.Parameters.AddWithValue("@m", $"%{marker}%");
-                    using var r = q.ExecuteReader();
-                    while (r.Read()) remoteRoots.Add(r.GetString(0));
+                    if (seen.Add(subId)) allToRemove.Add(subId);
                 }
-                if (remoteRoots.Count == 0) return;
-
-                var allToRemove = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var rootId in remoteRoots)
-                    foreach (var subId in _ws.Blocks.GetSubtreeIds(rootId))
-                        allToRemove.Add(subId);
-
-                _ws.Vault.InTransaction(() =>
-                {
-                    foreach (var id in allToRemove)
-                    {
-                        using var sdel = conn.CreateCommand();
-                        sdel.CommandText = "DELETE FROM search WHERE rowid=(SELECT rowid FROM blocks WHERE id=@id)";
-                        sdel.Parameters.AddWithValue("@id", id);
-                        sdel.ExecuteNonQuery();
-
-                        using var bdel = conn.CreateCommand();
-                        bdel.CommandText = "DELETE FROM blocks WHERE id=@id";
-                        bdel.Parameters.AddWithValue("@id", id);
-                        bdel.ExecuteNonQuery();
-
-                        _knownType.TryRemove(id, out _);
-                        _knownText.TryRemove(id, out _);
-                        _knownMeta.TryRemove(id, out _);
-                    }
-                });
-
-                _ws.NotifyExternalChange(new HashSet<string>(), allToRemove);
             }
-            finally
+            // Delete leaf-first so self-referencing blocks.parent_id FK never fails
+            allToRemove.Reverse();
+
+            _ws.Vault.InTransaction(() =>
             {
-                Interlocked.Decrement(ref _applyingRemote);
-            }
-        });
+                foreach (var id in allToRemove)
+                {
+                    using var sdel = conn.CreateCommand();
+                    sdel.CommandText = "DELETE FROM search WHERE rowid=(SELECT rowid FROM blocks WHERE id=@id)";
+                    sdel.Parameters.AddWithValue("@id", id);
+                    sdel.ExecuteNonQuery();
+
+                    using var bdel = conn.CreateCommand();
+                    bdel.CommandText = "DELETE FROM blocks WHERE id=@id";
+                    bdel.Parameters.AddWithValue("@id", id);
+                    bdel.ExecuteNonQuery();
+
+                    _knownType.TryRemove(id, out _);
+                    _knownText.TryRemove(id, out _);
+                    _knownProps.TryRemove(id, out _);
+                    _knownMeta.TryRemove(id, out _);
+                }
+            });
+
+            _ws.NotifyExternalChange(new HashSet<string>(), seen);
+        }));
     }
 
     private void OnRemoteOperationsBatchApplied(IReadOnlyList<CrdtOperation> ops)
     {
         if (ops.Count == 0) return;
+
         RunOnWorkspace(() =>
         {
-            Interlocked.Increment(ref _applyingRemote);
-            try
-            {
-                ApplyRemoteBatchToWorkspace(ops);
-            }
-            finally
-            {
-                Interlocked.Decrement(ref _applyingRemote);
-            }
+            var missingAssets = new List<(string SectionId, string Hash, string PageId, string? BlockId)>();
+            ExecuteApplyingRemote(() => ApplyRemoteBatchToWorkspace(ops, missingAssets));
+            foreach (var (sectionId, hash, pageId, blockId) in missingAssets)
+                QueueAssetDownload(sectionId, hash, pageId, blockId);
         });
     }
 
-    private void ApplyRemoteBatchToWorkspace(IReadOnlyList<CrdtOperation> ops)
+    private void ApplyRemoteBatchToWorkspace(
+        IReadOnlyList<CrdtOperation> ops,
+        List<(string SectionId, string Hash, string PageId, string? BlockId)> missingAssets)
     {
         var conn = _ws.Vault.Connection;
         var touchedBlocks = new HashSet<string>(StringComparer.Ordinal);
@@ -317,7 +407,7 @@ public sealed class CrdtWorkspaceBridge : IDisposable
         {
             foreach (var op in ops)
             {
-                ApplyRemoteOpInTransaction(conn, op);
+                ApplyRemoteOpInTransaction(conn, op, missingAssets);
                 var effectiveBlockId = string.IsNullOrEmpty(op.BlockId) ? op.PageId : op.BlockId;
                 if (!string.IsNullOrEmpty(effectiveBlockId)) touchedBlocks.Add(effectiveBlockId);
                 if (!string.IsNullOrEmpty(op.PageId)) touchedPages.Add(op.PageId);
@@ -328,7 +418,10 @@ public sealed class CrdtWorkspaceBridge : IDisposable
             _ws.NotifyExternalChange(touchedBlocks, touchedPages);
     }
 
-    private void ApplyRemoteOpInTransaction(Microsoft.Data.Sqlite.SqliteConnection conn, CrdtOperation op)
+    private void ApplyRemoteOpInTransaction(
+        Microsoft.Data.Sqlite.SqliteConnection conn,
+        CrdtOperation op,
+        List<(string SectionId, string Hash, string PageId, string? BlockId)> missingAssets)
     {
         var now = op.TimestampUtcMs > 0 ? op.TimestampUtcMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -336,18 +429,32 @@ public sealed class CrdtWorkspaceBridge : IDisposable
         {
             case CrdtOpKind.BlockInsert:
             {
+                EnsureRemotePagePlaceholder(conn, op.SectionPageId, op.PageId, now);
+                var effectiveParent = op.ParentId ?? op.PageId;
+                if (!string.IsNullOrEmpty(effectiveParent) && !string.Equals(effectiveParent, op.PageId, StringComparison.Ordinal))
+                    EnsureRemoteBlockPlaceholder(conn, effectiveParent, op.PageId, now);
+
+                var propsJson = op.PropsJson ?? "{}";
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.CommandText = """
-                        INSERT OR IGNORE INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
+                        INSERT INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
                         VALUES(@id, @t, @par, @pg, @sk, '[]', @pr, @now, @now, NULL, 0)
+                        ON CONFLICT(id) DO UPDATE SET
+                            type=excluded.type,
+                            parent_id=excluded.parent_id,
+                            sort_key=excluded.sort_key,
+                            props=excluded.props,
+                            deleted_at=NULL,
+                            deleted_root=0,
+                            updated_at=excluded.updated_at
                         """;
                     cmd.Parameters.AddWithValue("@id", op.BlockId);
                     cmd.Parameters.AddWithValue("@t", op.BlockType ?? BlockTypes.Paragraph);
-                    cmd.Parameters.AddWithValue("@par", (object?)op.ParentId ?? op.PageId);
-                    cmd.Parameters.AddWithValue("@pg", op.PageId);
+                    cmd.Parameters.AddWithValue("@par", string.IsNullOrEmpty(effectiveParent) ? DBNull.Value : effectiveParent);
+                    cmd.Parameters.AddWithValue("@pg", string.IsNullOrEmpty(op.PageId) ? DBNull.Value : op.PageId);
                     cmd.Parameters.AddWithValue("@sk", op.SortKey ?? "a0");
-                    cmd.Parameters.AddWithValue("@pr", op.PropsJson ?? "{}");
+                    cmd.Parameters.AddWithValue("@pr", propsJson);
                     cmd.Parameters.AddWithValue("@now", now);
                     cmd.ExecuteNonQuery();
                 }
@@ -359,7 +466,14 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                     pcmd.ExecuteNonQuery();
                 }
                 _knownType[op.BlockId] = op.BlockType ?? BlockTypes.Paragraph;
+                _knownProps[op.BlockId] = propsJson;
                 _knownText.TryAdd(op.BlockId, "");
+
+                foreach (var hash in ExtractAssetHashes(propsJson))
+                {
+                    if (!HasLocalAssetInWorkspace(hash))
+                        missingAssets.Add((op.SectionPageId, hash, op.PageId ?? "", op.BlockId));
+                }
                 break;
             }
             case CrdtOpKind.BlockDelete:
@@ -371,6 +485,7 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                 cmd.ExecuteNonQuery();
                 _knownType.TryRemove(op.BlockId, out _);
                 _knownText.TryRemove(op.BlockId, out _);
+                _knownProps.TryRemove(op.BlockId, out _);
                 break;
             }
             case CrdtOpKind.BlockMove:
@@ -420,6 +535,8 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                 };
                 if (col is not null)
                 {
+                    EnsureRemotePagePlaceholder(conn, op.SectionPageId, op.PageId, now);
+
                     using var cmd = conn.CreateCommand();
                     cmd.CommandText = $"UPDATE pages SET {col}=@v WHERE id=@id";
                     cmd.Parameters.AddWithValue("@id", op.PageId);
@@ -433,18 +550,164 @@ public sealed class CrdtWorkspaceBridge : IDisposable
                         "cover" => (prev.Title, prev.Icon, op.MetaValue),
                         _ => prev
                     };
+
+                    foreach (var hash in ExtractAssetHashes(op.MetaValue))
+                    {
+                        if (!HasLocalAssetInWorkspace(hash))
+                            missingAssets.Add((op.SectionPageId, hash, op.PageId, null));
+                    }
                 }
                 break;
             }
         }
     }
 
+    private static void EnsureRemotePagePlaceholder(
+        Microsoft.Data.Sqlite.SqliteConnection conn,
+        string sectionPageId,
+        string pageId,
+        long now)
+    {
+        if (string.IsNullOrEmpty(pageId)) return;
+        var remoteProps = string.IsNullOrEmpty(sectionPageId) ? "{}" : $"{{\"p2p_remote\":\"{sectionPageId}\"}}";
+        using (var bcmd = conn.CreateCommand())
+        {
+            bcmd.CommandText = """
+                INSERT OR IGNORE INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
+                VALUES(@id, 'page', NULL, NULL, 'a0', '[]', @pr, @now, @now, NULL, 0)
+                """;
+            bcmd.Parameters.AddWithValue("@id", pageId);
+            bcmd.Parameters.AddWithValue("@pr", remoteProps);
+            bcmd.Parameters.AddWithValue("@now", now);
+            bcmd.ExecuteNonQuery();
+        }
+        using (var pcmd = conn.CreateCommand())
+        {
+            pcmd.CommandText = "INSERT OR IGNORE INTO pages(id, title) VALUES(@id, '')";
+            pcmd.Parameters.AddWithValue("@id", pageId);
+            pcmd.ExecuteNonQuery();
+        }
+    }
+
+    private static void EnsureRemoteBlockPlaceholder(
+        Microsoft.Data.Sqlite.SqliteConnection conn,
+        string blockId,
+        string pageId,
+        long now)
+    {
+        using var bcmd = conn.CreateCommand();
+        bcmd.CommandText = """
+            INSERT OR IGNORE INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
+            VALUES(@id, 'paragraph', @pg, @pg, 'a0', '[]', '{}', @now, @now, NULL, 0)
+            """;
+        bcmd.Parameters.AddWithValue("@id", blockId);
+        bcmd.Parameters.AddWithValue("@pg", (object?)pageId ?? DBNull.Value);
+        bcmd.Parameters.AddWithValue("@now", now);
+        bcmd.ExecuteNonQuery();
+    }
+
+    private bool HasLocalAssetInWorkspace(string hash)
+    {
+        var asset = _ws.Assets.Get(hash);
+        return asset is not null && File.Exists(_ws.Assets.GetPath(asset));
+    }
+
+    private static IEnumerable<string> ExtractAssetHashes(params string?[] values)
+    {
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var v in values)
+        {
+            if (string.IsNullOrEmpty(v)) continue;
+            foreach (Match m in AssetPrefixRegex().Matches(v))
+                found.Add(m.Groups[1].Value.ToLowerInvariant());
+            foreach (Match m in AssetHashPropRegex().Matches(v))
+                found.Add(m.Groups[1].Value.ToLowerInvariant());
+        }
+        return found;
+    }
+
+    private void QueueAssetDownload(string sectionPageId, string assetHash, string pageId, string? blockId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(sectionPageId) || !P2PChunkSyncService.IsValidSha256Hex(assetHash))
+            return;
+
+        var normalized = assetHash.ToLowerInvariant();
+        if (!string.IsNullOrEmpty(pageId))
+            _pagesWaitingForAsset.GetOrAdd(normalized, _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal))[pageId] = 1;
+        if (!string.IsNullOrEmpty(blockId))
+            _blocksWaitingForAsset.GetOrAdd(normalized, _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal))[blockId] = 1;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _coordinator.DownloadAssetFromSectionAsync(sectionPageId, normalized).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Keep background asset fetch non-fatal
+            }
+        });
+    }
+
+    private void OnAssetDownloaded(string sectionPageId, string assetHash)
+    {
+        if (_disposed) return;
+        var normalized = assetHash.ToLowerInvariant();
+
+        RunOnWorkspace(() =>
+        {
+            var pagesToRefresh = new HashSet<string>(StringComparer.Ordinal);
+            var blocksToRefresh = new HashSet<string>(StringComparer.Ordinal);
+
+            if (_pagesWaitingForAsset.TryRemove(normalized, out var waitingPages))
+            {
+                foreach (var pid in waitingPages.Keys)
+                {
+                    pagesToRefresh.Add(pid);
+                    blocksToRefresh.Add(pid);
+                }
+            }
+            if (_blocksWaitingForAsset.TryRemove(normalized, out var waitingBlocks))
+            {
+                foreach (var bid in waitingBlocks.Keys)
+                    blocksToRefresh.Add(bid);
+            }
+
+            // Also scan any known pages/blocks referencing asset:<hash> (e.g. downloaded via CrdtSnapshotResponse)
+            var refToken = AssetStore.ReferencePrefix + normalized;
+            foreach (var (pid, meta) in _knownMeta)
+            {
+                if (string.Equals(meta.Cover, refToken, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(meta.Icon, refToken, StringComparison.OrdinalIgnoreCase))
+                {
+                    pagesToRefresh.Add(pid);
+                    blocksToRefresh.Add(pid);
+                }
+            }
+            foreach (var (bid, props) in _knownProps)
+            {
+                if (props.Contains(normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    blocksToRefresh.Add(bid);
+                    if (_ws.Blocks.Get(bid) is { PageId: { Length: > 0 } ownerPage })
+                        pagesToRefresh.Add(ownerPage);
+                }
+            }
+
+            if (pagesToRefresh.Count > 0 || blocksToRefresh.Count > 0)
+                ExecuteApplyingRemote(() => _ws.NotifyExternalChange(blocksToRefresh, pagesToRefresh));
+        });
+    }
+
     public void Dispose()
     {
         _disposed = true;
         _ws.Changed -= OnWorkspaceChanged;
+        if (_coordinator.SectionSeedProvider is not null) _coordinator.SectionSeedProvider = null;
         _coordinator.RemoteOperationsBatchApplied -= OnRemoteOperationsBatchApplied;
         _coordinator.SectionTreeReceived -= OnSectionTreeReceived;
         _coordinator.SectionDisconnected -= OnSectionDisconnected;
+        _coordinator.AssetDownloaded -= OnAssetDownloaded;
     }
 }

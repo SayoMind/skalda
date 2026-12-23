@@ -13,16 +13,77 @@ public sealed record AssetChunkEntry(
     [property: JsonPropertyName("sha256")] string Sha256);
 
 /// <summary>
-/// Chunk manifest stored alongside an asset (<c>assets/ab/&lt;hash&gt;.chunks.json</c>),
-/// enabling chunk-level verification and future direct P2P block exchange.
+/// Chunk manifest stored alongside an asset (<c>assets/ab/&lt;hash&gt;.chunks.json</c>) and exchanged over P2P.
+/// Supports both Windows rich chunk entries (<c>chunks</c>) and Skalda Android's compact SHA-256 list (<c>chunkHashes</c>)
+/// so manifest exchange works seamlessly in both directions (Windows ↔ Android and Windows ↔ Windows).
 /// </summary>
-public sealed record AssetChunkManifest(
-    [property: JsonPropertyName("version")] int Version,
-    [property: JsonPropertyName("assetHash")] string AssetHash,
-    [property: JsonPropertyName("totalSize")] long TotalSize,
-    [property: JsonPropertyName("chunkSize")] int ChunkSize,
-    [property: JsonPropertyName("chunks")] IReadOnlyList<AssetChunkEntry> Chunks,
-    [property: JsonPropertyName("indexedAtMs")] long IndexedAtMs);
+public sealed record AssetChunkManifest
+{
+    [JsonPropertyName("version")]
+    public int Version { get; init; } = AssetChunker.ManifestVersion;
+
+    [JsonPropertyName("assetHash")]
+    public string AssetHash { get; init; }
+
+    [JsonPropertyName("totalSize")]
+    public long TotalSize { get; init; }
+
+    [JsonPropertyName("chunkSize")]
+    public int ChunkSize { get; init; }
+
+    [JsonPropertyName("chunks")]
+    public IReadOnlyList<AssetChunkEntry> Chunks { get; init; }
+
+    [JsonPropertyName("chunkHashes")]
+    public IReadOnlyList<string> ChunkHashes { get; init; }
+
+    [JsonPropertyName("indexedAtMs")]
+    public long IndexedAtMs { get; init; }
+
+    [JsonConstructor]
+    public AssetChunkManifest(
+        int version,
+        string assetHash,
+        long totalSize,
+        int chunkSize,
+        IReadOnlyList<AssetChunkEntry>? chunks,
+        long indexedAtMs = 0,
+        IReadOnlyList<string>? chunkHashes = null)
+    {
+        Version = version <= 0 ? AssetChunker.ManifestVersion : version;
+        AssetHash = assetHash ?? "";
+        TotalSize = totalSize;
+        ChunkSize = chunkSize > 0 ? chunkSize : AssetChunker.DefaultChunkSize;
+        IndexedAtMs = indexedAtMs;
+
+        if (chunks is { Count: > 0 })
+        {
+            Chunks = chunks;
+            ChunkHashes = chunkHashes is { Count: > 0 } ? chunkHashes : chunks.Select(c => c.Sha256).ToList();
+        }
+        else if (chunkHashes is { Count: > 0 })
+        {
+            var effChunkSize = ChunkSize;
+            var synthesized = new List<AssetChunkEntry>(chunkHashes.Count);
+            for (var i = 0; i < chunkHashes.Count; i++)
+            {
+                var offset = (long)i * effChunkSize;
+                var remaining = TotalSize > offset ? TotalSize - offset : 0;
+                var len = TotalSize > 0
+                    ? (int)Math.Min(effChunkSize, remaining)
+                    : 0;
+                synthesized.Add(new AssetChunkEntry(i, offset, len, chunkHashes[i].ToLowerInvariant()));
+            }
+            Chunks = synthesized;
+            ChunkHashes = chunkHashes;
+        }
+        else
+        {
+            Chunks = [];
+            ChunkHashes = [];
+        }
+    }
+}
 
 /// <summary>Splits assets into fixed-size chunks with SHA-256 checksums and reads/verifies individual chunks.</summary>
 public static class AssetChunker

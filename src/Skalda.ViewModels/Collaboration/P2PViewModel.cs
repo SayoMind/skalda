@@ -23,7 +23,9 @@ public sealed record PresenceBadgeItem(
     ShareAccessLevel AccessLevel,
     string AccessLabel,
     string BackgroundHex,
-    string ForegroundHex);
+    string ForegroundHex,
+    string DeviceName = "",
+    string BadgeLabel = "");
 
 public sealed partial class SharedSectionItem(
     string sectionPageId,
@@ -116,8 +118,11 @@ public sealed partial class RemoteSectionViewModel(
         RemoteSectionStatus.Reconnecting => L.T("p2p.status.reconnecting"),
         _ => L.T("p2p.status.offline")
     };
+    public bool IsOnline => Status == RemoteSectionStatus.Online;
+    public bool IsReconnecting => Status == RemoteSectionStatus.Reconnecting;
+    public bool IsOffline => Status == RemoteSectionStatus.Offline;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusLabel))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusLabel), nameof(IsOnline), nameof(IsReconnecting), nameof(IsOffline))]
     public partial RemoteSectionStatus Status { get; set; } = RemoteSectionStatus.Online;
 
     public ObservableCollection<RemotePageItem> Pages { get; } = new(
@@ -157,6 +162,9 @@ public sealed partial class IncomingShareInviteItem(
     public string SectionTitle { get; } = string.IsNullOrWhiteSpace(invite.SectionTitle) ? L.T("common.untitled") : invite.SectionTitle;
     public ShareAccessLevel AccessLevel { get; } = invite.AccessLevel;
     public string AccessLabel => AccessLevel == ShareAccessLevel.Edit ? L.T("p2p.access.edit") : L.T("p2p.access.readOnly");
+    public string CardHeadline => string.IsNullOrWhiteSpace(DeviceName)
+        ? L.T("p2p.inviteCardTitle", DisplayName, SectionTitle)
+        : L.T("p2p.inviteCardWithDevice", DisplayName, DeviceName, SectionTitle);
 
     [RelayCommand] private Task Accept() => onAccept(InviteId);
     [RelayCommand] private void Decline() => onDecline(InviteId);
@@ -209,8 +217,20 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     public event Action<string, string?>? NavigateToBlockRequested;
     public event Action<string, string>? ShareNearbyRequested;
     public event Action<string, string>? OpenRemotePageRequested;
+    public event Action<string>? AutoOpenReadyRequested;
     public event Action<string, string>? SaveRemoteCopyRequested;
     public event Action<string>? SectionPublished;
+    public event Action<string>? InviteActionFailed;
+
+    private readonly HashSet<string> _pendingAutoOpenSections = new(StringComparer.Ordinal);
+    private readonly object _autoOpenGate = new();
+    private readonly object _uiGate = new();
+
+    public bool ConsumePendingAutoOpenSection(string sectionPageId)
+    {
+        lock (_autoOpenGate)
+            return _pendingAutoOpenSections.Remove(sectionPageId);
+    }
 
     public bool IsSectionShared(string sectionPageId) => _coordinator.IsSectionShared(sectionPageId);
 
@@ -336,7 +356,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            return (false, L.T("p2p.err.connectFailed", ex.Message));
+            return (false, FormatHumanConnectError(ex, peer.Host, peer.Port));
         }
     }
 
@@ -345,15 +365,28 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     {
         if (IsAnonymousBlocked)
             return (false, L.T("p2p.err.signInRequired"));
+        if (!string.IsNullOrWhiteSpace(sectionPageId))
+        {
+            lock (_autoOpenGate) _pendingAutoOpenSections.Add(sectionPageId);
+        }
         try
         {
-            await _coordinator.ConnectToPeerAsync(host, port, sectionPageId).ConfigureAwait(false);
-            RunUi(RefreshFromCoordinator);
+            var session = await _coordinator.ConnectToPeerAsync(host, port, sectionPageId).ConfigureAwait(false);
+            lock (_autoOpenGate) _pendingAutoOpenSections.Add(session.SectionPageId);
+            RunUi(() =>
+            {
+                RefreshFromCoordinator();
+                AutoOpenReadyRequested?.Invoke(session.SectionPageId);
+            });
             return (true, null);
         }
         catch (Exception ex)
         {
-            var err = L.T("p2p.err.connectFailed", ex.Message);
+            if (!string.IsNullOrWhiteSpace(sectionPageId))
+            {
+                lock (_autoOpenGate) _pendingAutoOpenSections.Remove(sectionPageId);
+            }
+            var err = FormatHumanConnectError(ex, host, port);
             RunUi(() => DirectConnectError = err);
             return (false, err);
         }
@@ -361,15 +394,69 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
 
     public async Task AcceptShareInviteAsync(string inviteId)
     {
+        var invSnapshot = _coordinator.GetIncomingInvites().FirstOrDefault(i => i.InviteId == inviteId);
+        if (!string.IsNullOrWhiteSpace(invSnapshot?.SectionPageId))
+        {
+            lock (_autoOpenGate) _pendingAutoOpenSections.Add(invSnapshot.SectionPageId);
+        }
         try
         {
-            await _coordinator.AcceptShareInviteAsync(inviteId).ConfigureAwait(false);
-            RunUi(RefreshFromCoordinator);
+            EnsureAutoReady();
+            var session = await _coordinator.AcceptShareInviteAsync(inviteId).ConfigureAwait(false);
+            lock (_autoOpenGate) _pendingAutoOpenSections.Add(session.SectionPageId);
+            RunUi(() =>
+            {
+                DirectConnectError = "";
+                RefreshFromCoordinator();
+                AutoOpenReadyRequested?.Invoke(session.SectionPageId);
+            });
         }
         catch (Exception ex)
         {
-            RunUi(() => DirectConnectError = L.T("p2p.err.connectFailed", ex.Message));
+            if (!string.IsNullOrWhiteSpace(invSnapshot?.SectionPageId))
+            {
+                lock (_autoOpenGate) _pendingAutoOpenSections.Remove(invSnapshot.SectionPageId);
+            }
+            var err = FormatHumanConnectError(ex, invSnapshot?.HostIp ?? "", invSnapshot?.HostPort ?? Port);
+            RunUi(() =>
+            {
+                DirectConnectError = err;
+                InviteActionFailed?.Invoke(err);
+            });
         }
+    }
+
+    public string FormatHumanConnectError(Exception ex, string host, int port)
+    {
+        var vpn = P2PNetworkInterfaceHelper.IsVpnActive();
+        if (ex is System.Security.Authentication.AuthenticationException authEx)
+            return L.T("p2p.err.handshakeFailed", string.IsNullOrWhiteSpace(host) ? "peer" : $"{host}:{port}", authEx.Message);
+
+        if (ex is TimeoutException or OperationCanceledException)
+            return vpn
+                ? L.T("p2p.err.unreachableVpn", host, port)
+                : L.T("p2p.err.unreachableLan", host, port);
+
+        var sockEx = ex as SocketException ?? ex.InnerException as SocketException;
+        if (sockEx is not null)
+        {
+            if (sockEx.SocketErrorCode == SocketError.ConnectionRefused)
+                return L.T("p2p.err.connectionRefused", host, port);
+
+            if (sockEx.SocketErrorCode is SocketError.TimedOut
+                or SocketError.HostUnreachable
+                or SocketError.NetworkUnreachable
+                or SocketError.HostNotFound
+                or SocketError.ConnectionAborted
+                or SocketError.ConnectionReset)
+            {
+                return vpn
+                    ? L.T("p2p.err.unreachableVpn", host, port)
+                    : L.T("p2p.err.unreachableLan", host, port);
+            }
+        }
+
+        return L.T("p2p.err.connectFailed", ex.Message);
     }
 
     public void DeclineShareInvite(string inviteId) => _coordinator.DeclineShareInvite(inviteId);
@@ -474,16 +561,19 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         }
         try
         {
-            await _coordinator.ConnectToPeerAsync(host, targetPort, section).ConfigureAwait(false);
+            var session = await _coordinator.ConnectToPeerAsync(host, targetPort, section).ConfigureAwait(false);
+            lock (_autoOpenGate) _pendingAutoOpenSections.Add(session.SectionPageId);
             RunUi(() =>
             {
                 DirectConnectError = "";
                 RefreshFromCoordinator();
+                if (RemoteSections.Any(r => r.SectionPageId == session.SectionPageId) && ConsumePendingAutoOpenSection(session.SectionPageId))
+                    OpenRemotePageRequested?.Invoke(session.SectionPageId, session.SectionPageId);
             });
         }
         catch (Exception ex)
         {
-            RunUi(() => DirectConnectError = L.T("p2p.err.connectFailed", ex.Message));
+            RunUi(() => DirectConnectError = FormatHumanConnectError(ex, host, targetPort));
         }
     }
 
@@ -537,6 +627,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
             var fg = AdaptiveContrastEngine.SelectBestInk([adaptedBg], AdaptiveContrastEngine.TextRatio);
             var initials = string.IsNullOrWhiteSpace(p.DisplayName) ? "?" : p.DisplayName.Trim()[..1].ToUpperInvariant();
             var accessLabel = p.AccessLevel == ShareAccessLevel.Edit ? L.T("p2p.access.edit") : L.T("p2p.access.readOnly");
+            var devName = p.DeviceName ?? "";
+            var badgeLabel = string.IsNullOrWhiteSpace(devName) ? p.DisplayName : $"{p.DisplayName} · {devName}";
             result.Add(new PresenceBadgeItem(
                 p.PeerId,
                 p.DisplayName,
@@ -548,7 +640,9 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
                 p.AccessLevel,
                 accessLabel,
                 adaptedBg.Hex,
-                fg.Hex));
+                fg.Hex,
+                devName,
+                badgeLabel));
         }
         return result;
     }
@@ -557,6 +651,14 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         NavigateToBlockRequested?.Invoke(badge.PageId, badge.BlockId);
 
     private void RefreshFromCoordinator()
+    {
+        lock (_uiGate)
+        {
+            RefreshFromCoordinatorCore();
+        }
+    }
+
+    private void RefreshFromCoordinatorCore()
     {
         IsAuthenticated = _coordinator.IsAuthenticatedProfile;
         HostRunning = _coordinator.IsRunning;
@@ -625,11 +727,15 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         RemoteSections.Clear();
         foreach (var rt in _coordinator.GetRemoteSections())
         {
-            RemoteSections.Add(new RemoteSectionViewModel(
+            var vm = new RemoteSectionViewModel(
                 rt,
                 (secId, pageId) => OpenRemotePageRequested?.Invoke(secId, pageId),
                 (secId, pageId) => SaveRemoteCopyRequested?.Invoke(secId, pageId),
-                secId => _coordinator.DisconnectFromSectionAsync(secId)));
+                secId => _coordinator.DisconnectFromSectionAsync(secId))
+            {
+                Status = _coordinator.GetRemoteSectionStatus(rt.SectionPageId)
+            };
+            RemoteSections.Add(vm);
         }
         OnPropertyChanged(nameof(HasRemoteSections));
         OnPropertyChanged(nameof(HasActiveCollaboration));
@@ -638,12 +744,15 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
 
     public (bool IsRemote, string SectionId, string HostDisplay, ShareAccessLevel AccessLevel, RemoteSectionStatus Status)? GetRemoteInfoForPage(string pageId)
     {
-        foreach (var sec in RemoteSections)
+        lock (_uiGate)
         {
-            if (sec.SectionPageId == pageId || sec.Pages.Any(p => p.PageId == pageId))
-                return (true, sec.SectionPageId, sec.HostSummary, sec.AccessLevel, sec.Status);
+            foreach (var sec in RemoteSections)
+            {
+                if (sec.SectionPageId == pageId || sec.Pages.Any(p => p.PageId == pageId))
+                    return (true, sec.SectionPageId, sec.HostSummary, sec.AccessLevel, sec.Status);
+            }
+            return null;
         }
-        return null;
     }
 
     public void RequestSaveRemoteCopy(string sectionId, string pageId) =>
@@ -653,8 +762,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
 
     private void RunUi(Action action)
     {
-        if (_dispatchUi is not null) _dispatchUi(action);
-        else action();
+        if (_dispatchUi is not null) _dispatchUi(() => { lock (_uiGate) action(); });
+        else { lock (_uiGate) action(); }
     }
 
     public ValueTask DisposeAsync() => _coordinator.DisposeAsync();

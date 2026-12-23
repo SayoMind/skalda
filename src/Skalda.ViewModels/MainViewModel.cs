@@ -68,9 +68,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Identity = new IdentityViewModel(this, idSvc);
         var p2pCoordinator = new Skalda.Core.P2P.P2PCoordinator(idSvc.Current?.Id ?? Guid.NewGuid().ToString("N"))
         {
-            ChunkSync = new Skalda.Core.P2P.P2PChunkSyncService(workspace.Assets, workspace.Vault.AssetsDir),
-            LocalSectionTreeProvider = secId => RunOnWorkspaceSync(() => Skalda.Core.P2P.P2PForkService.BuildSectionTree(workspace, secId)),
-            LocalSectionForkProvider = (pageId, includeSub) => RunOnWorkspaceSync(() => Skalda.Core.P2P.P2PForkService.BuildForkResponse(workspace, pageId, includeSub))
+            DeviceName = string.IsNullOrWhiteSpace(settings.Collaboration.DeviceName) ? Environment.MachineName : settings.Collaboration.DeviceName,
+            ChunkSync = new Skalda.Core.P2P.P2PChunkSyncService(
+                workspace.Assets,
+                workspace.Vault.AssetsDir),
+            LocalSectionTreeProvider = secId => { lock (workspace.Vault.SyncRoot) return Skalda.Core.P2P.P2PForkService.BuildSectionTree(workspace, secId); },
+            LocalSectionForkProvider = (pageId, includeSub) => { lock (workspace.Vault.SyncRoot) return Skalda.Core.P2P.P2PForkService.BuildForkResponse(workspace, pageId, includeSub); }
         };
         _crdtBridge = new Skalda.Core.P2P.CrdtWorkspaceBridge(workspace, p2pCoordinator, DispatchOnWorkspace);
         P2P = new Collaboration.P2PViewModel(
@@ -78,7 +81,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             firewall,
             elevateFirewallAsync,
             dispatchUi: DispatchOnWorkspace);
-        P2P.SectionPublished += secId => DispatchOnWorkspace(() => _crdtBridge.SeedSectionSnapshot(secId, emitInitialOps: true));
+        P2P.SectionPublished += secId => { lock (workspace.Vault.SyncRoot) _crdtBridge.SeedSectionSnapshot(secId, emitInitialOps: true); };
+        P2P.InviteActionFailed += err => DispatchOnWorkspace(() => ShowError(err));
+        P2P.AutoOpenReadyRequested += secId => DispatchOnWorkspace(() => TryAutoOpenPendingRemoteSection(secId));
+        p2pCoordinator.StateChanged += () => DispatchOnWorkspace(() =>
+        {
+            foreach (var tab in Tabs.ToList())
+                tab.SyncRemoteStatus();
+        });
+        p2pCoordinator.SectionTreeReceived += tree => DispatchOnWorkspace(() =>
+        {
+            TryAutoOpenPendingRemoteSection(tree.SectionPageId);
+            foreach (var tab in Tabs.ToList())
+                tab.SyncRemoteStatus();
+        });
         p2pCoordinator.SectionDisconnected += secId => DispatchOnWorkspace(() =>
         {
             foreach (var tab in Tabs.Where(t => t.RemoteSectionId == secId).ToList())
@@ -148,51 +164,49 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShareDialogRequested?.Invoke(targetId, string.IsNullOrWhiteSpace(title) ? L.T("common.untitled") : title);
     }
 
+    private readonly object _workspaceDispatchGate = new();
+
     internal void DispatchOnWorkspace(Action action)
     {
         if (_disposed) return;
         if (_uiSyncContext is not null && SynchronizationContext.Current != _uiSyncContext)
-            _uiSyncContext.Post(_ => { if (!_disposed) action(); }, null);
+        {
+            _uiSyncContext.Post(_ =>
+            {
+                if (_disposed) return;
+                lock (_workspaceDispatchGate)
+                {
+                    if (!_disposed) action();
+                }
+            }, null);
+        }
         else
-            action();
+        {
+            lock (_workspaceDispatchGate)
+            {
+                if (!_disposed) action();
+            }
+        }
     }
 
     public Task RunOnWorkspaceAsync(Action action)
     {
         if (_uiSyncContext is null || SynchronizationContext.Current == _uiSyncContext)
         {
-            action();
+            lock (_workspaceDispatchGate) action();
             return Task.CompletedTask;
         }
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _uiSyncContext.Post(_ =>
         {
-            try { action(); tcs.TrySetResult(); }
+            try
+            {
+                lock (_workspaceDispatchGate) action();
+                tcs.TrySetResult();
+            }
             catch (Exception ex) { tcs.TrySetException(ex); }
         }, null);
         return tcs.Task;
-    }
-
-    private T RunOnWorkspaceSync<T>(Func<T> fn)
-    {
-        if (_disposed || _uiSyncContext is null || SynchronizationContext.Current == _uiSyncContext)
-            return fn();
-        T result = default!;
-        Exception? captured = null;
-        try
-        {
-            _uiSyncContext.Send(_ =>
-            {
-                try { result = fn(); }
-                catch (Exception ex) { captured = ex; }
-            }, null);
-        }
-        catch (Exception) when (_disposed)
-        {
-            return fn();
-        }
-        if (captured is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
-        return result;
     }
 
     internal void SyncP2PAuthor()
@@ -1181,6 +1195,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The change being applied while views refresh after a commit (null for any other refresh).</summary>
     public ChangeSet? CurrentChange { get; private set; }
 
+    private void TryAutoOpenPendingRemoteSection(string sectionPageId)
+    {
+        if (string.IsNullOrEmpty(sectionPageId) || _disposed || !Workspace.IsOpen) return;
+        if (Workspace.Blocks.Get(sectionPageId) is { IsPageLike: true } && P2P.ConsumePendingAutoOpenSection(sectionPageId))
+            OpenPage(sectionPageId);
+    }
+
     private void OnWorkspaceChanged(object? sender, ChangeSet change)
     {
         CurrentChange = change;
@@ -1193,6 +1214,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (!tab.Refresh()) CloseTab(tab); // trashed or purged
             }
             if (Trash.IsOpen) Trash.Refresh();
+            foreach (var pid in change.Pages)
+                TryAutoOpenPendingRemoteSection(pid);
         }
         finally
         {

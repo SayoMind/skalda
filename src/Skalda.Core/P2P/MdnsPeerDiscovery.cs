@@ -30,6 +30,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
     private bool _networkHooksAttached;
 
     public event Action<IReadOnlyList<DiscoveredPeer>>? PeersChanged;
+    public event Action<DiscoveredPeer>? PeerAnnounced;
     public event Action? NetworkChanged;
 
     public IReadOnlyList<DiscoveredPeer> Peers => _peers.Values.OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
@@ -53,7 +54,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             _udp.ExclusiveAddressUse = false;
             _udp.Client.Bind(new IPEndPoint(IPAddress.Any, MdnsPort));
-            _udp.JoinMulticastGroup(MulticastAddress);
+            JoinAllLanInterfaces(_udp);
         }
         catch
         {
@@ -62,7 +63,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             {
                 _udp?.Dispose();
                 _udp = new UdpClient(AddressFamily.InterNetwork);
-                _udp.JoinMulticastGroup(MulticastAddress);
+                JoinAllLanInterfaces(_udp);
             }
             catch
             {
@@ -82,8 +83,29 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         }
     }
 
+    private static void JoinAllLanInterfaces(UdpClient udp)
+    {
+        var joinedAny = false;
+        foreach (var ep in P2PNetworkInterfaceHelper.GetActiveLanEndpoints())
+        {
+            if (ep.Ip == "127.0.0.1" || !IPAddress.TryParse(ep.Ip, out var localIp)) continue;
+            try
+            {
+                udp.JoinMulticastGroup(MulticastAddress, localIp);
+                joinedAny = true;
+            }
+            catch
+            {
+                // Ignore per-adapter multicast errors
+            }
+        }
+        if (!joinedAny)
+            udp.JoinMulticastGroup(MulticastAddress);
+    }
+
     private void OnNetworkChanged(object? sender, EventArgs e)
     {
+        if (_udp is not null) { try { JoinAllLanInterfaces(_udp); } catch { } }
         NetworkChanged?.Invoke();
         _ = AnnounceOnceAsync(_cts.Token);
     }
@@ -166,10 +188,11 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
                 if (parsed is not null)
                 {
                     var localId = _identityProvider?.Invoke();
-                    if (localId is not null && string.Equals(parsed.KeyFingerprint, localId.KeyFingerprint, StringComparison.Ordinal))
+                    if (localId is not null && string.Equals(parsed.KeyFingerprint, localId.KeyFingerprint, StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     _peers[parsed.KeyFingerprint] = parsed;
+                    PeerAnnounced?.Invoke(parsed);
                     PeersChanged?.Invoke(Peers);
                 }
             }

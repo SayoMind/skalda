@@ -1189,7 +1189,7 @@
   "p2p.saveLocalCopy": "ローカルにコピーを保存",
   "p2p.disconnect": "切断",
   "p2p.status.online": "オンライン",
-  "p2p.status.reconnecting": "再接続中",
+  "p2p.status.reconnecting": "再接続中…",
   "p2p.status.offline": "オフライン",
   "p2p.saveCopyTitle": "ローカルコピーを保存",
   "p2p.saveCopyAction": "コピーを保存",
@@ -1247,5 +1247,10 @@
   "p2p.sharedPageFallback": "{0} からの共有ページ",
   "p2p.joinSharedPage": "「{0}」を開く",
   "p2p.qrButton": "QR コード",
-  "p2p.connectByIpAccordion": "デバイスが見つかりませんか？IP で接続"
+  "p2p.connectByIpAccordion": "デバイスが見つかりませんか？IP で接続",
+  "p2p.inviteCardWithDevice": "{0}（{1}）さんが「{2}」を共有しています",
+  "p2p.err.unreachableLan": "ローカルネットワーク上の {0}:{1} に接続できませんでした。両方のデバイスが同じ Wi-Fi/LAN にあり、Skalda が開いていることを確認してください。",
+  "p2p.err.unreachableVpn": "VPN が有効なため {0}:{1} に接続できませんでした。VPN を一時停止するか、VPN 設定でローカル LAN 通信を許可してください。",
+  "p2p.err.connectionRefused": "デバイス {0}:{1} が接続を拒否しました。相手側で Skalda を開き、ファイアウォール設定を確認してください。",
+  "p2p.err.handshakeFailed": "{0} とのセキュリティ検証に失敗しました: {1}"
 }

@@ -19,6 +19,18 @@ public static class Bind
             ? new SolidColorBrush(Color.FromArgb(255, rgb.R, rgb.G, rgb.B))
             : new SolidColorBrush(Colors.Transparent);
 
+    public static Brush HexAlphaBrush(string? hex, double opacity) =>
+        Skalda.Core.Theming.Rgb.TryParse(hex, out var rgb)
+            ? new SolidColorBrush(Color.FromArgb((byte)Math.Clamp(Math.Round(opacity * 255), 0, 255), rgb.R, rgb.G, rgb.B))
+            : new SolidColorBrush(Colors.Transparent);
+
+    public static Brush RemoteStatusBrush(Skalda.Core.P2P.RemoteSectionStatus status) => status switch
+    {
+        Skalda.Core.P2P.RemoteSectionStatus.Online => ThemeResolver.Brush("SystemFillColorSuccessBrush", ThemeResolver.IsDark),
+        Skalda.Core.P2P.RemoteSectionStatus.Reconnecting => ThemeResolver.Brush("SystemFillColorCautionBrush", ThemeResolver.IsDark),
+        _ => ThemeResolver.Brush("TextFillColorTertiaryBrush", ThemeResolver.IsDark),
+    };
+
     public static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Collapsed(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility VisibleIfText(string? value) => string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;

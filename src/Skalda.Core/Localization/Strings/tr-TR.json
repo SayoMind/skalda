@@ -1200,7 +1200,7 @@
   "p2p.saveLocalCopy": "Yerel kopyayı kaydet",
   "p2p.disconnect": "Bağlantıyı kes",
   "p2p.status.online": "Çevrimiçi",
-  "p2p.status.reconnecting": "Yeniden bağlanıyor",
+  "p2p.status.reconnecting": "Yeniden bağlanılıyor…",
   "p2p.status.offline": "Çevrimdışı",
   "p2p.saveCopyTitle": "Yerel kopyayı kaydet",
   "p2p.saveCopyAction": "Kopyayı kaydet",
@@ -1258,5 +1258,10 @@
   "p2p.sharedPageFallback": "{0} tarafından paylaşılan sayfa",
   "p2p.joinSharedPage": "\"{0}\" sayfasını aç",
   "p2p.qrButton": "QR kodu",
-  "p2p.connectByIpAccordion": "Cihaz görünmüyor mu? IP ile bağlan"
+  "p2p.connectByIpAccordion": "Cihaz görünmüyor mu? IP ile bağlan",
+  "p2p.inviteCardWithDevice": "{0} ({1}), \"{2}\" sayfasını paylaşıyor",
+  "p2p.err.unreachableLan": "Yerel ağda {0}:{1} adresine ulaşılamadı. Her iki cihazın da aynı Wi-Fi/LAN ağında olduğundan ve Skalda'nın açık olduğundan emin olun.",
+  "p2p.err.unreachableVpn": "VPN etkinken {0}:{1} adresine ulaşılamadı. VPN'i duraklatın veya VPN ayarlarında yerel LAN trafiğine izin verin.",
+  "p2p.err.connectionRefused": "{0}:{1} cihazı bağlantıyı reddetti. Hedef cihazda Skalda'yı açın ve güvenlik duvarı ayarlarını kontrol edin.",
+  "p2p.err.handshakeFailed": "{0} ile güvenlik doğrulaması başarısız oldu: {1}"
 }

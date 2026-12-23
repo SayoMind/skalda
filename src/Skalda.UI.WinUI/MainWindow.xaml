@@ -805,7 +805,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <Ellipse Width="8" Height="8" Fill="{ThemeResource SystemFillColorSuccessBrush}" VerticalAlignment="Center" />
+                                            <Ellipse Width="8" Height="8" Fill="{x:Bind h:Bind.RemoteStatusBrush(Status), Mode=OneWay}" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind HostSummary}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="2" Text="{x:Bind StatusLabel, Mode=OneWay}" FontSize="11"
@@ -837,6 +837,43 @@
                     </StackPanel>
                 </h:CardGrid>
             </Grid>
+
+            <!-- Incoming LAN Share Invitation floating notification card (Android / PC -> Windows) -->
+            <Border x:Name="IncomingInviteCard" Grid.ColumnSpan="3" Canvas.ZIndex="5"
+                    AutomationProperties.AutomationId="IncomingInviteCard"
+                    Visibility="Collapsed"
+                    VerticalAlignment="Top" HorizontalAlignment="Right"
+                    Margin="16,68,16,0" MaxWidth="420"
+                    CornerRadius="{StaticResource ShellCornerRadius}" Padding="14,12"
+                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="32" Height="32" CornerRadius="{StaticResource ShellInnerCornerRadius}"
+                                Background="{ThemeResource SubtleFillColorSecondaryBrush}" VerticalAlignment="Top">
+                            <PathIcon h:Icons.Name="network" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="IncomingInviteHeadline" AutomationProperties.AutomationId="IncomingInviteHeadline"
+                                       FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+                            <TextBlock x:Name="IncomingInviteSubtitle" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button x:Name="AcceptIncomingInviteButton" AutomationProperties.AutomationId="AcceptIncomingInviteButton"
+                                h:Loc.Content="p2p.accept" Click="AcceptIncomingInvite_Click"
+                                h:Toolbar.Kind="Accent" Height="32" MinWidth="96" />
+                        <Button x:Name="DeclineIncomingInviteButton" AutomationProperties.AutomationId="DeclineIncomingInviteButton"
+                                h:Loc.Content="p2p.decline" Click="DeclineIncomingInvite_Click"
+                                h:Toolbar.Kind="Subtle" Height="32" MinWidth="96" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- Error bar -->
             <InfoBar x:Name="ErrorBar" Grid.ColumnSpan="3" Canvas.ZIndex="4" AutomationProperties.AutomationId="ErrorBar" Severity="{x:Bind h:Bind.NoticeSeverity(ViewModel.IsNoticeInfo), Mode=OneWay}"

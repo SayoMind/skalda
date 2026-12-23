@@ -1200,7 +1200,7 @@
   "p2p.saveLocalCopy": "Kopie lokal speichern",
   "p2p.disconnect": "Trennen",
   "p2p.status.online": "Verbunden",
-  "p2p.status.reconnecting": "Wiederverbindung",
+  "p2p.status.reconnecting": "Verbindung wird wiederhergestellt…",
   "p2p.status.offline": "Getrennt",
   "p2p.saveCopyTitle": "Lokale Kopie speichern",
   "p2p.saveCopyAction": "Kopie speichern",
@@ -1258,5 +1258,10 @@
   "p2p.sharedPageFallback": "Geteilte Seite von {0}",
   "p2p.joinSharedPage": "„{0}“ öffnen",
   "p2p.qrButton": "QR-Code",
-  "p2p.connectByIpAccordion": "Gerät nicht sichtbar? Per IP verbinden"
+  "p2p.connectByIpAccordion": "Gerät nicht sichtbar? Per IP verbinden",
+  "p2p.inviteCardWithDevice": "{0} ({1}) teilt „{2}“",
+  "p2p.err.unreachableLan": "{0}:{1} ist im lokalen Netzwerk nicht erreichbar. Stelle sicher, dass beide Geräte im selben WLAN/LAN sind und Skalda geöffnet ist.",
+  "p2p.err.unreachableVpn": "{0}:{1} konnte bei aktivem VPN nicht erreicht werden. Pausiere das VPN oder erlaube lokalen LAN-Verkehr in den VPN-Einstellungen.",
+  "p2p.err.connectionRefused": "Gerät {0}:{1} hat die Verbindung abgelehnt. Öffne Skalda auf diesem Gerät und prüfe die Firewall-Einstellungen.",
+  "p2p.err.handshakeFailed": "Sicherheitsüberprüfung mit {0} fehlgeschlagen: {1}"
 }

@@ -38,6 +38,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 30. Permanent `LeftActivityRail` (`48 DIP`) + `WorkspaceTreePane`, 2-tier floating card stack (`0` white corner pixels under covers), readable tonal plates + `1 DIP` rim, off-by-default `1×1 px` micro-grain, `SkaldaMotion` GPU animations & `SettingsCard` Settings overhaul (`v0.3.0-alpha.1` Part 1/2) | ✅ Done (2026-12-17) |
 | 31. Editor `+` fix & full UI button audit (`EveryButtonActionAuditTests`), lossless Notion `CF_HTML`+`PlainText` paste (`ClipboardPasteParser`), Android-parity 2-click P2P UX (`ShareInvite`, `dev`/`titles` mDNS, VPN hint, port `47820`), 12-language i18n & release **`v0.3.0-alpha.1`** (Part 2/2) | ✅ Done (2026-12-17) |
 | 32. Full Windows client stabilization (SQLite profile-switch race fix, Win32 monitor geometry restore, `SystemThemeService` `theme=system` + Dark Mica Settings/shadow fix, 4-corner `10 DIP` `ContentSheet` clipping, deterministic `PagesTree` & `SkaldaMotion` animations, 5-frame visual audit) & promotion to **Public Beta (`v0.4.0-beta.1`)** | ✅ Done (2026-12-17) |
+| 33. Cross-platform Windows ↔ Android P2P stabilization (bilateral `ShareInvite` + `MainWindow` floating card, real-time SHA-256 photo-cover/asset chunk sync, `5 s / 13 s` WebSocket heartbeat + VPN auto-reconnect + mDNS Ed25519 wakeup, live block presence contour + author/device badge) & release **`v0.4.0-beta.2`** | ✅ Done (2026-12-23) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -78,6 +79,22 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 33 — Cross-Platform Windows ↔ Android P2P Stabilization & Release `v0.4.0-beta.2` ✅ (2026-12-23)
+
+1. **Bilateral Windows ↔ Android Invitations (`P2PTransport.cs`, `MdnsPeerDiscovery.cs`, `P2PCoordinator.cs`, `P2PViewModel.cs`, `MainWindow.xaml`, `MainWindow.xaml.cs`):**
+   - Fixed Windows → Android `ShareInvite` delivery over port `47820`: `TargetHost = "Skalda-P2P"` TLS SNI, SHA-1 cert thumbprint binding, case-insensitive 16/64-char Ed25519 fingerprint matching, bounded `750 ms` `CloseOutputAsync` teardown (compatible with Android's immediate `RawWebSocketFraming` close), multi-NIC `224.0.0.251` mDNS multicast group join, and localized human-readable LAN/VPN/firewall diagnostics across all 12 languages.
+   - Auto-started P2P host + mDNS in `MainWindow` when authenticated and wired `IncomingInviteCard` on the UI thread (`<Author> (<Device>) shares page "<Title>"` with **Accept** / **Decline** buttons) that connects and opens the shared page tab automatically upon accept.
+2. **Real-Time SHA-256 Photo-Cover & Media-Asset Sync (`AssetChunking.cs`, `P2PChunkSyncService.cs`, `CrdtWorkspaceBridge.cs`, `P2PCoordinator.cs`, `MainViewModel.cs`):**
+   - Added bidirectional `AssetChunkManifest` JSON compatibility (`chunkHashes` array from Android 64 KB chunks ↔ `chunks` array on Windows 256 KB chunks) and thread-dispatched `AssetStore` reads/imports.
+   - Automatically fetches missing `asset:<sha256>` covers, icons, and block media chunks in both directions (Guest ← Host and Host ← Guest), verifies per-chunk and full-file SHA-256, and fires reactive `Workspace.NotifyExternalChange` so open `PageView` covers and tab spines update live without reloading.
+3. **WebSocket Ping/Pong Heartbeat, VPN Drop Recovery & Auto-Reconnect (`P2PTransport.cs`, `P2PCoordinator.cs`, `MdnsPeerDiscovery.cs`, `RailP2PFlyout.cs`, `PageView.xaml`, `Bind.cs`):**
+   - Configured RFC 6455 `WebSocketCreationOptions` (`KeepAliveInterval = 5 s`, `KeepAliveTimeout = 13 s`) plus watchdog `ForceAbort()`, immediately closing dead sockets on silent VPN/network drops, clearing stale peer presence, and transitioning remote status in `RemoteSectionsPanel` and `RemotePageBanner` to `Reconnecting…` (`Переподключение…`) and `Offline`.
+   - Added background exponential reconnect (`2 s → 4 s → 8 s`), instant wakeup on mDNS `PeerAnnounced` with matching Ed25519 `KeyFingerprint` (even when IP/port changed), and automatic post-reconnect `CrdtSnapshotRequest` + delta push.
+4. **Live Block Presence Contour & Author/Device Badge (`BlockView.xaml`, `BlockViewModel.cs`, `PageEditorViewModel.cs`, `PageView.xaml`, `PageView.xaml.cs`, `P2PCoordinator.cs`):**
+   - Added colored `1.5 DIP` block contour + `3.5 DIP` left stripe (`Bind.HexAlphaBrush`) and WCAG AA (`>= 4.5:1` via `AdaptiveContrastEngine`) pill badge (`Author · Device`), live `PageTopBar` participant avatars, typing presence keepalive, and automatic `15 s` inactivity + disconnect cleanup.
+   - Fixed `[ThreadStatic]` echo-suppression and unified `Vault.SyncRoot` SQLite locking across `CrdtWorkspaceBridge`, `Vault`, `SqliteExtensions`, and `P2PChunkSyncService`.
+5. **Verification:** Release build (`0` errors, `0` warnings), `Skalda.Core.Tests` **833/833**, `Skalda.ViewModels.Tests` **278/278**, `Skalda.Setup.Tests` **22/22**, and 3 consecutive flake-free runs of `P2PRealNetworkE2ETests` + `CrossPlatformP2PParityTests` (**12/12 × 3**).
 
 ## Stage 32 — Full Windows Client Stabilization & Promotion to Public Beta (`v0.4.0-beta.1`) ✅ (2026-12-17)
 

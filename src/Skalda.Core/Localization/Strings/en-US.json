@@ -1200,7 +1200,7 @@
   "p2p.saveLocalCopy": "Save copy to my workspace",
   "p2p.disconnect": "Disconnect",
   "p2p.status.online": "Online",
-  "p2p.status.reconnecting": "Reconnecting",
+  "p2p.status.reconnecting": "Reconnecting…",
   "p2p.status.offline": "Offline",
   "p2p.saveCopyTitle": "Save local copy",
   "p2p.saveCopyAction": "Save copy",
@@ -1258,5 +1258,10 @@
   "p2p.sharedPageFallback": "Shared page from {0}",
   "p2p.joinSharedPage": "Open \"{0}\"",
   "p2p.qrButton": "QR code",
-  "p2p.connectByIpAccordion": "Device not listed? Connect by IP"
+  "p2p.connectByIpAccordion": "Device not listed? Connect by IP",
+  "p2p.inviteCardWithDevice": "{0} ({1}) shares \"{2}\"",
+  "p2p.err.unreachableLan": "Could not reach {0}:{1} on the local network. Make sure both devices are on the same Wi-Fi/LAN and Skalda is open.",
+  "p2p.err.unreachableVpn": "Could not reach {0}:{1} while VPN is active. Pause VPN or allow local LAN traffic in your VPN settings.",
+  "p2p.err.connectionRefused": "Device {0}:{1} refused the connection. Open Skalda on that device and check firewall settings.",
+  "p2p.err.handshakeFailed": "Security verification with {0} failed: {1}"
 }

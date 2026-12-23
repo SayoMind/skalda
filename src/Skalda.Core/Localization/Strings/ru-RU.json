@@ -1222,7 +1222,7 @@
   "p2p.saveLocalCopy": "Сохранить копию к себе",
   "p2p.disconnect": "Отключиться",
   "p2p.status.online": "Онлайн",
-  "p2p.status.reconnecting": "Переподключение",
+  "p2p.status.reconnecting": "Переподключение…",
   "p2p.status.offline": "Оффлайн",
   "p2p.saveCopyTitle": "Сохранить копию в своё хранилище",
   "p2p.saveCopyAction": "Сохранить копию",
@@ -1280,5 +1280,10 @@
   "p2p.sharedPageFallback": "Общая страница от {0}",
   "p2p.joinSharedPage": "Открыть «{0}»",
   "p2p.qrButton": "QR-код",
-  "p2p.connectByIpAccordion": "Не видно устройство? Подключиться по IP"
+  "p2p.connectByIpAccordion": "Не видно устройство? Подключиться по IP",
+  "p2p.inviteCardWithDevice": "{0} ({1}) делится страницей «{2}»",
+  "p2p.err.unreachableLan": "Устройство {0}:{1} недоступно в локальной сети. Убедитесь, что оба устройства подключены к одной сети Wi-Fi/LAN и Skalda открыта.",
+  "p2p.err.unreachableVpn": "Не удалось связаться с {0}:{1} при включённом VPN. Приостановите VPN или разрешите трафик локальной сети в настройках VPN.",
+  "p2p.err.connectionRefused": "Устройство {0}:{1} отклонило подключение. Откройте Skalda на этом устройстве и проверьте настройки брандмауэра.",
+  "p2p.err.handshakeFailed": "Не удалось подтвердить защиту соединения с {0}: {1}"
 }

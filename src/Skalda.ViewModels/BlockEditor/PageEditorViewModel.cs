@@ -119,6 +119,9 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Raised after typing was buffered; the view (re)starts its ~400 ms flush timer.</summary>
     public event EventHandler? PendingChanged;
 
+    /// <summary>Raised after <see cref="Refresh"/> reconciles the block tree so page-level overlays (such as live P2P Presence) re-bind newly inserted blocks.</summary>
+    public event EventHandler? BlocksRefreshed;
+
     public void Undo() { if (_main.UndoCommand.CanExecute(null)) _main.UndoCommand.Execute(null); }
     public void Redo() { if (_main.RedoCommand.CanExecute(null)) _main.RedoCommand.Execute(null); }
 
@@ -185,6 +188,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
             foreach (var e in toc) b.Toc.Add(e);
         }
         IsEmpty = Blocks.Count == 0;
+        BlocksRefreshed?.Invoke(this, EventArgs.Empty);
     }
 
     private readonly Dictionary<string, List<Block>> _kids = new(StringComparer.Ordinal);

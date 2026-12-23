@@ -1189,7 +1189,7 @@
   "p2p.saveLocalCopy": "保存本地副本",
   "p2p.disconnect": "断开连接",
   "p2p.status.online": "在线",
-  "p2p.status.reconnecting": "正在重连",
+  "p2p.status.reconnecting": "正在重新连接…",
   "p2p.status.offline": "离线",
   "p2p.saveCopyTitle": "保存本地副本",
   "p2p.saveCopyAction": "保存副本",
@@ -1247,5 +1247,10 @@
   "p2p.sharedPageFallback": "来自 {0} 的共享页面",
   "p2p.joinSharedPage": "打开“{0}”",
   "p2p.qrButton": "二维码",
-  "p2p.connectByIpAccordion": "找不到设备？通过 IP 连接"
+  "p2p.connectByIpAccordion": "找不到设备？通过 IP 连接",
+  "p2p.inviteCardWithDevice": "{0}（{1}）分享了“{2}”",
+  "p2p.err.unreachableLan": "无法在局域网中连接 {0}:{1}。请确认两台设备位于同一 Wi-Fi/局域网且已打开 Skalda。",
+  "p2p.err.unreachableVpn": "VPN 开启时无法连接 {0}:{1}。请暂停 VPN 或在 VPN 设置中允许局域网流量。",
+  "p2p.err.connectionRefused": "设备 {0}:{1} 拒绝了连接。请在该设备上打开 Skalda 并检查防火墙设置。",
+  "p2p.err.handshakeFailed": "与 {0} 的安全验证失败：{1}"
 }

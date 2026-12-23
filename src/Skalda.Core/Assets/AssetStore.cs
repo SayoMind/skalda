@@ -34,6 +34,8 @@ public sealed partial class AssetStore
 
     internal AssetStore(Vault vault) => _vault = vault;
 
+    internal object SyncRoot => _vault.SyncRoot;
+
     public Asset Import(string filePath, string? mime = null)
     {
         using var fs = File.OpenRead(filePath);

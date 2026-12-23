@@ -16,24 +16,33 @@ internal static class SqliteExtensions
 
     public static int Exec(this SqliteConnection c, string sql, params (string Name, object? Value)[] args)
     {
-        using var cmd = c.Command(sql, args);
-        return cmd.ExecuteNonQuery();
+        lock (c)
+        {
+            using var cmd = c.Command(sql, args);
+            return cmd.ExecuteNonQuery();
+        }
     }
 
     public static object? Scalar(this SqliteConnection c, string sql, params (string Name, object? Value)[] args)
     {
-        using var cmd = c.Command(sql, args);
-        var v = cmd.ExecuteScalar();
-        return v is DBNull ? null : v;
+        lock (c)
+        {
+            using var cmd = c.Command(sql, args);
+            var v = cmd.ExecuteScalar();
+            return v is DBNull ? null : v;
+        }
     }
 
     public static List<T> Query<T>(this SqliteConnection c, string sql, Func<SqliteDataReader, T> map, params (string Name, object? Value)[] args)
     {
-        using var cmd = c.Command(sql, args);
-        using var r = cmd.ExecuteReader();
-        var list = new List<T>();
-        while (r.Read()) list.Add(map(r));
-        return list;
+        lock (c)
+        {
+            using var cmd = c.Command(sql, args);
+            using var r = cmd.ExecuteReader();
+            var list = new List<T>();
+            while (r.Read()) list.Add(map(r));
+            return list;
+        }
     }
 
     public static string? StringOrNull(this SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);

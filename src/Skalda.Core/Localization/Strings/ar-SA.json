@@ -1244,7 +1244,7 @@
   "p2p.saveLocalCopy": "حفظ نسخة لدي",
   "p2p.disconnect": "قطع الاتصال",
   "p2p.status.online": "متصل",
-  "p2p.status.reconnecting": "إعادة الاتصال",
+  "p2p.status.reconnecting": "جارٍ إعادة الاتصال…",
   "p2p.status.offline": "غير متصل",
   "p2p.saveCopyTitle": "حفظ نسخة محلية",
   "p2p.saveCopyAction": "حفظ النسخة",
@@ -1302,5 +1302,10 @@
   "p2p.sharedPageFallback": "صفحة مشتركة من {0}",
   "p2p.joinSharedPage": "فتح \"{0}\"",
   "p2p.qrButton": "رمز QR",
-  "p2p.connectByIpAccordion": "لا يظهر الجهاز؟ الاتصال عبر IP"
+  "p2p.connectByIpAccordion": "لا يظهر الجهاز؟ الاتصال عبر IP",
+  "p2p.inviteCardWithDevice": "يشارك {0} ({1}) الصفحة \"{2}\"",
+  "p2p.err.unreachableLan": "تعذّر الوصول إلى {0}:{1} على الشبكة المحلية. تأكد من اتصال الجهازين بنفس شبكة Wi-Fi/LAN وأن Skalda مفتوح.",
+  "p2p.err.unreachableVpn": "تعذّر الوصول إلى {0}:{1} أثناء تفعيل VPN. أوقف VPN مؤقتًا أو اسمح بحركة مرور الشبكة المحلية.",
+  "p2p.err.connectionRefused": "رفض الجهاز {0}:{1} الاتصال. افتح Skalda على ذلك الجهاز وتحقق من إعدادات جدار الحماية.",
+  "p2p.err.handshakeFailed": "فشل التحقق الأمني مع {0}: {1}"
 }

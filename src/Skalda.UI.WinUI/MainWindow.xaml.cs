@@ -119,6 +119,8 @@ public sealed partial class MainWindow : Window
         };
         ViewModel.Identity.Reloaded += (_, _) =>
         {
+            if (ViewModel.P2P.IsAuthenticated)
+                ViewModel.P2P.EnsureAutoReady();
             if (_pendingShareAfterSignIn is { } pending && ViewModel.P2P.IsAuthenticated)
             {
                 _pendingShareAfterSignIn = null;
@@ -186,6 +188,14 @@ public sealed partial class MainWindow : Window
                     _dialogGate.Release();
                 }
             });
+        };
+        ViewModel.P2P.Coordinator.ShareInviteReceived += _ =>
+        {
+            DispatcherQueue.TryEnqueue(SyncIncomingInviteBanner);
+        };
+        ViewModel.P2P.IncomingInvites.CollectionChanged += (_, _) =>
+        {
+            DispatcherQueue.TryEnqueue(SyncIncomingInviteBanner);
         };
         ViewModel.P2P.Coordinator.AccessRequested += req =>
         {
@@ -296,6 +306,9 @@ public sealed partial class MainWindow : Window
             ApplyAppearance();
             ApplyTreeMotion();
             Services.AnimationConfigService.Changed += (_, _) => DispatcherQueue.TryEnqueue(ApplyTreeMotion);
+            if (ViewModel.P2P.IsAuthenticated)
+                ViewModel.P2P.EnsureAutoReady();
+            SyncIncomingInviteBanner();
             // A scheduled backup runs a few seconds after start so it never delays the first paint.
             var timer = DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromSeconds(5);
@@ -364,7 +377,58 @@ public sealed partial class MainWindow : Window
         UpdateSidebarToggleTip();
         UpdateCaptionTooltips();
         ApplyFlowDirection();
+        SyncIncomingInviteBanner();
         foreach (var item in Descendants(PageTabs).OfType<TabViewItem>()) LocalizeTabChrome(item);
+    }
+
+    private string? _activeBannerInviteId;
+
+    private void SyncIncomingInviteBanner()
+    {
+        if (_windowClosed) return;
+        var topInvite = ViewModel.P2P.IncomingInvites.FirstOrDefault();
+        if (topInvite is null)
+        {
+            _activeBannerInviteId = null;
+            IncomingInviteCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var dark = IsResolvedDark;
+        IncomingInviteCard.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        IncomingInviteCard.Background = Helpers.ThemeResolver.Brush("SolidBackgroundFillColorBaseBrush", dark);
+        IncomingInviteCard.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
+        IncomingInviteHeadline.Foreground = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        IncomingInviteSubtitle.Foreground = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+
+        IncomingInviteHeadline.Text = topInvite.CardHeadline;
+        IncomingInviteSubtitle.Text = topInvite.AccessLabel;
+        AcceptIncomingInviteButton.IsEnabled = true;
+        DeclineIncomingInviteButton.IsEnabled = true;
+
+        var isNewInvite = !string.Equals(_activeBannerInviteId, topInvite.InviteId, StringComparison.Ordinal);
+        _activeBannerInviteId = topInvite.InviteId;
+        IncomingInviteCard.Visibility = Visibility.Visible;
+        if (isNewInvite)
+            Helpers.Motion.Enter(IncomingInviteCard, 6);
+    }
+
+    private async void AcceptIncomingInvite_Click(object sender, RoutedEventArgs e)
+    {
+        var inviteId = _activeBannerInviteId ?? ViewModel.P2P.IncomingInvites.FirstOrDefault()?.InviteId;
+        if (string.IsNullOrEmpty(inviteId)) return;
+        AcceptIncomingInviteButton.IsEnabled = false;
+        DeclineIncomingInviteButton.IsEnabled = false;
+        await ViewModel.P2P.AcceptShareInviteAsync(inviteId);
+        SyncIncomingInviteBanner();
+    }
+
+    private void DeclineIncomingInvite_Click(object sender, RoutedEventArgs e)
+    {
+        var inviteId = _activeBannerInviteId ?? ViewModel.P2P.IncomingInvites.FirstOrDefault()?.InviteId;
+        if (string.IsNullOrEmpty(inviteId)) return;
+        ViewModel.P2P.DeclineShareInvite(inviteId);
+        SyncIncomingInviteBanner();
     }
 
     /// <summary>
@@ -873,6 +937,7 @@ public sealed partial class MainWindow : Window
         LeftActivityRail.BorderBrush = Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
         TitleRightPlate.Background = Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
         TitleRightPlate.BorderBrush = Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
+        SyncIncomingInviteBanner();
         UpdateProfileAvatar();
         SettingsOverlay.RefreshTheme(dark);
         ApplyAppearance();

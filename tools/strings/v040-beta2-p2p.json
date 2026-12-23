@@ -1,0 +1,104 @@
+[
+  [
+    "p2p.inviteCardWithDevice",
+    [
+      "{0} ({1}) shares \"{2}\"",
+      "{0} ({1}) делится страницей «{2}»",
+      "{0}（{1}）分享了“{2}”",
+      "{0} ({1}) comparte «{2}»",
+      "{0} ({1}) teilt „{2}“",
+      "{0} ({1}) partage « {2} »",
+      "{0}（{1}）さんが「{2}」を共有しています",
+      "{0}({1})님이 \"{2}\" 페이지를 공유했습니다",
+      "{0} ({1}) compartilha \"{2}\"",
+      "يشارك {0} ({1}) الصفحة \"{2}\"",
+      "{0} ({1}), \"{2}\" sayfasını paylaşıyor",
+      "{0} ({1}) condivide \"{2}\""
+    ]
+  ],
+  [
+    "p2p.status.reconnecting",
+    [
+      "Reconnecting…",
+      "Переподключение…",
+      "正在重新连接…",
+      "Reconectando…",
+      "Verbindung wird wiederhergestellt…",
+      "Reconnexion…",
+      "再接続中…",
+      "다시 연결하는 중…",
+      "Reconectando…",
+      "جارٍ إعادة الاتصال…",
+      "Yeniden bağlanılıyor…",
+      "Riconnessione…"
+    ]
+  ],
+  [
+    "p2p.err.unreachableLan",
+    [
+      "Could not reach {0}:{1} on the local network. Make sure both devices are on the same Wi-Fi/LAN and Skalda is open.",
+      "Устройство {0}:{1} недоступно в локальной сети. Убедитесь, что оба устройства подключены к одной сети Wi-Fi/LAN и Skalda открыта.",
+      "无法在局域网中连接 {0}:{1}。请确认两台设备位于同一 Wi-Fi/局域网且已打开 Skalda。",
+      "No se pudo conectar con {0}:{1} en la red local. Asegúrate de que ambos dispositivos estén en la misma Wi-Fi/LAN y Skalda esté abierta.",
+      "{0}:{1} ist im lokalen Netzwerk nicht erreichbar. Stelle sicher, dass beide Geräte im selben WLAN/LAN sind und Skalda geöffnet ist.",
+      "Impossible de joindre {0}:{1} sur le réseau local. Vérifiez que les deux appareils sont sur le même Wi-Fi/LAN et que Skalda est ouvert.",
+      "ローカルネットワーク上の {0}:{1} に接続できませんでした。両方のデバイスが同じ Wi-Fi/LAN にあり、Skalda が開いていることを確認してください。",
+      "로컬 네트워크에서 {0}:{1}에 연결할 수 없습니다. 두 기기가 같은 Wi-Fi/LAN에 연결되어 있고 Skalda가 열려 있는지 확인하세요.",
+      "Não foi possível alcançar {0}:{1} na rede local. Verifique se ambos os dispositivos estão no mesmo Wi-Fi/LAN e o Skalda está aberto.",
+      "تعذّر الوصول إلى {0}:{1} على الشبكة المحلية. تأكد من اتصال الجهازين بنفس شبكة Wi-Fi/LAN وأن Skalda مفتوح.",
+      "Yerel ağda {0}:{1} adresine ulaşılamadı. Her iki cihazın da aynı Wi-Fi/LAN ağında olduğundan ve Skalda'nın açık olduğundan emin olun.",
+      "Impossibile raggiungere {0}:{1} sulla rete locale. Assicurati che entrambi i dispositivi siano sulla stessa rete Wi-Fi/LAN e che Skalda sia aperto."
+    ]
+  ],
+  [
+    "p2p.err.unreachableVpn",
+    [
+      "Could not reach {0}:{1} while VPN is active. Pause VPN or allow local LAN traffic in your VPN settings.",
+      "Не удалось связаться с {0}:{1} при включённом VPN. Приостановите VPN или разрешите трафик локальной сети в настройках VPN.",
+      "VPN 开启时无法连接 {0}:{1}。请暂停 VPN 或在 VPN 设置中允许局域网流量。",
+      "No se pudo conectar con {0}:{1} con la VPN activa. Pausa la VPN o permite el tráfico de red local en tu VPN.",
+      "{0}:{1} konnte bei aktivem VPN nicht erreicht werden. Pausiere das VPN oder erlaube lokalen LAN-Verkehr in den VPN-Einstellungen.",
+      "Impossible de joindre {0}:{1} lorsque le VPN est actif. Mettez le VPN en pause ou autorisez le trafic LAN local.",
+      "VPN が有効なため {0}:{1} に接続できませんでした。VPN を一時停止するか、VPN 設定でローカル LAN 通信を許可してください。",
+      "VPN이 켜져 있는 동안 {0}:{1}에 연결할 수 없습니다. VPN을 일시 중지하거나 VPN 설정에서 로컬 LAN 트래픽을 허용하세요.",
+      "Não foi possível alcançar {0}:{1} com a VPN ativa. Pause a VPN ou permita o tráfego da rede local nas configurações da VPN.",
+      "تعذّر الوصول إلى {0}:{1} أثناء تفعيل VPN. أوقف VPN مؤقتًا أو اسمح بحركة مرور الشبكة المحلية.",
+      "VPN etkinken {0}:{1} adresine ulaşılamadı. VPN'i duraklatın veya VPN ayarlarında yerel LAN trafiğine izin verin.",
+      "Impossibile raggiungere {0}:{1} mentre la VPN è attiva. Metti in pausa la VPN o consenti il traffico LAN locale."
+    ]
+  ],
+  [
+    "p2p.err.connectionRefused",
+    [
+      "Device {0}:{1} refused the connection. Open Skalda on that device and check firewall settings.",
+      "Устройство {0}:{1} отклонило подключение. Откройте Skalda на этом устройстве и проверьте настройки брандмауэра.",
+      "设备 {0}:{1} 拒绝了连接。请在该设备上打开 Skalda 并检查防火墙设置。",
+      "El dispositivo {0}:{1} rechazó la conexión. Abre Skalda en ese dispositivo y revisa el firewall.",
+      "Gerät {0}:{1} hat die Verbindung abgelehnt. Öffne Skalda auf diesem Gerät und prüfe die Firewall-Einstellungen.",
+      "L'appareil {0}:{1} a refusé la connexion. Ouvrez Skalda sur cet appareil et vérifiez le pare-feu.",
+      "デバイス {0}:{1} が接続を拒否しました。相手側で Skalda を開き、ファイアウォール設定を確認してください。",
+      "{0}:{1} 기기가 연결을 거부했습니다. 해당 기기에서 Skalda를 열고 방화벽 설정을 확인하세요.",
+      "O dispositivo {0}:{1} recusou a conexão. Abra o Skalda nesse dispositivo e verifique o firewall.",
+      "رفض الجهاز {0}:{1} الاتصال. افتح Skalda على ذلك الجهاز وتحقق من إعدادات جدار الحماية.",
+      "{0}:{1} cihazı bağlantıyı reddetti. Hedef cihazda Skalda'yı açın ve güvenlik duvarı ayarlarını kontrol edin.",
+      "Il dispositivo {0}:{1} ha rifiutato la connessione. Apri Skalda su quel dispositivo e controlla il firewall."
+    ]
+  ],
+  [
+    "p2p.err.handshakeFailed",
+    [
+      "Security verification with {0} failed: {1}",
+      "Не удалось подтвердить защиту соединения с {0}: {1}",
+      "与 {0} 的安全验证失败：{1}",
+      "Falló la verificación de seguridad con {0}: {1}",
+      "Sicherheitsüberprüfung mit {0} fehlgeschlagen: {1}",
+      "Échec de la vérification de sécurité avec {0} : {1}",
+      "{0} とのセキュリティ検証に失敗しました: {1}",
+      "{0}와의 보안 검증에 실패했습니다: {1}",
+      "Falha na verificação de segurança com {0}: {1}",
+      "فشل التحقق الأمني مع {0}: {1}",
+      "{0} ile güvenlik doğrulaması başarısız oldu: {1}",
+      "Verifica di sicurezza con {0} non riuscita: {1}"
+    ]
+  ]
+]

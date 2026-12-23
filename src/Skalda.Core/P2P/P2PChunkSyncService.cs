@@ -5,28 +5,41 @@ namespace Skalda.Core.P2P;
 
 /// <summary>
 /// Content-addressed P2P asset chunk transfer with strict SHA-256 verification per chunk and
-/// per assembled file, path-traversal protection, and local AssetStore deduplication.
+/// per assembled file, path-traversal protection, Android/Windows manifest parity, and thread-safe AssetStore access.
 /// </summary>
 public sealed class P2PChunkSyncService
 {
     public const int MaxChunkPayloadBytes = 512 * 1024;
     private readonly AssetStore _assets;
     private readonly string _assetsDir;
+    private readonly Func<Func<object?>, object?>? _storeThreadDispatcher;
 
-    public P2PChunkSyncService(AssetStore assets, string assetsDir)
+    public P2PChunkSyncService(
+        AssetStore assets,
+        string assetsDir,
+        Func<Func<object?>, object?>? storeThreadDispatcher = null)
     {
         _assets = assets;
         _assetsDir = assetsDir;
+        _storeThreadDispatcher = storeThreadDispatcher;
     }
 
     public event Action<AssetTransferProgress>? ProgressChanged;
+
+    private T OnStore<T>(Func<T> action)
+    {
+        if (_storeThreadDispatcher is not null)
+            return (T)_storeThreadDispatcher(() => action())!;
+        lock (_assets.SyncRoot)
+            return action();
+    }
 
     public static bool IsValidSha256Hex(string? hash)
     {
         if (string.IsNullOrEmpty(hash) || hash.Length != 64) return false;
         foreach (var ch in hash)
         {
-            var isHex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+            var isHex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
             if (!isHex) return false;
         }
         return true;
@@ -35,8 +48,12 @@ public sealed class P2PChunkSyncService
     public bool HasLocalAsset(string assetHash)
     {
         if (!IsValidSha256Hex(assetHash)) return false;
-        var asset = _assets.Get(assetHash);
-        return asset is not null && File.Exists(_assets.GetPath(asset));
+        var normalized = assetHash.ToLowerInvariant();
+        return OnStore(() =>
+        {
+            var asset = _assets.Get(normalized);
+            return asset is not null && File.Exists(_assets.GetPath(asset));
+        });
     }
 
     public ChunkManifestResponsePayload HandleManifestRequest(ChunkManifestRequestPayload req)
@@ -44,18 +61,23 @@ public sealed class P2PChunkSyncService
         if (!IsValidSha256Hex(req.AssetHash))
             return new ChunkManifestResponsePayload(req.AssetHash, false, null, null, null, null);
 
-        var asset = _assets.Get(req.AssetHash);
-        if (asset is null)
-            return new ChunkManifestResponsePayload(req.AssetHash, false, null, null, null, null);
+        var hash = req.AssetHash.ToLowerInvariant();
+        var (asset, path, cachedManifest) = OnStore(() =>
+        {
+            var a = _assets.Get(hash);
+            if (a is null) return ((Asset?)null, (string?)null, (AssetChunkManifest?)null);
+            var p = _assets.GetPath(a);
+            var m = File.Exists(p) ? _assets.GetChunkManifest(hash) : null;
+            return (a, p, m);
+        });
 
-        var path = _assets.GetPath(asset);
-        if (!File.Exists(path))
-            return new ChunkManifestResponsePayload(req.AssetHash, false, null, null, null, null);
+        if (asset is null || string.IsNullOrEmpty(path) || !File.Exists(path))
+            return new ChunkManifestResponsePayload(hash, false, null, null, null, null);
 
-        var manifest = _assets.GetChunkManifest(req.AssetHash)
-            ?? AssetChunker.BuildManifest(path, req.AssetHash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var manifest = cachedManifest
+            ?? AssetChunker.BuildManifest(path, hash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
-        return new ChunkManifestResponsePayload(req.AssetHash, true, manifest, asset.Ext, asset.Mime, asset.OriginalName);
+        return new ChunkManifestResponsePayload(hash, true, manifest, asset.Ext, asset.Mime, asset.OriginalName);
     }
 
     public ChunkDataResponsePayload HandleChunkDataRequest(ChunkDataRequestPayload req)
@@ -63,22 +85,23 @@ public sealed class P2PChunkSyncService
         if (!IsValidSha256Hex(req.AssetHash) || req.ChunkIndex < 0)
             return new ChunkDataResponsePayload(req.AssetHash, req.ChunkIndex, false, null, null);
 
-        var asset = _assets.Get(req.AssetHash);
-        if (asset is null)
-            return new ChunkDataResponsePayload(req.AssetHash, req.ChunkIndex, false, null, null);
-
+        var hash = req.AssetHash.ToLowerInvariant();
         try
         {
-            var bytes = _assets.ReadChunk(req.AssetHash, req.ChunkIndex, verifyHash: true);
+            var bytes = OnStore(() =>
+            {
+                var asset = _assets.Get(hash);
+                return asset is null ? [] : _assets.ReadChunk(hash, req.ChunkIndex, verifyHash: true);
+            });
             if (bytes.Length == 0 || bytes.Length > MaxChunkPayloadBytes)
-                return new ChunkDataResponsePayload(req.AssetHash, req.ChunkIndex, false, null, null);
+                return new ChunkDataResponsePayload(hash, req.ChunkIndex, false, null, null);
 
             var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
-            return new ChunkDataResponsePayload(req.AssetHash, req.ChunkIndex, true, Convert.ToBase64String(bytes), sha);
+            return new ChunkDataResponsePayload(hash, req.ChunkIndex, true, Convert.ToBase64String(bytes), sha);
         }
         catch
         {
-            return new ChunkDataResponsePayload(req.AssetHash, req.ChunkIndex, false, null, null);
+            return new ChunkDataResponsePayload(hash, req.ChunkIndex, false, null, null);
         }
     }
 
@@ -95,19 +118,24 @@ public sealed class P2PChunkSyncService
         if (!IsValidSha256Hex(assetHash))
             throw new ArgumentException("Invalid SHA-256 asset hash.", nameof(assetHash));
 
-        var existing = _assets.Get(assetHash);
-        if (existing is not null && File.Exists(_assets.GetPath(existing)))
+        var hash = assetHash.ToLowerInvariant();
+        var existing = OnStore(() =>
+        {
+            var a = _assets.Get(hash);
+            return a is not null && File.Exists(_assets.GetPath(a)) ? a : null;
+        });
+        if (existing is not null)
             return existing;
 
-        var manifestResp = await fetchManifest(new ChunkManifestRequestPayload(assetHash), ct).ConfigureAwait(false);
+        var manifestResp = await fetchManifest(new ChunkManifestRequestPayload(hash), ct).ConfigureAwait(false);
         if (!manifestResp.Found || manifestResp.Manifest is null)
             return null;
 
         var manifest = manifestResp.Manifest;
-        var fileName = Path.GetFileName(manifestResp.OriginalName ?? $"{assetHash}.{manifestResp.Ext ?? "bin"}");
+        var fileName = Path.GetFileName(manifestResp.OriginalName ?? $"{hash}.{manifestResp.Ext ?? "bin"}");
         var totalChunks = manifest.Chunks.Count;
 
-        ProgressChanged?.Invoke(new AssetTransferProgress(assetHash, fileName, 0, totalChunks, manifest.TotalSize, false));
+        ProgressChanged?.Invoke(new AssetTransferProgress(hash, fileName, 0, totalChunks, manifest.TotalSize, false));
 
         Directory.CreateDirectory(_assetsDir);
         var tempFile = Path.Combine(_assetsDir, $".p2p-{Guid.NewGuid():N}.tmp");
@@ -119,37 +147,40 @@ public sealed class P2PChunkSyncService
                 {
                     ct.ThrowIfCancellationRequested();
                     var expected = manifest.Chunks[i];
-                    var chunkResp = await fetchChunk(new ChunkDataRequestPayload(assetHash, i), ct).ConfigureAwait(false);
+                    var chunkResp = await fetchChunk(new ChunkDataRequestPayload(hash, i), ct).ConfigureAwait(false);
                     if (!chunkResp.Found || string.IsNullOrEmpty(chunkResp.DataBase64))
-                        throw new InvalidDataException($"Missing chunk {i} for asset {assetHash}.");
+                        throw new InvalidDataException($"Missing chunk {i} for asset {hash}.");
 
                     var data = Convert.FromBase64String(chunkResp.DataBase64);
-                    if (data.Length > MaxChunkPayloadBytes || data.Length != expected.Length)
-                        throw new InvalidDataException($"Invalid chunk {i} length for asset {assetHash}.");
+                    if (data.Length > MaxChunkPayloadBytes || (expected.Length > 0 && data.Length != expected.Length))
+                        throw new InvalidDataException($"Invalid chunk {i} length for asset {hash}.");
 
                     var actualSha = Convert.ToHexStringLower(SHA256.HashData(data));
-                    if (!string.Equals(actualSha, expected.Sha256, StringComparison.Ordinal))
-                        throw new InvalidDataException($"SHA-256 mismatch on chunk {i} for asset {assetHash}.");
+                    if (!string.Equals(actualSha, expected.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"SHA-256 mismatch on chunk {i} for asset {hash}.");
 
                     await fs.WriteAsync(data, ct).ConfigureAwait(false);
-                    ProgressChanged?.Invoke(new AssetTransferProgress(assetHash, fileName, i + 1, totalChunks, manifest.TotalSize, false));
+                    ProgressChanged?.Invoke(new AssetTransferProgress(hash, fileName, i + 1, totalChunks, manifest.TotalSize, false));
                 }
 
                 await fs.FlushAsync(ct).ConfigureAwait(false);
                 fs.Position = 0;
                 var fullHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(fs, ct).ConfigureAwait(false));
-                if (!string.Equals(fullHash, assetHash, StringComparison.Ordinal))
-                    throw new InvalidDataException($"Final SHA-256 mismatch for asset {assetHash}.");
-
-                fs.Position = 0;
-                var imported = _assets.Import(fs, fileName, manifestResp.Mime);
-                ProgressChanged?.Invoke(new AssetTransferProgress(assetHash, fileName, totalChunks, totalChunks, manifest.TotalSize, true));
-                return imported;
+                if (!string.Equals(fullHash, hash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Final SHA-256 mismatch for asset {hash}.");
             }
+
+            var imported = OnStore(() =>
+            {
+                using var readFs = File.OpenRead(tempFile);
+                return _assets.Import(readFs, fileName, manifestResp.Mime);
+            });
+            ProgressChanged?.Invoke(new AssetTransferProgress(hash, fileName, totalChunks, totalChunks, manifest.TotalSize, true));
+            return imported;
         }
         catch (Exception ex)
         {
-            ProgressChanged?.Invoke(new AssetTransferProgress(assetHash, fileName, 0, totalChunks, manifest.TotalSize, false, ex.Message));
+            ProgressChanged?.Invoke(new AssetTransferProgress(hash, fileName, 0, totalChunks, manifest.TotalSize, false, ex.Message));
             throw;
         }
         finally

@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 Skalda is developed with AI assistance. It is public beta software: keep regular backups of your notes.
 
+## [0.4.0-beta.2] - 2026-12-23
+
+*Public Beta — Developed with AI assistance.*
+
+### Added
+- **Interactive Incoming Share Invitation Card (`MainWindow.xaml`, `MainWindow.xaml.cs`, `P2PCoordinator.cs`, `P2PViewModel.cs`):**
+  - Auto-starts P2P host listener (`47820`) and multi-interface mDNS discovery on `MainWindow` load when signed into an authenticated profile so incoming invitations from Android and Windows peers arrive immediately without manually opening the P2P hub first.
+  - Displays a floating notification card (`IncomingInviteCard`) on the UI thread showing `<Author> (<Device>) shares page "<Title>"` with one-click **Accept** (connects, syncs the section tree, and opens the shared page tab automatically) and **Decline** actions.
+- **Real-Time SHA-256 Photo-Cover & Media-Asset P2P Sync (`AssetChunking.cs`, `P2PChunkSyncService.cs`, `CrdtWorkspaceBridge.cs`, `P2PCoordinator.cs`, `MainViewModel.cs`):**
+  - Added bidirectional manifest compatibility between Android (`chunkHashes` compact array, 64 KB chunks) and Windows (`chunks` descriptor array, 256 KB chunks).
+  - Automatically detects missing `asset:<sha256>` cover/icon and block attachment hashes on incoming `SectionTreeSync` and `CrdtOperations`, downloads verified chunks over the active P2P session in both directions (Guest ← Host and Host ← Guest), imports into `AssetStore` thread-safely, and reactively refreshes `CoverArea`, `PageView`, and tab spines on open tabs without reloading.
+- **WebSocket Ping/Pong Heartbeat, VPN Drop Detection & Auto-Reconnect (`P2PTransport.cs`, `P2PCoordinator.cs`, `MdnsPeerDiscovery.cs`, `RailP2PFlyout.cs`, `PageView.xaml`):**
+  - Enabled RFC 6455 WebSocket `KeepAliveInterval = 5 s` Ping and hard `13 s` Pong timeout with watchdog socket abort so silent network/VPN drops transition remote sections immediately from `Online` to `Reconnecting…` (and `Offline` after backoff) instead of leaving a stale "Online" status.
+  - Added background exponential auto-reconnect (`2 s → 4 s → 8 s`), immediate reconnect wakeup upon receiving an mDNS announcement matching the peer's verified Ed25519 fingerprint (even across IP changes), and automatic `CrdtSnapshotRequest` + local delta resynchronization upon reconnect.
+- **Live Block Presence Contour, Author/Device Pill & Timeout Cleanup (`BlockView.xaml`, `BlockViewModel.cs`, `PageEditorViewModel.cs`, `PageView.xaml`, `PageView.xaml.cs`, `P2PCoordinator.cs`):**
+  - Rendered a visible colored accent border (`1.5 DIP`) + left stripe (`3.5 DIP`) and WCAG AA (`>= 4.5:1` via `AdaptiveContrastEngine`) author + device badge (`Name · Device`) on blocks actively edited from Android or another PC, paired with live participant avatars in `PageTopBar` and automatic clearing after `15 s` inactivity or heartbeat disconnect.
+
+### Fixed
+- **Windows ↔ Android Invite & Handshake Interoperability (`P2PTransport.cs`, `MdnsPeerDiscovery.cs`, `P2PModels.cs`, `P2PViewModel.cs`):**
+  - Fixed TLS SNI (`TargetHost = "Skalda-P2P"` instead of raw IPv4 literal), case-insensitive 16/64-char Ed25519 fingerprint verification, bounded `CloseOutputAsync` WebSocket teardown when Android peers close without a Close echo, multi-NIC mDNS `224.0.0.251` multicast join across physical LAN adapters, and localized human-readable connection error messages (including active VPN tunnel hints) across all 12 languages.
+- **Thread-Safe `CrdtWorkspaceBridge` Echo Suppression (`CrdtWorkspaceBridge.cs`, `Vault.cs`, `SqliteExtensions.cs`, `P2PChunkSyncService.cs`):**
+  - Replaced shared cross-thread echo suppression with per-thread `[ThreadStatic]` tracking and unified re-entrant `Vault.SyncRoot` SQLite locking so concurrent background remote CRDT batches never drop local edits.
+
 ## [0.4.0-beta.1] - 2026-12-17
 
 *Public Beta — Developed with AI assistance.*

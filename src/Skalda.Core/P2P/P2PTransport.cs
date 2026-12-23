@@ -15,47 +15,142 @@ namespace Skalda.Core.P2P;
 public sealed class P2PConnection : IAsyncDisposable
 {
     public const int MaxMessageBytes = 8 * 1024 * 1024;
+    public static readonly TimeSpan DefaultPingInterval = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan DefaultPongTimeout = TimeSpan.FromSeconds(13);
 
     private readonly WebSocket _socket;
     private readonly Stream _underlyingStream;
+    private readonly TcpClient? _tcpClient;
+    private readonly TimeSpan _pingInterval;
+    private readonly TimeSpan _pongTimeout;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<P2PMessage>> _pendingRpc = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cts = new();
     private Task? _receiveLoop;
+    private Task? _watchdogLoop;
+    private long _lastInboundUtcMs;
+    private int _disposed;
+    private int _disconnectedRaised;
 
     public string ConnectionId { get; } = Guid.NewGuid().ToString("N");
     public PeerIdentity RemotePeer { get; }
     public bool IsIncoming { get; }
-    public bool IsOpen => _socket.State == WebSocketState.Open && !_cts.IsCancellationRequested;
+    public bool IsOpen => Volatile.Read(ref _disposed) == 0 && _socket.State == WebSocketState.Open && !_cts.IsCancellationRequested;
 
     public event Action<P2PConnection, P2PMessage>? MessageReceived;
     public event Action<P2PConnection, string?>? Disconnected;
 
-    internal P2PConnection(WebSocket socket, Stream underlyingStream, PeerIdentity remotePeer, bool isIncoming)
+    internal P2PConnection(
+        WebSocket socket,
+        Stream underlyingStream,
+        PeerIdentity remotePeer,
+        bool isIncoming,
+        TcpClient? tcpClient = null,
+        TimeSpan? pingInterval = null,
+        TimeSpan? pongTimeout = null)
     {
         _socket = socket;
         _underlyingStream = underlyingStream;
+        _tcpClient = tcpClient;
+        _pingInterval = pingInterval ?? DefaultPingInterval;
+        _pongTimeout = pongTimeout ?? DefaultPongTimeout;
+        _lastInboundUtcMs = Environment.TickCount64;
         RemotePeer = remotePeer;
         IsIncoming = isIncoming;
     }
 
+    internal void TouchInboundActivity() =>
+        Volatile.Write(ref _lastInboundUtcMs, Environment.TickCount64);
+
     internal void StartReceiveLoop()
     {
+        TouchInboundActivity();
         _receiveLoop = Task.Run(() => ReceiveLoopAsync(_cts.Token));
+        _watchdogLoop = Task.Run(() => HeartbeatWatchdogLoopAsync(_cts.Token));
+    }
+
+    /// <summary>
+    /// Force-aborts the underlying socket immediately without sending a WebSocket Close frame
+    /// (used both when heartbeat Pong timeout expires and in tests simulating a silent VPN/NAT drop).
+    /// </summary>
+    public void ForceAbort(string reason = "Heartbeat timeout")
+    {
+        try { _cts.Cancel(); } catch { /* ignore */ }
+        try { _socket.Abort(); } catch { /* ignore */ }
+        try { _tcpClient?.Client?.Close(0); } catch { /* ignore */ }
+        try { _tcpClient?.Dispose(); } catch { /* ignore */ }
+        RaiseDisconnectedOnce(reason);
+    }
+
+    private void RaiseDisconnectedOnce(string? reason)
+    {
+        if (Interlocked.Exchange(ref _disconnectedRaised, 1) != 0) return;
+        foreach (var (_, tcs) in _pendingRpc)
+            tcs.TrySetCanceled();
+        _pendingRpc.Clear();
+        Disconnected?.Invoke(this, reason);
+    }
+
+    private async Task HeartbeatWatchdogLoopAsync(CancellationToken ct)
+    {
+        // ManagedWebSocket sends RFC 6455 Ping every _pingInterval and aborts after _pongTimeout without Pong.
+        // This secondary watchdog guarantees teardown even if an underlying OS socket buffer stalls silently.
+        var checkPeriod = TimeSpan.FromMilliseconds(Math.Clamp(_pingInterval.TotalMilliseconds / 2.0, 100, 1500));
+        var hardTimeoutMs = (long)Math.Max(600, (_pongTimeout + _pingInterval).TotalMilliseconds);
+        try
+        {
+            while (!ct.IsCancellationRequested && _socket.State == WebSocketState.Open)
+            {
+                await Task.Delay(checkPeriod, ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested || _socket.State != WebSocketState.Open) break;
+
+                // KeepAliveTimeout inside ManagedWebSocket handles Pong frames directly; if _socket transitioned
+                // to Aborted/Closed on Pong timeout, break and notify immediately.
+                if (_socket.State is WebSocketState.Aborted or WebSocketState.Closed)
+                {
+                    ForceAbort("Heartbeat Pong timeout");
+                    break;
+                }
+
+                // If a half-open socket hangs inside SendAsync or OS read well past Pong timeout + grace, abort it.
+                var idleMs = Environment.TickCount64 - Volatile.Read(ref _lastInboundUtcMs);
+                if (idleMs > hardTimeoutMs * 2 && _pendingRpc.Count > 0)
+                {
+                    ForceAbort("RPC / Heartbeat timeout");
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal shutdown
+        }
+        catch
+        {
+            // Ignore watchdog exit errors
+        }
     }
 
     public async Task SendAsync(P2PMessage message, CancellationToken ct = default)
     {
-        if (_socket.State != WebSocketState.Open) return;
+        if (!IsOpen) return;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(message, P2PMessage.JsonOptions);
         if (bytes.Length > MaxMessageBytes)
             throw new InvalidOperationException($"P2P message exceeds maximum size ({bytes.Length} bytes).");
 
-        await _sendGate.WaitAsync(ct).ConfigureAwait(false);
+        using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+        sendCts.CancelAfter(_pongTimeout);
+
+        await _sendGate.WaitAsync(sendCts.Token).ConfigureAwait(false);
         try
         {
             if (_socket.State == WebSocketState.Open)
-                await _socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct).ConfigureAwait(false);
+                await _socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, sendCts.Token).ConfigureAwait(false);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested && Volatile.Read(ref _disposed) == 0)
+        {
+            ForceAbort("Send failed on broken connection");
+            throw;
         }
         finally
         {
@@ -72,7 +167,7 @@ public sealed class P2PConnection : IAsyncDisposable
         try
         {
             await SendAsync(envelope, ct).ConfigureAwait(false);
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
             linked.CancelAfter(timeout);
             using var reg = linked.Token.Register(() => tcs.TrySetCanceled(linked.Token));
             return await tcs.Task.ConfigureAwait(false);
@@ -90,8 +185,9 @@ public sealed class P2PConnection : IAsyncDisposable
         {
             while (!ct.IsCancellationRequested && _socket.State == WebSocketState.Open)
             {
-                var msg = await ReadFrameAsync(_socket, ct).ConfigureAwait(false);
+                var msg = await ReadFrameAsync(_socket, ct, TouchInboundActivity).ConfigureAwait(false);
                 if (msg is null) break;
+                TouchInboundActivity();
 
                 if (!string.IsNullOrEmpty(msg.CorrelationId) && _pendingRpc.TryRemove(msg.CorrelationId, out var tcs))
                 {
@@ -120,20 +216,18 @@ public sealed class P2PConnection : IAsyncDisposable
         }
         finally
         {
-            foreach (var (_, tcs) in _pendingRpc)
-                tcs.TrySetCanceled();
-            _pendingRpc.Clear();
-            Disconnected?.Invoke(this, closeReason);
+            RaiseDisconnectedOnce(closeReason);
         }
     }
 
-    internal static async Task<P2PMessage?> ReadFrameAsync(WebSocket ws, CancellationToken ct)
+    internal static async Task<P2PMessage?> ReadFrameAsync(WebSocket ws, CancellationToken ct, Action? onChunkRead = null)
     {
         var buffer = new byte[16 * 1024];
         using var ms = new MemoryStream();
         while (true)
         {
             var res = await ws.ReceiveAsync(buffer, ct).ConfigureAwait(false);
+            onChunkRead?.Invoke();
             if (res.MessageType == WebSocketMessageType.Close) return null;
             if (ms.Length + res.Count > MaxMessageBytes)
                 throw new InvalidDataException("P2P WebSocket frame exceeds 8 MiB limit.");
@@ -151,27 +245,48 @@ public sealed class P2PConnection : IAsyncDisposable
 
     public async Task CloseAsync(string reason = "Closed")
     {
+        var gateAcquired = false;
         try
         {
-            if (_socket.State == WebSocketState.Open)
-                await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, reason, CancellationToken.None).ConfigureAwait(false);
+            gateAcquired = await _sendGate.WaitAsync(TimeSpan.FromMilliseconds(250)).ConfigureAwait(false);
+            if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+            {
+                // Use CloseOutputAsync with a short bounded timeout: Android RawWebSocketFraming closes its SSLSocket
+                // immediately on receiving OPCODE_CLOSE without echoing a Close frame back, so CloseAsync(None) would hang.
+                using var closeCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(750));
+                await _socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, reason, closeCts.Token).ConfigureAwait(false);
+            }
         }
         catch
         {
-            // Ignore close errors on already-broken sockets
+            // Ignore close errors on already-broken or peer-closed sockets
+        }
+        finally
+        {
+            if (gateAcquired)
+            {
+                try { _sendGate.Release(); } catch { /* ignore if already disposed */ }
+            }
         }
     }
 
     public async ValueTask DisposeAsync()
     {
-        _cts.Cancel();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         await CloseAsync().ConfigureAwait(false);
-        _socket.Dispose();
-        await _underlyingStream.DisposeAsync().ConfigureAwait(false);
+        try { _cts.Cancel(); } catch { /* ignore */ }
+        try { _socket.Dispose(); } catch { /* ignore */ }
+        try { await _underlyingStream.DisposeAsync().ConfigureAwait(false); } catch { /* ignore */ }
+        try { _tcpClient?.Dispose(); } catch { /* ignore */ }
         if (_receiveLoop is not null)
         {
-            try { await _receiveLoop.ConfigureAwait(false); } catch { /* ignore */ }
+            try { await _receiveLoop.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); } catch { /* ignore */ }
         }
+        if (_watchdogLoop is not null)
+        {
+            try { await _watchdogLoop.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); } catch { /* ignore */ }
+        }
+        RaiseDisconnectedOnce("Disposed");
         _sendGate.Dispose();
         _cts.Dispose();
     }
@@ -191,6 +306,8 @@ public sealed class P2PTransportHost : IAsyncDisposable
     private TcpListener? _listener;
     private Task? _acceptTask;
 
+    public TimeSpan PingInterval { get; set; } = P2PConnection.DefaultPingInterval;
+    public TimeSpan PongTimeout { get; set; } = P2PConnection.DefaultPongTimeout;
     public int BoundPort { get; private set; }
     public event Action<P2PConnection>? ClientConnected;
 
@@ -199,7 +316,7 @@ public sealed class P2PTransportHost : IAsyncDisposable
         _identityProvider = identityProvider;
         _signFunc = signFunc;
         _ephemeralCert = CreateEphemeralTlsCert();
-        _certThumbprint = _ephemeralCert.Thumbprint;
+        _certThumbprint = ComputeCertSha1Thumbprint(_ephemeralCert);
     }
 
     public void Start(int port)
@@ -234,6 +351,10 @@ public sealed class P2PTransportHost : IAsyncDisposable
     {
         SslStream? ssl = null;
         WebSocket? ws = null;
+        using var hsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        hsCts.CancelAfter(TimeSpan.FromSeconds(15));
+        var hsToken = hsCts.Token;
+
         try
         {
             tcp.NoDelay = true;
@@ -243,30 +364,35 @@ public sealed class P2PTransportHost : IAsyncDisposable
                 ServerCertificate = _ephemeralCert,
                 ClientCertificateRequired = false,
                 EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
-            }, ct).ConfigureAwait(false);
+            }, hsToken).ConfigureAwait(false);
 
-            ws = WebSocket.CreateFromStream(ssl, isServer: true, subProtocol: "skalda-p2p", keepAliveInterval: TimeSpan.FromSeconds(15));
+            ws = WebSocket.CreateFromStream(ssl, new WebSocketCreationOptions
+            {
+                IsServer = true,
+                SubProtocol = "skalda-p2p",
+                KeepAliveInterval = PingInterval,
+                KeepAliveTimeout = PongTimeout
+            });
 
             // 1. Expect HandshakeHello
-            var helloMsg = await P2PConnection.ReadFrameAsync(ws, ct).ConfigureAwait(false);
+            var helloMsg = await P2PConnection.ReadFrameAsync(ws, hsToken).ConfigureAwait(false);
             if (helloMsg?.Type != P2PMessageType.HandshakeHello)
             {
-                await RejectAsync(ws, "Expected HandshakeHello", ct).ConfigureAwait(false);
+                await RejectAsync(ws, "Expected HandshakeHello", hsToken).ConfigureAwait(false);
                 return;
             }
             var hello = helloMsg.Deserialize<HandshakeHelloPayload>();
             if (hello?.Identity is null || string.IsNullOrWhiteSpace(hello.Identity.PublicKeyBase64))
             {
-                await RejectAsync(ws, "Anonymous peers are prohibited", ct).ConfigureAwait(false);
+                await RejectAsync(ws, "Anonymous peers are prohibited", hsToken).ConfigureAwait(false);
                 return;
             }
 
-            // Verify client fingerprint matches public key
+            // Verify client fingerprint matches public key (accept both 16-char wire and 64-char full SHA-256)
             var clientPubBytes = Convert.FromBase64String(hello.Identity.PublicKeyBase64);
-            var expectedFp = ComputeKeyFingerprint(clientPubBytes);
-            if (!string.Equals(expectedFp, hello.Identity.KeyFingerprint, StringComparison.Ordinal))
+            if (!FingerprintMatches(clientPubBytes, hello.Identity.KeyFingerprint, out var canonicalClientFp))
             {
-                await RejectAsync(ws, "Public key fingerprint mismatch", ct).ConfigureAwait(false);
+                await RejectAsync(ws, "Public key fingerprint mismatch", hsToken).ConfigureAwait(false);
                 return;
             }
 
@@ -278,19 +404,19 @@ public sealed class P2PTransportHost : IAsyncDisposable
 
             await P2PConnection.WriteFrameAsync(ws, P2PMessage.Create(
                 P2PMessageType.HandshakeChallenge,
-                new HandshakeChallengePayload(hostId, serverNonce, _certThumbprint, hostProof)), ct).ConfigureAwait(false);
+                new HandshakeChallengePayload(hostId, serverNonce, _certThumbprint, hostProof)), hsToken).ConfigureAwait(false);
 
             // 3. Verify client's Ed25519 signature over challenge
-            var proofMsg = await P2PConnection.ReadFrameAsync(ws, ct).ConfigureAwait(false);
+            var proofMsg = await P2PConnection.ReadFrameAsync(ws, hsToken).ConfigureAwait(false);
             if (proofMsg?.Type != P2PMessageType.HandshakeProof)
             {
-                await RejectAsync(ws, "Expected HandshakeProof", ct).ConfigureAwait(false);
+                await RejectAsync(ws, "Expected HandshakeProof", hsToken).ConfigureAwait(false);
                 return;
             }
             var proof = proofMsg.Deserialize<HandshakeProofPayload>();
             if (proof is null)
             {
-                await RejectAsync(ws, "Invalid proof payload", ct).ConfigureAwait(false);
+                await RejectAsync(ws, "Invalid proof payload", hsToken).ConfigureAwait(false);
                 return;
             }
 
@@ -298,29 +424,33 @@ public sealed class P2PTransportHost : IAsyncDisposable
             var clientSig = Convert.FromBase64String(proof.ClientProofSignatureBase64);
             if (!Ed25519.Verify(clientPubBytes, clientTranscript, clientSig))
             {
-                await RejectAsync(ws, "Ed25519 signature verification failed", ct).ConfigureAwait(false);
+                await RejectAsync(ws, "Ed25519 signature verification failed", hsToken).ConfigureAwait(false);
                 return;
             }
 
             await P2PConnection.WriteFrameAsync(ws, P2PMessage.Create(
                 P2PMessageType.HandshakeComplete,
-                new HandshakeCompletePayload(true, null)), ct).ConfigureAwait(false);
+                new HandshakeCompletePayload(true, null)), hsToken).ConfigureAwait(false);
 
             var remoteEp = tcp.Client.RemoteEndPoint as IPEndPoint;
+            var remoteIp = remoteEp?.Address is { } addr
+                ? (addr.IsIPv4MappedToIPv6 ? addr.MapToIPv4().ToString() : addr.ToString())
+                : "";
             var verifiedPeer = hello.Identity with
             {
-                Host = remoteEp?.Address.ToString() ?? "",
+                KeyFingerprint = canonicalClientFp,
+                Host = remoteIp,
                 Port = remoteEp?.Port ?? 0
             };
 
-            var conn = new P2PConnection(ws, ssl, verifiedPeer, isIncoming: true);
-            conn.StartReceiveLoop();
+            var conn = new P2PConnection(ws, ssl, verifiedPeer, isIncoming: true, tcp, PingInterval, PongTimeout);
             ClientConnected?.Invoke(conn);
+            conn.StartReceiveLoop();
         }
         catch
         {
             ws?.Dispose();
-            if (ssl is not null) await ssl.DisposeAsync().ConfigureAwait(false);
+            if (ssl is not null) { try { await ssl.DisposeAsync().ConfigureAwait(false); } catch { } }
             tcp.Dispose();
         }
     }
@@ -332,7 +462,7 @@ public sealed class P2PTransportHost : IAsyncDisposable
             await P2PConnection.WriteFrameAsync(ws, P2PMessage.Create(
                 P2PMessageType.HandshakeComplete,
                 new HandshakeCompletePayload(false, reason)), ct).ConfigureAwait(false);
-            await ws.CloseAsync(WebSocketCloseStatus.PolicyViolation, reason, ct).ConfigureAwait(false);
+            await ws.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, reason, ct).ConfigureAwait(false);
         }
         catch { /* ignore */ }
         ws.Dispose();
@@ -340,6 +470,19 @@ public sealed class P2PTransportHost : IAsyncDisposable
 
     public static string ComputeKeyFingerprint(byte[] publicKey) =>
         Convert.ToHexStringLower(SHA256.HashData(publicKey))[..16];
+
+    public static bool FingerprintMatches(byte[] publicKey, string? claimedFingerprint, out string canonicalWireFingerprint)
+    {
+        var fullHex = Convert.ToHexStringLower(SHA256.HashData(publicKey));
+        canonicalWireFingerprint = fullHex[..16];
+        if (string.IsNullOrWhiteSpace(claimedFingerprint)) return false;
+        var trimmed = claimedFingerprint.Trim();
+        return string.Equals(trimmed, canonicalWireFingerprint, StringComparison.OrdinalIgnoreCase)
+               || string.Equals(trimmed, fullHex, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string ComputeCertSha1Thumbprint(X509Certificate cert) =>
+        Convert.ToHexString(SHA1.HashData(cert.GetRawCertData()));
 
     private static X509Certificate2 CreateEphemeralTlsCert()
     {
@@ -367,45 +510,72 @@ public sealed class P2PTransportHost : IAsyncDisposable
 /// </summary>
 public static class P2PPeerClient
 {
+    public static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromSeconds(8);
+
     public static async Task<P2PConnection> ConnectAsync(
         string host,
         int port,
         PeerIdentity localIdentity,
         Func<byte[], byte[]> signFunc,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        TimeSpan? pingInterval = null,
+        TimeSpan? pongTimeout = null,
+        TimeSpan? connectTimeout = null)
     {
         if (string.IsNullOrWhiteSpace(localIdentity.PublicKeyBase64))
             throw new InvalidOperationException("Cannot connect anonymously: local Ed25519 identity is required.");
 
+        var localPubBytes = Convert.FromBase64String(localIdentity.PublicKeyBase64);
+        var wireLocalIdentity = localIdentity with
+        {
+            KeyFingerprint = P2PTransportHost.ComputeKeyFingerprint(localPubBytes)
+        };
+
         var tcp = new TcpClient();
         SslStream? ssl = null;
         WebSocket? ws = null;
+
+        using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        connectCts.CancelAfter(connectTimeout ?? DefaultConnectTimeout);
+        var hsToken = connectCts.Token;
+
         try
         {
-            await tcp.ConnectAsync(host, port, ct).ConfigureAwait(false);
+            await tcp.ConnectAsync(host, port, hsToken).ConfigureAwait(false);
             tcp.NoDelay = true;
 
             string? serverCertThumbprint = null;
             ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false, (_, cert, _, _) =>
             {
-                serverCertThumbprint = cert is X509Certificate2 c2 ? c2.Thumbprint : cert?.GetCertHashString();
+                serverCertThumbprint = cert is not null ? P2PTransportHost.ComputeCertSha1Thumbprint(cert) : null;
                 return !string.IsNullOrEmpty(serverCertThumbprint);
             });
 
+            // Always use DNS-valid CN "Skalda-P2P" for TLS SNI (RFC 6066 §3 forbids raw IPv4 literals in SNI,
+            // ensuring 100% TLS 1.2/1.3 compatibility between Windows SChannel and Android Conscrypt/BoringSSL).
             await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
-                TargetHost = host,
-                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
-            }, ct).ConfigureAwait(false);
+                TargetHost = "Skalda-P2P",
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+            }, hsToken).ConfigureAwait(false);
 
-            ws = WebSocket.CreateFromStream(ssl, isServer: false, subProtocol: "skalda-p2p", keepAliveInterval: TimeSpan.FromSeconds(15));
+            var effPing = pingInterval ?? P2PConnection.DefaultPingInterval;
+            var effPong = pongTimeout ?? P2PConnection.DefaultPongTimeout;
+            ws = WebSocket.CreateFromStream(ssl, new WebSocketCreationOptions
+            {
+                IsServer = false,
+                SubProtocol = "skalda-p2p",
+                KeepAliveInterval = effPing,
+                KeepAliveTimeout = effPong
+            });
 
             var clientNonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
             await P2PConnection.WriteFrameAsync(ws, P2PMessage.Create(
                 P2PMessageType.HandshakeHello,
-                new HandshakeHelloPayload(localIdentity, clientNonce)), ct).ConfigureAwait(false);
+                new HandshakeHelloPayload(wireLocalIdentity, clientNonce)), hsToken).ConfigureAwait(false);
 
-            var chalMsg = await P2PConnection.ReadFrameAsync(ws, ct).ConfigureAwait(false);
+            var chalMsg = await P2PConnection.ReadFrameAsync(ws, hsToken).ConfigureAwait(false);
             if (chalMsg?.Type != P2PMessageType.HandshakeChallenge)
                 throw new AuthenticationException("Host did not send HandshakeChallenge.");
 
@@ -416,8 +586,7 @@ public static class P2PPeerClient
                 throw new AuthenticationException("TLS certificate binding mismatch.");
 
             var hostPubBytes = Convert.FromBase64String(chal.HostIdentity.PublicKeyBase64);
-            var expectedFp = P2PTransportHost.ComputeKeyFingerprint(hostPubBytes);
-            if (!string.Equals(expectedFp, chal.HostIdentity.KeyFingerprint, StringComparison.Ordinal))
+            if (!P2PTransportHost.FingerprintMatches(hostPubBytes, chal.HostIdentity.KeyFingerprint, out var canonicalHostFp))
                 throw new AuthenticationException("Host Ed25519 fingerprint mismatch.");
 
             var hostTranscript = Encoding.UTF8.GetBytes($"{clientNonce}|{chal.ServerNonceBase64}|{chal.TlsThumbprint}|{chal.HostIdentity.PeerId}");
@@ -425,26 +594,38 @@ public static class P2PPeerClient
             if (!Ed25519.Verify(hostPubBytes, hostTranscript, hostSig))
                 throw new AuthenticationException("Host Ed25519 signature verification failed.");
 
-            var clientTranscript = Encoding.UTF8.GetBytes($"{chal.ServerNonceBase64}|{clientNonce}|{chal.TlsThumbprint}|{localIdentity.PeerId}");
+            var clientTranscript = Encoding.UTF8.GetBytes($"{chal.ServerNonceBase64}|{clientNonce}|{chal.TlsThumbprint}|{wireLocalIdentity.PeerId}");
             var clientSig = Convert.ToBase64String(signFunc(clientTranscript));
             await P2PConnection.WriteFrameAsync(ws, P2PMessage.Create(
                 P2PMessageType.HandshakeProof,
-                new HandshakeProofPayload(clientSig)), ct).ConfigureAwait(false);
+                new HandshakeProofPayload(clientSig)), hsToken).ConfigureAwait(false);
 
-            var doneMsg = await P2PConnection.ReadFrameAsync(ws, ct).ConfigureAwait(false);
+            var doneMsg = await P2PConnection.ReadFrameAsync(ws, hsToken).ConfigureAwait(false);
             var done = doneMsg?.Deserialize<HandshakeCompletePayload>();
             if (done is null || !done.Accepted)
                 throw new AuthenticationException(done?.Reason ?? "Handshake rejected by host.");
 
-            var verifiedHost = chal.HostIdentity with { Host = host, Port = port };
-            var conn = new P2PConnection(ws, ssl, verifiedHost, isIncoming: false);
+            var verifiedHost = chal.HostIdentity with
+            {
+                KeyFingerprint = canonicalHostFp,
+                Host = host,
+                Port = port
+            };
+            var conn = new P2PConnection(ws, ssl, verifiedHost, isIncoming: false, tcp, effPing, effPong);
             conn.StartReceiveLoop();
             return conn;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            ws?.Dispose();
+            if (ssl is not null) { try { await ssl.DisposeAsync().ConfigureAwait(false); } catch { } }
+            tcp.Dispose();
+            throw new TimeoutException($"Connection to {host}:{port} timed out.");
         }
         catch
         {
             ws?.Dispose();
-            if (ssl is not null) await ssl.DisposeAsync().ConfigureAwait(false);
+            if (ssl is not null) { try { await ssl.DisposeAsync().ConfigureAwait(false); } catch { } }
             tcp.Dispose();
             throw;
         }

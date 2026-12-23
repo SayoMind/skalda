@@ -133,7 +133,7 @@ public sealed class Vault : IDisposable
 
     public int SchemaVersion => Convert.ToInt32(Connection.Scalar("PRAGMA user_version"));
 
-    internal readonly object SyncRoot = new();
+    public object SyncRoot => Connection;
 
     /// <summary>
     /// Runs <paramref name="work"/> in a write transaction. Nested calls join the outer transaction;

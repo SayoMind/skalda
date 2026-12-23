@@ -173,15 +173,14 @@ public sealed class ShareDialog : ContentDialog
         {
             var invCard = MakeCard(cardBg, cardStroke);
             var invStack = new StackPanel { Spacing = 8 };
-            var sub = string.IsNullOrWhiteSpace(inv.DeviceName) ? inv.AccessLabel : $"{inv.DeviceName} · {inv.AccessLabel}";
             invStack.Children.Add(new TextBlock
             {
-                Text = L.T("p2p.inviteCardTitle", inv.DisplayName, inv.SectionTitle),
+                Text = inv.CardHeadline,
                 Foreground = primaryBrush,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap
             });
-            invStack.Children.Add(new TextBlock { Text = sub, Foreground = secondaryBrush, FontSize = 12 });
+            invStack.Children.Add(new TextBlock { Text = inv.AccessLabel, Foreground = secondaryBrush, FontSize = 12 });
             var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             var accept = Toolbar.Accent(new Button { Content = L.T("p2p.accept") });
             accept.Click += async (_, _) =>

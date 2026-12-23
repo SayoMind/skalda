@@ -1,5 +1,7 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
+using Skalda.Core.Assets;
 using Skalda.Core.Editing;
 using Skalda.Core.Identity;
 using Skalda.Core.Model;
@@ -10,8 +12,9 @@ namespace Skalda.Core.Tests.P2P;
 
 /// <summary>
 /// Cross-platform wire-protocol parity tests verifying 100% compatibility between Skalda Windows and Skalda Android
-/// (port 47820, mDNS TXT dev/titles/sec records, ShareInvite/ShareInviteAck, empty SectionPageId auto-resolution,
-/// VPN interface filtering, bidirectional CRDT, Presence, and Fork local copy).
+/// (port 47820, mDNS TXT dev/titles/sec records, bilateral ShareInvite/ShareInviteAck with 16- and 64-char Ed25519
+/// fingerprints, Android chunkHashes ↔ Windows chunks AssetChunkManifest parity, empty SectionPageId auto-resolution,
+/// VPN interface filtering, bidirectional CRDT, Presence with device name, and Fork local copy).
 /// </summary>
 public sealed class CrossPlatformP2PParityTests
 {
@@ -56,6 +59,182 @@ public sealed class CrossPlatformP2PParityTests
         Assert.NotNull(ackBack);
         Assert.Equal("inv42", ackBack!.InviteId);
         Assert.True(ackBack.Received);
+    }
+
+    [Fact]
+    public async Task AndroidWireContract_ChunkManifest_ChunkHashesAndWindowsChunks_InteroperateBothWays()
+    {
+        var dir = NewTempDir("manifest-parity");
+        try
+        {
+            using var ws = Workspace.Create(dir, "ManifestParityVault");
+
+            // Simulate 3 chunks of 64 KB + tail (140,000 bytes total) as sent by Skalda Android AssetStore.kt
+            var rawBytes = new byte[140_000];
+            Random.Shared.NextBytes(rawBytes);
+            var fullHash = Convert.ToHexStringLower(SHA256.HashData(rawBytes));
+            const int androidChunkSize = 64 * 1024;
+            var h0 = Convert.ToHexStringLower(SHA256.HashData(rawBytes.AsSpan(0, androidChunkSize)));
+            var h1 = Convert.ToHexStringLower(SHA256.HashData(rawBytes.AsSpan(androidChunkSize, androidChunkSize)));
+            var h2 = Convert.ToHexStringLower(SHA256.HashData(rawBytes.AsSpan(androidChunkSize * 2)));
+
+            var androidManifestPayloadJson = $$"""
+                {
+                  "assetHash": "{{fullHash}}",
+                  "found": true,
+                  "manifest": {
+                    "assetHash": "{{fullHash}}",
+                    "chunkSize": {{androidChunkSize}},
+                    "totalSize": {{rawBytes.Length}},
+                    "chunkHashes": ["{{h0}}", "{{h1}}", "{{h2}}"]
+                  },
+                  "ext": "jpg",
+                  "mime": "image/jpeg",
+                  "originalName": "cover.jpg"
+                }
+                """;
+
+            var parsedResp = JsonSerializer.Deserialize<ChunkManifestResponsePayload>(androidManifestPayloadJson, P2PMessage.JsonOptions);
+            Assert.NotNull(parsedResp);
+            Assert.True(parsedResp!.Found);
+            Assert.NotNull(parsedResp.Manifest);
+            Assert.Equal(3, parsedResp.Manifest!.Chunks.Count);
+            Assert.Equal(androidChunkSize, parsedResp.Manifest.Chunks[0].Length);
+            Assert.Equal(androidChunkSize, parsedResp.Manifest.Chunks[1].Length);
+            Assert.Equal(rawBytes.Length - 2 * androidChunkSize, parsedResp.Manifest.Chunks[2].Length);
+            Assert.Equal([h0, h1, h2], parsedResp.Manifest.ChunkHashes);
+
+            // Download Android-format chunks into Windows AssetStore and verify SHA-256
+            var sync = new P2PChunkSyncService(ws.Assets, ws.Vault.AssetsDir);
+            var imported = await sync.SyncAssetAsync(
+                fullHash,
+                (_, _) => Task.FromResult(parsedResp),
+                (req, _) =>
+                {
+                    var offset = req.ChunkIndex * androidChunkSize;
+                    var len = Math.Min(androidChunkSize, rawBytes.Length - offset);
+                    var slice = rawBytes.AsSpan(offset, len).ToArray();
+                    var sha = Convert.ToHexStringLower(SHA256.HashData(slice));
+                    return Task.FromResult(new ChunkDataResponsePayload(fullHash, req.ChunkIndex, true, Convert.ToBase64String(slice), sha));
+                });
+
+            Assert.NotNull(imported);
+            Assert.Equal(fullHash, imported!.Hash);
+            Assert.True(File.Exists(ws.Assets.GetPath(imported)));
+
+            // Reverse direction: Windows serves ChunkManifestResponsePayload -> must emit "chunkHashes" for Android kotlinx.serialization!
+            var winManifestResp = sync.HandleManifestRequest(new ChunkManifestRequestPayload(fullHash));
+            Assert.True(winManifestResp.Found);
+            var winWireJson = JsonSerializer.Serialize(winManifestResp, P2PMessage.JsonOptions);
+            Assert.Contains("\"chunkHashes\":", winWireJson);
+            Assert.Contains($"\"{fullHash}\"", winWireJson);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task IncomingAndroidFormatInvitation_With64CharFingerprint_DeliversToWindowsAndConnects()
+    {
+        var dirPc = NewTempDir("pc-in");
+        var dirAndroid = NewTempDir("android-out");
+        try
+        {
+            using var wsPc = Workspace.Create(dirPc, "PcVault");
+            using var wsAndroid = Workspace.Create(dirAndroid, "AndroidVault");
+
+            var idPc = new IdentityService(Path.Combine(dirPc, "profiles.json"), new PlainSecretProtector());
+            idPc.CreateLocalProfile("WindowsOwner", null, null, null);
+            wsPc.Author = idPc.CurrentAuthor;
+
+            var idAndroid = new IdentityService(Path.Combine(dirAndroid, "profiles.json"), new PlainSecretProtector());
+            idAndroid.CreateLocalProfile("SayoPhone", null, null, null);
+            wsAndroid.Author = idAndroid.CurrentAuthor;
+
+            var androidEditor = wsAndroid.CreateEditor();
+            var sharedPageId = Ids.New();
+            var k1 = FractionalIndex.Between(null, null);
+            androidEditor.Commit([Ops.CreatePage(null, k1, "Field Notes", id: sharedPageId)], "Create phone page");
+            androidEditor.Commit([Ops.Paragraph(sharedPageId, k1, "Captured from Android")], "Phone text");
+
+            await using var pcNode = new P2PCoordinator("pc-host") { DeviceName = "Desktop-Win11" };
+            pcNode.SetAuthor(idPc.CurrentAuthor);
+            using var pcBridge = new CrdtWorkspaceBridge(wsPc, pcNode);
+            pcNode.StartHost(0, enableDiscovery: false);
+
+            await using var androidNode = new P2PCoordinator("android-host")
+            {
+                DeviceName = "Samsung SM-S938B",
+                LocalSectionTreeProvider = secId => P2PForkService.BuildSectionTree(wsAndroid, secId)
+            };
+            androidNode.SetAuthor(idAndroid.CurrentAuthor);
+            using var androidBridge = new CrdtWorkspaceBridge(wsAndroid, androidNode);
+            androidNode.StartHost(0, enableDiscovery: false);
+
+            var policy = new SharePolicy
+            {
+                SectionPageId = sharedPageId,
+                SectionTitle = "Field Notes",
+                DefaultAccess = ShareAccessLevel.Edit
+            };
+            androidNode.ShareSection(policy);
+
+            var inviteReceivedTcs = new TaskCompletionSource<IncomingShareInvite>(TaskCreationOptions.RunContinuationsAsynchronously);
+            pcNode.ShareInviteReceived += inv => inviteReceivedTcs.TrySetResult(inv);
+
+            // Simulate Android connecting to Windows with a 64-char SHA-256 fingerprint and raw Android ShareInvite JSON
+            var androidPubBytes = Convert.FromBase64String(idAndroid.CurrentAuthor.PublicKey!);
+            var full64Fp = Convert.ToHexStringLower(SHA256.HashData(androidPubBytes));
+            var androidWireIdentity = new PeerIdentity(
+                idAndroid.CurrentAuthor.Id,
+                "SayoPhone",
+                null,
+                [],
+                idAndroid.CurrentAuthor.PublicKey!,
+                full64Fp,
+                "127.0.0.1",
+                androidNode.BoundPort);
+
+            await using (var rawConn = await P2PPeerClient.ConnectAsync("127.0.0.1", pcNode.BoundPort, androidWireIdentity, idAndroid.CurrentAuthor.Sign!))
+            {
+                // Pre-approve Windows PC's verified 16-char wire fingerprint on Android host
+                policy.ApprovedPeers[rawConn.RemotePeer.KeyFingerprint] = ShareAccessLevel.Edit;
+
+                var androidInvitePayload = $$"""
+                    {"inviteId":"android_inv_01","sectionPageId":"{{sharedPageId}}","sectionTitle":"Field Notes","hostIp":"127.0.0.1","hostPort":{{androidNode.BoundPort}},"hostDisplayName":"SayoPhone","hostDeviceName":"Samsung SM-S938B","accessLevel":1}
+                    """;
+                var rawInviteMsg = new P2PMessage(P2PMessageType.ShareInvite, "corr_android_1", androidInvitePayload);
+                var ack = await rawConn.RequestAsync(rawInviteMsg, TimeSpan.FromSeconds(5));
+                Assert.Equal(P2PMessageType.ShareInviteAck, ack.Type);
+                var ackPayload = ack.Deserialize<ShareInviteAckPayload>();
+                Assert.NotNull(ackPayload);
+                Assert.True(ackPayload!.Received);
+            }
+
+            var incoming = await inviteReceivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("android_inv_01", incoming.InviteId);
+            Assert.Equal("SayoPhone", incoming.FromPeer.DisplayName);
+            Assert.Equal("Samsung SM-S938B", incoming.HostDeviceName);
+            Assert.Equal("Field Notes", incoming.SectionTitle);
+            Assert.Equal(16, incoming.FromPeer.KeyFingerprint.Length); // normalized to canonical 16-char wire fingerprint
+
+            // Windows user clicks "Accept" -> connects back to Android and receives page + block text
+            var acceptedSession = await pcNode.AcceptShareInviteAsync(incoming.InviteId);
+            Assert.Equal(sharedPageId, acceptedSession.SectionPageId);
+            Assert.Empty(pcNode.GetIncomingInvites());
+
+            var deadline = Environment.TickCount64 + 5000;
+            while (wsPc.Blocks.GetPageMeta(sharedPageId)?.Title != "Field Notes" && Environment.TickCount64 < deadline)
+                await Task.Delay(25);
+            Assert.Equal("Field Notes", wsPc.Blocks.GetPageMeta(sharedPageId)?.Title);
+        }
+        finally
+        {
+            if (Directory.Exists(dirPc)) Directory.Delete(dirPc, true);
+            if (Directory.Exists(dirAndroid)) Directory.Delete(dirAndroid, true);
+        }
     }
 
     [Fact]
@@ -176,10 +355,14 @@ public sealed class CrossPlatformP2PParityTests
 
             // 3. Presence broadcast PC -> Phone
             var presenceTcs = new TaskCompletionSource<IReadOnlyList<PeerPresenceState>>(TaskCreationOptions.RunContinuationsAsynchronously);
-            phoneNode.PresenceChanged += list => { if (list.Count > 0) presenceTcs.TrySetResult(list); };
+            phoneNode.PresenceChanged += list =>
+            {
+                if (list.Any(p => p.DisplayName == "DesktopUser" && p.BlockId == blockId))
+                    presenceTcs.TrySetResult(list);
+            };
             await pcNode.BroadcastPresenceAsync(pageId, blockId, 5);
             var presence = await presenceTcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Contains(presence, p => p.DisplayName == "DesktopUser" && p.BlockId == blockId);
+            Assert.Contains(presence, p => p.DisplayName == "DesktopUser" && p.BlockId == blockId && p.DeviceName == "Windows-PC");
 
             // 4. Fork / Save local copy
             var forkResult = await P2PForkService.SaveLocalForkAsync(wsPhone, phoneNode, pageId, pageId, includeSubpages: true);

@@ -51,7 +51,7 @@ public sealed class SharePolicy
     public string? AllowedDomain { get; set; }
     public string? AllowedGroup { get; set; }
     /// <summary>Explicitly approved peers mapped by KeyFingerprint -> AccessLevel.</summary>
-    public Dictionary<string, ShareAccessLevel> ApprovedPeers { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, ShareAccessLevel> ApprovedPeers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed record DiscoveredPeer(
@@ -101,7 +101,8 @@ public sealed record PeerPresenceState(
     int CaretOffset,
     ShareAccessLevel AccessLevel,
     string BaseColorHex,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    string DeviceName = "");
 
 public sealed record AssetTransferProgress(
     string AssetHash,

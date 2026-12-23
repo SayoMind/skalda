@@ -1200,7 +1200,7 @@
   "p2p.saveLocalCopy": "Enregistrer une copie locale",
   "p2p.disconnect": "Déconnecter",
   "p2p.status.online": "En ligne",
-  "p2p.status.reconnecting": "Reconnexion",
+  "p2p.status.reconnecting": "Reconnexion…",
   "p2p.status.offline": "Hors ligne",
   "p2p.saveCopyTitle": "Enregistrer une copie locale",
   "p2p.saveCopyAction": "Enregistrer la copie",
@@ -1258,5 +1258,10 @@
   "p2p.sharedPageFallback": "Page partagée par {0}",
   "p2p.joinSharedPage": "Ouvrir « {0} »",
   "p2p.qrButton": "Code QR",
-  "p2p.connectByIpAccordion": "Appareil introuvable ? Se connecter par IP"
+  "p2p.connectByIpAccordion": "Appareil introuvable ? Se connecter par IP",
+  "p2p.inviteCardWithDevice": "{0} ({1}) partage « {2} »",
+  "p2p.err.unreachableLan": "Impossible de joindre {0}:{1} sur le réseau local. Vérifiez que les deux appareils sont sur le même Wi-Fi/LAN et que Skalda est ouvert.",
+  "p2p.err.unreachableVpn": "Impossible de joindre {0}:{1} lorsque le VPN est actif. Mettez le VPN en pause ou autorisez le trafic LAN local.",
+  "p2p.err.connectionRefused": "L'appareil {0}:{1} a refusé la connexion. Ouvrez Skalda sur cet appareil et vérifiez le pare-feu.",
+  "p2p.err.handshakeFailed": "Échec de la vérification de sécurité avec {0} : {1}"
 }

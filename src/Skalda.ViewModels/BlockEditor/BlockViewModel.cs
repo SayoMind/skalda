@@ -44,6 +44,8 @@ public sealed partial class BlockViewModel : ObservableObject
     [ObservableProperty] public partial RichText Content { get; set; } = RichText.Empty;
     [ObservableProperty] public partial int ContentVersion { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPresence))] public partial string? PresencePeerName { get; set; }
+    [ObservableProperty] public partial string? PresenceDeviceName { get; set; }
+    [ObservableProperty] public partial string? PresenceLabel { get; set; }
     [ObservableProperty] public partial string? PresenceBackgroundHex { get; set; }
     [ObservableProperty] public partial string? PresenceForegroundHex { get; set; }
     public bool HasPresence => !string.IsNullOrEmpty(PresencePeerName);
