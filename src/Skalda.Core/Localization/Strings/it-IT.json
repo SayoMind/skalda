@@ -1255,6 +1255,7 @@
   "p2p.searchingNearby": "Ricerca di dispositivi Skalda su Wi-Fi / LAN…",
   "p2p.sendInviteAction": "Condividi",
   "p2p.inviteSent": "Invito inviato a {0}.",
+  "p2p.inviteDeclined": "{0} ha rifiutato l’invito.",
   "p2p.sharedPageFallback": "Pagina condivisa da {0}",
   "p2p.joinSharedPage": "Apri \"{0}\"",
   "p2p.qrButton": "Codice QR",

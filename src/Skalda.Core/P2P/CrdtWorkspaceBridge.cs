@@ -526,9 +526,15 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
     private void OnSectionDisconnected(string sectionPageId)
     {
         if (string.IsNullOrEmpty(sectionPageId)) return;
-        if (_dispatchWorkspace is null) return;
+        if (!_coordinator.IsSectionShared(sectionPageId) && !_coordinator.HasActiveRemoteSectionOrSession(sectionPageId))
+            _coordinator.Crdt.ForgetSection(sectionPageId);
+
         RunOnWorkspace(() => ExecuteApplyingRemote(() =>
         {
+            // Guard against a fast reconnect race before this dispatched cleanup ran
+            if (_coordinator.IsSectionShared(sectionPageId) || _coordinator.HasActiveRemoteSectionOrSession(sectionPageId))
+                return;
+
             var conn = _ws.Vault.Connection;
             var marker = $"\"p2p_remote\":\"{sectionPageId}\"";
             var remoteRoots = new List<string>();
@@ -539,7 +545,11 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 using var r = q.ExecuteReader();
                 while (r.Read()) remoteRoots.Add(r.GetString(0));
             }
-            if (remoteRoots.Count == 0) return;
+            if (remoteRoots.Count == 0)
+            {
+                _coordinator.Crdt.ForgetSection(sectionPageId);
+                return;
+            }
 
             var allToRemove = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -575,6 +585,21 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 }
             });
 
+            foreach (var key in _knownDbCells.Keys.ToList())
+            {
+                if (seen.Contains(key.PageId))
+                    _knownDbCells.TryRemove(key, out _);
+            }
+            foreach (var (_, waitingPages) in _pagesWaitingForAsset)
+            {
+                foreach (var id in seen) waitingPages.TryRemove(id, out _);
+            }
+            foreach (var (_, waitingBlocks) in _blocksWaitingForAsset)
+            {
+                foreach (var id in seen) waitingBlocks.TryRemove(id, out _);
+            }
+
+            _coordinator.Crdt.ForgetSection(sectionPageId);
             _ws.NotifyExternalChange(new HashSet<string>(), seen);
         }));
     }

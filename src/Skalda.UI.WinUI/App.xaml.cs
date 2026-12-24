@@ -150,11 +150,24 @@ public partial class App : Application
 
         var dialogs = new DialogService();
         var firewall = new WindowsFirewallCoordinator();
+        var dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        Skalda.Core.Saving.ISaveScheduler? saveScheduler = dispatcherQueue is not null
+            ? new DispatcherQueueSaveScheduler(dispatcherQueue)
+            : null;
+        Action<Action>? dispatchUi = dispatcherQueue is not null
+            ? action =>
+            {
+                if (dispatcherQueue.HasThreadAccess) action();
+                else dispatcherQueue.TryEnqueue(() => action());
+            }
+            : null;
         var vm = new MainViewModel(
             ws, _settings, _store, dialogs, _loc, identity,
+            saveScheduler: saveScheduler,
             smbConnector: _smbConnector,
             firewall: firewall,
-            elevateFirewallAsync: WindowsFirewallCoordinator.RequestElevatedConfigureAsync);
+            elevateFirewallAsync: WindowsFirewallCoordinator.RequestElevatedConfigureAsync,
+            dispatchUi: dispatchUi);
         if (_options.Language is not null) vm.Settings.CliLanguageOverride = _loc.LanguageTag;
         if (error is not null) vm.ShowError(error);
         vm.VaultSwitchRequested += (_, path) =>

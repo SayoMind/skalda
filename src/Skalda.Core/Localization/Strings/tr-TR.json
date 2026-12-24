@@ -1255,6 +1255,7 @@
   "p2p.searchingNearby": "Wi-Fi / LAN ağında Skalda cihazları aranıyor…",
   "p2p.sendInviteAction": "Paylaş",
   "p2p.inviteSent": "{0} cihazına davet gönderildi.",
+  "p2p.inviteDeclined": "{0} daveti reddetti.",
   "p2p.sharedPageFallback": "{0} tarafından paylaşılan sayfa",
   "p2p.joinSharedPage": "\"{0}\" sayfasını aç",
   "p2p.qrButton": "QR kodu",

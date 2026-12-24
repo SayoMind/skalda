@@ -36,7 +36,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _pendingOutgoingSessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingRequestEntry> _pendingRequests = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, IncomingShareInvite> _incomingInvites = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, PeerPresenceState> _presenceByPeer = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string SectionPageId, string TargetFingerprint)> _sentInvites = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string PeerId, string SectionPageId), PeerPresenceState> _presenceByPeer = new();
     private readonly ConcurrentDictionary<string, (string? BlockId, int CaretOffset)> _lastLocalPresenceByPage = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _knownDeviceNamesByFingerprint = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Task<bool>> _inFlightAssetDownloads = new(StringComparer.OrdinalIgnoreCase);
@@ -143,6 +144,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
     public event Action? NetworkChanged;
     public event Action<PendingAccessRequest>? AccessRequested;
     public event Action<IncomingShareInvite>? ShareInviteReceived;
+    public event Action<ShareInviteDeclinedEvent>? ShareInviteDeclined;
     public event Action<IReadOnlyList<DiscoveredPeer>>? DiscoveredPeersChanged;
     public event Action<IReadOnlyList<PeerPresenceState>>? PresenceChanged;
     public event Action<CrdtOperation>? RemoteOperationApplied;
@@ -285,6 +287,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             _intentionalDisconnectConnectionIds.Clear();
 
         _incomingInvites.Clear();
+        _sentInvites.Clear();
         _presenceByPeer.Clear();
         PresenceChanged?.Invoke([]);
         StateChanged?.Invoke();
@@ -319,6 +322,11 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
     public bool IsSectionShared(string sectionPageId) => !string.IsNullOrEmpty(sectionPageId) && _sharedSections.ContainsKey(sectionPageId);
     public IReadOnlyList<ActivePeerSession> GetActiveSessions() => _sessions.Values.Select(s => s.Info with { AccessLevel = s.AccessLevel }).ToList();
     public IReadOnlyList<PendingAccessRequest> GetPendingRequests() => _pendingRequests.Values.Select(p => p.Request).ToList();
+    public bool IsPendingRequestActive(string requestId) => !string.IsNullOrEmpty(requestId) && _pendingRequests.ContainsKey(requestId);
+    internal bool HasActiveRemoteSectionOrSession(string sectionPageId) =>
+        !string.IsNullOrEmpty(sectionPageId) &&
+        (_remoteSections.ContainsKey(sectionPageId) ||
+         _sessions.Values.Any(s => !s.Info.IsIncoming && s.SectionPageId == sectionPageId && s.Connection.IsOpen));
     public IReadOnlyList<IncomingShareInvite> GetIncomingInvites() => _incomingInvites.Values.OrderByDescending(i => i.ReceivedAtUtc).ToList();
     public IReadOnlyList<DiscoveredPeer> GetDiscoveredPeers() => _discovery?.Peers ?? [];
     public Task RefreshDiscoveryAsync(CancellationToken ct = default) => _discovery?.SendQueryAsync(ct) ?? Task.CompletedTask;
@@ -576,10 +584,15 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         ShareAccessLevel accessLevel,
         string? localHostIpOverride = null,
         CancellationToken ct = default,
-        bool includeSubpages = true)
+        bool includeSubpages = true,
+        string? expectedPeerFingerprint = null)
     {
         var localId = GetLocalIdentity()
             ?? throw new InvalidOperationException("Anonymous P2P is prohibited. Sign in first.");
+
+        if (!string.IsNullOrWhiteSpace(expectedPeerFingerprint) &&
+            string.Equals(expectedPeerFingerprint.Trim(), localId.KeyFingerprint, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Cannot invite your own Skalda device.");
 
         if (_host is null)
         {
@@ -617,7 +630,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             ct,
             HeartbeatPingInterval,
             HeartbeatPongTimeout,
-            ConnectTimeout).ConfigureAwait(false);
+            ConnectTimeout,
+            expectedPeerFingerprint: expectedPeerFingerprint).ConfigureAwait(false);
 
         MarkIntentionalDisconnect(conn.ConnectionId);
         policy.ApprovedPeers[conn.RemotePeer.KeyFingerprint] = accessLevel;
@@ -630,8 +644,9 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         if (targetHost is "127.0.0.1" or "localhost")
             advertiseIp = "127.0.0.1";
 
+        var inviteId = Guid.NewGuid().ToString("N");
         var payload = new ShareInvitePayload(
-            Guid.NewGuid().ToString("N"),
+            inviteId,
             sectionPageId,
             sectionTitle,
             advertiseIp,
@@ -640,6 +655,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             DeviceName,
             accessLevel);
 
+        _sentInvites[inviteId] = (sectionPageId, conn.RemotePeer.KeyFingerprint);
+
         var ackMsg = await conn.RequestAsync(
             P2PMessage.Create(P2PMessageType.ShareInvite, payload),
             TimeSpan.FromSeconds(6),
@@ -647,6 +664,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
 
         if (ackMsg.Type == P2PMessageType.Error)
         {
+            _sentInvites.TryRemove(inviteId, out _);
+            policy.ApprovedPeers.Remove(conn.RemotePeer.KeyFingerprint);
             var err = ackMsg.Deserialize<P2PErrorPayload>();
             throw new InvalidOperationException(err?.Message ?? "Target device rejected the invitation.");
         }
@@ -669,10 +688,66 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         return session;
     }
 
-    public void DeclineShareInvite(string inviteId)
+    public void DeclineShareInvite(string inviteId) => _ = DeclineShareInviteAsync(inviteId);
+
+    /// <summary>
+    /// Removes the incoming invitation locally and sends an explicit declined <c>ShareInviteAck</c>
+    /// back to the host so the host immediately updates its UI and revokes <c>ApprovedPeers</c>.
+    /// </summary>
+    public async Task DeclineShareInviteAsync(string inviteId, CancellationToken ct = default)
     {
-        if (_incomingInvites.TryRemove(inviteId, out _))
-            StateChanged?.Invoke();
+        if (!_incomingInvites.TryRemove(inviteId, out var invite))
+            return;
+
+        StateChanged?.Invoke();
+
+        var localId = GetLocalIdentity();
+        if (localId is null) return;
+
+        var hostIp = !string.IsNullOrWhiteSpace(invite.HostIp) && invite.HostIp != "0.0.0.0"
+            ? invite.HostIp
+            : invite.FromPeer.Host;
+        if (string.IsNullOrWhiteSpace(hostIp) || invite.HostPort <= 0)
+            return;
+
+        try
+        {
+            using var declineCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+            declineCts.CancelAfter(TimeSpan.FromSeconds(5));
+            await using var conn = await P2PPeerClient.ConnectAsync(
+                hostIp,
+                invite.HostPort,
+                localId,
+                _author.Sign!,
+                declineCts.Token,
+                HeartbeatPingInterval,
+                HeartbeatPongTimeout,
+                TimeSpan.FromSeconds(4),
+                expectedPeerFingerprint: invite.FromPeer.KeyFingerprint).ConfigureAwait(false);
+
+            MarkIntentionalDisconnect(conn.ConnectionId);
+            var declineMsg = P2PMessage.Create(
+                P2PMessageType.ShareInviteAck,
+                new ShareInviteAckPayload(
+                    invite.InviteId,
+                    Received: true,
+                    Accepted: false,
+                    Status: "declined",
+                    SectionPageId: invite.SectionPageId));
+
+            try
+            {
+                await conn.RequestAsync(declineMsg, TimeSpan.FromSeconds(3), declineCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Older peers that do not echo an ack still received the decline frame
+            }
+        }
+        catch
+        {
+            // Host may be offline; local invite is already dismissed
+        }
     }
 
     public async Task ResolvePendingRequestAsync(string requestId, bool grant, ShareAccessLevel accessLevel = ShareAccessLevel.ReadOnly)
@@ -719,7 +794,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         if (_sharedSections.TryGetValue(entry.SectionPageId, out var policy))
             policy.ApprovedPeers.Remove(entry.Info.Peer.KeyFingerprint);
 
-        RemovePeerPresenceIfNoLiveSession(entry.Info.Peer.PeerId);
+        RemovePeerPresenceIfNoLiveSession(entry.Info.Peer.PeerId, entry.SectionPageId);
 
         try
         {
@@ -763,17 +838,17 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    private void SeedConnectedPeerPresence(PeerIdentity peer, string pageId, ShareAccessLevel access)
+    private void SeedConnectedPeerPresence(PeerIdentity peer, string sectionPageId, ShareAccessLevel access)
     {
-        if (string.IsNullOrWhiteSpace(peer.PeerId) || string.IsNullOrWhiteSpace(pageId)) return;
+        if (string.IsNullOrWhiteSpace(peer.PeerId) || string.IsNullOrWhiteSpace(sectionPageId)) return;
         var devName = ResolveDeviceNameForPeer(peer);
         _presenceByPeer.AddOrUpdate(
-            peer.PeerId,
+            (peer.PeerId, sectionPageId),
             _ => new PeerPresenceState(
                 peer.PeerId,
                 peer.DisplayName,
                 peer.DomainAccount,
-                pageId,
+                sectionPageId,
                 null,
                 0,
                 access,
@@ -804,25 +879,26 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                 var timeout = PresenceInactivityTimeout;
                 var changed = false;
 
-                foreach (var (peerId, state) in _presenceByPeer.ToList())
+                foreach (var (key, state) in _presenceByPeer.ToList())
                 {
                     if (now - state.UpdatedAtUtc < timeout) continue;
 
+                    var (peerId, sectionPageId) = key;
                     var stillConnected = _sessions.Values.Any(s =>
-                        s.Connection.IsOpen && (
-                            string.Equals(s.Info.Peer.PeerId, peerId, StringComparison.Ordinal) ||
-                            (!s.Info.IsIncoming && IsSectionSharedOrRemote(state.PageId, out var secId) && secId == s.SectionPageId)));
+                        s.Connection.IsOpen &&
+                        string.Equals(s.SectionPageId, sectionPageId, StringComparison.Ordinal) &&
+                        (string.Equals(s.Info.Peer.PeerId, peerId, StringComparison.Ordinal) || !s.Info.IsIncoming));
 
                     if (!stillConnected)
                     {
-                        if (_presenceByPeer.TryRemove(peerId, out _))
+                        if (_presenceByPeer.TryRemove(key, out _))
                             changed = true;
                     }
                     else if (!string.IsNullOrEmpty(state.BlockId))
                     {
                         // Clear active block editing highlight/badge after 15s inactivity while keeping header avatar alive
                         var cleared = state with { BlockId = null, CaretOffset = 0, UpdatedAtUtc = now };
-                        if (_presenceByPeer.TryUpdate(peerId, cleared, state))
+                        if (_presenceByPeer.TryUpdate(key, cleared, state))
                             changed = true;
                     }
                 }
@@ -925,6 +1001,16 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                 {
                     var inv = msg.Deserialize<ShareInvitePayload>();
                     if (inv is null) return;
+                    var localId = GetLocalIdentity();
+                    if (localId is not null &&
+                        string.Equals(conn.RemotePeer.KeyFingerprint, localId.KeyFingerprint, StringComparison.OrdinalIgnoreCase))
+                    {
+                        await conn.SendAsync(P2PMessage.Create(
+                            P2PMessageType.Error,
+                            new P2PErrorPayload("SELF_INVITE", "Self-invitation is not allowed."),
+                            msg.CorrelationId)).ConfigureAwait(false);
+                        return;
+                    }
                     var remoteHost = conn.RemotePeer.Host;
                     var resolvedIp = !string.IsNullOrWhiteSpace(remoteHost)
                                      && remoteHost != "0.0.0.0"
@@ -953,6 +1039,49 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                         new ShareInviteAckPayload(inv.InviteId, true),
                         msg.CorrelationId)).ConfigureAwait(false);
                     ShareInviteReceived?.Invoke(incoming);
+                    StateChanged?.Invoke();
+                    break;
+                }
+                case P2PMessageType.ShareInviteAck:
+                {
+                    var ack = msg.Deserialize<ShareInviteAckPayload>();
+                    if (ack is null) return;
+                    var isDeclined = ack.Accepted == false ||
+                        string.Equals(ack.Status, "declined", StringComparison.OrdinalIgnoreCase);
+                    if (!isDeclined) return;
+
+                    var peerFp = conn.RemotePeer.KeyFingerprint;
+                    string? resolvedSectionId = ack.SectionPageId;
+                    if (_sentInvites.TryRemove(ack.InviteId, out var sent))
+                    {
+                        if (!string.Equals(sent.TargetFingerprint, peerFp, StringComparison.OrdinalIgnoreCase))
+                            return;
+                        if (string.IsNullOrEmpty(resolvedSectionId))
+                            resolvedSectionId = sent.SectionPageId;
+                    }
+
+                    if (!string.IsNullOrEmpty(resolvedSectionId) && _sharedSections.TryGetValue(resolvedSectionId, out var targetPolicy))
+                    {
+                        targetPolicy.ApprovedPeers.Remove(peerFp);
+                    }
+                    else if (!string.IsNullOrEmpty(peerFp))
+                    {
+                        foreach (var pol in _sharedSections.Values)
+                        {
+                            if (string.IsNullOrEmpty(resolvedSectionId) || pol.SectionPageId == resolvedSectionId)
+                                pol.ApprovedPeers.Remove(peerFp);
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(msg.CorrelationId))
+                    {
+                        await conn.SendAsync(P2PMessage.Create(
+                            P2PMessageType.ShareInviteAck,
+                            new ShareInviteAckPayload(ack.InviteId, Received: true),
+                            msg.CorrelationId)).ConfigureAwait(false);
+                    }
+
+                    ShareInviteDeclined?.Invoke(new ShareInviteDeclinedEvent(ack.InviteId, resolvedSectionId ?? "", conn.RemotePeer));
                     StateChanged?.Invoke();
                     break;
                 }
@@ -1049,7 +1178,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                             UpdatedAtUtc = DateTimeOffset.UtcNow,
                             DeviceName = devName
                         };
-                        _presenceByPeer[conn.RemotePeer.PeerId] = verifiedState;
+                        _presenceByPeer[(conn.RemotePeer.PeerId, session.SectionPageId)] = verifiedState;
                     }
                     else
                     {
@@ -1087,7 +1216,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                                 UpdatedAtUtc = DateTimeOffset.UtcNow
                             };
                         }
-                        _presenceByPeer[verifiedState.PeerId] = verifiedState;
+                        _presenceByPeer[(verifiedState.PeerId, session.SectionPageId)] = verifiedState;
                     }
 
                     PresenceChanged?.Invoke(_presenceByPeer.Values.ToList());
@@ -1184,10 +1313,15 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                         }
                         _remoteSections.TryRemove(kickedSection, out _);
                         _remoteSectionStatuses[kickedSection] = RemoteSectionStatus.Offline;
+                        if (!_sharedSections.ContainsKey(kickedSection))
+                            Crdt.ForgetSection(kickedSection);
                     }
-                    RemovePeerPresenceIfNoLiveSession(conn.RemotePeer.PeerId);
                     if (!string.IsNullOrEmpty(kickedSection))
+                    {
+                        RemovePeerPresenceIfNoLiveSession(conn.RemotePeer.PeerId, kickedSection);
+                        RemoveAllSectionPresenceIfNoLiveSession(kickedSection);
                         SectionDisconnected?.Invoke(kickedSection);
+                    }
                     KickedFromHost?.Invoke(conn.ConnectionId, kick?.Reason ?? "Revoked");
                     StateChanged?.Invoke();
                     break;
@@ -1684,16 +1818,11 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             }
         }
         foreach (var peerId in disconnectedPeers)
-            RemovePeerPresenceIfNoLiveSession(peerId);
-        // Remove any relayed guest presence entries belonging to the disconnected section
-        foreach (var (peerId, state) in _presenceByPeer.ToList())
-        {
-            if (state.PageId == sectionPageId &&
-                !_sessions.Values.Any(s => string.Equals(s.Info.Peer.PeerId, peerId, StringComparison.Ordinal) && s.Connection.IsOpen))
-            {
-                _presenceByPeer.TryRemove(peerId, out _);
-            }
-        }
+            RemovePeerPresenceIfNoLiveSession(peerId, sectionPageId);
+        // Remove any relayed guest presence entries belonging strictly to the disconnected section
+        RemoveAllSectionPresenceIfNoLiveSession(sectionPageId);
+        if (!_sharedSections.ContainsKey(sectionPageId))
+            Crdt.ForgetSection(sectionPageId);
         PresenceChanged?.Invoke(_presenceByPeer.Values.ToList());
         SectionDisconnected?.Invoke(sectionPageId);
         StateChanged?.Invoke();
@@ -1721,11 +1850,33 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         lock (_intentionalGate) return _intentionalDisconnectConnectionIds.Remove(connectionId);
     }
 
-    private void RemovePeerPresenceIfNoLiveSession(string peerId)
+    private void RemovePeerPresenceIfNoLiveSession(string peerId, string sectionPageId)
     {
+        if (string.IsNullOrEmpty(peerId) || string.IsNullOrEmpty(sectionPageId)) return;
         var stillConnected = _sessions.Values.Any(s =>
-            string.Equals(s.Info.Peer.PeerId, peerId, StringComparison.Ordinal) && s.Connection.IsOpen);
-        if (!stillConnected && _presenceByPeer.TryRemove(peerId, out _))
+            string.Equals(s.Info.Peer.PeerId, peerId, StringComparison.Ordinal) &&
+            string.Equals(s.SectionPageId, sectionPageId, StringComparison.Ordinal) &&
+            s.Connection.IsOpen);
+        if (!stillConnected && _presenceByPeer.TryRemove((peerId, sectionPageId), out _))
+            PresenceChanged?.Invoke(_presenceByPeer.Values.ToList());
+    }
+
+    private void RemoveAllSectionPresenceIfNoLiveSession(string sectionPageId)
+    {
+        if (string.IsNullOrEmpty(sectionPageId)) return;
+        var removed = false;
+        foreach (var (key, _) in _presenceByPeer.ToList())
+        {
+            if (!string.Equals(key.SectionPageId, sectionPageId, StringComparison.Ordinal))
+                continue;
+            var stillConnected = _sessions.Values.Any(s =>
+                string.Equals(s.SectionPageId, sectionPageId, StringComparison.Ordinal) &&
+                s.Connection.IsOpen &&
+                (string.Equals(s.Info.Peer.PeerId, key.PeerId, StringComparison.Ordinal) || !s.Info.IsIncoming));
+            if (!stillConnected && _presenceByPeer.TryRemove(key, out _))
+                removed = true;
+        }
+        if (removed)
             PresenceChanged?.Invoke(_presenceByPeer.Values.ToList());
     }
 
@@ -1739,7 +1890,12 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             if (pending.Connection.ConnectionId == conn.ConnectionId)
                 _pendingRequests.TryRemove(reqId, out _);
         }
-        RemovePeerPresenceIfNoLiveSession(conn.RemotePeer.PeerId);
+        if (removedSession is not null)
+        {
+            RemovePeerPresenceIfNoLiveSession(conn.RemotePeer.PeerId, removedSession.SectionPageId);
+            if (!removedSession.Info.IsIncoming)
+                RemoveAllSectionPresenceIfNoLiveSession(removedSession.SectionPageId);
+        }
 
         // Ensure socket/stream resources are always cleaned up on unexpected drops
         _ = Task.Run(async () => { try { await conn.DisposeAsync().ConfigureAwait(false); } catch { } });

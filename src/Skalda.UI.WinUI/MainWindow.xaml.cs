@@ -236,9 +236,13 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     if (_windowClosed || RootGrid.XamlRoot is null) return;
+                    if (!ViewModel.P2P.IsPendingRequestActive(req.RequestId)) return;
                     var res = await Services.DialogService.RunExclusiveAsync(RootGrid.XamlRoot, async () =>
                     {
                         if (_windowClosed || RootGrid.XamlRoot is null) return ContentDialogResult.None;
+                        // Re-check inside the exclusive dialog gate: request may have been approved,
+                        // declined, or expired while ShareDialog or another modal was open.
+                        if (!ViewModel.P2P.IsPendingRequestActive(req.RequestId)) return ContentDialogResult.None;
                         var dark = IsResolvedDark;
                         var primaryBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
                         var secondaryBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
@@ -269,6 +273,7 @@ public sealed partial class MainWindow : Window
                         {
                             XamlRoot = RootGrid.XamlRoot,
                             RequestedTheme = ResolvedElementTheme,
+                            MinWidth = 480,
                             Title = L.T("p2p.incomingRequestTitle"),
                             Content = contentStack,
                             PrimaryButtonText = L.T("p2p.allowEdit"),
@@ -276,9 +281,10 @@ public sealed partial class MainWindow : Window
                             CloseButtonText = L.T("p2p.decline"),
                             DefaultButton = ContentDialogButton.Secondary
                         };
+                        dlg.Resources["ContentDialogMaxWidth"] = 580.0;
                         return await dlg.ShowAsync();
                     }, ContentDialogResult.None);
-                    if (_windowClosed) return;
+                    if (_windowClosed || !ViewModel.P2P.IsPendingRequestActive(req.RequestId)) return;
                     if (res == ContentDialogResult.Primary)
                         await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, true, Skalda.Core.P2P.ShareAccessLevel.Edit);
                     else if (res == ContentDialogResult.Secondary)

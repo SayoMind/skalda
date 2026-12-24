@@ -41,6 +41,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 33. Cross-platform Windows ↔ Android P2P stabilization (bilateral `ShareInvite` + `MainWindow` floating card, real-time SHA-256 photo-cover/asset chunk sync, `5 s / 13 s` WebSocket heartbeat + VPN auto-reconnect + mDNS Ed25519 wakeup, live block presence contour + author/device badge) & release **`v0.4.0-beta.2`** | ✅ Done (2026-12-23) |
 | 34. Stage 1 Windows UI/UX polish, Android `v0.2.5-pre-alpha.1` P2P/CRDT parity sync & live visual audit (pre-QA, no release) | ✅ Done (2026-12-24) |
 | 35. Full QA audit remediation (all 42 Windows P0/P1/P2 findings closed: P2P security/CRDT/chunk auth, `Motion.HoverReveal` crash fix, import path-traversal hardening, WCAG AA Accent/Link contrast, tab/cover/DB/Zen UI polish, 12-lang i18n, live visual verification + 0 Event Viewer crashes) & release **`v0.4.0-beta.3`** | ✅ Done (2026-12-24) |
+| 36. Live P2P lab bug-fix pass (`P2P-02`..`P2P-09`: Disconnect+Reconnect CRDT `ForgetSection`, `DispatcherQueueSaveScheduler` + live `Editor_PendingChanged` typing sync, RFC 6066 TLS SNI `skalda.p2p.local`, explicit `ShareInvite` decline + `ApprovedPeers` revocation, `(PeerId, SectionPageId)` Presence isolation, stale access modal guard, self-handshake block, P2P dialog/badge/tab-cover UI fixes) & release **`v0.4.0-beta.4`** | ✅ Done (2026-12-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -81,6 +82,24 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 36 — Live P2P Lab Remediation & Release `v0.4.0-beta.4` ✅ (2026-12-24)
+
+1. **Core P2P, CRDT & TLS Fixes (`CrdtDocumentEngine.cs`, `CrdtWorkspaceBridge.cs`, `P2PTransport.cs`, `P2PProtocol.cs`, `P2PModels.cs`, `P2PCoordinator.cs`):**
+   - **P2P-02:** Added `CrdtDocumentEngine.ForgetSection(sectionPageId)` and invoked it on `DisconnectFromSectionAsync`, `KickRevoke`, and `CrdtWorkspaceBridge.OnSectionDisconnected` (clearing `_seenOps`, `_opLog`, `_blocks`, `_pageMeta`, DB/comment caches, and guarding fast reconnects) so reconnecting to a previously disconnected section restores every body block.
+   - **P2P-04 & P2P-08:** Standardized TLS SNI and ephemeral X.509 CN + SAN DNS to RFC 6066 multi-label FQDN `"skalda.p2p.local"` (`P2PTransportHost.TlsSniHost`), exposed `NegotiatedSni`, and rejected self-handshakes, self-invites, and mismatched peer Ed25519 fingerprints on both client and server.
+   - **P2P-05:** Extended `ShareInviteAckPayload` with optional `Accepted`/`Status`/`SectionPageId`, added `DeclineShareInviteAsync` + `ShareInviteDeclinedEvent`, revoking the declining peer's Ed25519 fingerprint from `ApprovedPeers` and notifying `ShareDialog` immediately with localized `p2p.inviteDeclined` across all 12 languages.
+   - **P2P-06:** Keyed `_presenceByPeer` and `RemovePeerPresenceIfNoLiveSession` by `(PeerId, SectionPageId)` so disconnecting one of two concurrent sessions with the same peer clears Presence strictly on the closed section.
+2. **ViewModel & WinUI 3 Fixes (`DispatcherQueueSaveScheduler.cs`, `SyncContextSaveScheduler.cs`, `App.xaml.cs`, `MainViewModel.cs`, `PageEditorView.xaml.cs`, `P2PViewModel.cs`, `ShareDialog.cs`, `MainWindow.xaml.cs`, `BlockView.xaml*`, `MainWindow.TabCover.cs`, `Strings/*.json`):**
+   - **P2P-03:** Added `DispatcherQueueSaveScheduler` + `DispatchSaveScheduler` and passed explicit `DispatcherQueue` scheduling/dispatching from `App.OnLaunched` so `AutoSaveCoordinator` never degrades to `ManualSaveScheduler` when `SynchronizationContext.Current == null`; wired `PageEditorView.Editor_PendingChanged` to a `250 ms` P2P (`350 ms` local) debounce timer so live typing commits and syncs without `LostFocus`.
+   - **P2P-07:** Re-verified `IsPendingRequestActive(req.RequestId)` before, inside, and after `DialogService.RunExclusiveAsync` in `MainWindow.xaml.cs`, eliminating queued stale access dialogs after resolving requests inside `ShareDialog`.
+   - **P2P-09:** Fixed Russian button clipping in `ShareDialog` InfoBar, `ShareDialogNearbyButton`, and incoming request `ContentDialog`; moved `BlockView`'s `PresenceAuthorBadge` to dedicated top `Row 0` above block text (`Row 1`) with updated `IsInOwnRow` bounds; made `MainWindow.TabCover` defer photo-cover text color switch until `BitmapImage.ImageOpened` fires atomically.
+3. **Verification:**
+   - Release build (`dotnet build Skalda.sln -c Release --disable-build-servers`): **0 errors, 0 warnings**.
+   - Unit tests: `Skalda.Core.Tests` **848/848**, `Skalda.ViewModels.Tests` **285/285**, `Skalda.Setup.Tests` **23/23** (0 failures).
+   - P2P E2E + Parity + ViewModel P2P regression suite: **19/19 Core + 7/7 ViewModels × 3 consecutive runs** (0 flakes).
+   - `Skalda.UI.Tests` (`P2PUiTests` + `TabCoverRenderingUiTests`): **4/4 passed**.
+   - Live Release `Skalda.exe` (`--language ru-RU`) visual inspection of main editor, `RailP2PFlyout`, and authenticated `ShareDialog`: all buttons unclipped, **0 Event Viewer crashes**.
 
 ## Stage 35 — Full QA Audit Remediation, Live Visual Verification & Release `v0.4.0-beta.3` ✅ (2026-12-24)
 

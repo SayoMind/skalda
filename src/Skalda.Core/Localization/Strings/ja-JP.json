@@ -1244,6 +1244,7 @@
   "p2p.searchingNearby": "Wi-Fi / LAN 上の Skalda デバイスを検索しています…",
   "p2p.sendInviteAction": "共有",
   "p2p.inviteSent": "{0} に招待を送信しました。",
+  "p2p.inviteDeclined": "{0} が招待を辞退しました。",
   "p2p.sharedPageFallback": "{0} からの共有ページ",
   "p2p.joinSharedPage": "「{0}」を開く",
   "p2p.qrButton": "QR コード",

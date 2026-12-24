@@ -1244,6 +1244,7 @@
   "p2p.searchingNearby": "正在 Wi-Fi / 局域网中搜索 Skalda 设备…",
   "p2p.sendInviteAction": "分享",
   "p2p.inviteSent": "已向 {0} 发送邀请。",
+  "p2p.inviteDeclined": "{0} 拒绝了邀请。",
   "p2p.sharedPageFallback": "来自 {0} 的共享页面",
   "p2p.joinSharedPage": "打开“{0}”",
   "p2p.qrButton": "二维码",

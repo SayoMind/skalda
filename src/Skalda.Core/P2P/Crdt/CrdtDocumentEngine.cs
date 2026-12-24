@@ -138,6 +138,7 @@ public sealed class RgaTextBuffer
 public sealed class CrdtBlockState
 {
     public string BlockId { get; init; } = "";
+    public string SectionPageId { get; set; } = "";
     public string PageId { get; set; } = "";
     public string? ParentId { get; set; }
     public string SortKey { get; set; } = "a0";
@@ -379,7 +380,7 @@ public sealed class CrdtDocumentEngine
         var generated = new List<CrdtOperation>(text.Length);
         lock (_gate)
         {
-            var block = GetOrCreateBlock(pageId, blockId);
+            var block = GetOrCreateBlock(sectionPageId, pageId, blockId);
             var anchor = visibleIndex <= 0 ? null : block.Text.GetOpIdAtVisibleIndex(visibleIndex - 1);
             var dummyCaret = visibleIndex;
             foreach (var ch in text)
@@ -415,7 +416,7 @@ public sealed class CrdtDocumentEngine
         var generated = new List<CrdtOperation>(length);
         lock (_gate)
         {
-            var block = GetOrCreateBlock(pageId, blockId);
+            var block = GetOrCreateBlock(sectionPageId, pageId, blockId);
             var dummyCaret = visibleIndex;
             for (var i = 0; i < length; i++)
             {
@@ -542,7 +543,7 @@ public sealed class CrdtDocumentEngine
             {
                 case CrdtOpKind.BlockInsert:
                 {
-                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var b = GetOrCreateBlock(op.SectionPageId, op.PageId, op.BlockId);
                     if (op.Id >= b.InsertClock)
                     {
                         b.PageId = op.PageId;
@@ -568,7 +569,7 @@ public sealed class CrdtDocumentEngine
                 }
                 case CrdtOpKind.BlockMove:
                 {
-                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var b = GetOrCreateBlock(op.SectionPageId, op.PageId, op.BlockId);
                     if (op.Id >= b.MoveClock)
                     {
                         b.ParentId = op.ParentId;
@@ -580,7 +581,7 @@ public sealed class CrdtDocumentEngine
                 }
                 case CrdtOpKind.BlockDelete:
                 {
-                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var b = GetOrCreateBlock(op.SectionPageId, op.PageId, op.BlockId);
                     if (op.Id >= b.DeleteClock)
                     {
                         b.IsDeleted = true;
@@ -591,7 +592,7 @@ public sealed class CrdtDocumentEngine
                 }
                 case CrdtOpKind.BlockTypeChange:
                 {
-                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var b = GetOrCreateBlock(op.SectionPageId, op.PageId, op.BlockId);
                     var prev = b.BlockType;
                     if (op.Id >= b.TypeClock && op.BlockType is not null)
                     {
@@ -603,7 +604,7 @@ public sealed class CrdtDocumentEngine
                 }
                 case CrdtOpKind.TextInsert:
                 {
-                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var b = GetOrCreateBlock(op.SectionPageId, op.PageId, op.BlockId);
                     var prevText = b.Text.GetText();
                     if (op.TextValue is { Length: > 0 })
                     {
@@ -618,7 +619,7 @@ public sealed class CrdtDocumentEngine
                 }
                 case CrdtOpKind.TextDelete:
                 {
-                    var b = GetOrCreateBlock(op.PageId, op.BlockId);
+                    var b = GetOrCreateBlock(op.SectionPageId, op.PageId, op.BlockId);
                     var prevText = b.Text.GetText();
                     if (op.TargetOpId is not null)
                     {
@@ -744,12 +745,84 @@ public sealed class CrdtDocumentEngine
         }
     }
 
-    private CrdtBlockState GetOrCreateBlock(string pageId, string blockId)
+    /// <summary>
+    /// Clears all CRDT operations, deduplication history (<c>_seenOps</c>), and in-memory state
+    /// belonging to <paramref name="sectionPageId"/> so a subsequent reconnect and
+    /// <c>CrdtSnapshotResponse</c> fully restores all blocks and metadata instead of dropping them as duplicates.
+    /// </summary>
+    public void ForgetSection(string sectionPageId)
+    {
+        if (string.IsNullOrEmpty(sectionPageId)) return;
+        lock (_gate)
+        {
+            var pageIds = new HashSet<string>(StringComparer.Ordinal) { sectionPageId };
+            var blockIds = new HashSet<string>(StringComparer.Ordinal);
+            var propIds = new HashSet<string>(StringComparer.Ordinal);
+            var commentIds = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var i = _opLog.Count - 1; i >= 0; i--)
+            {
+                var op = _opLog[i];
+                if (!string.Equals(op.SectionPageId, sectionPageId, StringComparison.Ordinal))
+                    continue;
+
+                _seenOps.Remove(op.Id);
+                if (!string.IsNullOrEmpty(op.PageId)) pageIds.Add(op.PageId);
+                if (!string.IsNullOrEmpty(op.BlockId)) blockIds.Add(op.BlockId);
+                if (!string.IsNullOrEmpty(op.PropertyId)) propIds.Add(op.PropertyId);
+                if (!string.IsNullOrEmpty(op.CommentId)) commentIds.Add(op.CommentId);
+                _opLog.RemoveAt(i);
+            }
+
+            foreach (var key in _blocks.Keys.ToList())
+            {
+                var b = _blocks[key];
+                if (string.Equals(b.SectionPageId, sectionPageId, StringComparison.Ordinal) ||
+                    blockIds.Contains(key) ||
+                    pageIds.Contains(b.PageId))
+                {
+                    _blocks.Remove(key);
+                }
+            }
+
+            foreach (var key in _pageMeta.Keys.ToList())
+            {
+                if (pageIds.Contains(key.PageId))
+                    _pageMeta.Remove(key);
+            }
+
+            foreach (var key in _dbProperties.Keys.ToList())
+            {
+                var p = _dbProperties[key];
+                if (propIds.Contains(key) || pageIds.Contains(p.DatabaseId))
+                    _dbProperties.Remove(key);
+            }
+
+            foreach (var key in _dbCells.Keys.ToList())
+            {
+                if (pageIds.Contains(key.PageId) || propIds.Contains(key.PropId))
+                    _dbCells.Remove(key);
+            }
+
+            foreach (var key in _comments.Keys.ToList())
+            {
+                var c = _comments[key];
+                if (commentIds.Contains(key) || pageIds.Contains(c.PageId))
+                    _comments.Remove(key);
+            }
+        }
+    }
+
+    private CrdtBlockState GetOrCreateBlock(string sectionPageId, string pageId, string blockId)
     {
         if (!_blocks.TryGetValue(blockId, out var b))
         {
-            b = new CrdtBlockState { BlockId = blockId, PageId = pageId };
+            b = new CrdtBlockState { BlockId = blockId, SectionPageId = sectionPageId, PageId = pageId };
             _blocks[blockId] = b;
+        }
+        else if (string.IsNullOrEmpty(b.SectionPageId) && !string.IsNullOrEmpty(sectionPageId))
+        {
+            b.SectionPageId = sectionPageId;
         }
         return b;
     }

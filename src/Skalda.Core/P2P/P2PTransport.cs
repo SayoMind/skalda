@@ -35,6 +35,7 @@ public sealed class P2PConnection : IAsyncDisposable
     public string ConnectionId { get; } = Guid.NewGuid().ToString("N");
     public PeerIdentity RemotePeer { get; }
     public bool IsIncoming { get; }
+    public string? NegotiatedSni { get; }
     public bool IsOpen => Volatile.Read(ref _disposed) == 0 && _socket.State == WebSocketState.Open && !_cts.IsCancellationRequested;
 
     public event Action<P2PConnection, P2PMessage>? MessageReceived;
@@ -47,7 +48,8 @@ public sealed class P2PConnection : IAsyncDisposable
         bool isIncoming,
         TcpClient? tcpClient = null,
         TimeSpan? pingInterval = null,
-        TimeSpan? pongTimeout = null)
+        TimeSpan? pongTimeout = null,
+        string? negotiatedSni = null)
     {
         _socket = socket;
         _underlyingStream = underlyingStream;
@@ -57,6 +59,7 @@ public sealed class P2PConnection : IAsyncDisposable
         _lastInboundUtcMs = Environment.TickCount64;
         RemotePeer = remotePeer;
         IsIncoming = isIncoming;
+        NegotiatedSni = negotiatedSni;
     }
 
     internal void TouchInboundActivity() =>
@@ -310,6 +313,12 @@ public sealed class P2PConnection : IAsyncDisposable
 /// </summary>
 public sealed class P2PTransportHost : IAsyncDisposable
 {
+    /// <summary>
+    /// RFC 6066-compliant multi-label FQDN used for TLS SNI and the ephemeral X.509 certificate CN/SAN.
+    /// Synchronized 1:1 with Skalda Android so Android Conscrypt/BoringSSL always emits the SNI extension.
+    /// </summary>
+    public const string TlsSniHost = "skalda.p2p.local";
+
     private readonly Func<PeerIdentity> _identityProvider;
     private readonly Func<byte[], byte[]> _signFunc;
     private readonly X509Certificate2 _ephemeralCert;
@@ -321,6 +330,7 @@ public sealed class P2PTransportHost : IAsyncDisposable
     public TimeSpan PingInterval { get; set; } = P2PConnection.DefaultPingInterval;
     public TimeSpan PongTimeout { get; set; } = P2PConnection.DefaultPongTimeout;
     public int BoundPort { get; private set; }
+    internal X509Certificate2 EphemeralCertificate => _ephemeralCert;
     public event Action<P2PConnection>? ClientConnected;
 
     public P2PTransportHost(Func<PeerIdentity> identityProvider, Func<byte[], byte[]> signFunc)
@@ -379,6 +389,13 @@ public sealed class P2PTransportHost : IAsyncDisposable
                 EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
             }, hsToken).ConfigureAwait(false);
 
+            var receivedSni = ssl.TargetHostName;
+            if (!string.IsNullOrEmpty(receivedSni) &&
+                !string.Equals(receivedSni, TlsSniHost, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
             ws = WebSocket.CreateFromStream(ssl, new WebSocketCreationOptions
             {
                 IsServer = true,
@@ -409,8 +426,17 @@ public sealed class P2PTransportHost : IAsyncDisposable
                 return;
             }
 
-            // 2. Send HandshakeChallenge signed with host Ed25519 key
+            // 2. Reject self-connection (identical Ed25519 fingerprint) before issuing challenge
             var hostId = _identityProvider();
+            var hostPubBytes = Convert.FromBase64String(hostId.PublicKeyBase64);
+            var canonicalHostFp = ComputeKeyFingerprint(hostPubBytes);
+            if (string.Equals(canonicalClientFp, canonicalHostFp, StringComparison.OrdinalIgnoreCase))
+            {
+                await RejectAsync(ws, "Self-connection is not allowed", hsToken).ConfigureAwait(false);
+                return;
+            }
+
+            // 3. Send HandshakeChallenge signed with host Ed25519 key
             var serverNonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
             var hostTranscript = Encoding.UTF8.GetBytes($"{hello.ClientNonceBase64}|{serverNonce}|{_certThumbprint}|{hostId.PeerId}");
             var hostProof = Convert.ToBase64String(_signFunc(hostTranscript));
@@ -456,7 +482,7 @@ public sealed class P2PTransportHost : IAsyncDisposable
                 Port = remoteEp?.Port ?? 0
             };
 
-            var conn = new P2PConnection(ws, ssl, verifiedPeer, isIncoming: true, tcp, PingInterval, PongTimeout);
+            var conn = new P2PConnection(ws, ssl, verifiedPeer, isIncoming: true, tcp, PingInterval, PongTimeout, receivedSni);
             handedOff = true;
             ClientConnected?.Invoke(conn);
             conn.StartReceiveLoop();
@@ -508,7 +534,10 @@ public sealed class P2PTransportHost : IAsyncDisposable
     private static X509Certificate2 CreateEphemeralTlsCert()
     {
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var req = new CertificateRequest("CN=Skalda-P2P", ecdsa, HashAlgorithmName.SHA256);
+        var req = new CertificateRequest($"CN={TlsSniHost}", ecdsa, HashAlgorithmName.SHA256);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddDnsName(TlsSniHost);
+        req.CertificateExtensions.Add(san.Build());
         using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(7));
         return X509CertificateLoader.LoadPkcs12(cert.Export(X509ContentType.Pfx), null);
     }
@@ -542,7 +571,8 @@ public static class P2PPeerClient
         TimeSpan? pingInterval = null,
         TimeSpan? pongTimeout = null,
         TimeSpan? connectTimeout = null,
-        bool autoStartReceiveLoop = true)
+        bool autoStartReceiveLoop = true,
+        string? expectedPeerFingerprint = null)
     {
         if (string.IsNullOrWhiteSpace(localIdentity.PublicKeyBase64))
             throw new InvalidOperationException("Cannot connect anonymously: local Ed25519 identity is required.");
@@ -573,11 +603,11 @@ public static class P2PPeerClient
                 return !string.IsNullOrEmpty(serverCertThumbprint);
             });
 
-            // Always use DNS-valid CN "Skalda-P2P" for TLS SNI (RFC 6066 §3 forbids raw IPv4 literals in SNI,
-            // ensuring 100% TLS 1.2/1.3 compatibility between Windows SChannel and Android Conscrypt/BoringSSL).
+            // Always use RFC 6066 multi-label FQDN "skalda.p2p.local" for TLS SNI (RFC 6066 §3 forbids raw IPv4
+            // literals and Android Conscrypt strips single-label names lacking a dot).
             await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
-                TargetHost = "Skalda-P2P",
+                TargetHost = P2PTransportHost.TlsSniHost,
                 EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck
             }, hsToken).ConfigureAwait(false);
@@ -613,6 +643,13 @@ public static class P2PPeerClient
             if (!P2PTransportHost.FingerprintMatches(hostPubBytes, chal.HostIdentity.KeyFingerprint, out var canonicalHostFp))
                 throw new AuthenticationException("Host Ed25519 fingerprint mismatch.");
 
+            if (string.Equals(canonicalHostFp, wireLocalIdentity.KeyFingerprint, StringComparison.OrdinalIgnoreCase))
+                throw new AuthenticationException("Self-connection is not allowed (matching Ed25519 fingerprint).");
+
+            if (!string.IsNullOrWhiteSpace(expectedPeerFingerprint) &&
+                !P2PTransportHost.FingerprintMatches(hostPubBytes, expectedPeerFingerprint, out _))
+                throw new AuthenticationException("Connected peer Ed25519 fingerprint does not match expected peer.");
+
             var hostTranscript = Encoding.UTF8.GetBytes($"{clientNonce}|{chal.ServerNonceBase64}|{chal.TlsThumbprint}|{chal.HostIdentity.PeerId}");
             var hostSig = Convert.FromBase64String(chal.HostProofSignatureBase64 ?? "");
             if (!Ed25519.Verify(hostPubBytes, hostTranscript, hostSig))
@@ -635,7 +672,7 @@ public static class P2PPeerClient
                 Host = host,
                 Port = port
             };
-            var conn = new P2PConnection(ws, ssl, verifiedHost, isIncoming: false, tcp, effPing, effPong);
+            var conn = new P2PConnection(ws, ssl, verifiedHost, isIncoming: false, tcp, effPing, effPong, P2PTransportHost.TlsSniHost);
             if (autoStartReceiveLoop)
                 conn.StartReceiveLoop();
             return conn;

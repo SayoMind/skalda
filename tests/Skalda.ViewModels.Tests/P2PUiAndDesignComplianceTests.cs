@@ -175,6 +175,196 @@ public sealed class P2PUiAndDesignComplianceTests
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
     }
+
+    [Fact]
+    public async Task P2P02_ViewModelDisconnectAndReconnect_RestoresAllBodyBlocksInEditorUi()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"skalda-vm-p2p02-{Guid.NewGuid():N}");
+        var hostDir = Path.Combine(root, "host");
+        try
+        {
+            using var h = new Harness();
+            h.Main.Identity.Service.CreateLocalProfile("GuestWin", "G", "💻", null);
+            h.Main.Workspace.Author = h.Main.Identity.Service.CurrentAuthor;
+            h.Main.SyncP2PAuthor();
+            h.Main.P2P.Coordinator.StartHost(0, enableDiscovery: false);
+            h.Main.OpenRemotePageHookForTests();
+
+            using var wsHost = Workspace.Create(hostDir, "Host");
+            var idHost = new IdentityService(Path.Combine(hostDir, "profiles.json"), new PlainSecretProtector());
+            idHost.CreateLocalProfile("HostWin", null, null, null);
+            wsHost.Author = idHost.CurrentAuthor;
+
+            var hostEditor = wsHost.CreateEditor();
+            var pageId = Ids.New();
+            var b1 = Ids.New();
+            var b2 = Ids.New();
+            var k1 = FractionalIndex.Between(null, null);
+            var k2 = FractionalIndex.Between(k1, null);
+            hostEditor.Commit([Ops.CreatePage(null, k1, "Rejoin Page", id: pageId)], "Create page");
+            hostEditor.Commit([
+                Ops.Paragraph(pageId, k1, "Alpha line", id: b1),
+                Ops.Paragraph(pageId, k2, "Beta line", id: b2)
+            ], "Add blocks");
+
+            await using var hostNode = new P2PCoordinator("p2p02-vm-host")
+            {
+                DeviceName = "HostPC",
+                LocalSectionTreeProvider = secId => P2PForkService.BuildSectionTree(wsHost, secId)
+            };
+            hostNode.SetAuthor(idHost.CurrentAuthor);
+            using var hostBridge = new CrdtWorkspaceBridge(wsHost, hostNode);
+
+            var policy = new SharePolicy { SectionPageId = pageId, SectionTitle = "Rejoin Page", DefaultAccess = ShareAccessLevel.Edit };
+            policy.ApprovedPeers[h.Main.P2P.Coordinator.GetLocalIdentity()!.KeyFingerprint] = ShareAccessLevel.Edit;
+            hostNode.ShareSection(policy);
+            hostNode.StartHost(0, enableDiscovery: false);
+
+            // Connect #1
+            var (ok1, err1) = await h.Main.P2P.ConnectToPeerSectionAsync("127.0.0.1", hostNode.BoundPort, pageId);
+            Assert.True(ok1, err1);
+
+            var deadline = Environment.TickCount64 + 5000;
+            while ((h.Main.SelectedTab?.PageId != pageId || h.Main.SelectedTab.Editor.Blocks.Count < 2) && Environment.TickCount64 < deadline)
+                await Task.Delay(25);
+            Assert.Equal(2, h.Main.SelectedTab!.Editor.Blocks.Count);
+
+            // Disconnect -> remote tab closes & SQLite rows removed
+            await h.Main.P2P.Coordinator.DisconnectFromSectionAsync(pageId);
+            deadline = Environment.TickCount64 + 5000;
+            while (h.Main.Workspace.Blocks.Get(b1) is not null && Environment.TickCount64 < deadline)
+                await Task.Delay(25);
+            Assert.Null(h.Main.Workspace.Blocks.Get(b1));
+
+            // Reconnect #2 -> both body blocks reappear in SQLite AND PageEditorViewModel!
+            var (ok2, err2) = await h.Main.P2P.ConnectToPeerSectionAsync("127.0.0.1", hostNode.BoundPort, pageId);
+            Assert.True(ok2, err2);
+            deadline = Environment.TickCount64 + 6000;
+            while ((h.Main.SelectedTab?.PageId != pageId || h.Main.SelectedTab.Editor.Blocks.Count < 2) && Environment.TickCount64 < deadline)
+                await Task.Delay(25);
+
+            Assert.Equal(pageId, h.Main.SelectedTab!.PageId);
+            Assert.Equal(2, h.Main.SelectedTab.Editor.Blocks.Count);
+            Assert.Equal("Alpha line", h.Main.SelectedTab.Editor.Blocks[0].Content.PlainText);
+            Assert.Equal("Beta line", h.Main.SelectedTab.Editor.Blocks[1].Content.PlainText);
+
+            await h.Main.P2P.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task P2P03_TypingWithoutLostFocus_WithNullSynchronizationContext_AutoSavesAndSyncsCrdtByTimer()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"skalda-vm-p2p03-{Guid.NewGuid():N}");
+        var guestDir = Path.Combine(root, "guest");
+        var prevCtx = SynchronizationContext.Current;
+        try
+        {
+            // Explicitly simulate WinUI 3 App.OnLaunched where SynchronizationContext.Current == null
+            SynchronizationContext.SetSynchronizationContext(null);
+            Assert.Null(SynchronizationContext.Current);
+
+            using var h = new Harness();
+            h.Main.Identity.Service.CreateLocalProfile("HostWin", "H", "💻", null);
+            h.Main.Workspace.Author = h.Main.Identity.Service.CurrentAuthor;
+            h.Main.SyncP2PAuthor();
+            h.Main.P2P.Coordinator.StartHost(0, enableDiscovery: false);
+
+            var tab = h.Main.SelectedTab!;
+            var block = tab.Editor.Blocks.FirstOrDefault(b => b.IsText);
+            if (block is null)
+            {
+                var bid = Ids.New();
+                h.Main.Editor.Commit([Ops.Paragraph(tab.PageId, FractionalIndex.Between(null, null), "", id: bid)], "Add paragraph");
+                block = tab.Editor.Find(bid)!;
+            }
+
+            using var wsGuest = Workspace.Create(guestDir, "Guest");
+            var idGuest = new IdentityService(Path.Combine(guestDir, "profiles.json"), new PlainSecretProtector());
+            idGuest.CreateLocalProfile("GuestPeer", null, null, null);
+            wsGuest.Author = idGuest.CurrentAuthor;
+
+            await using var guestNode = new P2PCoordinator("p2p03-guest") { DeviceName = "GuestPhone" };
+            guestNode.SetAuthor(idGuest.CurrentAuthor);
+            using var guestBridge = new CrdtWorkspaceBridge(wsGuest, guestNode);
+
+            h.Main.P2P.ShareSection(tab.PageId, tab.Title, ShareAdmissionMode.ManualApproval, ShareAccessLevel.Edit, null, null);
+            h.Main.P2P.Coordinator.GetSharedSections().Single().ApprovedPeers[guestNode.GetLocalIdentity()!.KeyFingerprint] = ShareAccessLevel.Edit;
+
+            await guestNode.ConnectToPeerAsync("127.0.0.1", h.Main.P2P.Coordinator.BoundPort, tab.PageId);
+            var deadline = Environment.TickCount64 + 5000;
+            while (wsGuest.Blocks.Get(block.Id) is null && Environment.TickCount64 < deadline)
+                await Task.Delay(25);
+
+            // Type text into the active block WITHOUT calling FlushPending() / LostFocus!
+            tab.Editor.TextChanged(block, RichText.Plain("Live typed without blur"), 23);
+            Assert.True(tab.Editor.HasPending);
+
+            // AutoSave timer MUST fire automatically (~350ms), commit to SQLite, AND push CRDT delta to guest!
+            deadline = Environment.TickCount64 + 4000;
+            while ((h.Main.Workspace.Blocks.Get(block.Id)?.Content.PlainText != "Live typed without blur" ||
+                    wsGuest.Blocks.Get(block.Id)?.Content.PlainText != "Live typed without blur") &&
+                   Environment.TickCount64 < deadline)
+                await Task.Delay(30);
+
+            Assert.Equal("Live typed without blur", h.Main.Workspace.Blocks.Get(block.Id)?.Content.PlainText);
+            Assert.Equal("Live typed without blur", wsGuest.Blocks.Get(block.Id)?.Content.PlainText);
+            Assert.False(tab.Editor.HasPending);
+
+            await h.Main.P2P.DisposeAsync();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(prevCtx);
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task P2P07_ResolvedPendingRequest_IsNoLongerActive_PreventingStaleDialog()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"skalda-vm-p2p07-{Guid.NewGuid():N}");
+        var hostDir = Path.Combine(root, "host");
+        var guestDir = Path.Combine(root, "guest");
+        try
+        {
+            var idHost = new IdentityService(Path.Combine(hostDir, "profiles.json"), new PlainSecretProtector());
+            idHost.CreateLocalProfile("HostUser", null, null, null);
+            var idGuest = new IdentityService(Path.Combine(guestDir, "profiles.json"), new PlainSecretProtector());
+            idGuest.CreateLocalProfile("GuestUser", null, null, null);
+
+            var pageId = Ids.New();
+            await using var hostCoord = new P2PCoordinator("p2p07-host");
+            hostCoord.SetAuthor(idHost.CurrentAuthor);
+            hostCoord.ShareSection(new SharePolicy { SectionPageId = pageId, SectionTitle = "Lab", DefaultAccess = ShareAccessLevel.Edit });
+            hostCoord.StartHost(0, enableDiscovery: false);
+            await using var hostVm = new P2PViewModel(hostCoord);
+
+            await using var guestCoord = new P2PCoordinator("p2p07-guest");
+            guestCoord.SetAuthor(idGuest.CurrentAuthor);
+
+            var reqTcs = new TaskCompletionSource<PendingAccessRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+            hostCoord.AccessRequested += r => reqTcs.TrySetResult(r);
+
+            // Guest initiates request while ShareDialog is open -> resolved inside ShareDialog
+            var connectTask = guestCoord.ConnectToPeerAsync("127.0.0.1", hostCoord.BoundPort, pageId);
+            var req = await reqTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(hostVm.IsPendingRequestActive(req.RequestId));
+
+            // Approve inside ShareDialog -> RequestId must immediately become inactive so queued modal skips showing
+            await hostCoord.ResolvePendingRequestAsync(req.RequestId, true, ShareAccessLevel.Edit);
+            await connectTask;
+            Assert.False(hostVm.IsPendingRequestActive(req.RequestId));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
 }
 
 internal static class MainViewModelP2PTestExtensions

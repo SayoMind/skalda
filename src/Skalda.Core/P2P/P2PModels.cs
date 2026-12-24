@@ -79,6 +79,11 @@ public sealed record IncomingShareInvite(
     ShareAccessLevel AccessLevel,
     DateTimeOffset ReceivedAtUtc);
 
+public sealed record ShareInviteDeclinedEvent(
+    string InviteId,
+    string SectionPageId,
+    PeerIdentity Peer);
+
 public sealed record ActivePeerSession(
     string SessionId,
     PeerIdentity Peer,

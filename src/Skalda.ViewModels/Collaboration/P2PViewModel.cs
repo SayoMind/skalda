@@ -221,6 +221,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     public event Action<string, string>? SaveRemoteCopyRequested;
     public event Action<string>? SectionPublished;
     public event Action<string>? InviteActionFailed;
+    public event Action<ShareInviteDeclinedEvent>? ShareInviteDeclined;
 
     private readonly HashSet<string> _pendingAutoOpenSections = new(StringComparer.Ordinal);
     private readonly object _autoOpenGate = new();
@@ -279,6 +280,11 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         });
         _coordinator.AccessRequested += _ => RunUi(RefreshFromCoordinator);
         _coordinator.ShareInviteReceived += _ => RunUi(RefreshFromCoordinator);
+        _coordinator.ShareInviteDeclined += evt => RunUi(() =>
+        {
+            RefreshFromCoordinator();
+            ShareInviteDeclined?.Invoke(evt);
+        });
         _coordinator.SectionTreeReceived += _ => RunUi(RefreshFromCoordinator);
         _coordinator.SectionDisconnected += _ => RunUi(RefreshFromCoordinator);
 
@@ -351,7 +357,14 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         {
             EnsureAutoReady();
             SectionPublished?.Invoke(sectionPageId);
-            await _coordinator.SendShareInviteToPeerAsync(peer.Host, peer.Port, sectionPageId, sectionTitle, accessLevel, includeSubpages: includeSubpages).ConfigureAwait(false);
+            await _coordinator.SendShareInviteToPeerAsync(
+                peer.Host,
+                peer.Port,
+                sectionPageId,
+                sectionTitle,
+                accessLevel,
+                includeSubpages: includeSubpages,
+                expectedPeerFingerprint: peer.KeyFingerprint).ConfigureAwait(false);
             RunUi(RefreshFromCoordinator);
             return (true, null);
         }
@@ -461,6 +474,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     }
 
     public void DeclineShareInvite(string inviteId) => _coordinator.DeclineShareInvite(inviteId);
+    public Task DeclineShareInviteAsync(string inviteId) => _coordinator.DeclineShareInviteAsync(inviteId);
+    public bool IsPendingRequestActive(string requestId) => _coordinator.IsPendingRequestActive(requestId);
 
     public async Task StopHostAsync()
     {

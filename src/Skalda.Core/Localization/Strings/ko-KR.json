@@ -1244,6 +1244,7 @@
   "p2p.searchingNearby": "Wi-Fi / LAN에서 Skalda 기기를 찾는 중…",
   "p2p.sendInviteAction": "공유",
   "p2p.inviteSent": "{0}에게 초대를 보냈습니다.",
+  "p2p.inviteDeclined": "{0}님이 초대를 거절했습니다.",
   "p2p.sharedPageFallback": "{0}의 공유 페이지",
   "p2p.joinSharedPage": "\"{0}\" 열기",
   "p2p.qrButton": "QR 코드",

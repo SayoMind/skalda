@@ -27,6 +27,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly List<string> _recent;
     private readonly ISmbSessionConnector _smbConnector;
     private readonly SynchronizationContext? _uiSyncContext;
+    private readonly Action<Action>? _dispatchUi;
     private System.Threading.Timer? _smbHeartbeatTimer;
     private int _smbSyncInFlight;
     private int _smbSyncPending;
@@ -45,12 +46,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public MainViewModel(Workspace workspace, AppSettings settings, SettingsStore store, IDialogService dialogs, ILocalizationService? loc = null, IIdentityService? identity = null,
         Skalda.Core.Saving.ISaveScheduler? saveScheduler = null, ISmbSessionConnector? smbConnector = null,
         Skalda.Core.P2P.Firewall.IWindowsFirewallCoordinator? firewall = null,
-        Func<string, int, Task<bool>>? elevateFirewallAsync = null)
+        Func<string, int, Task<bool>>? elevateFirewallAsync = null,
+        Action<Action>? dispatchUi = null)
     {
         _loc = loc ?? L.Service;
         _smbConnector = smbConnector ?? NullSmbSessionConnector.Instance;
         _uiSyncContext = SynchronizationContext.Current;
-        var scheduler = saveScheduler ?? SyncContextSaveScheduler.ForCurrentThread();
+        _dispatchUi = dispatchUi;
+        var scheduler = saveScheduler
+            ?? (dispatchUi is not null
+                ? new DispatchSaveScheduler(dispatchUi)
+                : SyncContextSaveScheduler.ForCurrentThread(DispatchOnWorkspace));
         AutoSave = new Skalda.Core.Saving.AutoSaveCoordinator(scheduler);
         _sessionStore = Skalda.Core.Session.SessionStateStore.NextTo(store.Path);
         _session = _sessionStore.Load();
@@ -175,7 +181,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal void DispatchOnWorkspace(Action action)
     {
         if (_disposed) return;
-        if (_uiSyncContext is not null && SynchronizationContext.Current != _uiSyncContext)
+        if (_dispatchUi is not null)
+        {
+            _dispatchUi(() =>
+            {
+                if (_disposed) return;
+                lock (_workspaceDispatchGate)
+                {
+                    if (!_disposed) action();
+                }
+            });
+        }
+        else if (_uiSyncContext is not null && SynchronizationContext.Current != _uiSyncContext)
         {
             _uiSyncContext.Post(_ =>
             {
@@ -197,6 +214,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public Task RunOnWorkspaceAsync(Action action)
     {
+        if (_dispatchUi is not null)
+        {
+            var dtcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _dispatchUi(() =>
+            {
+                try
+                {
+                    if (!_disposed)
+                        lock (_workspaceDispatchGate) action();
+                    dtcs.TrySetResult();
+                }
+                catch (Exception ex) { dtcs.TrySetException(ex); }
+            });
+            return dtcs.Task;
+        }
         if (_uiSyncContext is null || SynchronizationContext.Current == _uiSyncContext)
         {
             lock (_workspaceDispatchGate) action();

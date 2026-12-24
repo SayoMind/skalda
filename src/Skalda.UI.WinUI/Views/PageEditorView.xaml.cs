@@ -27,6 +27,7 @@ public sealed partial class PageEditorView : UserControl
     private BlockView? _active;
     private BlockView? _hoveredRow;
     private BlockFocusRequest? _pendingFocus;
+    private DispatcherQueueTimer? _liveFlushTimer;
 
     public PageEditorView()
     {
@@ -40,8 +41,8 @@ public sealed partial class PageEditorView : UserControl
             if (pt.X < 0 || pt.Y < 0 || pt.X >= ActualWidth || pt.Y >= ActualHeight) SetHoveredRow(null);
         }), handledEventsToo: true);
         Root.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => SetHoveredRow(null)), handledEventsToo: true);
-        // typing is written by the main view model's AutoSaveCoordinator (350 ms after a pause, 2 s at the latest)
-        Unloaded += (_, _) => { SetHoveredRow(null); Editor?.FlushPending(); };
+        // typing is written by AutoSaveCoordinator + short live debounce timer in Editor_PendingChanged
+        Unloaded += (_, _) => { _liveFlushTimer?.Stop(); SetHoveredRow(null); Editor?.FlushPending(); };
         ActualThemeChanged += (_, _) => RefreshTheme();
     }
 
@@ -73,6 +74,7 @@ public sealed partial class PageEditorView : UserControl
 
     private void OnEditorChanged(PageEditorViewModel? old)
     {
+        _liveFlushTimer?.Stop();
         if (old is not null)
         {
             old.FocusRequested -= Editor_FocusRequested;
@@ -128,7 +130,26 @@ public sealed partial class PageEditorView : UserControl
         if (_pendingFocus is { } f && f.BlockId == blockId) ApplyFocus(f);
     }
 
-    private void Editor_PendingChanged(object? sender, EventArgs e) { }
+    private void Editor_PendingChanged(object? sender, EventArgs e)
+    {
+        if (Editor is not { HasPending: true } ed) return;
+        if (_liveFlushTimer is null && DispatcherQueue is not null)
+        {
+            _liveFlushTimer = DispatcherQueue.CreateTimer();
+            _liveFlushTimer.IsRepeating = false;
+            _liveFlushTimer.Tick += (_, _) =>
+            {
+                if (Editor is { HasPending: true } current)
+                    current.Main.AutoSave.FlushNow("editor-live-debounce");
+            };
+        }
+        if (_liveFlushTimer is null) return;
+        // Shorter debounce (250 ms) while collaborating over P2P so live text syncs immediately without LostFocus
+        var isLiveP2P = ed.Main.P2P.Coordinator.IsSectionSharedOrRemote(ed.PageId, out _);
+        _liveFlushTimer.Interval = TimeSpan.FromMilliseconds(isLiveP2P ? 250 : 350);
+        _liveFlushTimer.Stop();
+        _liveFlushTimer.Start();
+    }
 
     private void Editor_FocusRequested(object? sender, BlockFocusRequest request)
     {

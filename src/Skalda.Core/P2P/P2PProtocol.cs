@@ -125,7 +125,10 @@ public sealed record ShareInvitePayload(
 
 public sealed record ShareInviteAckPayload(
     string InviteId,
-    bool Received = true);
+    bool Received = true,
+    bool? Accepted = null,
+    string? Status = null,
+    string? SectionPageId = null);
 
 public sealed record P2PErrorPayload(
     string Code,

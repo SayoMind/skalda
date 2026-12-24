@@ -1037,7 +1037,9 @@ public sealed partial class BlockView : UserControl
     {
         if (Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return false;
         var p = e.GetCurrentPoint(Root).Position;
-        var rowBottom = Root.RowDefinitions.Count > 0 ? Root.RowDefinitions[0].ActualHeight : Root.ActualHeight;
+        var rowBottom = Root.RowDefinitions.Count >= 2
+            ? Root.RowDefinitions[0].ActualHeight + Root.RowDefinitions[1].ActualHeight
+            : Root.ActualHeight;
         return p.X >= 0 && p.X < Root.ActualWidth && p.Y >= 0 && p.Y < rowBottom;
     }
 

@@ -564,6 +564,256 @@ public sealed class P2PRealNetworkE2ETests
         }
     }
 
+    [Fact]
+    public async Task P2P02_DisconnectAndReconnect_RestoresAllBodyBlocksAndMetadata()
+    {
+        var dirHost = NewTempDir("p2p02-host");
+        var dirGuest = NewTempDir("p2p02-guest");
+        try
+        {
+            using var wsHost = Workspace.Create(dirHost, "HostVault");
+            using var wsGuest = Workspace.Create(dirGuest, "GuestVault");
+
+            var idHost = new IdentityService(Path.Combine(dirHost, "profiles.json"), new PlainSecretProtector());
+            idHost.CreateLocalProfile("HostAlice", null, null, null);
+            wsHost.Author = idHost.CurrentAuthor;
+
+            var idGuest = new IdentityService(Path.Combine(dirGuest, "profiles.json"), new PlainSecretProtector());
+            idGuest.CreateLocalProfile("GuestBob", null, null, null);
+            wsGuest.Author = idGuest.CurrentAuthor;
+
+            var hostEditor = wsHost.CreateEditor();
+            var pageId = Ids.New();
+            var b1 = Ids.New();
+            var b2 = Ids.New();
+            var k1 = FractionalIndex.Between(null, null);
+            var k2 = FractionalIndex.Between(k1, null);
+            hostEditor.Commit([Ops.CreatePage(null, k1, "Reconnect Doc", id: pageId)], "Create page");
+            hostEditor.Commit([
+                Ops.Paragraph(pageId, k1, "First paragraph body", id: b1),
+                Ops.CreateBlock(BlockTypes.Todo, pageId, k2, RichText.Plain("Checklist item"), new JsonObject { ["checked"] = true }, id: b2)
+            ], "Add body blocks");
+
+            await using var hostNode = new P2PCoordinator("p2p02-host")
+            {
+                DeviceName = "Win-Host",
+                LocalSectionTreeProvider = secId => P2PForkService.BuildSectionTree(wsHost, secId)
+            };
+            hostNode.SetAuthor(idHost.CurrentAuthor);
+            using var hostBridge = new CrdtWorkspaceBridge(wsHost, hostNode);
+
+            await using var guestNode = new P2PCoordinator("p2p02-guest")
+            {
+                DeviceName = "Win-Guest"
+            };
+            guestNode.SetAuthor(idGuest.CurrentAuthor);
+            using var guestBridge = new CrdtWorkspaceBridge(wsGuest, guestNode);
+
+            var policy = new SharePolicy
+            {
+                SectionPageId = pageId,
+                SectionTitle = "Reconnect Doc",
+                DefaultAccess = ShareAccessLevel.Edit
+            };
+            policy.ApprovedPeers[guestNode.GetLocalIdentity()!.KeyFingerprint] = ShareAccessLevel.Edit;
+            hostNode.ShareSection(policy);
+            hostNode.StartHost(0, enableDiscovery: false);
+
+            // 1. Initial connect -> body blocks arrive in guest SQLite
+            await guestNode.ConnectToPeerAsync("127.0.0.1", hostNode.BoundPort, pageId);
+            await WaitUntilAsync(() =>
+                wsGuest.Blocks.Get(b1)?.Content.PlainText == "First paragraph body" &&
+                wsGuest.Blocks.Get(b2)?.Content.PlainText == "Checklist item");
+
+            // 2. Explicit Disconnect -> guest SQLite & CRDT state for the section are cleared
+            await guestNode.DisconnectFromSectionAsync(pageId);
+            await WaitUntilAsync(() => wsGuest.Blocks.Get(b1) is null && wsGuest.Blocks.Get(b2) is null);
+            Assert.Null(guestNode.Crdt.GetBlock(b1));
+            Assert.DoesNotContain(guestNode.Crdt.OperationLog, o => o.SectionPageId == pageId);
+
+            // 3. Reconnect to the exact same section without restarting -> all body blocks MUST restore!
+            await guestNode.ConnectToPeerAsync("127.0.0.1", hostNode.BoundPort, pageId);
+            await WaitUntilAsync(() =>
+                wsGuest.Blocks.Get(b1)?.Content.PlainText == "First paragraph body" &&
+                wsGuest.Blocks.Get(b2)?.Content.PlainText == "Checklist item",
+                timeoutMs: 6000);
+        }
+        finally
+        {
+            if (Directory.Exists(dirHost)) Directory.Delete(dirHost, true);
+            if (Directory.Exists(dirGuest)) Directory.Delete(dirGuest, true);
+        }
+    }
+
+    [Fact]
+    public async Task P2P04_And_P2P08_TlsSniUsesMultiLabelFqdn_AndRejectsSelfHandshake()
+    {
+        var dirA = NewTempDir("sni-a");
+        var dirB = NewTempDir("sni-b");
+        try
+        {
+            Assert.Equal("skalda.p2p.local", P2PTransportHost.TlsSniHost);
+
+            var idA = new IdentityService(Path.Combine(dirA, "profiles.json"), new PlainSecretProtector());
+            idA.CreateLocalProfile("NodeA", null, null, null);
+            var idB = new IdentityService(Path.Combine(dirB, "profiles.json"), new PlainSecretProtector());
+            idB.CreateLocalProfile("NodeB", null, null, null);
+
+            var peerA = new PeerIdentity(idA.CurrentAuthor.Id, "NodeA", null, [], idA.CurrentAuthor.PublicKey!,
+                P2PTransportHost.ComputeKeyFingerprint(Convert.FromBase64String(idA.CurrentAuthor.PublicKey!)));
+            var peerB = new PeerIdentity(idB.CurrentAuthor.Id, "NodeB", null, [], idB.CurrentAuthor.PublicKey!,
+                P2PTransportHost.ComputeKeyFingerprint(Convert.FromBase64String(idB.CurrentAuthor.PublicKey!)));
+
+            await using var host = new P2PTransportHost(() => peerA, idA.CurrentAuthor.Sign!);
+            Assert.Contains("CN=skalda.p2p.local", host.EphemeralCertificate.Subject, StringComparison.OrdinalIgnoreCase);
+
+            var serverConnTcs = new TaskCompletionSource<P2PConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
+            host.ClientConnected += c => serverConnTcs.TrySetResult(c);
+            host.Start(0);
+
+            // 1. Valid peer B connects -> both sides observe NegotiatedSni == "skalda.p2p.local"
+            await using (var clientConn = await P2PPeerClient.ConnectAsync("127.0.0.1", host.BoundPort, peerB, idB.CurrentAuthor.Sign!))
+            {
+                var serverConn = await serverConnTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.Equal("skalda.p2p.local", clientConn.NegotiatedSni);
+                Assert.Equal("skalda.p2p.local", serverConn.NegotiatedSni);
+                await serverConn.DisposeAsync();
+            }
+
+            // 2. P2P-08: Self-connection with identical Ed25519 fingerprint must be rejected
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                P2PPeerClient.ConnectAsync("127.0.0.1", host.BoundPort, peerA, idA.CurrentAuthor.Sign!));
+        }
+        finally
+        {
+            if (Directory.Exists(dirA)) Directory.Delete(dirA, true);
+            if (Directory.Exists(dirB)) Directory.Delete(dirB, true);
+        }
+    }
+
+    [Fact]
+    public async Task P2P05_DeclineShareInvite_NotifiesHost_AndRevokesApprovedPeers()
+    {
+        var dirHost = NewTempDir("p2p05-host");
+        var dirGuest = NewTempDir("p2p05-guest");
+        try
+        {
+            var idHost = new IdentityService(Path.Combine(dirHost, "profiles.json"), new PlainSecretProtector());
+            idHost.CreateLocalProfile("HostAlice", null, null, null);
+            var idGuest = new IdentityService(Path.Combine(dirGuest, "profiles.json"), new PlainSecretProtector());
+            idGuest.CreateLocalProfile("GuestBob", null, null, null);
+
+            var pageId = Ids.New();
+            await using var hostNode = new P2PCoordinator("p2p05-host") { DeviceName = "HostPC" };
+            hostNode.SetAuthor(idHost.CurrentAuthor);
+            hostNode.StartHost(0, enableDiscovery: false);
+
+            await using var guestNode = new P2PCoordinator("p2p05-guest") { DeviceName = "GuestPC" };
+            guestNode.SetAuthor(idGuest.CurrentAuthor);
+            guestNode.StartHost(0, enableDiscovery: false);
+
+            var inviteTcs = new TaskCompletionSource<IncomingShareInvite>(TaskCreationOptions.RunContinuationsAsynchronously);
+            guestNode.ShareInviteReceived += inv => inviteTcs.TrySetResult(inv);
+
+            var declinedTcs = new TaskCompletionSource<ShareInviteDeclinedEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+            hostNode.ShareInviteDeclined += evt => declinedTcs.TrySetResult(evt);
+
+            await hostNode.SendShareInviteToPeerAsync(
+                "127.0.0.1", guestNode.BoundPort, pageId, "Secret Plan", ShareAccessLevel.Edit, localHostIpOverride: "127.0.0.1");
+
+            var inv = await inviteTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var guestFp = guestNode.GetLocalIdentity()!.KeyFingerprint;
+            var hostPolicy = Assert.Single(hostNode.GetSharedSections());
+            Assert.True(hostPolicy.ApprovedPeers.ContainsKey(guestFp));
+
+            // Guest declines -> host receives ShareInviteDeclined AND immediately revokes ApprovedPeers!
+            await guestNode.DeclineShareInviteAsync(inv.InviteId);
+
+            var declinedEvt = await declinedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(inv.InviteId, declinedEvt.InviteId);
+            Assert.Equal(pageId, declinedEvt.SectionPageId);
+            Assert.Equal("GuestBob", declinedEvt.Peer.DisplayName);
+            Assert.False(hostPolicy.ApprovedPeers.ContainsKey(guestFp));
+
+            // Subsequent connect attempt by GuestBob MUST NOT auto-admit; it must queue a PendingAccessRequest
+            var pendingTcs = new TaskCompletionSource<PendingAccessRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+            hostNode.AccessRequested += req => pendingTcs.TrySetResult(req);
+
+            var connectTask = guestNode.ConnectToPeerAsync("127.0.0.1", hostNode.BoundPort, pageId);
+            var pendingReq = await pendingTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(guestFp, pendingReq.Peer.KeyFingerprint);
+
+            await hostNode.ResolvePendingRequestAsync(pendingReq.RequestId, grant: false);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => connectTask);
+        }
+        finally
+        {
+            if (Directory.Exists(dirHost)) Directory.Delete(dirHost, true);
+            if (Directory.Exists(dirGuest)) Directory.Delete(dirGuest, true);
+        }
+    }
+
+    [Fact]
+    public async Task P2P06_ClosingOneOfTwoSessionsWithSamePeer_ClearsPresenceOnlyOnClosedSection()
+    {
+        var dirA = NewTempDir("p2p06-a");
+        var dirB = NewTempDir("p2p06-b");
+        try
+        {
+            var idA = new IdentityService(Path.Combine(dirA, "profiles.json"), new PlainSecretProtector());
+            idA.CreateLocalProfile("Alice", null, null, null);
+            var idB = new IdentityService(Path.Combine(dirB, "profiles.json"), new PlainSecretProtector());
+            idB.CreateLocalProfile("Bob", null, null, null);
+
+            var pageA = Ids.New();
+            var pageB = Ids.New();
+            var blockA = Ids.New();
+            var blockB = Ids.New();
+
+            await using var nodeA = new P2PCoordinator("peer-alice") { DeviceName = "PC-A" };
+            nodeA.SetAuthor(idA.CurrentAuthor);
+            nodeA.StartHost(0, enableDiscovery: false);
+
+            await using var nodeB = new P2PCoordinator("peer-bob") { DeviceName = "PC-B" };
+            nodeB.SetAuthor(idB.CurrentAuthor);
+            nodeB.StartHost(0, enableDiscovery: false);
+
+            var policyA = new SharePolicy { SectionPageId = pageA, SectionTitle = "Page A", DefaultAccess = ShareAccessLevel.Edit };
+            policyA.ApprovedPeers[nodeB.GetLocalIdentity()!.KeyFingerprint] = ShareAccessLevel.Edit;
+            nodeA.ShareSection(policyA);
+
+            var policyB = new SharePolicy { SectionPageId = pageB, SectionTitle = "Page B", DefaultAccess = ShareAccessLevel.Edit };
+            policyB.ApprovedPeers[nodeA.GetLocalIdentity()!.KeyFingerprint] = ShareAccessLevel.Edit;
+            nodeB.ShareSection(policyB);
+
+            // Establish two bidirectional sessions between the exact same two peers:
+            // 1) Bob -> Alice on pageA
+            // 2) Alice -> Bob on pageB
+            await nodeB.ConnectToPeerAsync("127.0.0.1", nodeA.BoundPort, pageA);
+            await nodeA.ConnectToPeerAsync("127.0.0.1", nodeB.BoundPort, pageB);
+
+            await nodeB.BroadcastPresenceAsync(pageA, blockA, 1);
+            await nodeB.BroadcastPresenceAsync(pageB, blockB, 2);
+
+            await WaitUntilAsync(() =>
+                nodeA.GetPresenceForPage(pageA).Any(p => p.PeerId == idB.CurrentAuthor.Id && p.BlockId == blockA) &&
+                nodeA.GetPresenceForPage(pageB).Any(p => p.PeerId == idB.CurrentAuthor.Id && p.BlockId == blockB));
+
+            // Bob disconnects ONLY from pageA (session on pageB stays alive!)
+            await nodeB.DisconnectFromSectionAsync(pageA);
+
+            // Alice MUST immediately lose Bob's Presence on pageA while keeping Bob's Presence on pageB!
+            await WaitUntilAsync(() => nodeA.GetPresenceForPage(pageA).Count == 0, timeoutMs: 5000);
+            Assert.Empty(nodeA.GetPresenceForPage(pageA));
+            Assert.Single(nodeA.GetPresenceForPage(pageB), p => p.PeerId == idB.CurrentAuthor.Id);
+        }
+        finally
+        {
+            if (Directory.Exists(dirA)) Directory.Delete(dirA, true);
+            if (Directory.Exists(dirB)) Directory.Delete(dirB, true);
+        }
+    }
+
     private static async Task WaitUntilAsync(Func<bool> predicate, int timeoutMs = 5000)
     {
         var start = Environment.TickCount64;

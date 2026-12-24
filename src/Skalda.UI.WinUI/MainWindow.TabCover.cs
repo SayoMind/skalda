@@ -136,8 +136,14 @@ public sealed partial class MainWindow
                                 DetachBitmapHandlers(parts);
                                 parts.ImageWidth = bmp.PixelWidth;
                                 parts.ImageHeight = bmp.PixelHeight;
-                                if (!_windowClosed && _tabCovers.TryGetValue(item, out var cur) && ReferenceEquals(cur, parts))
-                                    PlaceTabCover(item, parts);
+                                if (!_windowClosed &&
+                                    _tabCovers.TryGetValue(item, out var cur) &&
+                                    ReferenceEquals(cur, parts) &&
+                                    _tabItems.TryGetValue(item, out var curTab))
+                                {
+                                    // Atomically reveal decoded image and switch contrast-adapted tab text in the same frame
+                                    ApplyTabCover(item, curTab);
+                                }
                             };
                             onFail = (_, _) =>
                             {
@@ -173,6 +179,16 @@ public sealed partial class MainWindow
 
         if (parts.Layer.Margin != default)
             parts.Layer.Margin = new Thickness(0);
+
+        // Do not flip tab foreground to dark-on-dark before an async photo cover bitmap finishes decoding;
+        // once ImageOpened fires, ApplyTabCover reveals the image and switches text color atomically in one frame.
+        var pictureStillDecoding = kind == Helpers.CoverPaint.Kind.Picture && (parts.ImageWidth <= 0 || parts.ImageHeight <= 0);
+        if (pictureStillDecoding)
+        {
+            parts.Layer.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         PlaceTabCover(item, parts);
 
         var veilOpacity = selected ? 0 : parts.PointerOver ? TabCoverStyles.InactiveVeilHover : TabCoverStyles.InactiveVeil;

@@ -78,8 +78,19 @@ public sealed class ShareDialog : ContentDialog
                 Rebuild();
         };
         NotifyCollectionChangedEventHandler onCollectionChanged = (_, _) => Rebuild();
+        Action<ShareInviteDeclinedEvent> onInviteDeclined = evt =>
+        {
+            if (_closed) return;
+            if (!string.IsNullOrEmpty(evt.SectionPageId) &&
+                !string.Equals(evt.SectionPageId, sectionPageId, StringComparison.Ordinal))
+                return;
+            _statusIsError = true;
+            _statusMessage = L.T("p2p.inviteDeclined", evt.Peer.DisplayName);
+            Rebuild();
+        };
 
         p2p.PropertyChanged += onP2PChanged;
+        p2p.ShareInviteDeclined += onInviteDeclined;
         p2p.DiscoveredPeers.CollectionChanged += onCollectionChanged;
         p2p.IncomingInvites.CollectionChanged += onCollectionChanged;
         p2p.PendingRequests.CollectionChanged += onCollectionChanged;
@@ -89,6 +100,7 @@ public sealed class ShareDialog : ContentDialog
         {
             _closed = true;
             p2p.PropertyChanged -= onP2PChanged;
+            p2p.ShareInviteDeclined -= onInviteDeclined;
             p2p.DiscoveredPeers.CollectionChanged -= onCollectionChanged;
             p2p.IncomingInvites.CollectionChanged -= onCollectionChanged;
             p2p.PendingRequests.CollectionChanged -= onCollectionChanged;
@@ -160,8 +172,12 @@ public sealed class ShareDialog : ContentDialog
                 Message = p2p.FirewallStatusText,
                 IsClosable = false
             };
-            var fwActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var allowBtn = Toolbar.Accent(new Button { Content = L.T("p2p.fw.allowButton") });
+            var fwActions = new StackPanel { Orientation = Orientation.Vertical, Spacing = 6, Margin = new Thickness(0, 0, 0, 12) };
+            var allowBtn = Toolbar.Accent(new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Content = MakeTrimmedLabel(L.T("p2p.fw.allowButton"))
+            });
             allowBtn.Click += async (_, _) =>
             {
                 allowBtn.IsEnabled = false;
@@ -169,7 +185,11 @@ public sealed class ShareDialog : ContentDialog
                 fwBanner.IsOpen = p2p.FirewallActionNeeded;
                 allowBtn.IsEnabled = true;
             };
-            var dismissBtn = Toolbar.Subtle(new Button { Content = L.T("p2p.fw.dontAsk") });
+            var dismissBtn = Toolbar.Subtle(new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Content = MakeTrimmedLabel(L.T("p2p.fw.dontAsk"))
+            });
             dismissBtn.Click += (_, _) =>
             {
                 p2p.DismissFirewallPromptCommand.Execute(null);
@@ -435,13 +455,13 @@ public sealed class ShareDialog : ContentDialog
 
         // Quick alternatives row: QR Code & Windows Nearby Share
         var altRow = new Grid { ColumnSpacing = 8 };
-        altRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        altRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 108 });
         altRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var qrToggleBtn = Toolbar.Subtle(new Button
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = L.T("p2p.qrButton")
+            Content = MakeTrimmedLabel(L.T("p2p.qrButton"))
         });
         AutomationProperties.SetAutomationId(qrToggleBtn, "ShareDialogPublishButton");
         qrToggleBtn.Click += (_, _) =>
@@ -457,7 +477,7 @@ public sealed class ShareDialog : ContentDialog
         var nearbyBtn = Toolbar.Subtle(new Button
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = L.T("p2p.shareNearby")
+            Content = MakeTrimmedLabel(L.T("p2p.shareNearby"))
         });
         AutomationProperties.SetAutomationId(nearbyBtn, "ShareDialogNearbyButton");
         nearbyBtn.Click += (_, _) =>
@@ -584,11 +604,23 @@ public sealed class ShareDialog : ContentDialog
             BorderThickness = new Thickness(1)
         };
 
+    private static TextBlock MakeTrimmedLabel(string label)
+    {
+        var tb = new TextBlock
+        {
+            Text = label,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        TextTrimmingToolTip.SetIsEnabled(tb, true);
+        return tb;
+    }
+
     private static Button MakePillButton(string label, bool selected, Action onClick)
     {
         var btn = new Button
         {
-            Content = label,
+            Content = MakeTrimmedLabel(label),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         btn = selected ? Toolbar.Accent(btn) : Toolbar.Subtle(btn);

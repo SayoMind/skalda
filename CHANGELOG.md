@@ -7,6 +7,29 @@ Skalda is developed with AI assistance. It is public beta software: keep regular
 
 ## [Unreleased]
 
+## [0.4.0-beta.4] - 2026-12-24
+
+*Public Beta — Developed with AI assistance.*
+
+### Fixed
+- **P2P Reconnect Body-Block Restoration (`CrdtDocumentEngine.cs`, `CrdtWorkspaceBridge.cs`, `P2PCoordinator.cs` — P2P-02):**
+  - Added `CrdtDocumentEngine.ForgetSection(sectionPageId)` to clear `_seenOps`, `_opLog`, `_blocks`, `_pageMeta`, `_dbProperties`, `_dbCells`, and `_comments` for explicitly disconnected or revoked remote sections, wired into `P2PCoordinator.DisconnectFromSectionAsync`, `KickRevoke`, and `CrdtWorkspaceBridge.OnSectionDisconnected` (with fast-reconnect race guard), ensuring subsequent reconnects fully materialize all body blocks and metadata instead of dropping snapshot ops as duplicates.
+- **Live Windows Typing Sync Without `LostFocus` (`DispatcherQueueSaveScheduler.cs`, `SyncContextSaveScheduler.cs`, `App.xaml.cs`, `MainViewModel.cs`, `PageEditorView.xaml.cs` — P2P-03):**
+  - Added WinUI 3 `DispatcherQueueSaveScheduler` and `DispatchSaveScheduler` so `MainViewModel` passes an explicit `DispatcherQueue`-backed save scheduler and UI dispatcher from `App.OnLaunched` (instead of falling back to `ManualSaveScheduler` when `SynchronizationContext.Current` is `null`).
+  - Wired `PageEditorView.Editor_PendingChanged` to a short live debounce timer (`250 ms` on shared/remote P2P pages, `350 ms` locally) so text edits auto-save and stream to CRDT peers while typing without waiting for `LostFocus`.
+- **Cross-Platform TLS SNI & Self-Connection Protection (`P2PTransport.cs`, `P2PCoordinator.cs`, `P2PViewModel.cs` — P2P-04, P2P-08):**
+  - Switched TLS SNI and ephemeral X.509 certificate CN + SAN DNS from single-label `"Skalda-P2P"` to RFC 6066-compliant multi-label FQDN **`"skalda.p2p.local"`** (`P2PTransportHost.TlsSniHost`), matching Android Conscrypt/BoringSSL 1:1.
+  - Strictly rejected self-handshakes, self-invites, and mismatched peer Ed25519 fingerprints on both client and server.
+- **Explicit `ShareInvite` Decline Feedback & `ApprovedPeers` Revocation (`P2PProtocol.cs`, `P2PModels.cs`, `P2PCoordinator.cs`, `P2PViewModel.cs`, `ShareDialog.cs`, `Strings/*.json` — P2P-05):**
+  - Declining an incoming `ShareInvite` now sends a declined `ShareInviteAck` (`accepted: false`, `status: "declined"`) back to the host, which immediately revokes the peer's Ed25519 fingerprint from `ApprovedPeers` and displays a localized decline status (`p2p.inviteDeclined`, all 12 languages) in `ShareDialog`.
+- **Per-Section Presence Isolation & Stale Access Dialog Guard (`P2PCoordinator.cs`, `P2PViewModel.cs`, `MainWindow.xaml.cs` — P2P-06, P2P-07):**
+  - Scoped `_presenceByPeer` and `RemovePeerPresenceIfNoLiveSession` strictly to `(PeerId, SectionPageId)` so disconnecting one of multiple active sessions with the same peer clears Presence only on the closed section.
+  - Re-verified `IsPendingRequestActive(req.RequestId)` before, inside, and after `DialogService.RunExclusiveAsync` in `MainWindow.xaml.cs` so access requests already resolved in `ShareDialog` never pop up stale modal dialogs afterward.
+- **P2P Dialog Layout, Non-Overlapping Block Presence Badge & Atomic Tab Cover Contrast (`ShareDialog.cs`, `MainWindow.xaml.cs`, `BlockView.xaml`, `BlockView.xaml.cs`, `MainWindow.TabCover.cs`, `Strings/*.json` — P2P-09):**
+  - Stacked firewall InfoBar actions cleanly, widened `ShareDialogNearbyButton` column with ellipsis-safe tooltips, tightened Russian/French `p2p.allowEdit` / `p2p.shareNearby` labels, and expanded incoming request `ContentDialog` width (`480–580 DIP`) to eliminate text clipping.
+  - Moved `BlockView`'s `PresenceAuthorBadge` into a dedicated zero-height-when-hidden top row (`Row 0`) above block content (`Row 1`) so live author badges never overlap first-line text.
+  - Deferred `MainWindow.TabCover` photo-cover text contrast switch until `BitmapImage.ImageOpened` finishes decoding, revealing the cover image and contrast-adapted text atomically in the same frame without dark-on-dark flicker.
+
 ## [0.4.0-beta.3] - 2026-12-24
 
 *Public Beta — Developed with AI assistance.*
