@@ -12,7 +12,7 @@ public class DirectoryProfileTests : IDisposable
 
     private static readonly string[] TokenGroups =
     [
-        @"CRB\Domain Users", @"CRB\IT Department", "Everyone", "Все", @"NT AUTHORITY\INTERACTIVE", @"NT AUTHORITY\ИНТЕРАКТИВНЫЕ",
+        @"CORP\Domain Users", @"CORP\IT Department", "Everyone", "Все", @"NT AUTHORITY\INTERACTIVE", @"NT AUTHORITY\ИНТЕРАКТИВНЫЕ",
         "CONSOLE LOGON", "КОНСОЛЬНЫЙ ВХОД", "LOCAL", "ЛОКАЛЬНЫЕ", @"BUILTIN\Users", @"BUILTIN\Пользователи",
         @"Mandatory Label\Medium Mandatory Level", "Authentication authority asserted identity", @"NT AUTHORITY\Authenticated Users",
         @"NT AUTHORITY\This Organization", Environment.MachineName + @"\docker-users", "S-1-18-1", "S-1-5-21-111-222-333-513",
@@ -22,16 +22,16 @@ public class DirectoryProfileTests : IDisposable
     {
         public bool Offline;
         public int Lookups;
-        public DomainInfo GetDomainInfo() => new(true, "crb.tih");
-        public DomainUser? GetCurrentUser() => new(@"CRB\sayo", "sayo@crb.tih", "sayo", "S-1-5-21-111-222-333-1105", TokenGroups);
+        public DomainInfo GetDomainInfo() => new(true, "example.local");
+        public DomainUser? GetCurrentUser() => new(@"CORP\alice", "alice@example.local", "alice", "S-1-5-21-111-222-333-1105", TokenGroups);
         public DomainUser? Authenticate(string login, string password, string? server = null) => null;
         public DomainUser? Lookup(string account)
         {
             Lookups++;
             if (Offline) throw new IdentityException(IdentityException.Unreachable, "The server is not operational.");
-            return new DomainUser(@"CRB\sayo", "sayo@crb.tih", "Sayo Ivanova", "S-1-5-21-111-222-333-1105", [@"CRB\Domain Users", @"CRB\Developers"])
+            return new DomainUser(@"CORP\alice", "alice@example.local", "Alice Ivanova", "S-1-5-21-111-222-333-1105", [@"CORP\Domain Users", @"CORP\Developers"])
             {
-                Details = new DirectoryDetails("Sayo Ivanova", "sayo@crb.tih", "Lead developer", "IT", "CRB Hospital", "+7 495 000-00-00", "+7 900 000-00-00", "Room 214"),
+                Details = new DirectoryDetails("Alice Ivanova", "alice@example.local", "Lead developer", "IT", "Example Org", "+7 495 000-00-00", "+7 900 000-00-00", "Room 214"),
                 Photo = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3],
             };
         }
@@ -41,7 +41,7 @@ public class DirectoryProfileTests : IDisposable
     public void GroupClassifier_KeepsRealDomainGroups_AndHidesWindowsTokens()
     {
         var (groups, system) = GroupClassifier.Split(TokenGroups, Environment.MachineName);
-        Assert.Equal([@"CRB\Domain Users", @"CRB\IT Department", "S-1-5-21-111-222-333-513"], groups);
+        Assert.Equal([@"CORP\Domain Users", @"CORP\IT Department", "S-1-5-21-111-222-333-513"], groups);
         Assert.Contains("КОНСОЛЬНЫЙ ВХОД", system);
         Assert.Contains("Все", system);
         Assert.Contains(@"NT AUTHORITY\ИНТЕРАКТИВНЫЕ", system);
@@ -49,8 +49,8 @@ public class DirectoryProfileTests : IDisposable
         Assert.Contains("S-1-18-1", system);
         Assert.Equal(TokenGroups.Length, groups.Count + system.Count);
         // the SID decides when it is known
-        Assert.True(GroupClassifier.IsSystemToken(@"CRB\Whatever", "S-1-5-32-545"));
-        Assert.False(GroupClassifier.IsSystemToken(@"CRB\Whatever", "S-1-5-21-1-2-3-4000"));
+        Assert.True(GroupClassifier.IsSystemToken(@"CORP\Whatever", "S-1-5-32-545"));
+        Assert.False(GroupClassifier.IsSystemToken(@"CORP\Whatever", "S-1-5-21-1-2-3-4000"));
     }
 
     [Fact]
@@ -59,16 +59,16 @@ public class DirectoryProfileTests : IDisposable
         var dir = new Directory_();
         var svc = new IdentityService(ProfilesPath, new PlainSecretProtector(), dir);
         var p = svc.SignInWithCurrentDomainUser();
-        Assert.Equal([@"CRB\Domain Users", @"CRB\IT Department", "S-1-5-21-111-222-333-513"], p.Groups);
+        Assert.Equal([@"CORP\Domain Users", @"CORP\IT Department", "S-1-5-21-111-222-333-513"], p.Groups);
         Assert.Contains("КОНСОЛЬНЫЙ ВХОД", p.SystemGroups);
         Assert.DoesNotContain(p.Groups, g => g.StartsWith("NT AUTHORITY", StringComparison.Ordinal));
 
         p = svc.RefreshFromDirectory(p.Id);
-        Assert.Equal("Sayo Ivanova", p.Name);
+        Assert.Equal("Alice Ivanova", p.Name);
         Assert.Equal("Lead developer", p.EffectiveTitle);
         Assert.Equal("IT", p.EffectiveDepartment);
-        Assert.Equal("CRB Hospital", p.EffectiveCompany);
-        Assert.Equal("sayo@crb.tih", p.EffectiveEmail);
+        Assert.Equal("Example Org", p.EffectiveCompany);
+        Assert.Equal("alice@example.local", p.EffectiveEmail);
         Assert.Equal("Room 214", p.Directory!.Office);
         Assert.True(p.HasDirectoryPhoto);
         Assert.Equal(AvatarKinds.Directory, p.AvatarKind); // the directory photo becomes the default avatar
@@ -89,7 +89,7 @@ public class DirectoryProfileTests : IDisposable
         // a restart without the domain controller: the card opens from the cache
         var again = new IdentityService(ProfilesPath, new PlainSecretProtector(), dir);
         Assert.Equal("Lead developer", again.Current!.EffectiveTitle);
-        Assert.Equal("Sayo Ivanova", again.Current.DisplayName);
+        Assert.Equal("Alice Ivanova", again.Current.DisplayName);
     }
 
     [Fact]
@@ -98,14 +98,14 @@ public class DirectoryProfileTests : IDisposable
         var svc = new IdentityService(ProfilesPath, new PlainSecretProtector(), new Directory_());
         var p = svc.SignInWithCurrentDomainUser();
         svc.RefreshFromDirectory(p.Id);
-        svc.UpdateProfile(p.Id, x => { x.Title = "Head of IT"; x.Messenger = "@sayo"; x.About = "Back on Monday"; });
+        svc.UpdateProfile(p.Id, x => { x.Title = "Head of IT"; x.Messenger = "@alice"; x.About = "Back on Monday"; });
         Assert.Equal("Head of IT", svc.Current!.EffectiveTitle);
-        Assert.Equal("@sayo", svc.Current.Messenger);
+        Assert.Equal("@alice", svc.Current.Messenger);
 
         var ex = Assert.Throws<IdentityException>(() => svc.UpdateProfile(p.Id, x => { x.Name = " "; x.Messenger = "lost"; }));
         Assert.Equal(IdentityException.NameRequired, ex.Code);
-        Assert.Equal("@sayo", svc.Current!.Messenger);
-        Assert.Equal("Sayo Ivanova", svc.Current.Name);
+        Assert.Equal("@alice", svc.Current!.Messenger);
+        Assert.Equal("Alice Ivanova", svc.Current.Name);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class DirectoryProfileTests : IDisposable
     public void ProfilesSavedByOlderVersions_GetTheirGroupsCleanedOnLoad()
     {
         Directory.CreateDirectory(_dir);
-        var legacy = new { CurrentId = "x", Profiles = new[] { new { Id = "x", Kind = 1, Name = "Old", DomainAccount = @"CRB\old", Groups = TokenGroups } } };
+        var legacy = new { CurrentId = "x", Profiles = new[] { new { Id = "x", Kind = 1, Name = "Old", DomainAccount = @"CORP\old", Groups = TokenGroups } } };
         File.WriteAllText(ProfilesPath, JsonSerializer.Serialize(legacy));
         var svc = new IdentityService(ProfilesPath, new PlainSecretProtector());
         Assert.DoesNotContain("КОНСОЛЬНЫЙ ВХОД", svc.Current!.Groups);

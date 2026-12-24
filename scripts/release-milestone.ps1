@@ -100,7 +100,9 @@ function Install-PortableGit {
     if (Test-Path $target) { Remove-Item $target -Recurse -Force }
     New-Item -ItemType Directory -Path $target -Force | Out-Null
     & $sfx -o"$target" -y | Out-Null
+    $sfxExit = $LASTEXITCODE
     Remove-Item $sfx -Force
+    if ($sfxExit -ne 0) { throw "PortableGit SFX extraction failed with exit code $sfxExit" }
 }
 
 function Confirm-Tool($command, $wingetId, [scriptblock]$portable) {
@@ -169,11 +171,11 @@ Step 'Checking the tools'
 Update-SessionPath
 if (-not (Test-Tool 'dotnet')) { Fail '.NET SDK 10 is required (https://dotnet.microsoft.com/download).' }
 Info ".NET SDK $(& dotnet --version)"
-Confirm-Tool 'git' 'Git.Git' { Install-PortableGit }
-Confirm-Tool 'gh' 'GitHub.cli' { Install-PortableGh }
 
 $Owner = $null
 if (-not $NoPublish) {
+    Confirm-Tool 'git' 'Git.Git' { Install-PortableGit }
+    Confirm-Tool 'gh' 'GitHub.cli' { Install-PortableGh }
     Step 'Connecting to GitHub'
     Confirm-GitHubLogin
     $Owner = (& gh api user --jq .login).Trim()
@@ -183,7 +185,7 @@ if (-not $NoPublish) {
 # --------------------------------------------------------------------------- build and test
 
 Step 'Building (Release)'
-Invoke-Native 'dotnet' @('build', 'Skalda.sln', '-c', 'Release', '--nologo', '-v', 'q')
+Invoke-Native 'dotnet' @('build', 'Skalda.sln', '-c', 'Release', "--nologo", '-v', 'q', "-p:Version=$Version")
 
 if (-not $SkipTests) {
     Step 'Running the unit tests'
@@ -202,7 +204,7 @@ Step 'Publishing the app (self-contained, ReadyToRun)'
 New-Item -ItemType Directory -Path $Dist -Force | Out-Null
 $AppDir = Join-Path $Dist 'Skalda'
 if (Test-Path $AppDir) { Remove-Item $AppDir -Recurse -Force }
-Invoke-Native 'dotnet' @('publish', 'src/Skalda.UI.WinUI', '-c', 'Release', '-o', $AppDir, '--nologo', '-v', 'q')
+Invoke-Native 'dotnet' @('publish', 'src/Skalda.UI.WinUI', '-c', 'Release', '-o', $AppDir, '--nologo', '-v', 'q', "-p:Version=$Version")
 if (-not (Test-Path (Join-Path $AppDir 'Skalda.exe'))) { Fail 'Publishing did not produce Skalda.exe.' }
 
 Step "Zipping the app: $ZipName"
@@ -222,12 +224,14 @@ Invoke-Native 'dotnet' @('publish', 'src/Skalda.Setup', '-c', 'Release', '-o', $
     "-p:Version=$Version", "-p:PayloadUrl=$PayloadUrl", "-p:PayloadSha256=$ZipHash")
 $SetupPath = Join-Path $Dist $SetupName
 $LatestDir = Join-Path $Dist 'latest'
-New-Item -ItemType Directory -Path $LatestDir -Force | Out-Null
 Copy-Item (Join-Path $SetupOut 'Skalda.Setup.exe') $SetupPath -Force
-Copy-Item $SetupPath (Join-Path $LatestDir 'Skalda.Setup.exe') -Force   # always refreshed: the fixed-name copy
+if (-not $NoPublish) {
+    New-Item -ItemType Directory -Path $LatestDir -Force | Out-Null
+    Copy-Item $SetupPath (Join-Path $LatestDir 'Skalda.Setup.exe') -Force   # always refreshed on publish: the fixed-name copy
+}
 Remove-Item $SetupOut -Recurse -Force
 Info ("{0}  {1:N1} MB" -f $SetupPath, ((Get-Item $SetupPath).Length / 1MB))
-Info ("{0}  (fixed-name copy)" -f (Join-Path $LatestDir 'Skalda.Setup.exe'))
+if (-not $NoPublish) { Info ("{0}  (fixed-name copy)" -f (Join-Path $LatestDir 'Skalda.Setup.exe')) }
 
 $SumsPath = Join-Path $Dist 'SHA256SUMS.txt'
 @(
@@ -246,7 +250,8 @@ if ($NoPublish) {
 Step 'Reading the release notes from CHANGELOG.md'
 $Changelog = Join-Path $Root 'CHANGELOG.md'
 if (-not (Test-Path $Changelog)) { Fail 'CHANGELOG.md is missing.' }
-$lines = Get-Content $Changelog
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+$lines = [System.IO.File]::ReadAllLines($Changelog, $utf8NoBom)
 $start = -1
 for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^##\s*\[' + [regex]::Escape($Version) + '\]') { $start = $i; break } }
 if ($start -lt 0) { Fail "CHANGELOG.md has no section '## [$Version]'." }
@@ -262,7 +267,7 @@ backups of your notes. The installer downloads ``$ZipName`` from this release an
 (per user, no administrator rights). Checksums: see ``SHA256SUMS.txt``.
 "@
 $NotesPath = Join-Path $Dist 'release-notes.md'
-Set-Content $NotesPath ($notes + $footer) -Encoding UTF8
+[System.IO.File]::WriteAllText($NotesPath, ($notes + $footer), $utf8NoBom)
 
 # --------------------------------------------------------------------------- repository
 

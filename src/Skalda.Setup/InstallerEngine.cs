@@ -63,9 +63,10 @@ internal sealed class InstallerEngine(
         {
             // 1. get the zip
             var zip = Path.Combine(work, "payload.zip");
-            if (Uri.TryCreate(o.PayloadSource, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            var isRemoteUrl = Uri.TryCreate(o.PayloadSource, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+            if (isRemoteUrl)
             {
-                if (uri.Scheme != Uri.UriSchemeHttps && !uri.IsLoopback) throw new InstallException("insecure", o.PayloadSource);
+                if (uri!.Scheme != Uri.UriSchemeHttps && !uri.IsLoopback) throw new InstallException("insecure", o.PayloadSource);
                 await DownloadAsync(uri, zip, progress, ct);
             }
             else
@@ -77,6 +78,8 @@ internal sealed class InstallerEngine(
 
             // 2. verify
             progress?.Report(new Progress(0.7, "verifying"));
+            if (isRemoteUrl && string.IsNullOrWhiteSpace(o.Sha256))
+                throw new InstallException("hash", "SHA-256 checksum is required for remote downloads.");
             if (!string.IsNullOrWhiteSpace(o.Sha256))
             {
                 var actual = await HashAsync(zip, ct);

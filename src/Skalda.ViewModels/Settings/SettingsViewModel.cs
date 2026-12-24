@@ -130,17 +130,37 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The saved choice: <c>auto</c> or a tag.</summary>
     public string LanguageSetting => string.IsNullOrWhiteSpace(_s.Language) ? LocalizationService.Auto : _s.Language;
 
+    /// <summary>Optional active language tag forced by CLI <c>--language</c> so the picker highlights the live UI language.</summary>
+    public string? CliLanguageOverride
+    {
+        get => _cliLanguageOverride;
+        set
+        {
+            if (SetProperty(ref _cliLanguageOverride, value))
+                RebuildLanguages();
+        }
+    }
+    private string? _cliLanguageOverride;
+
     private void RebuildLanguages()
     {
         Languages.Clear();
         var auto = LocalizationService.Auto;
         var detected = _loc.Languages.First(l => l.Tag == _loc.DetectSystemLanguage());
         var autoName = _loc.Get("gen.languageAuto", detected.NativeName);
+        var activeTag = _loc.LanguageTag;
+        var explicitOverride = !string.IsNullOrWhiteSpace(_cliLanguageOverride)
+            || (!LanguageSetting.Equals(auto, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(activeTag, LocalizationService.Resolve(LanguageSetting), StringComparison.OrdinalIgnoreCase));
+
         if (string.IsNullOrWhiteSpace(_languageQuery) || autoName.Contains(_languageQuery.Trim(), StringComparison.CurrentCultureIgnoreCase)
             || detected.Matches(_languageQuery))
-            Languages.Add(new LanguageOption(auto, autoName, detected.EnglishName, LanguageSetting == auto));
+            Languages.Add(new LanguageOption(auto, autoName, detected.EnglishName, !explicitOverride && LanguageSetting == auto));
         foreach (var l in _loc.Languages.Where(l => l.Matches(_languageQuery)))
-            Languages.Add(new LanguageOption(l.Tag, l.NativeName, l.EnglishName, LanguageSetting.Equals(l.Tag, StringComparison.OrdinalIgnoreCase)));
+            Languages.Add(new LanguageOption(l.Tag, l.NativeName, l.EnglishName,
+                explicitOverride
+                    ? activeTag.Equals(l.Tag, StringComparison.OrdinalIgnoreCase)
+                    : LanguageSetting.Equals(l.Tag, StringComparison.OrdinalIgnoreCase)));
         OnPropertyChanged(nameof(HasNoLanguages));
     }
 

@@ -28,6 +28,22 @@ public sealed partial class BlockView
     private CodeOutputPanel? _output;
     private DispatcherTimer? _copiedTimer;
 
+    private void CleanupCodeExecution()
+    {
+        if (_copiedTimer is not null)
+        {
+            _copiedTimer.Stop();
+            _copiedTimer.Tick -= CopiedTimer_Tick;
+            _copiedTimer = null;
+        }
+        if (_runCancel is not null)
+        {
+            try { _runCancel.Cancel(); } catch { }
+            try { _runCancel.Dispose(); } catch { }
+            _runCancel = null;
+        }
+    }
+
     private static CodeRunner CreateRunner()
     {
         var runner = new CodeRunner();

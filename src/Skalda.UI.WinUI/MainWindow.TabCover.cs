@@ -27,9 +27,25 @@ public sealed partial class MainWindow
         public double ImageWidth { get; set; }
         public Color? Text { get; set; }
         public string? CoverValue { get; set; }
+        public BitmapImage? HookedBitmap { get; set; }
+        public RoutedEventHandler? ImageOpenedHandler { get; set; }
+        public ExceptionRoutedEventHandler? ImageFailedHandler { get; set; }
     }
 
     private readonly Dictionary<TabViewItem, TabCoverParts> _tabCovers = [];
+    private readonly HashSet<string> _failedCoverPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    private static void DetachBitmapHandlers(TabCoverParts parts)
+    {
+        if (parts.HookedBitmap is { } bmp)
+        {
+            if (parts.ImageOpenedHandler is not null) bmp.ImageOpened -= parts.ImageOpenedHandler;
+            if (parts.ImageFailedHandler is not null) bmp.ImageFailed -= parts.ImageFailedHandler;
+            parts.HookedBitmap = null;
+            parts.ImageOpenedHandler = null;
+            parts.ImageFailedHandler = null;
+        }
+    }
 
     /// <summary>How far the active tab's cover reaches below the tab (over the seam between the tab and the sheet).</summary>
     internal const double ActiveTabCoverOverlap = 2;
@@ -58,10 +74,19 @@ public sealed partial class MainWindow
         if (_tabItems.TryGetValue(item, out var tab)) ApplyTabCover(item, tab);
     }
 
+    private static bool IsReadableNonEmptyFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+        try { return new FileInfo(path).Length > 0; }
+        catch { return false; }
+    }
+
     private void ApplyTabCover(TabViewItem item, PageTabViewModel tab)
     {
         var cover = tab.Cover;
-        var imagePath = tab.CoverImagePath is { } p && File.Exists(p) ? p : null;
+        var imagePath = IsReadableNonEmptyFile(tab.CoverImagePath) && !_failedCoverPaths.Contains(tab.CoverImagePath!)
+            ? tab.CoverImagePath
+            : null;
         var host = TabSpineOf(item) ?? TabContainerOf(item);
         if (cover is null || host is null || (cover.StartsWith("asset:", StringComparison.Ordinal) && imagePath is null))
         {
@@ -86,6 +111,7 @@ public sealed partial class MainWindow
         var source = imagePath ?? cover;
         if (parts.Source != source)
         {
+            DetachBitmapHandlers(parts);
             parts.Source = source;
             parts.CoverValue = cover;
             parts.ImageWidth = parts.ImageHeight = 0;
@@ -95,7 +121,43 @@ public sealed partial class MainWindow
                     var src = Helpers.CoverPaint.PictureSource(cover, imagePath, decodeWidth: 960);
                     var brush = new ImageBrush { Stretch = Stretch.Fill, ImageSource = src };
                     if (src is BitmapImage bmp)
-                        bmp.ImageOpened += (_, _) => { parts.ImageWidth = bmp.PixelWidth; parts.ImageHeight = bmp.PixelHeight; PlaceTabCover(item, parts); };
+                    {
+                        if (bmp.PixelWidth > 0 && bmp.PixelHeight > 0)
+                        {
+                            parts.ImageWidth = bmp.PixelWidth;
+                            parts.ImageHeight = bmp.PixelHeight;
+                        }
+                        else
+                        {
+                            RoutedEventHandler? onOpen = null;
+                            ExceptionRoutedEventHandler? onFail = null;
+                            onOpen = (_, _) =>
+                            {
+                                DetachBitmapHandlers(parts);
+                                parts.ImageWidth = bmp.PixelWidth;
+                                parts.ImageHeight = bmp.PixelHeight;
+                                if (!_windowClosed && _tabCovers.TryGetValue(item, out var cur) && ReferenceEquals(cur, parts))
+                                    PlaceTabCover(item, parts);
+                            };
+                            onFail = (_, _) =>
+                            {
+                                DetachBitmapHandlers(parts);
+                                if (imagePath is not null) _failedCoverPaths.Add(imagePath);
+                                if (!_windowClosed && _tabItems.TryGetValue(item, out var curTab))
+                                {
+                                    RemoveTabCover(item);
+                                    ApplyTabColour(item, curTab);
+                                    if (ReferenceEquals(curTab, ViewModel.SelectedTab))
+                                        PageHost.Background = Helpers.PageSurface.Active;
+                                }
+                            };
+                            parts.HookedBitmap = bmp;
+                            parts.ImageOpenedHandler = onOpen;
+                            parts.ImageFailedHandler = onFail;
+                            bmp.ImageOpened += onOpen;
+                            bmp.ImageFailed += onFail;
+                        }
+                    }
                     else (parts.ImageWidth, parts.ImageHeight) = Helpers.CoverPaint.PixelSize(src);
                     parts.Fill.Background = brush;
                     if (imagePath is not null) MeasureImageTone(cover, imagePath, item, tab);
@@ -276,7 +338,11 @@ public sealed partial class MainWindow
     private void RemoveTabCover(TabViewItem item)
     {
         var had = _tabCovers.Remove(item, out var parts);
-        if (had && parts!.Layer.Parent is Panel panel) panel.Children.Remove(parts.Layer);
+        if (had && parts is not null)
+        {
+            DetachBitmapHandlers(parts);
+            if (parts.Layer.Parent is Panel panel) panel.Children.Remove(parts.Layer);
+        }
         SetTabTailCoverColor(item, null);
         if (TabSpineOf(item) is { } spine)
         {

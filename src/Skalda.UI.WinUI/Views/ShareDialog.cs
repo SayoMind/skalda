@@ -49,7 +49,22 @@ public sealed class ShareDialog : ContentDialog
 
         BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(theme));
 
-        void Rebuild() => DispatcherQueue.TryEnqueue(() => BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(ActualTheme)));
+        void Rebuild()
+        {
+            if (_closed) return;
+            if (_ipBoxFocused)
+            {
+                _pendingRebuildAfterIpBlur = true;
+                return;
+            }
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_closed || _ipBoxFocused) return;
+                BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(ActualTheme));
+            });
+        }
+
+        _rebuildDelegate = Rebuild;
 
         System.ComponentModel.PropertyChangedEventHandler onP2PChanged = (_, e) =>
         {
@@ -69,9 +84,10 @@ public sealed class ShareDialog : ContentDialog
         p2p.IncomingInvites.CollectionChanged += onCollectionChanged;
         p2p.PendingRequests.CollectionChanged += onCollectionChanged;
         p2p.ActiveSessions.CollectionChanged += onCollectionChanged;
-        ActualThemeChanged += (_, _) => BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(ActualTheme));
+        ActualThemeChanged += (_, _) => { if (!_closed) BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(ActualTheme)); };
         Closed += (_, _) =>
         {
+            _closed = true;
             p2p.PropertyChanged -= onP2PChanged;
             p2p.DiscoveredPeers.CollectionChanged -= onCollectionChanged;
             p2p.IncomingInvites.CollectionChanged -= onCollectionChanged;
@@ -79,6 +95,12 @@ public sealed class ShareDialog : ContentDialog
             p2p.ActiveSessions.CollectionChanged -= onCollectionChanged;
         };
     }
+
+    private bool _closed;
+    private bool _ipExpanded;
+    private bool _ipBoxFocused;
+    private bool _pendingRebuildAfterIpBlur;
+    private Action? _rebuildDelegate;
 
     private static bool EffectiveDark(ElementTheme theme) => Helpers.ThemeResolver.IsEffectiveDark(theme);
 
@@ -482,20 +504,33 @@ public sealed class ShareDialog : ContentDialog
             root.Children.Add(qrCard);
         }
 
-        // Collapsed-by-default IP fallback accordion (no mandatory Section Page ID)
+        // Collapsed-by-default IP fallback accordion (preserves expansion state & text across mDNS updates)
         var ipExpander = new Expander
         {
             Header = L.T("p2p.connectByIpAccordion"),
-            IsExpanded = false,
+            IsExpanded = _ipExpanded,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
+        ipExpander.Expanding += (_, _) => _ipExpanded = true;
+        ipExpander.Collapsed += (_, _) => _ipExpanded = false;
         var ipStack = new StackPanel { Spacing = 8 };
         var ipBox = new TextBox
         {
             PlaceholderText = "192.168.1.42:47820",
             Text = p2p.DirectAddressInput,
             Foreground = primaryBrush
+        };
+        ipBox.TextChanged += (_, _) => p2p.DirectAddressInput = ipBox.Text;
+        ipBox.GotFocus += (_, _) => _ipBoxFocused = true;
+        ipBox.LostFocus += (_, _) =>
+        {
+            _ipBoxFocused = false;
+            if (_pendingRebuildAfterIpBlur && !_closed)
+            {
+                _pendingRebuildAfterIpBlur = false;
+                _rebuildDelegate?.Invoke();
+            }
         };
         var ipError = new TextBlock
         {

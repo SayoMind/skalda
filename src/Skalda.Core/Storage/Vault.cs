@@ -164,7 +164,25 @@ public sealed class Vault : IDisposable
             {
                 _txDepth--;
                 if (_txDepth == 0)
-                    Connection.Exec(_txFailed ? "ROLLBACK" : "COMMIT");
+                {
+                    if (_txFailed)
+                    {
+                        // Never mask the original exception if ROLLBACK fails (e.g. SQLite already rolled back)
+                        try { Connection.Exec("ROLLBACK"); } catch (SqliteException) { }
+                    }
+                    else
+                    {
+                        try
+                        {
+                            Connection.Exec("COMMIT");
+                        }
+                        catch
+                        {
+                            try { Connection.Exec("ROLLBACK"); } catch (SqliteException) { }
+                            throw;
+                        }
+                    }
+                }
             }
         }
     }

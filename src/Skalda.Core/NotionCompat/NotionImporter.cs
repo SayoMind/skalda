@@ -34,6 +34,7 @@ public sealed class NotionImporter(Workspace workspace, Editor editor)
     private readonly Dictionary<string, Node> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string?> _assets = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _warnings = [];
+    private string? _importRootDir;
     private int _pages, _dbs, _rows, _blocks, _files;
 
     private DatabaseService Db => _ws.Databases;
@@ -51,15 +52,18 @@ public sealed class NotionImporter(Workspace workspace, Editor editor)
                 temp = Path.Combine(Path.GetTempPath(), "skalda-import-" + Guid.NewGuid().ToString("N"));
                 Extract(path, temp, depth: 0);
                 dir = temp;
+                _importRootDir = Path.GetFullPath(dir);
                 roots = Plan(UnwrapSingleFolder(dir));
             }
             else if (Directory.Exists(path))
             {
+                _importRootDir = Path.GetFullPath(path);
                 roots = Plan(path);
             }
             else if (File.Exists(path))
             {
                 dir = Path.GetDirectoryName(path)!;
+                _importRootDir = Path.GetFullPath(dir);
                 var node = MakeNode(path);
                 roots = node is null ? [] : [node];
             }
@@ -104,7 +108,7 @@ public sealed class NotionImporter(Workspace workspace, Editor editor)
         {
             var dest = Path.GetFullPath(Path.Combine(target, e.FullName));
             if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) { _warnings.Add($"Skipped unsafe path {e.FullName}"); continue; }
-            if (e.FullName.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
+            if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) { Directory.CreateDirectory(dest); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             _unpacked += ZipLimits.ExtractTo(e, dest, MaxUnpackedBytes - _unpacked);
         }
@@ -181,12 +185,25 @@ public sealed class NotionImporter(Workspace workspace, Editor editor)
         {
             if (NotionMarkdown.IsWebLink(link) || link.StartsWith('#')) return null;
             var clean = link.Split('#', '?')[0];
+            if (string.IsNullOrWhiteSpace(clean)) return null;
             try
             {
                 clean = Uri.UnescapeDataString(clean).Replace('/', Path.DirectorySeparatorChar);
-                return Path.GetFullPath(Path.Combine(baseDir, clean));
+                if (Path.IsPathRooted(clean) || clean.StartsWith('\\') || clean.StartsWith('/'))
+                {
+                    imp._warnings.Add($"Blocked unsafe external path: {link}");
+                    return null;
+                }
+                var full = Path.GetFullPath(Path.Combine(baseDir, clean));
+                var boundary = Path.GetFullPath(imp._importRootDir ?? baseDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (!full.StartsWith(boundary, StringComparison.OrdinalIgnoreCase))
+                {
+                    imp._warnings.Add($"Blocked path traversal outside import root: {link}");
+                    return null;
+                }
+                return full;
             }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException) { return null; }
         }
 
         public string? PageId(string link) => Resolve(link) is { } p && imp._byPath.TryGetValue(p, out var n) ? n.Id : null;

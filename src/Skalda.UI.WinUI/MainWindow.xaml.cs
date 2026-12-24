@@ -23,23 +23,38 @@ public sealed partial class MainWindow : Window
     private double _resizeStartX, _resizeStartWidth;
     private bool _syncingTabs;
     private (string SectionId, string SectionTitle)? _pendingShareAfterSignIn;
-    private readonly SemaphoreSlim _dialogGate = new(1, 1);
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _autoBackupTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _prewarmTimer;
+    private Action<string, string>? _onShareDialogRequested;
+    private EventHandler? _onIdentityReloaded;
+    private Action? _onOpenAccountSwitcherRequested;
+    private Action<string>? _onCopyTextRequested;
+    private Action<string, string>? _onShareNearbyRequested;
+    private Action<string, string>? _onOpenRemotePageRequested;
+    private Action<string, string>? _onSaveRemoteCopyRequested;
+    private Action<Skalda.Core.P2P.IncomingShareInvite>? _onShareInviteReceived;
+    private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _onIncomingInvitesChanged;
+    private Action<Skalda.Core.P2P.PendingAccessRequest>? _onAccessRequested;
+    private EventHandler? _onAnimationConfigChanged;
 
     private async Task ShowShareDialogAsync(string sectionId, string sectionTitle)
     {
         if (_windowClosed || RootGrid.XamlRoot is null) return;
-        await _dialogGate.WaitAsync();
         try
         {
-            if (_windowClosed || RootGrid.XamlRoot is null) return;
-            var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, ResolvedElementTheme);
-            await dlg.ShowAsync();
-            if (dlg.SignInClicked && !ViewModel.P2P.IsAuthenticated)
-                _pendingShareAfterSignIn = (sectionId, sectionTitle);
+            await Services.DialogService.RunExclusiveAsync(RootGrid.XamlRoot, async () =>
+            {
+                if (_windowClosed || RootGrid.XamlRoot is null) return false;
+                var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, ResolvedElementTheme);
+                await dlg.ShowAsync();
+                if (dlg.SignInClicked && !ViewModel.P2P.IsAuthenticated)
+                    _pendingShareAfterSignIn = (sectionId, sectionTitle);
+                return true;
+            }, false);
         }
-        finally
+        catch (Exception ex)
         {
-            _dialogGate.Release();
+            Skalda.Core.Diagnostics.Log.Warning("ShareDialog failed", ex);
         }
     }
 
@@ -108,48 +123,61 @@ public sealed partial class MainWindow : Window
         ProfileButton.Flyout = Views.AccountSwitcher.Create(ViewModel.Identity);
         RailP2PButton.Flyout = Views.RailP2PFlyout.Create(ViewModel, (secId, secTitle) =>
         {
-            DispatcherQueue.TryEnqueue(async () => await ShowShareDialogAsync(secId, secTitle));
+            DispatcherQueue.TryEnqueue(() => _ = ShowShareDialogAsync(secId, secTitle));
         });
-        ViewModel.ShareDialogRequested += (sectionId, sectionTitle) =>
+        _onShareDialogRequested = (sectionId, sectionTitle) =>
         {
-            DispatcherQueue.TryEnqueue(async () =>
-            {
-                await ShowShareDialogAsync(sectionId, sectionTitle);
-            });
+            DispatcherQueue.TryEnqueue(() => _ = ShowShareDialogAsync(sectionId, sectionTitle));
         };
-        ViewModel.Identity.Reloaded += (_, _) =>
+        ViewModel.ShareDialogRequested += _onShareDialogRequested;
+
+        _onIdentityReloaded = (_, _) =>
         {
+            if (_windowClosed) return;
             if (ViewModel.P2P.IsAuthenticated)
                 ViewModel.P2P.EnsureAutoReady();
             if (_pendingShareAfterSignIn is { } pending && ViewModel.P2P.IsAuthenticated)
             {
                 _pendingShareAfterSignIn = null;
-                DispatcherQueue.TryEnqueue(async () => await ShowShareDialogAsync(pending.SectionId, pending.SectionTitle));
+                DispatcherQueue.TryEnqueue(() => _ = ShowShareDialogAsync(pending.SectionId, pending.SectionTitle));
             }
         };
-        ViewModel.P2P.OpenAccountSwitcherRequested += () =>
+        ViewModel.Identity.Reloaded += _onIdentityReloaded;
+
+        _onOpenAccountSwitcherRequested = () =>
         {
             DispatcherQueue.TryEnqueue(() =>
             {
+                if (_windowClosed) return;
                 ViewModel.Settings.IsOpen = false;
                 ProfileButton.Flyout?.ShowAt(ProfileButton);
             });
         };
-        ViewModel.P2P.CopyTextRequested += text =>
+        ViewModel.P2P.OpenAccountSwitcherRequested += _onOpenAccountSwitcherRequested;
+
+        _onCopyTextRequested = text =>
         {
             DispatcherQueue.TryEnqueue(() =>
             {
-                var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
-                pkg.SetText(text);
-                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+                if (_windowClosed) return;
+                try
+                {
+                    var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                    pkg.SetText(text);
+                    Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+                }
+                catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Clipboard copy failed", ex); }
             });
         };
-        ViewModel.P2P.ShareNearbyRequested += (sectionId, sectionTitle) =>
+        ViewModel.P2P.CopyTextRequested += _onCopyTextRequested;
+
+        _onShareNearbyRequested = (sectionId, sectionTitle) =>
         {
             DispatcherQueue.TryEnqueue(async () =>
             {
                 try
                 {
+                    if (_windowClosed) return;
                     ViewModel.FlushAllEditors();
                     var safeTitle = string.Concat((sectionTitle ?? "page").Where(c => !Path.GetInvalidFileNameChars().Contains(c))).Trim();
                     if (string.IsNullOrWhiteSpace(safeTitle)) safeTitle = "page";
@@ -163,101 +191,105 @@ public sealed partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    ViewModel.ShowError(ex.Message);
+                    if (!_windowClosed) ViewModel.ShowError(ex.Message);
                 }
             });
         };
-        ViewModel.P2P.OpenRemotePageRequested += (secId, pageId) =>
+        ViewModel.P2P.ShareNearbyRequested += _onShareNearbyRequested;
+
+        _onOpenRemotePageRequested = (secId, pageId) =>
         {
-            DispatcherQueue.TryEnqueue(() => ViewModel.OpenPage(pageId));
+            DispatcherQueue.TryEnqueue(() => { if (!_windowClosed) ViewModel.OpenPage(pageId); });
         };
-        ViewModel.P2P.SaveRemoteCopyRequested += (secId, pageId) =>
+        ViewModel.P2P.OpenRemotePageRequested += _onOpenRemotePageRequested;
+
+        _onSaveRemoteCopyRequested = (secId, pageId) =>
         {
             DispatcherQueue.TryEnqueue(async () =>
             {
-                if (_windowClosed || RootGrid.XamlRoot is null) return;
-                await _dialogGate.WaitAsync();
                 try
                 {
                     if (_windowClosed || RootGrid.XamlRoot is null) return;
-                    var dlg = new Views.SaveRemoteCopyDialog(ViewModel, secId, pageId, RootGrid.XamlRoot, ResolvedElementTheme);
-                    await dlg.ShowAsync();
+                    await Services.DialogService.RunExclusiveAsync(RootGrid.XamlRoot, async () =>
+                    {
+                        if (_windowClosed || RootGrid.XamlRoot is null) return false;
+                        var dlg = new Views.SaveRemoteCopyDialog(ViewModel, secId, pageId, RootGrid.XamlRoot, ResolvedElementTheme);
+                        await dlg.ShowAsync();
+                        return true;
+                    }, false);
                 }
-                finally
-                {
-                    _dialogGate.Release();
-                }
+                catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("SaveRemoteCopyDialog failed", ex); }
             });
         };
-        ViewModel.P2P.Coordinator.ShareInviteReceived += _ =>
-        {
-            DispatcherQueue.TryEnqueue(SyncIncomingInviteBanner);
-        };
-        ViewModel.P2P.IncomingInvites.CollectionChanged += (_, _) =>
-        {
-            DispatcherQueue.TryEnqueue(SyncIncomingInviteBanner);
-        };
-        ViewModel.P2P.Coordinator.AccessRequested += req =>
+        ViewModel.P2P.SaveRemoteCopyRequested += _onSaveRemoteCopyRequested;
+
+        _onShareInviteReceived = _ => DispatcherQueue.TryEnqueue(() => { if (!_windowClosed) SyncIncomingInviteBanner(); });
+        ViewModel.P2P.Coordinator.ShareInviteReceived += _onShareInviteReceived;
+
+        _onIncomingInvitesChanged = (_, _) => DispatcherQueue.TryEnqueue(() => { if (!_windowClosed) SyncIncomingInviteBanner(); });
+        ViewModel.P2P.IncomingInvites.CollectionChanged += _onIncomingInvitesChanged;
+
+        _onAccessRequested = req =>
         {
             DispatcherQueue.TryEnqueue(async () =>
             {
-                if (_windowClosed || RootGrid.XamlRoot is null) return;
-                await _dialogGate.WaitAsync();
-                ContentDialogResult res;
                 try
                 {
                     if (_windowClosed || RootGrid.XamlRoot is null) return;
-                    var dark = IsResolvedDark;
-                    var primaryBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
-                    var secondaryBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
-                    var contentStack = new StackPanel { Spacing = 6 };
-                    contentStack.Children.Add(new TextBlock
+                    var res = await Services.DialogService.RunExclusiveAsync(RootGrid.XamlRoot, async () =>
                     {
-                        Text = $"{req.Peer.DisplayName} ({req.Peer.DomainAccount ?? req.Peer.KeyFingerprint})",
-                        Foreground = primaryBrush,
-                        TextWrapping = TextWrapping.Wrap
-                    });
-                    contentStack.Children.Add(new TextBlock
-                    {
-                        Text = req.SectionTitle,
-                        Foreground = secondaryBrush,
-                        TextWrapping = TextWrapping.Wrap
-                    });
-                    if (req.Peer.Groups.Count > 0)
-                    {
+                        if (_windowClosed || RootGrid.XamlRoot is null) return ContentDialogResult.None;
+                        var dark = IsResolvedDark;
+                        var primaryBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+                        var secondaryBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+                        var contentStack = new StackPanel { Spacing = 6 };
                         contentStack.Children.Add(new TextBlock
                         {
-                            Text = string.Join(", ", req.Peer.Groups.Take(4)),
-                            FontSize = 12,
+                            Text = $"{req.Peer.DisplayName} ({req.Peer.DomainAccount ?? req.Peer.KeyFingerprint})",
+                            Foreground = primaryBrush,
+                            TextWrapping = TextWrapping.Wrap
+                        });
+                        contentStack.Children.Add(new TextBlock
+                        {
+                            Text = req.SectionTitle,
                             Foreground = secondaryBrush,
                             TextWrapping = TextWrapping.Wrap
                         });
-                    }
-                    var dlg = new ContentDialog
-                    {
-                        XamlRoot = RootGrid.XamlRoot,
-                        RequestedTheme = ResolvedElementTheme,
-                        Title = L.T("p2p.incomingRequestTitle"),
-                        Content = contentStack,
-                        PrimaryButtonText = L.T("p2p.allowEdit"),
-                        SecondaryButtonText = L.T("p2p.allowReadOnly"),
-                        CloseButtonText = L.T("p2p.decline"),
-                        DefaultButton = ContentDialogButton.Secondary
-                    };
-                    res = await dlg.ShowAsync();
+                        if (req.Peer.Groups.Count > 0)
+                        {
+                            contentStack.Children.Add(new TextBlock
+                            {
+                                Text = string.Join(", ", req.Peer.Groups.Take(4)),
+                                FontSize = 12,
+                                Foreground = secondaryBrush,
+                                TextWrapping = TextWrapping.Wrap
+                            });
+                        }
+                        var dlg = new ContentDialog
+                        {
+                            XamlRoot = RootGrid.XamlRoot,
+                            RequestedTheme = ResolvedElementTheme,
+                            Title = L.T("p2p.incomingRequestTitle"),
+                            Content = contentStack,
+                            PrimaryButtonText = L.T("p2p.allowEdit"),
+                            SecondaryButtonText = L.T("p2p.allowReadOnly"),
+                            CloseButtonText = L.T("p2p.decline"),
+                            DefaultButton = ContentDialogButton.Secondary
+                        };
+                        return await dlg.ShowAsync();
+                    }, ContentDialogResult.None);
+                    if (_windowClosed) return;
+                    if (res == ContentDialogResult.Primary)
+                        await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, true, Skalda.Core.P2P.ShareAccessLevel.Edit);
+                    else if (res == ContentDialogResult.Secondary)
+                        await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, true, Skalda.Core.P2P.ShareAccessLevel.ReadOnly);
+                    else
+                        await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, false);
                 }
-                finally
-                {
-                    _dialogGate.Release();
-                }
-                if (res == ContentDialogResult.Primary)
-                    await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, true, Skalda.Core.P2P.ShareAccessLevel.Edit);
-                else if (res == ContentDialogResult.Secondary)
-                    await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, true, Skalda.Core.P2P.ShareAccessLevel.ReadOnly);
-                else
-                    await ViewModel.P2P.Coordinator.ResolvePendingRequestAsync(req.RequestId, false);
+                catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Incoming P2P access dialog failed", ex); }
             });
         };
+        ViewModel.P2P.Coordinator.AccessRequested += _onAccessRequested;
         UpdateSidebarToggleTip();
         ViewModel.Identity.PropertyChanged += Identity_PropertyChanged;
         UpdateProfileAvatar();
@@ -267,9 +299,23 @@ public sealed partial class MainWindow : Window
         SidebarRoot.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
         Closed += (_, _) =>
         {
+            _autoBackupTimer?.Stop();
+            _prewarmTimer?.Stop();
             PrepareForClose("close");
             StopSidebarWidthAnimation();
             DisposePageHost();
+            CleanupSurfaceCaches();
+            if (_onAnimationConfigChanged is not null) Services.AnimationConfigService.Changed -= _onAnimationConfigChanged;
+            if (_onShareDialogRequested is not null) ViewModel.ShareDialogRequested -= _onShareDialogRequested;
+            if (_onIdentityReloaded is not null) ViewModel.Identity.Reloaded -= _onIdentityReloaded;
+            if (_onOpenAccountSwitcherRequested is not null) ViewModel.P2P.OpenAccountSwitcherRequested -= _onOpenAccountSwitcherRequested;
+            if (_onCopyTextRequested is not null) ViewModel.P2P.CopyTextRequested -= _onCopyTextRequested;
+            if (_onShareNearbyRequested is not null) ViewModel.P2P.ShareNearbyRequested -= _onShareNearbyRequested;
+            if (_onOpenRemotePageRequested is not null) ViewModel.P2P.OpenRemotePageRequested -= _onOpenRemotePageRequested;
+            if (_onSaveRemoteCopyRequested is not null) ViewModel.P2P.SaveRemoteCopyRequested -= _onSaveRemoteCopyRequested;
+            if (_onShareInviteReceived is not null) ViewModel.P2P.Coordinator.ShareInviteReceived -= _onShareInviteReceived;
+            if (_onIncomingInvitesChanged is not null) ViewModel.P2P.IncomingInvites.CollectionChanged -= _onIncomingInvitesChanged;
+            if (_onAccessRequested is not null) ViewModel.P2P.Coordinator.AccessRequested -= _onAccessRequested;
             Services.SystemThemeService.SystemThemeChanged -= OnSystemThemeChanged;
             Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged;
             AppWindow.Changed -= AppWindow_Changed;
@@ -305,22 +351,23 @@ public sealed partial class MainWindow : Window
             ApplyViewport();
             ApplyAppearance();
             ApplyTreeMotion();
-            Services.AnimationConfigService.Changed += (_, _) => DispatcherQueue.TryEnqueue(ApplyTreeMotion);
+            _onAnimationConfigChanged = (_, _) => DispatcherQueue.TryEnqueue(() => { if (!_windowClosed) ApplyTreeMotion(); });
+            Services.AnimationConfigService.Changed += _onAnimationConfigChanged;
             if (ViewModel.P2P.IsAuthenticated)
                 ViewModel.P2P.EnsureAutoReady();
             SyncIncomingInviteBanner();
             // A scheduled backup runs a few seconds after start so it never delays the first paint.
-            var timer = DispatcherQueue.CreateTimer();
-            timer.Interval = TimeSpan.FromSeconds(5);
-            timer.IsRepeating = false;
-            timer.Tick += (_, _) => ViewModel.RunAutoBackupIfDue();
-            timer.Start();
+            _autoBackupTimer = DispatcherQueue.CreateTimer();
+            _autoBackupTimer.Interval = TimeSpan.FromSeconds(5);
+            _autoBackupTimer.IsRepeating = false;
+            _autoBackupTimer.Tick += (_, _) => { if (!_windowClosed && !ViewModel.IsDisposed) ViewModel.RunAutoBackupIfDue(); };
+            _autoBackupTimer.Start();
             // build the overlays' visual trees while the app is idle, so their first opening animates at once (no cold layout on frame 1)
-            var warm = DispatcherQueue.CreateTimer();
-            warm.Interval = TimeSpan.FromMilliseconds(1200);
-            warm.IsRepeating = false;
-            warm.Tick += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PrewarmOverlays);
-            warm.Start();
+            _prewarmTimer = DispatcherQueue.CreateTimer();
+            _prewarmTimer.Interval = TimeSpan.FromMilliseconds(1200);
+            _prewarmTimer.IsRepeating = false;
+            _prewarmTimer.Tick += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PrewarmOverlays);
+            _prewarmTimer.Start();
             if (_options.AuditOut is not null) _ = new LayoutAuditRunner(this, ViewModel, _options.AuditOut, _simulated).RunAsync();
         };
     }
@@ -419,8 +466,15 @@ public sealed partial class MainWindow : Window
         if (string.IsNullOrEmpty(inviteId)) return;
         AcceptIncomingInviteButton.IsEnabled = false;
         DeclineIncomingInviteButton.IsEnabled = false;
-        await ViewModel.P2P.AcceptShareInviteAsync(inviteId);
-        SyncIncomingInviteBanner();
+        try
+        {
+            await ViewModel.P2P.AcceptShareInviteAsync(inviteId);
+        }
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Warning("Accepting incoming invite failed", ex);
+        }
+        if (!_windowClosed) SyncIncomingInviteBanner();
     }
 
     private void DeclineIncomingInvite_Click(object sender, RoutedEventArgs e)
@@ -939,7 +993,6 @@ public sealed partial class MainWindow : Window
         TitleRightPlate.BorderBrush = Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
         SyncIncomingInviteBanner();
         UpdateProfileAvatar();
-        SettingsOverlay.RefreshTheme(dark);
         ApplyAppearance();
         UpdateCaptionButtons();
         RefreshSearchAndTrashButtons(dark);
@@ -1144,10 +1197,23 @@ public sealed partial class MainWindow : Window
     {
         if (sender is not TreeViewItem { DataContext: PageNodeViewModel target } item) return;
         item.BorderThickness = new Thickness(0);
+        var pos = PositionFor(item, e);
         e.Handled = true;
-        var text = await e.DataView.GetTextAsync();
-        if (!text.StartsWith(DragFormatPrefix, StringComparison.Ordinal)) return;
-        ViewModel.Sidebar.Move(text[DragFormatPrefix.Length..], target.Id, PositionFor(item, e));
+        var deferral = e.GetDeferral();
+        try
+        {
+            var text = await e.DataView.GetTextAsync();
+            if (_windowClosed || !text.StartsWith(DragFormatPrefix, StringComparison.Ordinal)) return;
+            ViewModel.Sidebar.Move(text[DragFormatPrefix.Length..], target.Id, pos);
+        }
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Warning("Tree node drop failed", ex);
+        }
+        finally
+        {
+            deferral.Complete();
+        }
     }
 
     private void Splitter_PointerPressed(object sender, PointerRoutedEventArgs e)

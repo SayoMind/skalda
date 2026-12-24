@@ -155,13 +155,13 @@ public class SettingsTests
         s.DisplayName = "Ada"; s.Email = "ada@example.org"; s.Domain = "example.org";
         s.CollabEnabled = true; s.DeviceName = "Desk"; s.Port = 50000; s.RequirePairing = false;
         s.WeekStartIndex = 1; s.Clock24 = false; s.ReminderMinutes = 30;
-        s.AiEnabled = true; s.AiProviderIndex = 1; s.AiEndpoint = "http://localhost:11434"; s.AiModel = "llama";
+        s.AiEnabled = true; s.AiProviderIndex = 1; s.AiEndpoint = "http://localhost:11434"; s.AiModel = "local-model";
         h.Restart();
         var r = h.Store.Load();
         Assert.Equal(("Ada", "ada@example.org", "example.org"), (r.Account.DisplayName, r.Account.Email, r.Account.Domain));
         Assert.Equal((true, "Desk", 50000, false), (r.Collaboration.Enabled, r.Collaboration.DeviceName, r.Collaboration.Port, r.Collaboration.RequirePairing));
         Assert.Equal((1, false, 30), (r.Calendar.WeekStart, r.Calendar.Clock24, r.Calendar.ReminderMinutes));
-        Assert.Equal((true, 1, "http://localhost:11434", "llama"), (r.Ai.Enabled, r.Ai.Provider, r.Ai.Endpoint, r.Ai.Model));
+        Assert.Equal((true, 1, "http://localhost:11434", "local-model"), (r.Ai.Enabled, r.Ai.Provider, r.Ai.Endpoint, r.Ai.Model));
     }
 
     [Fact]

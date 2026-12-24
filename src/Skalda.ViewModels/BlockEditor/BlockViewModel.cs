@@ -188,10 +188,36 @@ public sealed partial class BlockViewModel : ObservableObject
         Checked = p["checked"]?.GetValue<bool>() == true;
         Color = p["color"]?.GetValue<string>() ?? "default";
         Icon = p["icon"]?.GetValue<string>() ?? "💡";
-        Language = p["language"]?.GetValue<string>() ?? "plain";
+        Language = NormalizeCodeLanguage(p["language"]?.GetValue<string>());
         Expression = p["expression"]?.GetValue<string>() ?? "";
         Url = p["url"]?.GetValue<string>() ?? "";
         Caption = p["caption"]?.GetValue<string>() ?? "";
         Columns = p["columns"]?.GetValue<int>() ?? 2;
+    }
+
+    internal static string NormalizeCodeLanguage(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "plain";
+        var key = raw.Trim().ToLowerInvariant();
+        var mapped = key switch
+        {
+            "csharp" or "cs" or "c-sharp" => "c#",
+            "cpp" or "cxx" or "cc" or "c++" => "c++",
+            "js" or "jsx" or "mjs" => "javascript",
+            "ts" or "tsx" => "typescript",
+            "py" or "py3" => "python",
+            "sh" or "shell" or "zsh" => "bash",
+            "bat" or "batch" or "dos" => "cmd",
+            "ps" or "ps1" or "pwsh" => "powershell",
+            "yml" => "yaml",
+            "md" => "markdown",
+            "kt" or "kts" => "kotlin",
+            "rs" => "rust",
+            "rb" => "ruby",
+            "htm" => "html",
+            "text" or "txt" or "plaintext" or "plain text" => "plain",
+            _ => key
+        };
+        return BlockCatalog.CodeLanguages.Contains(mapped) ? mapped : "plain";
     }
 }

@@ -61,34 +61,41 @@ public sealed partial class AssetStore
                 size = outFile.Length;
             }
 
-            var existing = Get(hash);
-            if (existing is not null)
+            lock (_vault.SyncRoot)
             {
-                var existingPath = RawPath(existing);
-                if (File.Exists(existingPath))
+                var existing = Get(hash);
+                if (existing is not null)
                 {
-                    _vault.StorageProvider.OnAssetWritten(existing, existingPath);
-                    return existing;
+                    var existingPath = RawPath(existing);
+                    if (File.Exists(existingPath))
+                    {
+                        _vault.StorageProvider.OnAssetWritten(existing, existingPath);
+                        return existing;
+                    }
                 }
-            }
 
-            var asset = existing ?? new Asset(hash, ext, mime ?? MimeByExt.GetValueOrDefault(ext, "application/octet-stream"),
-                size, Path.GetFileName(originalName), _vault.Clock.NowMs);
-            var target = RawPath(asset);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Move(tmp, target, overwrite: true);
-            if (existing is null)
-            {
-                _vault.Connection.Exec(
-                    "INSERT INTO assets(hash, ext, mime, size, original_name, created_at) VALUES (@h,@e,@m,@s,@n,@t)",
-                    ("@h", asset.Hash), ("@e", asset.Ext), ("@m", asset.Mime), ("@s", asset.Size), ("@n", asset.OriginalName), ("@t", asset.CreatedAt));
+                var asset = existing ?? new Asset(hash, ext, mime ?? MimeByExt.GetValueOrDefault(ext, "application/octet-stream"),
+                    size, Path.GetFileName(originalName), _vault.Clock.NowMs);
+                var target = RawPath(asset);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                if (!File.Exists(target))
+                {
+                    try { File.Move(tmp, target, overwrite: true); }
+                    catch (IOException) when (File.Exists(target)) { /* concurrent identical content-addressed write */ }
+                }
+                if (existing is null)
+                {
+                    _vault.Connection.Exec(
+                        "INSERT OR IGNORE INTO assets(hash, ext, mime, size, original_name, created_at) VALUES (@h,@e,@m,@s,@n,@t)",
+                        ("@h", asset.Hash), ("@e", asset.Ext), ("@m", asset.Mime), ("@s", asset.Size), ("@n", asset.OriginalName), ("@t", asset.CreatedAt));
+                }
+                _vault.StorageProvider.OnAssetWritten(asset, target);
+                return asset;
             }
-            _vault.StorageProvider.OnAssetWritten(asset, target);
-            return asset;
         }
         finally
         {
-            if (File.Exists(tmp)) File.Delete(tmp);
+            if (File.Exists(tmp)) try { File.Delete(tmp); } catch (IOException) { }
         }
     }
 
@@ -158,38 +165,46 @@ public sealed partial class AssetStore
     /// </summary>
     public int CollectGarbage()
     {
-        var c = _vault.Connection;
-        var referenced = new HashSet<string>(StringComparer.Ordinal);
-        void Scan(string? text)
+        lock (_vault.SyncRoot)
         {
-            if (string.IsNullOrEmpty(text) || !text.Contains(ReferencePrefix, StringComparison.Ordinal)) return;
-            foreach (Match m in ReferenceRegex().Matches(text)) referenced.Add(m.Groups[1].Value);
-        }
+            var c = _vault.Connection;
+            var referenced = new HashSet<string>(StringComparer.Ordinal);
+            void Scan(string? text)
+            {
+                if (string.IsNullOrEmpty(text) || !text.Contains(ReferencePrefix, StringComparison.Ordinal)) return;
+                foreach (Match m in ReferenceRegex().Matches(text)) referenced.Add(m.Groups[1].Value);
+            }
 
-        foreach (var sql in new[]
-        {
-            "SELECT content || props FROM blocks WHERE instr(content || props, 'asset:') > 0",
-            "SELECT COALESCE(icon, '') || ' ' || COALESCE(cover, '') FROM pages WHERE instr(COALESCE(icon, '') || COALESCE(cover, ''), 'asset:') > 0",
-            "SELECT value FROM db_values WHERE instr(value, 'asset:') > 0",
-            "SELECT payload FROM db_templates WHERE instr(payload, 'asset:') > 0",
-            "SELECT config FROM db_views WHERE instr(config, 'asset:') > 0",
-        })
-        {
-            foreach (var text in c.Query(sql, r => r.GetString(0))) Scan(text);
-        }
-        foreach (var blob in c.Query("SELECT payload FROM snapshots", r => (byte[])r.GetValue(0)))
-            Scan(SnapshotService.DecompressToJson(blob));
+            foreach (var sql in new[]
+            {
+                "SELECT content || props FROM blocks WHERE instr(content || props, 'asset:') > 0",
+                "SELECT COALESCE(icon, '') || ' ' || COALESCE(cover, '') FROM pages WHERE instr(COALESCE(icon, '') || COALESCE(cover, ''), 'asset:') > 0",
+                "SELECT value FROM db_values WHERE instr(value, 'asset:') > 0",
+                "SELECT payload FROM db_templates WHERE instr(payload, 'asset:') > 0",
+                "SELECT config FROM db_views WHERE instr(config, 'asset:') > 0",
+            })
+            {
+                foreach (var text in c.Query(sql, r => r.GetString(0))) Scan(text);
+            }
+            foreach (var blob in c.Query("SELECT payload FROM snapshots", r => (byte[])r.GetValue(0)))
+                Scan(SnapshotService.DecompressToJson(blob));
 
-        var removed = 0;
-        foreach (var a in List().Where(a => !referenced.Contains(a.Hash)))
-        {
-            c.Exec("DELETE FROM assets WHERE hash=@h", ("@h", a.Hash));
-            var path = RawPath(a);
-            if (File.Exists(path)) File.Delete(path);
-            _vault.StorageProvider.OnAssetDeleted(a, path);
-            removed++;
+            var removed = 0;
+            foreach (var a in List().Where(a => !referenced.Contains(a.Hash)))
+            {
+                var path = RawPath(a);
+                if (File.Exists(path))
+                {
+                    try { File.Delete(path); }
+                    catch (IOException) { continue; }
+                    catch (UnauthorizedAccessException) { continue; }
+                }
+                c.Exec("DELETE FROM assets WHERE hash=@h", ("@h", a.Hash));
+                _vault.StorageProvider.OnAssetDeleted(a, path);
+                removed++;
+            }
+            return removed;
         }
-        return removed;
     }
 
     private static string SafeExt(string name)

@@ -96,16 +96,25 @@ public static class RichTextBridge
             if (target is not null) links.Add((start, end, target));
         }
 
-        // 2) links last-to-first: each inserts hidden text, which would shift later positions
+        // 2) links last-to-first: each inserts hidden text, which would shift later positions.
+        // Set WCAG AA adapted link foreground right after setting Link so Win32 RichEdit never falls back to #0000EE in Dark theme.
+        var linkRgb = AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(0x25, 0x63, 0xEB), effectiveBg, Wcag.AaNormalText);
+        var linkColor = Color.FromArgb(255, linkRgb.R, linkRgb.G, linkRgb.B);
         for (var i = links.Count - 1; i >= 0; i--)
         {
             var (start, end, target) = links[i];
-            try { doc.GetRange(start, end).Link = "\"" + target.Replace("\"", "%22") + "\""; }
+            try
+            {
+                var lr = doc.GetRange(start, end);
+                lr.Link = "\"" + target.Replace("\"", "%22") + "\"";
+                lr.CharacterFormat.ForegroundColor = linkColor;
+                tokenMap[linkColor] = "__link__";
+            }
             catch (ArgumentException) { /* invalid link target: keep the text */ }
         }
     }
 
-    /// <summary>Re-adapts existing colored spans in <paramref name="box"/> when the theme or page surface changes without reloading text.</summary>
+    /// <summary>Re-adapts existing colored spans and links in <paramref name="box"/> when the theme or page surface changes without reloading text.</summary>
     public static void RefreshContrast(RichEditBox box, Rgb effectiveBg)
     {
         if (!DisplayedTokenMaps.TryGetValue(box, out var map) || map.Count == 0) return;
@@ -121,12 +130,16 @@ public static class RichTextBridge
             var segEnd = Math.Min(Math.Max(r.EndPosition, pos + 1), end);
             var seg = doc.GetRange(pos, segEnd);
             var cf = seg.CharacterFormat;
-            if (map.TryGetValue(cf.ForegroundColor, out var token) && TryResolveTokenRgb(token) is { } rawRgb)
+            if (map.TryGetValue(cf.ForegroundColor, out var token))
             {
-                var adapted = AdaptiveContrastEngine.AdaptAccentForContrast(rawRgb, effectiveBg, Wcag.AaNormalText);
-                var rendered = Color.FromArgb(255, adapted.R, adapted.G, adapted.B);
-                if (cf.ForegroundColor != rendered) cf.ForegroundColor = rendered;
-                nextMap[rendered] = token;
+                var rawRgb = token == "__link__" ? new Rgb(0x25, 0x63, 0xEB) : TryResolveTokenRgb(token);
+                if (rawRgb is { } rgb)
+                {
+                    var adapted = AdaptiveContrastEngine.AdaptAccentForContrast(rgb, effectiveBg, Wcag.AaNormalText);
+                    var rendered = Color.FromArgb(255, adapted.R, adapted.G, adapted.B);
+                    if (cf.ForegroundColor != rendered) cf.ForegroundColor = rendered;
+                    nextMap[rendered] = token;
+                }
             }
             pos = segEnd;
         }
@@ -233,7 +246,7 @@ public static class RichTextBridge
     private static string? ColorName(RichEditBox? box, Color c)
     {
         if (box is not null && DisplayedTokenMaps.TryGetValue(box, out var map) && map.TryGetValue(c, out var token))
-            return token;
+            return token == "__link__" ? null : token;
         foreach (var (name, color) in TextColors)
             if (color == c) return name;
         return null;

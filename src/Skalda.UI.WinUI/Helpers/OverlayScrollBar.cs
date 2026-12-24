@@ -107,6 +107,8 @@ public static class OverlayScrollBar
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
             _wheelFadeTimer?.Stop();
+            UnhookThumb(_verticalThumb);
+            UnhookThumb(_horizontalThumb);
             if (_bar is not null)
             {
                 if (_OrientationCallback != 0) _bar.UnregisterPropertyChangedCallback(ScrollBar.OrientationProperty, _OrientationCallback);
@@ -123,6 +125,8 @@ public static class OverlayScrollBar
                 _scroller.RemoveHandler(UIElement.PointerExitedEvent, _onScrollerExit);
                 _scroller.RemoveHandler(UIElement.PointerCanceledEvent, _onScrollerCancel);
             }
+            _verticalThumb = null;
+            _horizontalThumb = null;
             _bar = null;
             _scroller = null;
         }
@@ -137,12 +141,29 @@ public static class OverlayScrollBar
         private void HookThumb(Thumb? thumb)
         {
             if (thumb is null) return;
-            thumb.PointerEntered += (_, _) => { _thumbHovered = true; UpdatePillAppearance(); UpdateState(); };
-            thumb.PointerExited += (_, _) => { _thumbHovered = false; UpdatePillAppearance(); UpdateState(); };
-            thumb.PointerCanceled += (_, _) => { _thumbHovered = false; UpdatePillAppearance(); UpdateState(); };
-            thumb.DragStarted += (_, _) => { _dragging = true; UpdatePillAppearance(); UpdateState(); };
-            thumb.DragCompleted += (_, _) => { _dragging = false; UpdatePillAppearance(); UpdateState(); };
+            UnhookThumb(thumb);
+            thumb.PointerEntered += Thumb_PointerEntered;
+            thumb.PointerExited += Thumb_PointerExited;
+            thumb.PointerCanceled += Thumb_PointerCanceled;
+            thumb.DragStarted += Thumb_DragStarted;
+            thumb.DragCompleted += Thumb_DragCompleted;
         }
+
+        private void UnhookThumb(Thumb? thumb)
+        {
+            if (thumb is null) return;
+            thumb.PointerEntered -= Thumb_PointerEntered;
+            thumb.PointerExited -= Thumb_PointerExited;
+            thumb.PointerCanceled -= Thumb_PointerCanceled;
+            thumb.DragStarted -= Thumb_DragStarted;
+            thumb.DragCompleted -= Thumb_DragCompleted;
+        }
+
+        private void Thumb_PointerEntered(object sender, PointerRoutedEventArgs e) { _thumbHovered = true; UpdatePillAppearance(); UpdateState(); }
+        private void Thumb_PointerExited(object sender, PointerRoutedEventArgs e) { _thumbHovered = false; UpdatePillAppearance(); UpdateState(); }
+        private void Thumb_PointerCanceled(object sender, PointerRoutedEventArgs e) { _thumbHovered = false; UpdatePillAppearance(); UpdateState(); }
+        private void Thumb_DragStarted(object sender, DragStartedEventArgs e) { _dragging = true; UpdatePillAppearance(); UpdateState(); }
+        private void Thumb_DragCompleted(object sender, DragCompletedEventArgs e) { _dragging = false; UpdatePillAppearance(); UpdateState(); }
 
         private void Scroller_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateState();
 

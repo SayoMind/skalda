@@ -1348,6 +1348,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void PrepareForCloseOrSwitch(string reason = "close")
     {
         if (_preparedForClose || _disposed) return;
+        // Stop P2P host, mDNS, and active sessions BEFORE Workspace.Dispose() so port 47820 is released
+        // and no incoming P2P callbacks touch a disposed SQLite Vault.
+        P2P.Coordinator.LocalSectionForkProvider = null;
+        P2P.Coordinator.LocalSectionTreeProvider = null;
+        _crdtBridge.Dispose();
+        try { Task.Run(() => P2P.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(2)); } catch { }
+
         if (Workspace.IsOpen)
         {
             AutoSave.FlushNow(reason);

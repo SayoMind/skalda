@@ -111,7 +111,7 @@ public sealed partial class MainWindow
         var width = Math.Max(0, size.Width - RailWidth);
         ShadowReceiver.Clip = new RectangleGeometry
         {
-            Rect = new Windows.Foundation.Rect(leftClear, 4, width + 32, Math.Max(0, size.Height + 24))
+            Rect = new Windows.Foundation.Rect(leftClear, 4, rtl ? width : width + 32, Math.Max(0, size.Height + 24))
         };
     }
 
@@ -204,8 +204,27 @@ public sealed partial class MainWindow
             var tabInWorkArea = Windows.Foundation.Rect.Empty;
             if (PageTabs.SelectedItem is { } selected && PageTabs.ContainerFromItem(selected) is TabViewItem item && item.ActualWidth > 0)
             {
-                tab = item.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight + WorkAreaRadius));
+                var rawTab = item.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight + WorkAreaRadius));
                 tabInWorkArea = item.TransformToVisual(WorkArea).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
+
+                // Clamp the active tab shadow caster strictly inside the visible _tabList/_tabScroller viewport
+                // so a scrolled tab's #000000 caster can never spill into the transparent TabStripFooter behind "+".
+                UIElement? clipHost = (UIElement?)_tabScrollContent ?? (UIElement?)_tabScroller ?? _tabList;
+                if (clipHost is FrameworkElement { ActualWidth: > 0 } fe)
+                {
+                    var clipRect = fe.TransformToVisual(ShadowReceiver).TransformBounds(new Windows.Foundation.Rect(0, 0, fe.ActualWidth, fe.ActualHeight + WorkAreaRadius));
+                    var left = Math.Max(rawTab.Left, clipRect.Left);
+                    var right = Math.Min(rawTab.Right, clipRect.Right);
+                    var top = Math.Max(rawTab.Top, clipRect.Top);
+                    var bottom = Math.Min(rawTab.Bottom, clipRect.Bottom);
+                    tab = (right - left > 8.5 && bottom > top)
+                        ? new Windows.Foundation.Rect(left, top, right - left, bottom - top)
+                        : Windows.Foundation.Rect.Empty;
+                }
+                else
+                {
+                    tab = rawTab;
+                }
             }
             PlaceTabPaper(tabInWorkArea, sheetInWorkArea);
             if (_shadowRoot is not null && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && corners == _lastShadowCorners) return;
@@ -297,7 +316,24 @@ public sealed partial class MainWindow
         if (_tabItems.Remove(item, out var oldTab) && _tabHandlers.Remove(item, out var handler))
             oldTab.PropertyChanged -= handler;
         _tabTailCoverOverride.Remove(item);
+        _tabTails.Remove(item);
         RemoveTabCover(item);
+    }
+
+    private void CleanupSurfaceCaches()
+    {
+        foreach (var (item, tab) in _tabItems)
+        {
+            if (_tabHandlers.TryGetValue(item, out var handler))
+                tab.PropertyChanged -= handler;
+        }
+        _tabItems.Clear();
+        _tabHandlers.Clear();
+        _tabTails.Clear();
+        _tabTailCoverOverride.Clear();
+        _hookedTabContainers.Clear();
+        _hoveredTabs.Clear();
+        _coverPages.Clear();
     }
 
     /// <summary>
@@ -306,6 +342,7 @@ public sealed partial class MainWindow
     /// </summary>
     private void HookTabColour(TabViewItem item)
     {
+        item.ApplyTemplate();
         if (_hookedTabContainers.Add(item))
         {
             item.UseLayoutRounding = true;
@@ -699,7 +736,8 @@ public sealed partial class MainWindow
     {
         if (Descendants(item).OfType<Button>().FirstOrDefault(b => b.Name == "CloseButton") is not { } closeBtn) return;
         var show = item.IsSelected || _hoveredTabs.Contains(item);
-        Helpers.Motion.HoverReveal(closeBtn, show, new Vector2(4f, 0f), keepHitTestableWhenHidden: true);
+        // Zero composition Translation offset & non-hit-testable when hidden (DESIGN_SYSTEM.md §4, BUG-01, BUG-19)
+        Helpers.Motion.HoverReveal(closeBtn, show, Vector2.Zero, keepHitTestableWhenHidden: false);
     }
 
     /// <summary>

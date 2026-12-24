@@ -180,9 +180,11 @@ public sealed class MarkdownExportService(Workspace ws)
             var name = stem + ext;
             for (var n = 2; _assetPaths.ContainsValue(AssetsFolder + "/" + name); n++) name = $"{stem} ({n}){ext}";
             rel = AssetsFolder + "/" + name;
+            var src = ws.Assets.GetPath(asset);
+            if (!File.Exists(src)) return null;
             var target = Path.Combine(_root, AssetsFolder, name);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(ws.Assets.GetPath(asset), target, overwrite: true);
+            File.Copy(src, target, overwrite: true);
             _assetPaths[asset.Hash] = rel;
         }
         return Relative(fromRelPath, rel);
@@ -443,9 +445,17 @@ internal static class ExportPlanWriter
         {
             Directory.CreateDirectory(temp);
             writeTo(temp);
-            if (File.Exists(output)) File.Delete(output);
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-            System.IO.Compression.ZipFile.CreateFromDirectory(temp, output, System.IO.Compression.CompressionLevel.Optimal, includeBaseDirectory: false);
+            var tmpZip = output + $".{Guid.NewGuid():N}.tmp";
+            try
+            {
+                System.IO.Compression.ZipFile.CreateFromDirectory(temp, tmpZip, System.IO.Compression.CompressionLevel.Optimal, includeBaseDirectory: false);
+                File.Move(tmpZip, output, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tmpZip)) try { File.Delete(tmpZip); } catch (IOException) { }
+            }
             return output;
         }
         finally

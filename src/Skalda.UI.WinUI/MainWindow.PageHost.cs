@@ -68,11 +68,27 @@ public sealed partial class MainWindow
         }
         if (e.OldItems is not null)
         {
-            foreach (var item in e.OldItems)
+            // WinUI TabView drag-reorder raises RemoveAt followed immediately by Insert on the same UI tick.
+            // Defer eviction to the next dispatcher tick so a reordered tab keeps its pooled PageView intact.
+            var candidates = e.OldItems.OfType<PageTabViewModel>().ToList();
+            DispatcherQueue.TryEnqueue(() =>
             {
-                if (item is PageTabViewModel oldTab && !ViewModel.Tabs.Contains(oldTab))
-                    EvictPageView(oldTab);
-            }
+                if (_windowClosed) return;
+                var reordered = false;
+                foreach (var oldTab in candidates)
+                {
+                    if (!ViewModel.Tabs.Contains(oldTab))
+                        EvictPageView(oldTab);
+                    else
+                        reordered = true;
+                }
+                if (reordered)
+                {
+                    SyncPageHost();
+                    QueueTabGeometry();
+                    ViewModel.RequestSessionSave();
+                }
+            });
         }
     }
 
@@ -83,6 +99,7 @@ public sealed partial class MainWindow
         {
             if (_activePageView is not null)
             {
+                _activePageView.DismissPopups();
                 _activePageView.Visibility = Visibility.Collapsed;
                 _activePageView.IsHitTestVisible = false;
                 _activePageView = null;
@@ -100,6 +117,7 @@ public sealed partial class MainWindow
                 var hadPrevious = _activePageView is not null;
                 if (_activePageView is not null)
                 {
+                    _activePageView.DismissPopups();
                     _activePageView.Visibility = Visibility.Collapsed;
                     _activePageView.IsHitTestVisible = false;
                 }
@@ -115,6 +133,7 @@ public sealed partial class MainWindow
 
         if (_activePageView is not null)
         {
+            _activePageView.DismissPopups();
             _activePageView.Visibility = Visibility.Collapsed;
             _activePageView.IsHitTestVisible = false;
         }

@@ -20,7 +20,7 @@ internal static class CoverPicker
     public static StackPanel BuildSection(PageTabViewModel tab, Action closeFlyout)
     {
         var dark = tab.Main.IsDarkTheme;
-        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 136 };
+        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 128 };
         var bar = new SelectorBar();
         AutomationProperties.SetAutomationId(bar, "CoverPickerTabs");
         var pages = new (string Key, Func<UIElement> Build)[]
@@ -149,15 +149,15 @@ internal static class CoverPicker
 
     private static VariableSizedWrapGrid Grid(IEnumerable<UIElement> items)
     {
-        var g = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, ItemWidth = 88, ItemHeight = 60 };
+        var g = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, ItemWidth = 88, ItemHeight = 54 };
         foreach (var i in items) g.Children.Add(i);
         return g;
     }
 
     private static Button Swatch(Brush brush, string name, string id, bool selected, bool dark, Action click)
     {
-        var inner = new Grid { Width = 80, Height = 50 };
-        inner.Children.Add(new Border { Background = brush, CornerRadius = new CornerRadius(5), Width = 80, Height = 50 });
+        var inner = new Grid { Width = 80, Height = 46 };
+        inner.Children.Add(new Border { Background = brush, CornerRadius = new CornerRadius(5), Width = 80, Height = 46 });
         if (selected)
         {
             var badgeBg = ThemeResolver.Brush("AccentFillColorDefaultBrush", dark);

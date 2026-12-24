@@ -130,7 +130,9 @@ public sealed partial class PageView : UserControl
         else
         {
             var stackRightGap = ContentStack.ActualWidth > 0 ? Math.Max(0, (col0Width - ContentStack.ActualWidth) / 2) : 0;
-            var clearance = Math.Max(0, (rightMargin + plateWidth + 12) - (stackRightGap + ContentStack.Padding.Right));
+            var clearance = col0Width >= 640
+                ? Math.Max(0, (rightMargin + plateWidth + 12) - (stackRightGap + ContentStack.Padding.Right))
+                : 0;
             var headerMargin = new Thickness(0, 0, clearance, 0);
             if (PageHeader.Margin != headerMargin) PageHeader.Margin = headerMargin;
             if (DatabaseHost.Margin != headerMargin) DatabaseHost.Margin = headerMargin;
@@ -376,6 +378,16 @@ public sealed partial class PageView : UserControl
             StopScrollRestore();
             StopSavePulse();
         }
+        StopScrollRestore();
+        // Reset scroll and hover flags when a pooled PageView is reassigned to a different Tab (>12 tabs LRU reuse)
+        _lastPointerInPageRoot = null;
+        _headerHot = false;
+        _headerFocus = false;
+        _actionsShown = false;
+        _headerShown = false;
+        DismissPopups();
+        if (IsLoaded) Scroller.ChangeView(0, 0, null, disableAnimation: true);
+
         Bindings.Update();
         BuildSidePanel();
         UpdateCommentCount();
@@ -388,6 +400,15 @@ public sealed partial class PageView : UserControl
         UpdatePresenceStack();
         FocusTitleIfNew();
         if (IsLoaded) BeginScrollRestore();
+    }
+
+    /// <summary>Closes any open Flyouts/Pickers owned by this PageView when the tab is hidden or reassigned in the LRU pool.</summary>
+    internal void DismissPopups()
+    {
+        try { _colorFlyout.Hide(); } catch { }
+        try { IconFlyout?.Hide(); } catch { }
+        try { PageMenuButton?.Flyout?.Hide(); } catch { }
+        try { EditorView?.DismissPickerIfOpen(); } catch { }
     }
 
     private long _lastOutboundPresenceMs;
@@ -426,6 +447,7 @@ public sealed partial class PageView : UserControl
         if (Tab is null || Tab.PageId != pageId || string.IsNullOrEmpty(blockId)) return;
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (!IsLoaded || XamlRoot is null || Tab is null) return;
             if (EditorView.FindBlock(blockId) is { } view)
                 view.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
         });
@@ -480,6 +502,16 @@ public sealed partial class PageView : UserControl
             _lastPresenceAvatarSignature = sig;
             PresenceAvatars.ItemsSource = avatarBadges;
         }
+
+        // Keep Presence avatar rings harmonised with cover backing when a cover is active (no stark dark ring on light cover)
+        var ringBrush = Tab.HasCover
+            ? new Microsoft.UI.Xaml.Media.SolidColorBrush(ComputeCoverBackingColor(Tab, dark))
+            : Helpers.PageSurface.Active;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!IsLoaded) return;
+            UpdatePresenceAvatarRings(PresenceAvatars, ringBrush);
+        });
 
         var byBlock = blockBadges
             .Where(b => !string.IsNullOrEmpty(b.BlockId))
@@ -722,11 +754,40 @@ public sealed partial class PageView : UserControl
         LayoutCover();
     }
 
+    private static void UpdatePresenceAvatarRings(DependencyObject root, Microsoft.UI.Xaml.Media.Brush ringBrush)
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is Border { Name: "PresenceAvatarRing" } ring)
+                ring.BorderBrush = ringBrush;
+            else
+                UpdatePresenceAvatarRings(child, ringBrush);
+        }
+    }
+
     private void CoverArea_SizeChanged(object sender, SizeChangedEventArgs e) => LayoutCover();
     private void CoverImage_ImageOpened(object sender, RoutedEventArgs e)
     {
         LayoutCover();
-        DispatcherQueue.TryEnqueue(() => ApplyBreadcrumbStyle(ResolveEffectiveDark()));
+        DispatcherQueue.TryEnqueue(() => { if (IsLoaded) ApplyBreadcrumbStyle(ResolveEffectiveDark()); });
+    }
+
+    private void CoverImage_ImageFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        // Corrupted or unreadable image asset: fall back cleanly to coverless page chrome
+        CoverImage.Source = null;
+        CoverImage.Visibility = Visibility.Collapsed;
+        CoverTopCornerBacking.Visibility = Visibility.Collapsed;
+        CoverArea.Visibility = Visibility.Collapsed;
+        CoverSpacer.Visibility = Visibility.Collapsed;
+        PageBodySurfaceBacking.Margin = new Thickness(0);
+        PageBodySurfaceBacking.CornerRadius = _outerCorners;
+        _coverSource = null;
+        UpdateContentSheetMinHeight();
+        ApplyPaper();
+        ApplyHeaderPlates();
+        AlignToShellGrid();
     }
 
     private void LayoutCover()
@@ -1043,7 +1104,7 @@ public sealed partial class PageView : UserControl
             RowPropertiesPanel.Children.Add(row);
         }
         if (!tab.Locked)
-            RowPropertiesPanel.Children.Add(Database.DbUi.Button(Database.DbUi.Row(6, Database.DbUi.Glyph("E710"), Database.DbUi.Text(L.T("page.addProperty"), 13, Database.DbUi.Secondary)),
+            RowPropertiesPanel.Children.Add(Database.DbUi.Button(Database.DbUi.Row(6, Helpers.Icons.Create("plus", 12), Database.DbUi.Text(L.T("page.addProperty"), 13, Database.DbUi.Secondary)),
                 (_, _) => tab.AddRowPropertyCommand.Execute(null), L.T("page.addProperty"), "AddRowPropertyButton"));
     }
 
@@ -1265,6 +1326,7 @@ public sealed partial class PageView : UserControl
     /// <summary>"Background &amp; cover…" in the page menu opens the same unified appearance picker under the palette button.</summary>
     private void PageColorMenu_Click(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() =>
     {
+        if (!IsLoaded || XamlRoot is null) return;
         _focusCoverOnOpen = false;
         _colorFlyout.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight;
         _colorFlyout.ShowAt(PageColorButton);
@@ -1272,7 +1334,8 @@ public sealed partial class PageView : UserControl
 
     private async void SmbStatusBadge_Click(object sender, RoutedEventArgs e)
     {
-        if (Tab is null) return;
-        await Tab.Main.SyncSmbNowAsync();
+        if (Tab is not { } tab) return;
+        try { await tab.Main.SyncSmbNowAsync(); }
+        catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Manual SMB sync failed", ex); }
     }
 }

@@ -17,7 +17,8 @@ public sealed class P2PTransportAndChunkSyncTests
         Assert.NotNull(parsed);
         Assert.Equal("peer-1", parsed!.PeerId);
         Assert.Equal("Alice", parsed.DisplayName);
-        Assert.Equal(@"CORP\alice", parsed.DomainAccount);
+        // Domain account must never be broadcast in plaintext LAN mDNS TXT records (BUG-02)
+        Assert.Null(parsed.DomainAccount);
         Assert.Equal("192.168.1.42", parsed.Host);
         Assert.Equal(47820, parsed.Port);
         Assert.Equal(["sec-a", "sec-b"], parsed.SharedSectionIds);

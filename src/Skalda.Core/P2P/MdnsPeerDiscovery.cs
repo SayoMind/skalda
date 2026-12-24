@@ -17,8 +17,9 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
     public static readonly IPAddress MulticastAddress = IPAddress.Parse("224.0.0.251");
     public const int MdnsPort = 5353;
 
-    private readonly ConcurrentDictionary<string, DiscoveredPeer> _peers = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DiscoveredPeer> _peers = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource _cts = new();
+    private int _disposed;
     private UdpClient? _udp;
     private Task? _listenTask;
     private Task? _announceTask;
@@ -63,6 +64,8 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             {
                 _udp?.Dispose();
                 _udp = new UdpClient(AddressFamily.InterNetwork);
+                _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                _udp.Client.Bind(new IPEndPoint(IPAddress.Any, 0));
                 JoinAllLanInterfaces(_udp);
             }
             catch
@@ -105,30 +108,66 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
     private void OnNetworkChanged(object? sender, EventArgs e)
     {
-        if (_udp is not null) { try { JoinAllLanInterfaces(_udp); } catch { } }
+        if (Volatile.Read(ref _disposed) != 0) return;
+        var udp = _udp;
+        if (udp is not null) { try { JoinAllLanInterfaces(udp); } catch { } }
         NetworkChanged?.Invoke();
-        _ = AnnounceOnceAsync(_cts.Token);
+        try { _ = AnnounceOnceAsync(_cts.Token); } catch (ObjectDisposedException) { }
     }
 
     private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
     {
+        if (Volatile.Read(ref _disposed) != 0) return;
         NetworkChanged?.Invoke();
-        if (e.IsAvailable) _ = AnnounceOnceAsync(_cts.Token);
+        if (e.IsAvailable)
+        {
+            try { _ = AnnounceOnceAsync(_cts.Token); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    private static async Task SendMulticastAcrossLanInterfacesAsync(UdpClient udp, Func<IPAddress, byte[]> packetFactory, CancellationToken ct)
+    {
+        var target = new IPEndPoint(MulticastAddress, MdnsPort);
+        var sentAny = false;
+        foreach (var ep in P2PNetworkInterfaceHelper.GetActiveLanEndpoints())
+        {
+            if (ep.Ip == "127.0.0.1" || !IPAddress.TryParse(ep.Ip, out var localIp)) continue;
+            try
+            {
+                udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, localIp.GetAddressBytes());
+                var pkt = packetFactory(localIp);
+                await udp.SendAsync(pkt, pkt.Length, target).WaitAsync(ct).ConfigureAwait(false);
+                sentAny = true;
+            }
+            catch
+            {
+                // Ignore per-adapter send errors
+            }
+        }
+        if (!sentAny)
+        {
+            var fallbackIp = GetPrimaryLanIPv4() ?? IPAddress.Loopback;
+            var pkt = packetFactory(fallbackIp);
+            await udp.SendAsync(pkt, pkt.Length, target).WaitAsync(ct).ConfigureAwait(false);
+        }
     }
 
     public async Task AnnounceOnceAsync(CancellationToken ct = default)
     {
+        if (Volatile.Read(ref _disposed) != 0) return;
         try
         {
             var id = _identityProvider?.Invoke();
             var port = _portProvider?.Invoke() ?? 0;
-            if (id is null || port <= 0 || _udp is null) return;
-            var localIp = GetPrimaryLanIPv4() ?? IPAddress.Loopback;
+            var udp = _udp;
+            if (id is null || port <= 0 || udp is null) return;
             var sections = _sectionsProvider?.Invoke() ?? [];
             var titles = _sectionTitlesProvider?.Invoke() ?? [];
             var deviceName = _deviceNameProvider?.Invoke() ?? Environment.MachineName;
-            var packet = BuildAnnouncementPacket(id, localIp, port, sections, titles, deviceName);
-            await _udp.SendAsync(packet, packet.Length, new IPEndPoint(MulticastAddress, MdnsPort)).WaitAsync(ct).ConfigureAwait(false);
+            await SendMulticastAcrossLanInterfacesAsync(
+                udp,
+                ip => BuildAnnouncementPacket(id, ip, port, sections, titles, deviceName),
+                ct).ConfigureAwait(false);
         }
         catch
         {
@@ -138,11 +177,13 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
     public async Task SendQueryAsync(CancellationToken ct = default)
     {
-        if (_udp is null) return;
+        if (Volatile.Read(ref _disposed) != 0) return;
+        var udp = _udp;
+        if (udp is null) return;
         var packet = BuildPtrQueryPacket(ServiceType);
         try
         {
-            await _udp.SendAsync(packet, packet.Length, new IPEndPoint(MulticastAddress, MdnsPort)).WaitAsync(ct).ConfigureAwait(false);
+            await SendMulticastAcrossLanInterfacesAsync(udp, _ => packet, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -268,7 +309,6 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             $"pid={identity.PeerId}",
             $"name={identity.DisplayName}",
             $"fp={identity.KeyFingerprint}",
-            $"dom={identity.DomainAccount ?? ""}",
             $"dev={dev}",
             $"sec={string.Join(',', sectionIds.Take(16))}"
         };
@@ -518,6 +558,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         if (_networkHooksAttached)
         {
             _networkHooksAttached = false;
@@ -526,8 +567,9 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         }
         _cts.Cancel();
         _udp?.Dispose();
-        if (_listenTask is not null) await _listenTask.ConfigureAwait(false);
-        if (_announceTask is not null) await _announceTask.ConfigureAwait(false);
+        _udp = null;
+        if (_listenTask is not null) { try { await _listenTask.ConfigureAwait(false); } catch { } }
+        if (_announceTask is not null) { try { await _announceTask.ConfigureAwait(false); } catch { } }
         _cts.Dispose();
     }
 }

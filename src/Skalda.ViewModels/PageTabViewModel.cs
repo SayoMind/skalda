@@ -201,7 +201,7 @@ public sealed partial class PageTabViewModel : ObservableObject
             };
             IsRemoteReadOnly = r.AccessLevel == Skalda.Core.P2P.ShareAccessLevel.ReadOnly;
             RemoteAccessLabel = IsRemoteReadOnly ? L.T("p2p.access.readOnly") : L.T("p2p.access.edit");
-            RemoteBannerText = $"{L.T("p2p.remoteBanner", r.HostDisplay)} · {RemoteStatusLabel}";
+            RemoteBannerText = L.T("p2p.remoteBanner", r.HostDisplay);
             if (Editor is not null) Editor.IsReadOnly = IsReadOnlyEffective;
             if (Database is not null) Database.IsReadOnly = IsReadOnlyEffective;
         }
@@ -292,7 +292,14 @@ public sealed partial class PageTabViewModel : ObservableObject
 
     public string DisplayTitle => Title.Length == 0 ? L.T("common.untitled") : Title;
     public bool HasIcon => Icon is { Length: > 0 };
-    public bool HasCover => Cover is { Length: > 0 } && (!Cover.StartsWith("asset:", StringComparison.Ordinal) || (CoverImagePath is { Length: > 0 } p && System.IO.File.Exists(p)));
+    public bool HasCover => Cover is { Length: > 0 } && (!Cover.StartsWith("asset:", StringComparison.Ordinal) || IsValidCoverFile(CoverImagePath));
+
+    private static bool IsValidCoverFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
+        try { return new System.IO.FileInfo(path).Length > 0; }
+        catch { return false; }
+    }
     public string DisplayIcon => HasIcon && !Icon!.StartsWith("asset:", StringComparison.Ordinal) ? Icon! : IsDatabase ? "🗃️" : "📄";
 
     public MainViewModel Main => _main;

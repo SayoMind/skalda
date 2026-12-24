@@ -84,11 +84,11 @@ public class UserVaultIsolationTests : IDisposable
     public void EachPersonGetsTheirOwnFolders_DomainNamesAreSanitized()
     {
         var r = Resolver();
-        Assert.Equal("domain_CRB_sayo", ProfileVaultRouter.KeyFor(Domain(@"CRB\Sayo")));
-        Assert.Equal("domain_CRB_sayo", ProfileVaultRouter.KeyFor(Domain("sayo@crb.tih")));
-        Assert.Equal("CRB_sayo", ProfileVaultRouter.FolderFor("domain_CRB_sayo"));
-        var domain = r.For(Domain(@"CRB\sayo"));
-        Assert.Equal(Path.Combine(_root, "Users", "CRB_sayo", "Default"), domain.VaultPath);
+        Assert.Equal("domain_CORP_alice", ProfileVaultRouter.KeyFor(Domain(@"CORP\Alice")));
+        Assert.Equal("domain_CORP_alice", ProfileVaultRouter.KeyFor(Domain("alice@corp.example")));
+        Assert.Equal("CORP_alice", ProfileVaultRouter.FolderFor("domain_CORP_alice"));
+        var domain = r.For(Domain(@"CORP\alice"));
+        Assert.Equal(Path.Combine(_root, "Users", "CORP_alice", "Default"), domain.VaultPath);
         var local = r.For(Local("p1", "Ada"));
         Assert.Equal(Path.Combine(_root, "Users", "local_p1", "Default"), local.VaultPath);
 

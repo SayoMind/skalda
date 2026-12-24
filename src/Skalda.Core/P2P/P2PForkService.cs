@@ -53,6 +53,14 @@ public static partial class P2PForkService
         return nodes;
     }
 
+    public static IReadOnlySet<string> CollectSectionAssetHashes(Workspace ws, string sectionPageId, bool includeSubpages)
+    {
+        var resp = BuildForkResponse(ws, sectionPageId, includeSubpages);
+        return resp.Found
+            ? new HashSet<string>(resp.AssetHashes, StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    }
+
     public static SectionForkResponsePayload BuildForkResponse(Workspace ws, string rootPageId, bool includeSubpages)
     {
         var rootBlock = ws.Blocks.Get(rootPageId);
@@ -73,7 +81,10 @@ public static partial class P2PForkService
             foreach (var child in ws.Blocks.GetChildren(b.Id))
             {
                 if (child.IsDeleted) continue;
-                if (!includeSubpages && child.IsPageLike && child.Id != rootPageId) continue;
+                // When includeSubpages=false, still include direct rows of a database block,
+                // while skipping arbitrary nested subpages of regular pages.
+                var isDirectDbRow = b.Type == BlockTypes.Database && child.Type == BlockTypes.Page;
+                if (!includeSubpages && child.IsPageLike && child.Id != rootPageId && !isDirectDbRow) continue;
                 CollectBlockTree(child);
             }
         }
@@ -247,12 +258,13 @@ public static partial class P2PForkService
         }
 
         var newRootId = RemapId(resp.RootPageId);
-        var rootSortKey = FractionalIndex.Between(destWs.Blocks.GetChildren(targetParentPageId).LastOrDefault()?.SortKey, null);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        using var tx = destWs.Vault.Connection.BeginTransaction();
-        try
+        destWs.Vault.InTransaction(() =>
         {
+            var conn = destWs.Vault.Connection;
+            var rootSortKey = FractionalIndex.Between(destWs.Blocks.GetChildren(targetParentPageId).LastOrDefault()?.SortKey, null);
+
             foreach (var b in resp.Blocks)
             {
                 var newId = RemapId(b.Id);
@@ -263,8 +275,7 @@ public static partial class P2PForkService
                 var content = RemapLinks(b.ContentJson);
                 var props = RemapLinks(b.PropsJson);
 
-                using var cmd = destWs.Vault.Connection.CreateCommand();
-                cmd.Transaction = tx;
+                using var cmd = conn.CreateCommand();
                 cmd.CommandText = """
                     INSERT INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
                     VALUES(@id, @t, @par, @pg, @sk, @c, @pr, @ca, @ua, NULL, 0)
@@ -283,8 +294,7 @@ public static partial class P2PForkService
 
             foreach (var p in resp.Pages)
             {
-                using var cmd = destWs.Vault.Connection.CreateCommand();
-                cmd.Transaction = tx;
+                using var cmd = conn.CreateCommand();
                 cmd.CommandText = """
                     INSERT INTO pages(id, title, icon, cover, cover_offset, font, small_text, full_width, locked, background, heading_spacing)
                     VALUES(@id, @ti, @ic, @co, @off, @fn, @st, @fw, 0, @bg, @hs)
@@ -304,8 +314,7 @@ public static partial class P2PForkService
 
             foreach (var prop in resp.DbProperties)
             {
-                using var cmd = destWs.Vault.Connection.CreateCommand();
-                cmd.Transaction = tx;
+                using var cmd = conn.CreateCommand();
                 cmd.CommandText = """
                     INSERT INTO db_properties(id, database_id, name, type, config, sort_key)
                     VALUES(@id, @db, @nm, @tp, @cf, @sk)
@@ -321,15 +330,15 @@ public static partial class P2PForkService
 
             foreach (var view in resp.DbViews)
             {
-                using var cmd = destWs.Vault.Connection.CreateCommand();
-                cmd.Transaction = tx;
+                using var cmd = conn.CreateCommand();
                 cmd.CommandText = """
                     INSERT INTO db_views(id, database_id, owner_block, name, type, config, sort_key)
                     VALUES(@id, @db, @ob, @nm, @tp, @cf, @sk)
                     """;
                 cmd.Parameters.AddWithValue("@id", RemapId(view.Id));
                 cmd.Parameters.AddWithValue("@db", RemapId(view.DatabaseId));
-                cmd.Parameters.AddWithValue("@ob", view.OwnerBlock is null ? DBNull.Value : RemapId(view.OwnerBlock));
+                // Only preserve owner_block when it was part of the forked block tree (prevents FK failures)
+                cmd.Parameters.AddWithValue("@ob", view.OwnerBlock is not null && idMap.ContainsKey(view.OwnerBlock) ? RemapId(view.OwnerBlock) : DBNull.Value);
                 cmd.Parameters.AddWithValue("@nm", view.Name);
                 cmd.Parameters.AddWithValue("@tp", view.Type);
                 cmd.Parameters.AddWithValue("@cf", RemapLinks(view.ConfigJson));
@@ -342,22 +351,14 @@ public static partial class P2PForkService
                 var mappedPage = RemapId(val.PageId);
                 var mappedProp = RemapId(val.PropertyId);
                 if (!idMap.ContainsKey(val.PageId) || !idMap.ContainsKey(val.PropertyId)) continue;
-                using var cmd = destWs.Vault.Connection.CreateCommand();
-                cmd.Transaction = tx;
+                using var cmd = conn.CreateCommand();
                 cmd.CommandText = "INSERT OR REPLACE INTO db_values(page_id, property_id, value) VALUES(@pg, @pr, @v)";
                 cmd.Parameters.AddWithValue("@pg", mappedPage);
                 cmd.Parameters.AddWithValue("@pr", mappedProp);
                 cmd.Parameters.AddWithValue("@v", RemapLinks(val.ValueJson));
                 cmd.ExecuteNonQuery();
             }
-
-            tx.Commit();
-        }
-        catch
-        {
-            tx.Rollback();
-            throw;
-        }
+        });
 
         var remappedPages = resp.Pages.Select(p => RemapId(p.Id)).ToHashSet(StringComparer.Ordinal);
         var remappedBlocks = resp.Blocks.Select(b => RemapId(b.Id)).ToHashSet(StringComparer.Ordinal);

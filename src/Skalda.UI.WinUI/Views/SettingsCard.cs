@@ -58,17 +58,10 @@ public sealed partial class SettingsCard : CardGrid
         ActualThemeChanged += (_, _) => SyncOwnTheme();
 
         HorizontalAlignment = HorizontalAlignment.Stretch;
-        SyncOwnTheme();
-
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        HorizontalAlignment = HorizontalAlignment.Stretch;
-        SyncOwnTheme();
-
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        HorizontalAlignment = HorizontalAlignment.Stretch;
-        SyncOwnTheme();
-
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        SyncOwnTheme();
 
         var topGrid = new Grid { ColumnSpacing = 14, MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -188,9 +181,11 @@ public sealed partial class SettingsCard : CardGrid
     internal TextBlock DescriptionElement => _descBlock;
     internal PathIcon IconElement => _icon;
     internal Border SeparatorElement => _bottomSeparator;
+    internal bool HasCustomSurface { get; set; }
 
     private void SyncOwnTheme()
     {
+        if (HasCustomSurface) return;
         var dark = ThemeResolver.IsEffectiveDark(this);
         Background = ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
         BorderBrush = ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);

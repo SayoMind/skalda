@@ -8,8 +8,8 @@ internal static class Strings
     private static readonly Dictionary<string, (string En, string Ru)> Table = new()
     {
         ["title"] = ("Install Skalda", "Установка Skalda"),
-        ["intro"] = ("Skalda is a local-first, offline notes and databases workspace. This pre-alpha build is developed with the help of AI; keep backups of your notes.",
-                     "Skalda — локальное офлайн-приложение для заметок и баз данных. Эта pre-alpha сборка разработана с помощью ИИ: делайте резервные копии заметок."),
+        ["intro"] = ("Skalda is a local-first, offline notes and databases workspace. This public beta build is developed with AI assistance; keep backups of your notes.",
+                     "Skalda — локальное офлайн-приложение для заметок и баз данных. Эта публичная бета-сборка разработана с помощью ИИ: делайте резервные копии заметок."),
         ["folder"] = ("Install into", "Папка установки"),
         ["browse"] = ("Browse…", "Обзор…"),
         ["desktop"] = ("Desktop shortcut", "Ярлык на рабочем столе"),

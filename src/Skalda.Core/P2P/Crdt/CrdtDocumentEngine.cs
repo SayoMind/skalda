@@ -226,15 +226,19 @@ public sealed class CrdtDocumentEngine
         string? authorDomainAccount,
         string? authorPublicKey = null)
     {
-        var id = NextOpId();
-        var op = new CrdtOperation(id, CrdtOpKind.PageMetaUpdate, sectionPageId, pageId, pageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        CrdtOperation op;
+        lock (_gate)
         {
-            MetaKey = metaKey,
-            MetaValue = metaValue,
-            VectorClock = _vectorClock.Snapshot()
-        };
-        var dummy = 0;
-        ApplyOperation(op, isRemote: false, ref dummy);
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.PageMetaUpdate, sectionPageId, pageId, pageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                MetaKey = metaKey,
+                MetaValue = metaValue,
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
         LocalOperationsGenerated?.Invoke([op]);
         return op;
     }
@@ -263,17 +267,21 @@ public sealed class CrdtDocumentEngine
         string? authorPublicKey = null,
         string? propsJson = null)
     {
-        var id = NextOpId();
-        var op = new CrdtOperation(id, CrdtOpKind.BlockInsert, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        CrdtOperation op;
+        lock (_gate)
         {
-            ParentId = parentId,
-            SortKey = sortKey,
-            BlockType = blockType,
-            PropsJson = propsJson ?? "{}",
-            VectorClock = _vectorClock.Snapshot()
-        };
-        var dummy = 0;
-        ApplyOperation(op, isRemote: false, ref dummy);
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.BlockInsert, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                ParentId = parentId,
+                SortKey = sortKey,
+                BlockType = blockType,
+                PropsJson = propsJson ?? "{}",
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
         LocalOperationsGenerated?.Invoke([op]);
         return op;
     }
@@ -289,15 +297,19 @@ public sealed class CrdtDocumentEngine
         string? authorDomainAccount,
         string? authorPublicKey = null)
     {
-        var id = NextOpId();
-        var op = new CrdtOperation(id, CrdtOpKind.BlockMove, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        CrdtOperation op;
+        lock (_gate)
         {
-            ParentId = parentId,
-            SortKey = sortKey,
-            VectorClock = _vectorClock.Snapshot()
-        };
-        var dummy = 0;
-        ApplyOperation(op, isRemote: false, ref dummy);
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.BlockMove, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                ParentId = parentId,
+                SortKey = sortKey,
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
         LocalOperationsGenerated?.Invoke([op]);
         return op;
     }
@@ -311,13 +323,17 @@ public sealed class CrdtDocumentEngine
         string? authorDomainAccount,
         string? authorPublicKey = null)
     {
-        var id = NextOpId();
-        var op = new CrdtOperation(id, CrdtOpKind.BlockDelete, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        CrdtOperation op;
+        lock (_gate)
         {
-            VectorClock = _vectorClock.Snapshot()
-        };
-        var dummy = 0;
-        ApplyOperation(op, isRemote: false, ref dummy);
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.BlockDelete, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
         LocalOperationsGenerated?.Invoke([op]);
         return op;
     }
@@ -332,14 +348,18 @@ public sealed class CrdtDocumentEngine
         string? authorDomainAccount,
         string? authorPublicKey = null)
     {
-        var id = NextOpId();
-        var op = new CrdtOperation(id, CrdtOpKind.BlockTypeChange, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        CrdtOperation op;
+        lock (_gate)
         {
-            BlockType = blockType,
-            VectorClock = _vectorClock.Snapshot()
-        };
-        var dummy = 0;
-        ApplyOperation(op, isRemote: false, ref dummy);
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.BlockTypeChange, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                BlockType = blockType,
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
         LocalOperationsGenerated?.Invoke([op]);
         return op;
     }
@@ -428,17 +448,21 @@ public sealed class CrdtDocumentEngine
         string? authorDomainAccount,
         string? authorPublicKey = null)
     {
-        var id = NextOpId();
-        var op = new CrdtOperation(id, CrdtOpKind.DatabasePropertyUpsert, sectionPageId, databaseId, databaseId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        CrdtOperation op;
+        lock (_gate)
         {
-            PropertyId = propertyId,
-            PropertyName = propertyName,
-            PropertyType = propertyType,
-            PropertyConfigJson = configJson,
-            VectorClock = _vectorClock.Snapshot()
-        };
-        var dummy = 0;
-        ApplyOperation(op, isRemote: false, ref dummy);
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.DatabasePropertyUpsert, sectionPageId, databaseId, databaseId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                PropertyId = propertyId,
+                PropertyName = propertyName,
+                PropertyType = propertyType,
+                PropertyConfigJson = configJson,
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
         LocalOperationsGenerated?.Invoke([op]);
         return op;
     }
@@ -453,15 +477,19 @@ public sealed class CrdtDocumentEngine
         string? authorDomainAccount,
         string? authorPublicKey = null)
     {
-        var id = NextOpId();
-        var op = new CrdtOperation(id, CrdtOpKind.DatabaseCellSet, sectionPageId, rowPageId, rowPageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        CrdtOperation op;
+        lock (_gate)
         {
-            PropertyId = propertyId,
-            CellValueJson = valueJson,
-            VectorClock = _vectorClock.Snapshot()
-        };
-        var dummy = 0;
-        ApplyOperation(op, isRemote: false, ref dummy);
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.DatabaseCellSet, sectionPageId, rowPageId, rowPageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                PropertyId = propertyId,
+                CellValueJson = valueJson,
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
         LocalOperationsGenerated?.Invoke([op]);
         return op;
     }
@@ -477,15 +505,19 @@ public sealed class CrdtDocumentEngine
         string? authorDomainAccount,
         string? authorPublicKey = null)
     {
-        var id = NextOpId();
-        var op = new CrdtOperation(id, CrdtOpKind.CommentAdd, sectionPageId, pageId, blockId ?? pageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        CrdtOperation op;
+        lock (_gate)
         {
-            CommentId = commentId,
-            CommentBody = body,
-            VectorClock = _vectorClock.Snapshot()
-        };
-        var dummy = 0;
-        ApplyOperation(op, isRemote: false, ref dummy);
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.CommentAdd, sectionPageId, pageId, blockId ?? pageId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                CommentId = commentId,
+                CommentBody = body,
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
         LocalOperationsGenerated?.Invoke([op]);
         return op;
     }
@@ -514,14 +546,22 @@ public sealed class CrdtDocumentEngine
                     if (op.Id >= b.InsertClock)
                     {
                         b.PageId = op.PageId;
-                        b.ParentId = op.ParentId;
-                        b.SortKey = op.SortKey ?? b.SortKey;
-                        b.BlockType = op.BlockType ?? b.BlockType;
                         b.PropsJson = op.PropsJson ?? b.PropsJson;
                         b.InsertClock = op.Id;
-                        b.MoveClock = op.Id;
-                        b.TypeClock = op.Id;
                         if (op.Id > b.DeleteClock) b.IsDeleted = false;
+                    }
+                    // Independent LWW registers for position and block type so concurrent
+                    // BlockInsert (e.g. props/checkbox update) never clobbers newer BlockMove/BlockTypeChange
+                    if (op.Id >= b.MoveClock)
+                    {
+                        b.ParentId = op.ParentId;
+                        b.SortKey = op.SortKey ?? b.SortKey;
+                        b.MoveClock = op.Id;
+                    }
+                    if (op.Id >= b.TypeClock && op.BlockType is not null)
+                    {
+                        b.BlockType = op.BlockType;
+                        b.TypeClock = op.Id;
                     }
                     revision = MakeRevision(op, RevisionAction.Created, null, b.BlockType);
                     break;

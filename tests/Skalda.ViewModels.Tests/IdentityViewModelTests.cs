@@ -43,8 +43,8 @@ public class IdentityViewModelTests
     {
         using var h = new Harness(new ScriptedDomain
         {
-            Info = () => new DomainInfo(true, "crb.local"),
-            Current = () => new DomainUser(@"CRB\sayo", "sayo@crb.local", "Sayo Ivanova", "S-1-5-21-1-2-3-1105", [@"CRB\Domain Users"]),
+            Info = () => new DomainInfo(true, "example.local"),
+            Current = () => new DomainUser(@"CORP\alice", "alice@example.local", "Alice Ivanova", "S-1-5-21-1-2-3-1105", [@"CORP\Domain Users"]),
         });
         var id = h.Main.Identity;
         Assert.Equal("Not signed in", id.CardTitle);
@@ -59,10 +59,10 @@ public class IdentityViewModelTests
 
         await id.DomainInfoLoaded;
         await id.UseWindowsAccountCommand.ExecuteAsync(null);
-        Assert.Equal("Sayo Ivanova", id.CardTitle);   // the display name, not "Domain user CRB\sayo"
-        Assert.Equal(@"CRB\sayo", id.CardSubtitle);   // the short id on its own line
+        Assert.Equal("Alice Ivanova", id.CardTitle);   // the display name, not "Domain user CORP\alice"
+        Assert.Equal(@"CORP\alice", id.CardSubtitle);   // the short id on its own line
         Assert.Equal("", id.AccountBadge);
-        Assert.Contains(@"CRB\sayo", id.StatusText); // the full status stays for screen readers
+        Assert.Contains(@"CORP\alice", id.StatusText); // the full status stays for screen readers
     }
 
     [Fact]

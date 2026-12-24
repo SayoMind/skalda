@@ -76,8 +76,14 @@ public sealed partial class BlockView : UserControl
         ActualThemeChanged += (_, _) => ApplyColor();
         Unloaded += (_, _) =>
         {
+            CleanupCodeExecution();
             _host?.Unregister(this);
             _host?.SetHoveredRow(null);
+            if (Block is { } blk)
+            {
+                blk.PropertyChanged -= Block_PropertyChanged;
+                blk.Children.CollectionChanged -= Children_CollectionChanged;
+            }
             if (Editor is { } ed)
             {
                 ed.Main.PropertyChanged -= Main_PropertyChanged;
@@ -273,7 +279,7 @@ public sealed partial class BlockView : UserControl
     public GridLength GutterWidth(bool isColumn) => new(isColumn ? 0 : GutterColumnWidth);
     public Thickness ChildIndent(bool isColumn, bool isSynced) => new(isColumn || isSynced ? 0 : 24, 0, 0, 0);
     public string PlaceholderFor(bool focused, string placeholder, bool heading) => focused || heading ? placeholder : "";
-    public string DatabaseHint(bool db) => db ? "  · open to see its rows" : "";
+    public string DatabaseHint(bool db) => db ? L.T("db.openToSeeRows") : "";
     public string FileLabel(string name, bool has) => has ? name : L.T("block.noFile");
     public string FileButtonText(bool has) => has ? L.T("common.open") : L.T("block.upload");
     public string BookmarkHost(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
@@ -426,6 +432,7 @@ public sealed partial class BlockView : UserControl
         vm.Reloaded += reloaded;
         flyout.Closed += (_, _) => vm.Reloaded -= reloaded;
         Rebuild();
+        Helpers.ThemeResolver.SyncFlyoutTheme(flyout, anchor);
         flyout.ShowAt(anchor);
     }
 
@@ -894,13 +901,22 @@ public sealed partial class BlockView : UserControl
         var newTab = Down(VirtualKey.Control);
         DispatcherQueue.TryEnqueue(() => Editor?.OpenPageLink(target, newTab));
     }
-    private async void Upload_Click(object sender, RoutedEventArgs e) { if (Block is not null && Editor is not null) await Editor.UploadAsset(Block); }
+    private async void Upload_Click(object sender, RoutedEventArgs e)
+    {
+        if (Block is not { } blk || Editor is not { } ed) return;
+        try { await ed.UploadAsset(blk); }
+        catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("UploadAsset failed", ex); }
+    }
 
     private async void File_Click(object sender, RoutedEventArgs e)
     {
-        if (Block is null || Editor is null) return;
-        if (Block.AssetPath is { } path) await Helpers.SafeOpen.OpenAsync(path);
-        else await Editor.UploadAsset(Block);
+        if (Block is not { } blk || Editor is not { } ed) return;
+        try
+        {
+            if (blk.AssetPath is { } path) await Helpers.SafeOpen.OpenAsync(path);
+            else await ed.UploadAsset(blk);
+        }
+        catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("File action failed", ex); }
     }
 
     private void Caption_LostFocus(object sender, RoutedEventArgs e)
@@ -917,8 +933,12 @@ public sealed partial class BlockView : UserControl
 
     private async void Bookmark_Click(object sender, RoutedEventArgs e)
     {
-        if (Block is not null && Uri.TryCreate(Block.Url, UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https"))
-            await Launcher.LaunchUriAsync(uri);
+        try
+        {
+            if (Block is not null && Uri.TryCreate(Block.Url, UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https"))
+                await Launcher.LaunchUriAsync(uri);
+        }
+        catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Launching bookmark failed", ex); }
     }
 
     private void Toc_Click(object sender, RoutedEventArgs e)
@@ -1221,16 +1241,30 @@ public sealed partial class BlockView : UserControl
     private async void Root_Drop(object sender, DragEventArgs e)
     {
         DropLine.Visibility = Visibility.Collapsed;
-        if (Block is null || Editor is not { } ed) return;
+        if (Block is not { } blk || Editor is not { } ed) return;
+        var placement = PlacementFor(e);
         e.Handled = true;
-        if (e.DataView.Contains(StandardDataFormats.StorageItems))
+        var deferral = e.GetDeferral();
+        try
         {
-            var items = await e.DataView.GetStorageItemsAsync();
-            ed.DropFiles(Block, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
-            return;
+            if (e.DataView.Contains(StandardDataFormats.StorageItems))
+            {
+                var items = await e.DataView.GetStorageItemsAsync();
+                if (!IsLoaded) return;
+                ed.DropFiles(blk, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+                return;
+            }
+            var text = await e.DataView.GetTextAsync();
+            if (IsLoaded && text.StartsWith(DragPrefix, StringComparison.Ordinal))
+                ed.MoveBlocks(text[DragPrefix.Length..], blk.Id, placement);
         }
-        var text = await e.DataView.GetTextAsync();
-        if (text.StartsWith(DragPrefix, StringComparison.Ordinal))
-            ed.MoveBlocks(text[DragPrefix.Length..], Block.Id, PlacementFor(e));
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Warning("Block drop failed", ex);
+        }
+        finally
+        {
+            deferral.Complete();
+        }
     }
 }

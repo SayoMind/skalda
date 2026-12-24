@@ -46,7 +46,7 @@ public class ResolutionAuditTests
                  {
                      "main", "search", "trash", "sidebar-overlay",
                      "settings:General", "settings:Appearance", "settings:Accounts", "settings:Storage",
-                     "settings:Collaboration", "settings:Calendar", "settings:Ai", "settings:About",
+                     "settings:Collaboration", "settings:About",
                      "db:table", "db:board", "db:gallery", "db:list", "db:calendar", "db:timeline",
                  })
             Assert.Contains(expected, names);

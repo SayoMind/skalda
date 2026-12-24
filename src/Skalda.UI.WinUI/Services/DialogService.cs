@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Skalda.Core.Databases.Transfer;
 using Skalda.Core.Diagnostics;
 using Skalda.Core.Localization;
@@ -19,8 +20,41 @@ namespace Skalda.UI.WinUI.Services;
 /// </summary>
 internal sealed class DialogService : IDialogService
 {
+    private static readonly ConditionalWeakTable<XamlRoot, SemaphoreSlim> GatesByRoot = new();
     private Window? _window;
-    private readonly SemaphoreSlim _one = new(1, 1);
+
+    public static SemaphoreSlim GateFor(XamlRoot root) =>
+        GatesByRoot.GetValue(root, _ => new SemaphoreSlim(1, 1));
+
+    /// <summary>
+    /// Serializes ALL ContentDialog instances on a given XamlRoot across DialogService, MainWindow, and views
+    /// so concurrent ShowAsync() calls never collide with COMException (0x80000019).
+    /// </summary>
+    public static async Task<ContentDialogResult> ShowExclusiveAsync(ContentDialog dialog)
+    {
+        if (dialog.XamlRoot is not { } root)
+            return ContentDialogResult.None;
+        var gate = GateFor(root);
+        await gate.WaitAsync();
+        try
+        {
+            if (dialog.XamlRoot is null) return ContentDialogResult.None;
+            return await dialog.ShowAsync();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public static async Task<T> RunExclusiveAsync<T>(XamlRoot? root, Func<Task<T>> action, T fallback)
+    {
+        if (root is null) return fallback;
+        var gate = GateFor(root);
+        await gate.WaitAsync();
+        try { return await action(); }
+        finally { gate.Release(); }
+    }
 
     public void Attach(Window window) => _window = window;
 
@@ -47,12 +81,7 @@ internal sealed class DialogService : IDialogService
         return dialog;
     }
 
-    private async Task<ContentDialogResult> Show(ContentDialog dialog)
-    {
-        await _one.WaitAsync();
-        try { return await dialog.ShowAsync(); }
-        finally { _one.Release(); }
-    }
+    private static Task<ContentDialogResult> Show(ContentDialog dialog) => ShowExclusiveAsync(dialog);
 
     public async Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
         await Show(Dialog(title, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, confirmText, ContentDialogButton.Close)) == ContentDialogResult.Primary;
@@ -156,14 +185,11 @@ internal sealed class DialogService : IDialogService
             if (path is null) continue;
             try
             {
-                await _one.WaitAsync();
-                (byte[] Large, byte[] Small)? result;
-                try
+                var result = await RunExclusiveAsync(RootElement.XamlRoot, () =>
                 {
                     var effTheme = Helpers.ThemeResolver.IsEffectiveDark(RootElement) ? ElementTheme.Dark : ElementTheme.Light;
-                    result = await Views.PhotoCropDialog.CropAsync(RootElement.XamlRoot, effTheme, path);
-                }
-                finally { _one.Release(); }
+                    return Views.PhotoCropDialog.CropAsync(RootElement.XamlRoot, effTheme, path);
+                }, ((byte[] Large, byte[] Small)?)null);
                 if (result is { } r) editor.SetPhoto(r.Large, r.Small);
             }
             catch (InvalidOperationException ex)

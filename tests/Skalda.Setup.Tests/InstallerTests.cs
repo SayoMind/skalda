@@ -237,6 +237,17 @@ public sealed class InstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task RemoteDownload_WithoutSha256_IsRefused()
+    {
+        var zip = MakeZip();
+        var bytes = File.ReadAllBytes(zip);
+        using var server = Serve(ctx => { ctx.Response.ContentLength64 = bytes.Length; ctx.Response.OutputStream.Write(bytes); }, out var url);
+        var ex = await Assert.ThrowsAsync<InstallException>(() => new InstallerEngine().InstallAsync(Options(url, sha: "")));
+        Assert.Equal("hash", ex.Key);
+        Assert.False(Directory.Exists(Dir("app")));
+    }
+
+    [Fact]
     public async Task CorruptedDownload_IsCaughtByTheChecksum()
     {
         var zip = MakeZip();

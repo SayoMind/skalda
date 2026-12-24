@@ -5,8 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>Skalda</Company>
     <Product>Skalda</Product>
-    <Version>0.4.0-beta.2</Version>
+    <Version>0.4.0-beta.3</Version>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <!-- Keep CLI builds deterministic and quiet -->
     <Deterministic>true</Deterministic>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

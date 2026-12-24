@@ -40,6 +40,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 32. Full Windows client stabilization (SQLite profile-switch race fix, Win32 monitor geometry restore, `SystemThemeService` `theme=system` + Dark Mica Settings/shadow fix, 4-corner `10 DIP` `ContentSheet` clipping, deterministic `PagesTree` & `SkaldaMotion` animations, 5-frame visual audit) & promotion to **Public Beta (`v0.4.0-beta.1`)** | ✅ Done (2026-12-17) |
 | 33. Cross-platform Windows ↔ Android P2P stabilization (bilateral `ShareInvite` + `MainWindow` floating card, real-time SHA-256 photo-cover/asset chunk sync, `5 s / 13 s` WebSocket heartbeat + VPN auto-reconnect + mDNS Ed25519 wakeup, live block presence contour + author/device badge) & release **`v0.4.0-beta.2`** | ✅ Done (2026-12-23) |
 | 34. Stage 1 Windows UI/UX polish, Android `v0.2.5-pre-alpha.1` P2P/CRDT parity sync & live visual audit (pre-QA, no release) | ✅ Done (2026-12-24) |
+| 35. Full QA audit remediation (all 42 Windows P0/P1/P2 findings closed: P2P security/CRDT/chunk auth, `Motion.HoverReveal` crash fix, import path-traversal hardening, WCAG AA Accent/Link contrast, tab/cover/DB/Zen UI polish, 12-lang i18n, live visual verification + 0 Event Viewer crashes) & release **`v0.4.0-beta.3`** | ✅ Done (2026-12-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -80,6 +81,29 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 35 — Full QA Audit Remediation, Live Visual Verification & Release `v0.4.0-beta.3` ✅ (2026-12-24)
+
+1. **P2P Security, Subtree Scope, Chunk Limits & CRDT Convergence (`P2PCoordinator.cs`, `MdnsPeerDiscovery.cs`, `P2PTransport.cs`, `P2PChunkSyncService.cs`, `CrdtDocumentEngine.cs`, `CrdtWorkspaceBridge.cs`, `P2PForkService.cs`, `Comments.cs`):**
+   - Removed `dom=` Active Directory domain broadcast from LAN mDNS TXT announcements and enforced fail-closed `DomainAttestationVerifier` for `ShareAdmissionMode.AdDomainOrGroup` auto-admission.
+   - Enforced strict subtree, `IncludeSubpages=false`, `LocalIsPrivatePageOrBlock`, `LocalBlockPageResolver`, and authenticated remote author checks across incoming `CrdtOperations` and `CrdtSnapshotResponse`.
+   - Gated `ChunkManifestRequest`/`ChunkDataRequest` strictly to asset hashes referenced by the session's shared section (`IsAssetAuthorizedForSession`), capped incoming chunked assets at `128 MiB` / `4096` chunks with cumulative byte verification, and sanitized extensions on both send and receive.
+   - Added independent LWW clocks (`InsertClock`, `MoveClock`, `TypeClock`) in `CrdtDocumentEngine`, atomic `lock (_gate)` op creation, per-connection FIFO inbound/outbound channels, relayed guest presence identity preservation, strict `IsSectionSharedOrRemote` presence broadcast scoping, transactional `CommitForkToWorkspace`, topological section-tree import, and socket/stream cleanup on rejected handshakes and teardown.
+2. **Import/Storage Hardening, Installer SHA-256 & UTF-8 Release Script (`NotionImporter.cs`, `MarkdownImportService.cs`, `DatabaseTransferService.cs`, `AssetStore.cs`, `SmbNetworkStorageProvider.cs`, `Vault.cs`, `ExportPlan.cs`, `MarkdownExportService.cs`, `ZipLimits.cs`, `InstallerEngine.cs`, `scripts/release-milestone.ps1`):**
+   - Blocked rooted/UNC/`..` path traversal outside import roots and hardened ZIP extractors against `\` directory entries and overflow.
+   - Synchronized `AssetStore` operations under `Vault.SyncRoot`, serialized SMB sync under `_asyncSyncGate` with streaming SHA-256 and path containment checks, used atomic `.tmp` ZIP writes, and required non-empty SHA-256 verification for remote HTTP(S) downloads in `Skalda.Setup`.
+   - Fixed UTF-8 no-BOM handling for `CHANGELOG.md` and `dist/release-notes.md` in `release-milestone.ps1`, propagated `-p:Version`, isolated `-NoPublish`, and verified PortableGit exit codes; removed all test/placeholder corporate domain strings across code and tests.
+3. **WinUI 3 Crash, Teardown, Dialog Gate, WCAG AA Contrast & Visual Polish (`Motion.cs`, `Toolbar.cs`, `RichTextBridge.cs`, `PageColorPicker.cs`, `CoverPicker.cs`, `MainWindow.*.cs`, `PageView.xaml*`, `DialogService.cs`, `BlockView.xaml.cs`, `DatabaseView.cs`, `SettingsCard.cs`, `SettingsView.xaml.cs`, `ShareDialog.cs`, `Strings/*.json`):**
+   - Fixed native WinUI Composition crash (`0xc000027b` / `Context: Translation`) in `Motion.HoverReveal` when animations are enabled; migrated `Motion` static element maps to `ConditionalWeakTable` with guaranteed `ShrinkOut` completion callbacks.
+   - Ordered P2P stop/dispose before `Workspace.Dispose()`, deferred tab eviction check during drag-reorder, unified per-`XamlRoot` `ContentDialog` serialization via `DialogService`, detached timers/events on `Unloaded`, and reset scroll/hover state + auto-dismissed flyouts on tab switch.
+   - Fixed `Toolbar.Accent` / `AccentButtonStyle` contrast to compute WCAG AA ink via `AdaptiveContrastEngine` against the actual rendered OS accent color (e.g., pure white on dark teal `#3D7575`), adapted `RichTextBridge` links to WCAG AA, removed the `#000000` shadow artifact behind `+` on scrolling tab strips, lowered compact tab title cutoff (`78 DIP`), fixed 0-byte/failed cover fallback, fixed narrow `DatabaseView` header clearance, fitted all 4 cover swatch rows + custom expander in `PageColorPicker`, replaced raw glyphs with crisp vector `PathIcon`s (`+` / `smile`), preserved Zen `SettingsCard` styling, normalized `csharp` → `c#`, reflected `--language` overrides, stabilized `ShareDialog` IP input during mDNS ticks, and completed 12-language localization.
+4. **Verification & Live Visual Check:**
+   - Release build (`dotnet build Skalda.sln -c Release --disable-build-servers`): **0 errors, 0 warnings**.
+   - Unit tests: `Skalda.Core.Tests` **844/844**, `Skalda.ViewModels.Tests` **282/282**, `Skalda.Setup.Tests` **23/23** (0 failures).
+   - `P2PRealNetworkE2ETests` + `CrossPlatformP2PParityTests`: **15/15 × 3 consecutive runs** (0 flakes).
+   - Targeted `Skalda.UI.Tests`: **23/23 passed** (including `Audit_CoversEveryScreenOfTheApp`, narrow DB header, tab/corner flush, beta stabilization, tab covers, theme contrast, P2P UI).
+   - Live Release `Skalda.exe` visual verification across all affected views (9-tab dark editor/comments, CoverPicker 4-row fit, 0-byte cover fallback, RailP2PFlyout dark teal Accent button, 900px scrolling tab strip, 480px narrow database, DB row `+` icon, Zen Settings General `--language en-US` & Storage cards): all verified visually clean, **0 Event Viewer crashes**.
+   - Updated `GEMINI.md` with mandatory pre-build `Skalda.exe` stop and pre-release live screenshot/Event Viewer verification rules.
 
 ## Stage 34 — Windows UI/UX Polish, Android P2P/CRDT Parity Sync & Live Visual Audit (Pre-QA) ✅ (2026-12-24)
 
@@ -592,11 +616,11 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
 
 ### Phase 2 — account switcher, a vault per person, directory data, profile editor ✅
 - **Account switcher** (`Views/AccountSwitcher`): the sidebar card opens a Windows 11 Start-menu style flyout (acrylic,
-  8 DIP corners, pop-in): 48 DIP avatar, name, `CRB\sayo · sayo@crb.tih`, job title · department, **Edit profile** and
+  8 DIP corners, pop-in): 48 DIP avatar, name, `CORP\alice · alice@example.local`, job title · department, **Edit profile** and
   **Sign out**; the other profiles one click away (a PIN is asked in a password box); **Create profile**, **Sign in to
   domain** (the Windows account when the PC is joined, else the form in Settings) and a gear for Settings → Accounts.
 - **A vault per person** (`Skalda.Core/Storage/ProfileVaultRouter`, `Skalda.ViewModels/UserVaults`): `Users\local_<id>\Default`,
-  `Users\CRB_sayo\Default` (sanitized `DOMAIN_user`, no path tricks), `Users\guest\Default`, each with its own SQLite
+  `Users\CORP_alice\Default` (sanitized `DOMAIN_user`, no path tricks), `Users\guest\Default`, each with its own SQLite
   database and assets, and its own settings file `settings\users\<folder>\settings.json` (open tabs, language, theme,
   materials, recent emoji), started as a copy of the shared one. `vaults.json` keeps the bindings. **Migration**: the vault
   used before (Documents\Skalda\Default or the last vault opened) is adopted by the first person who signs in, so no data is
@@ -693,7 +717,7 @@ saved and disables the Experimental controls; an expanded board's rows touch). A
   restores the default); `h:TextTrimmingToolTip.IsEnabled` shows the full text in a tooltip **only** when a text is really
   cut off (sidebar tree and favorites, footer, search results, trash, database cells and headers, profile card); the
   profile is a fixed 52 DIP two-line card — 32 DIP round avatar with a domain/local badge, the display name (bold, one line),
-  the short id (`CRB\sayo` or "Local profile", one line); page tabs are 120–220 DIPs with an ellipsis and the full title in a tooltip.
+  the short id (`CORP\alice` or "Local profile", one line); page tabs are 120–220 DIPs with an ellipsis and the full title in a tooltip.
 - Also fixed: the "Load more" glyph in database lists was mojibake (UTF-8 read as CP1251).
 - **Layout audit** (`--audit-out`) now audits the block gutter as if hovered and exempts only the pointer-only gutter and row
   handles from the 32×32 target rule (their commands are on the keyboard and in context menus).

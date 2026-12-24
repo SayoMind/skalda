@@ -160,12 +160,17 @@ public sealed class P2PConnection : IAsyncDisposable
 
     public async Task<P2PMessage> RequestAsync(P2PMessage request, TimeSpan timeout, CancellationToken ct = default)
     {
+        if (!IsOpen)
+            throw new IOException("P2P connection is closed.");
+
         var corr = string.IsNullOrEmpty(request.CorrelationId) ? Guid.NewGuid().ToString("N") : request.CorrelationId;
         var envelope = request with { CorrelationId = corr };
         var tcs = new TaskCompletionSource<P2PMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pendingRpc[corr] = tcs;
         try
         {
+            if (!IsOpen)
+                throw new IOException("P2P connection is closed.");
             await SendAsync(envelope, ct).ConfigureAwait(false);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
             linked.CancelAfter(timeout);
@@ -287,8 +292,15 @@ public sealed class P2PConnection : IAsyncDisposable
             try { await _watchdogLoop.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); } catch { /* ignore */ }
         }
         RaiseDisconnectedOnce("Disposed");
-        _sendGate.Dispose();
-        _cts.Dispose();
+        // Drain any in-flight SendAsync before disposing _sendGate / _cts
+        var acquired = false;
+        try { acquired = await _sendGate.WaitAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false); } catch { /* ignore */ }
+        if (acquired)
+        {
+            try { _sendGate.Release(); } catch { /* ignore */ }
+        }
+        try { _sendGate.Dispose(); } catch { /* ignore */ }
+        try { _cts.Dispose(); } catch { /* ignore */ }
     }
 }
 
@@ -351,6 +363,7 @@ public sealed class P2PTransportHost : IAsyncDisposable
     {
         SslStream? ssl = null;
         WebSocket? ws = null;
+        var handedOff = false;
         using var hsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         hsCts.CancelAfter(TimeSpan.FromSeconds(15));
         var hsToken = hsCts.Token;
@@ -444,14 +457,22 @@ public sealed class P2PTransportHost : IAsyncDisposable
             };
 
             var conn = new P2PConnection(ws, ssl, verifiedPeer, isIncoming: true, tcp, PingInterval, PongTimeout);
+            handedOff = true;
             ClientConnected?.Invoke(conn);
             conn.StartReceiveLoop();
         }
         catch
         {
-            ws?.Dispose();
-            if (ssl is not null) { try { await ssl.DisposeAsync().ConfigureAwait(false); } catch { } }
-            tcp.Dispose();
+            // Handled in finally when !handedOff
+        }
+        finally
+        {
+            if (!handedOff)
+            {
+                try { ws?.Dispose(); } catch { }
+                if (ssl is not null) { try { await ssl.DisposeAsync().ConfigureAwait(false); } catch { } }
+                try { tcp.Dispose(); } catch { }
+            }
         }
     }
 
@@ -520,7 +541,8 @@ public static class P2PPeerClient
         CancellationToken ct = default,
         TimeSpan? pingInterval = null,
         TimeSpan? pongTimeout = null,
-        TimeSpan? connectTimeout = null)
+        TimeSpan? connectTimeout = null,
+        bool autoStartReceiveLoop = true)
     {
         if (string.IsNullOrWhiteSpace(localIdentity.PublicKeyBase64))
             throw new InvalidOperationException("Cannot connect anonymously: local Ed25519 identity is required.");
@@ -614,7 +636,8 @@ public static class P2PPeerClient
                 Port = port
             };
             var conn = new P2PConnection(ws, ssl, verifiedHost, isIncoming: false, tcp, effPing, effPong);
-            conn.StartReceiveLoop();
+            if (autoStartReceiveLoop)
+                conn.StartReceiveLoop();
             return conn;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

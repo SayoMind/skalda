@@ -9,14 +9,14 @@ public class ProfileEditorTests
     private sealed class OfficeDirectory : IDomainProvider
     {
         public bool Offline;
-        public DomainInfo GetDomainInfo() => new(true, "crb.tih");
-        public DomainUser? GetCurrentUser() => new(@"CRB\sayo", "sayo@crb.tih", "sayo", "S-1-5-21-1-2-3-1105", [@"CRB\Domain Users", "КОНСОЛЬНЫЙ ВХОД", @"NT AUTHORITY\INTERACTIVE"]);
+        public DomainInfo GetDomainInfo() => new(true, "example.local");
+        public DomainUser? GetCurrentUser() => new(@"CORP\alice", "alice@example.local", "alice", "S-1-5-21-1-2-3-1105", [@"CORP\Domain Users", "КОНСОЛЬНЫЙ ВХОД", @"NT AUTHORITY\INTERACTIVE"]);
         public DomainUser? Authenticate(string login, string password, string? server = null) => null;
         public DomainUser? Lookup(string account) => Offline
             ? throw new IdentityException(IdentityException.Unreachable, "The server is not operational.")
-            : new DomainUser(@"CRB\sayo", "sayo@crb.tih", "Sayo Ivanova", "S-1-5-21-1-2-3-1105", [@"CRB\Domain Users", @"CRB\IT"])
+            : new DomainUser(@"CORP\alice", "alice@example.local", "Alice Ivanova", "S-1-5-21-1-2-3-1105", [@"CORP\Domain Users", @"CORP\IT"])
             {
-                Details = new DirectoryDetails("Sayo Ivanova", "sayo@crb.tih", "Lead developer", "IT", "CRB", "+7 495 000", null, "214"),
+                Details = new DirectoryDetails("Alice Ivanova", "alice@example.local", "Lead developer", "IT", "Example Org", "+7 495 000", null, "214"),
             };
     }
 
@@ -85,13 +85,13 @@ public class ProfileEditorTests
         await id.DomainInfoLoaded;
         await id.UseWindowsAccountCommand.ExecuteAsync(null);
         Assert.True(await id.RefreshFromDirectoryAsync(id.Service.Current!.Id, quiet: false));
-        Assert.Equal(@"CRB\sayo · sayo@crb.tih", id.AccountLine);
+        Assert.Equal(@"CORP\alice · alice@example.local", id.AccountLine);
         Assert.Equal("Lead developer · IT", id.RoleLine);
 
         using var editor = new ProfileEditorViewModel(id, id.Service, id.Service.Current!);
         Assert.True(editor.IsDomain);
         Assert.Contains(editor.DirectoryFields, f => f.Value == "214");
-        Assert.Contains(@"CRB\IT", editor.Groups);
+        Assert.Contains(@"CORP\IT", editor.Groups);
         Assert.DoesNotContain(editor.Groups, g => g.Contains("КОНСОЛЬНЫЙ", StringComparison.Ordinal));
         Assert.Equal("Lead developer", editor.DirectoryTitle); // shown as the placeholder of the Job title field
 

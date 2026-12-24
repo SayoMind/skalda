@@ -69,9 +69,11 @@ internal sealed partial class ExportPlan
         var rel = page.RelDir + "/" + name;
         var n = 2;
         while (copied.ContainsValue(rel)) rel = page.RelDir + "/" + Path.GetFileNameWithoutExtension(name) + $" {n++}" + Path.GetExtension(name);
+        var src = _ws.Assets.GetPath(asset);
+        if (!File.Exists(src)) return null;
         var target = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        File.Copy(_ws.Assets.GetPath(asset), target, overwrite: true);
+        File.Copy(src, target, overwrite: true);
         copied[key] = rel;
         return Relative(page.RelPath, rel);
     }
@@ -91,9 +93,17 @@ internal sealed partial class ExportPlan
         {
             Directory.CreateDirectory(temp);
             writeTo(temp);
-            if (File.Exists(output)) File.Delete(output);
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-            ZipFile.CreateFromDirectory(temp, output, CompressionLevel.Optimal, includeBaseDirectory: false);
+            var tmpZip = output + $".{Guid.NewGuid():N}.tmp";
+            try
+            {
+                ZipFile.CreateFromDirectory(temp, tmpZip, CompressionLevel.Optimal, includeBaseDirectory: false);
+                File.Move(tmpZip, output, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tmpZip)) try { File.Delete(tmpZip); } catch (IOException) { }
+            }
             return output;
         }
         finally

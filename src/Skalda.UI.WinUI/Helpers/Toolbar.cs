@@ -88,13 +88,19 @@ public static class Toolbar
     public static void RefreshTheme(Control c, bool dark)
     {
         if ((bool)c.GetValue(HasCustomSurfaceProperty)) return;
-        if (GetKind(c) == "Breadcrumb")
+        var kind = GetKind(c);
+        if (kind == "Accent")
+        {
+            ApplyAccentContrast(c);
+            return;
+        }
+        if (kind == "Breadcrumb")
         {
             c.Foreground = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
             return;
         }
         ThemeResolver.RestoreThemedSurface(c, dark);
-        if (GetKind(c) == "Plate")
+        if (kind == "Plate")
             ApplyPlateDictionaries(c, dark);
     }
 
@@ -290,15 +296,58 @@ public static class Toolbar
         c.Background = ThemeResolver.Brush("SkaldaPlateFill", dark);
     }
 
-    /// <summary>The primary action: accent fill, same height and radius as everything around it.</summary>
+    /// <summary>The primary action: accent fill, same height and radius as everything around it, with WCAG AA foreground contrast.</summary>
     public static T Accent<T>(T c) where T : Control
     {
         if (c is Button b && Application.Current.Resources.TryGetValue("AccentButtonStyle", out var style)) b.Style = (Style)style;
         FixHeight(c);
         c.MinWidth = Height;
         c.Padding = new Thickness(12, 0, 12, 0);
+        ApplyAccentContrast(c);
+        c.Loaded += (_, _) => ApplyAccentContrast(c);
+        c.ActualThemeChanged += (_, _) =>
+        {
+            ApplyAccentContrast(c);
+            c.DispatcherQueue?.TryEnqueue(() => ApplyAccentContrast(c));
+        };
         HoverTransition(c);
         return c;
+    }
+
+    /// <summary>Computes WCAG AA ink against the actual rendered OS accent fill (not a hardcoded fallback).</summary>
+    internal static void ApplyAccentContrast(Control c)
+    {
+        var dark = ThemeResolver.IsEffectiveDark(c);
+        var bgColor = ResolveActualAccentFillColor(c, dark);
+        var bg = new Skalda.Core.Theming.Rgb(bgColor.R, bgColor.G, bgColor.B);
+        var ink = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([bg]);
+        var fg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, ink.R, ink.G, ink.B));
+        c.Foreground = fg;
+        c.Resources["AccentButtonForeground"] = ThemeResolver.CloneBrush(fg);
+        c.Resources["AccentButtonForegroundPointerOver"] = ThemeResolver.CloneBrush(fg);
+        c.Resources["AccentButtonForegroundPressed"] = ThemeResolver.CloneBrush(fg);
+
+        foreach (var (themeName, isDark) in new[] { ("Light", false), ("Dark", true) })
+        {
+            var tColor = ResolveActualAccentFillColor(isDark == dark ? c : null, isDark);
+            var tInk = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([new Skalda.Core.Theming.Rgb(tColor.R, tColor.G, tColor.B)]);
+            var tFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, tInk.R, tInk.G, tInk.B));
+            var d = c.Resources.ThemeDictionaries.TryGetValue(themeName, out var existing) && existing is ResourceDictionary rd
+                ? rd : (ResourceDictionary)(c.Resources.ThemeDictionaries[themeName] = new ResourceDictionary());
+            d["AccentButtonForeground"] = ThemeResolver.CloneBrush(tFg);
+            d["AccentButtonForegroundPointerOver"] = ThemeResolver.CloneBrush(tFg);
+            d["AccentButtonForegroundPressed"] = ThemeResolver.CloneBrush(tFg);
+        }
+    }
+
+    private static Windows.UI.Color ResolveActualAccentFillColor(Control? c, bool dark)
+    {
+        if (c is not null && c.IsLoaded && c.Background is SolidColorBrush b && b.Color.A > 0)
+            return b.Color;
+        var sysKey = dark ? "SystemAccentColorLight2" : "SystemAccentColorDark1";
+        if (Application.Current?.Resources.TryGetValue(sysKey, out var obj) == true && obj is Windows.UI.Color sysColor && sysColor.A > 0)
+            return sysColor;
+        return ThemeResolver.ColorValue("AccentFillColorDefaultBrush", dark);
     }
 
     /// <summary>A text field in a toolbar (search): the same 32 DIP box, text centred vertically.</summary>

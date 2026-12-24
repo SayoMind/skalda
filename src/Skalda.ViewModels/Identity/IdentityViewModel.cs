@@ -75,13 +75,13 @@ public sealed partial class IdentityViewModel : ObservableObject
     [ObservableProperty] public partial bool IsDomainUser { get; set; }
     /// <summary>Sidebar card, first line: the display name (nickname or name), or "Not signed in".</summary>
     [ObservableProperty] public partial string CardTitle { get; set; } = "";
-    /// <summary>Sidebar card, second line: the short account id (CRB\sayo) or "Local profile".</summary>
+    /// <summary>Sidebar card, second line: the short account id (CORP\alice) or "Local profile".</summary>
     [ObservableProperty] public partial string CardSubtitle { get; set; } = "";
     /// <summary>Small badge on the avatar: a building for a domain account, a person for a local profile, empty when signed out.</summary>
     [ObservableProperty] public partial string AccountBadge { get; set; } = "";
     /// <summary>The avatar picture (uploaded or directory photo) of the person signed in, or null for an emoji.</summary>
     [ObservableProperty] public partial string? AvatarImage { get; set; }
-    /// <summary>Account switcher: <c>CRB\sayo · sayo@crb.tih</c>, or the e-mail of a local profile.</summary>
+    /// <summary>Account switcher: <c>CORP\alice · alice@example.local</c>, or the e-mail of a local profile.</summary>
     [ObservableProperty] public partial string AccountLine { get; set; } = "";
     /// <summary>Account switcher: job title · department (from the card or the directory).</summary>
     [ObservableProperty] public partial string RoleLine { get; set; } = "";

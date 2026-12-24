@@ -257,6 +257,7 @@ internal sealed partial class CellView : ContentControl
         };
         Fill();
         flyout.Opened += (_, _) => input.Focus(FocusState.Programmatic);
+        Helpers.ThemeResolver.SyncFlyoutTheme(flyout, anchor);
         flyout.ShowAt(anchor);
     }
 
@@ -291,6 +292,7 @@ internal sealed partial class CellView : ContentControl
         }
         input.TextChanged += (_, _) => Fill();
         Fill();
+        Helpers.ThemeResolver.SyncFlyoutTheme(flyout, anchor);
         flyout.ShowAt(anchor);
     }
 
@@ -302,16 +304,22 @@ internal sealed partial class CellView : ContentControl
         {
             menu.Items.Add(DbUi.Item(name, async () =>
             {
-                if (path is not null) await Helpers.SafeOpen.OpenAsync(path);
+                try { if (path is not null) await Helpers.SafeOpen.OpenAsync(path); }
+                catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Open attached file failed", ex); }
             }, ""));
         }
         if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(DbUi.Item(L.T("cell.uploadFile"), async () =>
         {
-            var path = await _dialogs.PickFileAsync(L.T("dialog.chooseFile"), []);
-            if (path is not null) _editor.AttachFile(c, path);
+            try
+            {
+                var path = await _dialogs.PickFileAsync(L.T("dialog.chooseFile"), []);
+                if (path is not null) _editor.AttachFile(c, path);
+            }
+            catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Attach file failed", ex); }
         }, ""));
         if (!c.IsEmpty) menu.Items.Add(DbUi.Item(L.T("cell.removeAllFiles"), () => _editor.ClearFiles(c), ""));
+        Helpers.ThemeResolver.SyncFlyoutTheme(menu, anchor);
         menu.ShowAt(anchor);
     }
 }

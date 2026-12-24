@@ -19,7 +19,9 @@ internal static class ZipLimits
         long total = 0;
         foreach (var e in zip.Entries)
         {
-            total += e.Length;
+            if (e.Length < 0) throw new InvalidDataException("The archive contains a corrupt negative entry length.");
+            try { total = checked(total + e.Length); }
+            catch (OverflowException) { throw new InvalidDataException("The archive unpacks to more data than is allowed; it was not imported."); }
             if (total > maxUnpackedBytes) throw new InvalidDataException("The archive unpacks to more data than is allowed; it was not imported.");
         }
     }

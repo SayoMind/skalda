@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Skalda.UI.WinUI.Services;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -104,19 +105,47 @@ public static class Motion
         }
     }
 
-    private static readonly Dictionary<UIElement, Storyboard> Running = [];
+    private static readonly ConditionalWeakTable<UIElement, Storyboard> Running = new();
+    private static readonly ConditionalWeakTable<UIElement, Action> RunningCancelCallbacks = new();
 
     /// <summary>Stops a running spring / fade storyboard of the element (its properties return to their own values).</summary>
     public static void Stop(UIElement element)
     {
-        if (Running.Remove(element, out var sb)) sb.Stop();
+        if (Running.TryGetValue(element, out var sb))
+        {
+            Running.Remove(element);
+            sb.Stop();
+            if (RunningCancelCallbacks.TryGetValue(element, out var cancelCb))
+            {
+                RunningCancelCallbacks.Remove(element);
+                cancelCb();
+            }
+        }
     }
 
-    private static void Run(UIElement element, Storyboard sb)
+    private static void Run(UIElement element, Storyboard sb, Action? onInterrupted = null)
     {
-        if (Running.Remove(element, out var old)) old.Stop();
-        Running[element] = sb;
-        sb.Completed += (_, _) => { if (Running.TryGetValue(element, out var cur) && ReferenceEquals(cur, sb)) Running.Remove(element); };
+        if (Running.TryGetValue(element, out var old))
+        {
+            Running.Remove(element);
+            old.Stop();
+            if (RunningCancelCallbacks.TryGetValue(element, out var cancelCb))
+            {
+                RunningCancelCallbacks.Remove(element);
+                cancelCb();
+            }
+        }
+        Running.AddOrUpdate(element, sb);
+        if (onInterrupted is not null) RunningCancelCallbacks.AddOrUpdate(element, onInterrupted);
+        else RunningCancelCallbacks.Remove(element);
+        sb.Completed += (_, _) =>
+        {
+            if (Running.TryGetValue(element, out var cur) && ReferenceEquals(cur, sb))
+            {
+                Running.Remove(element);
+                RunningCancelCallbacks.Remove(element);
+            }
+        };
         sb.Begin();
     }
 
@@ -239,7 +268,7 @@ public static class Motion
             done();
         }
         sb.Completed += (_, _) => Finish();
-        Run(element, sb);
+        Run(element, sb, onInterrupted: Finish);
     }
 
     /// <summary>
@@ -338,8 +367,9 @@ public static class Motion
         catch (Exception) { }
     }
 
-    private static readonly Dictionary<UIElement, CompositionScopedBatch> HoverHideBatches = [];
-    private static readonly Dictionary<UIElement, bool> HoverLogicalVisible = [];
+    private sealed class BoolBox { public bool Value; }
+    private static readonly ConditionalWeakTable<UIElement, CompositionScopedBatch> HoverHideBatches = new();
+    private static readonly ConditionalWeakTable<UIElement, BoolBox> HoverLogicalVisible = new();
 
     /// <summary>
     /// Unified zero-timer SkaldaMotion hover reveal/hide (cover action bar, block + / ⋮⋮ gutter, tab close ×):
@@ -357,8 +387,10 @@ public static class Motion
     {
         element.IsHitTestVisible = isInteractive && (visible || keepHitTestableWhenHidden);
         var wasCancellingHide = HoverHideBatches.Remove(element);
-        var hadPriorState = HoverLogicalVisible.TryGetValue(element, out var priorVisible);
-        HoverLogicalVisible[element] = visible;
+        var hadPriorState = HoverLogicalVisible.TryGetValue(element, out var priorBox);
+        var priorVisible = priorBox?.Value ?? false;
+        if (priorBox is not null) priorBox.Value = visible;
+        else HoverLogicalVisible.AddOrUpdate(element, new BoolBox { Value = visible });
 
         var duration = AnimationConfigService.Duration(visible ? enterMs : exitMs);
         if (duration == TimeSpan.Zero || element.XamlRoot is null)
@@ -388,6 +420,10 @@ public static class Motion
             var visual = ElementCompositionPreview.GetElementVisual(element);
             var c = visual.Compositor;
             ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            // Always ensure "Translation" exists in visual.Properties before starting any Translation animation
+            // (prevents WinUI 0xc000027b "The specified property was not found or cannot be animated. Context: Translation").
+            if (visual.Properties.TryGetVector3("Translation", out _) != CompositionGetValueStatus.Succeeded)
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
 
             if (visible)
             {
@@ -431,18 +467,19 @@ public static class Motion
                 if (hiddenOffsetDip.LengthSquared() >= 0.25f)
                 {
                     var slide = c.CreateVector3KeyFrameAnimation();
+                    slide.InsertKeyFrame(0f, Vector3.Zero);
                     slide.InsertKeyFrame(1f, new Vector3(hiddenOffsetDip.X, hiddenOffsetDip.Y, 0f), easeOut);
                     slide.Duration = duration;
                     visual.StartAnimation("Translation", slide);
                 }
 
                 batch.End();
-                HoverHideBatches[element] = batch;
+                HoverHideBatches.AddOrUpdate(element, batch);
                 batch.Completed += (_, _) => element.DispatcherQueue?.TryEnqueue(() =>
                 {
                     if (!HoverHideBatches.TryGetValue(element, out var cur) || !ReferenceEquals(cur, batch)) return;
                     HoverHideBatches.Remove(element);
-                    if (HoverLogicalVisible.TryGetValue(element, out var nowVis) && nowVis) return;
+                    if (HoverLogicalVisible.TryGetValue(element, out var nowBox) && nowBox.Value) return;
                     element.Opacity = 0.0;
                     try
                     {
@@ -617,7 +654,7 @@ public static class Motion
         catch (Exception) { }
     }
 
-    private static readonly Dictionary<UIElement, CompositionScopedBatch> Hiding = [];
+    private static readonly ConditionalWeakTable<UIElement, CompositionScopedBatch> Hiding = new();
 
     /// <summary>
     /// Shows an overlay (Settings, Templates, Trash, Search): the scrim fades in and the panel plays the overlay preset (opacity + scale
@@ -665,7 +702,7 @@ public static class Motion
                 pv.StartAnimation("Scale", settle);
             }
             batch.End();
-            Hiding[overlay] = batch;
+            Hiding.AddOrUpdate(overlay, batch);
             batch.Completed += (_, _) => overlay.DispatcherQueue?.TryEnqueue(() =>
             {
                 if (!Hiding.TryGetValue(overlay, out var current) || !ReferenceEquals(current, batch)) return;

@@ -25,7 +25,7 @@ internal static class PhotoCropDialog
     public static async Task<(byte[] Large, byte[] Small)?> CropAsync(XamlRoot root, ElementTheme theme, string path)
     {
         BitmapDecoder decoder;
-        IRandomAccessStream stream;
+        IRandomAccessStream? stream = null;
         try
         {
             var file = await StorageFile.GetFileFromPathAsync(path);
@@ -34,15 +34,17 @@ internal static class PhotoCropDialog
         }
         catch (Exception ex)
         {
+            stream?.Dispose();
             Log.Warning($"The photo {path} could not be read", ex);
             throw new InvalidOperationException(L.T("prof.photoUnreadable"), ex);
         }
+        using var ownedStream = stream;
         double w = decoder.OrientedPixelWidth, h = decoder.OrientedPixelHeight;
         double zoom = 1, ox = 0, oy = 0;
 
         var bmp = new BitmapImage();
-        stream.Seek(0);
-        await bmp.SetSourceAsync(stream);
+        ownedStream.Seek(0);
+        await bmp.SetSourceAsync(ownedStream);
         var image = new Image { Source = bmp, Stretch = Stretch.Fill };
         var canvas = new Canvas { Width = Viewport, Height = Viewport, Background = new SolidColorBrush(Colors.Black), Clip = new RectangleGeometry { Rect = new(0, 0, Viewport, Viewport) } };
         canvas.Children.Add(image);
@@ -98,16 +100,12 @@ internal static class PhotoCropDialog
             PrimaryButtonText = L.T("prof.usePhoto"), CloseButtonText = L.T("common.cancel"), DefaultButton = ContentDialogButton.Primary,
         };
         dialog.Opened += (_, _) => Helpers.Motion.Pop((FrameworkElement)dialog.Content);
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) { stream.Dispose(); return null; }
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
 
-        try
-        {
-            var crop = PhotoCropMath.Source(w, h, Viewport, zoom, ox, oy);
-            var large = await Encode(decoder, crop, 256);
-            var small = await Encode(decoder, crop, 64);
-            return (large, small);
-        }
-        finally { stream.Dispose(); }
+        var crop = PhotoCropMath.Source(w, h, Viewport, zoom, ox, oy);
+        var large = await Encode(decoder, crop, 256);
+        var small = await Encode(decoder, crop, 64);
+        return (large, small);
     }
 
     /// <summary>The crop square scaled to <paramref name="size"/>×<paramref name="size"/>, as PNG.</summary>

@@ -30,7 +30,7 @@
           BorderThickness="0" BorderBrush="Transparent"
           Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
         <!-- a Canvas: the picture is larger than the box (it reaches up under the tab and past the sides) and must not be layout-clipped -->
-        <Canvas><Image x:Name="CoverImage" Stretch="Fill" ImageOpened="CoverImage_ImageOpened" /></Canvas>
+        <Canvas><Image x:Name="CoverImage" Stretch="Fill" ImageOpened="CoverImage_ImageOpened" ImageFailed="CoverImage_ImageFailed" /></Canvas>
     </h:CardGrid>
 
     <!-- Paper over the fixed top bar (only when the page has no cover; a cover replaces the paper on the top area) -->
@@ -90,7 +90,7 @@
                                             <ToolTipService.ToolTip>
                                                 <TextBlock Text="{x:Bind BadgeLabel}" />
                                             </ToolTipService.ToolTip>
-                                            <Border Width="26" Height="26" CornerRadius="13"
+                                            <Border x:Name="PresenceAvatarRing" Width="26" Height="26" CornerRadius="13"
                                                     Background="{x:Bind h:Bind.HexBrush(BackgroundHex)}"
                                                     BorderThickness="2" BorderBrush="{StaticResource ActivePageSurfaceBrush}">
                                                 <TextBlock Text="{x:Bind Initials}" FontSize="11" FontWeight="SemiBold"
@@ -166,20 +166,23 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                                  Fill="{x:Bind h:Bind.RemoteStatusBrush(Tab.RemoteStatus), Mode=OneWay}" />
                         <PathIcon x:Name="RemotePageBannerIcon" Grid.Column="1" h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
                         <TextBlock x:Name="RemotePageBannerText" Grid.Column="2" Text="{x:Bind Tab.RemoteBannerText, Mode=OneWay}"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
-                        <Border x:Name="RemoteAccessBadge" Grid.Column="3" CornerRadius="{StaticResource ShellInnerCornerRadius}" Padding="8,2" VerticalAlignment="Center"
+                        <TextBlock x:Name="RemotePageStatusText" Grid.Column="3" Text="{x:Bind Tab.RemoteStatusLabel, Mode=OneWay}"
+                                   VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Border x:Name="RemoteAccessBadge" Grid.Column="4" CornerRadius="{StaticResource ShellInnerCornerRadius}" Padding="8,2" VerticalAlignment="Center"
                                 Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                             <TextBlock x:Name="RemoteAccessText" Text="{x:Bind Tab.RemoteAccessLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
                         </Border>
-                        <Button x:Name="SaveRemoteCopyButton" Grid.Column="4" AutomationProperties.AutomationId="SaveRemoteCopyButton"
+                        <Button x:Name="SaveRemoteCopyButton" Grid.Column="5" AutomationProperties.AutomationId="SaveRemoteCopyButton"
                                 h:Loc.Content="p2p.saveLocalCopy" Command="{x:Bind Tab.SaveRemoteCopyCommand, Mode=OneWay}"
                                 h:Toolbar.Kind="Accent" Height="32" />
-                        <Button x:Name="DisconnectRemoteButton" Grid.Column="5" AutomationProperties.AutomationId="DisconnectRemoteButton"
+                        <Button x:Name="DisconnectRemoteButton" Grid.Column="6" AutomationProperties.AutomationId="DisconnectRemoteButton"
                                 h:Loc.Content="p2p.disconnect" Command="{x:Bind Tab.DisconnectRemoteCommand, Mode=OneWay}"
                                 h:Toolbar.Kind="Subtle" Height="32" />
                     </Grid>

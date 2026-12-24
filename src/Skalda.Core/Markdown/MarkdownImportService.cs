@@ -218,7 +218,19 @@ public sealed class MarkdownImportService(Workspace workspace, Editor editor)
             try
             {
                 clean = Uri.UnescapeDataString(clean).Replace('/', Path.DirectorySeparatorChar);
-                return Path.GetFullPath(Path.Combine(baseDir, clean));
+                if (Path.IsPathRooted(clean) || clean.StartsWith('\\') || clean.StartsWith('/'))
+                {
+                    imp._warnings.Add($"Blocked unsafe external path: {link}");
+                    return null;
+                }
+                var full = Path.GetFullPath(Path.Combine(baseDir, clean));
+                var boundary = Path.GetFullPath(rootDir ?? baseDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (!full.StartsWith(boundary, StringComparison.OrdinalIgnoreCase))
+                {
+                    imp._warnings.Add($"Blocked path traversal outside import root: {link}");
+                    return null;
+                }
+                return full;
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException) { return null; }
         }

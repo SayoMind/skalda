@@ -155,6 +155,7 @@ public partial class App : Application
             smbConnector: _smbConnector,
             firewall: firewall,
             elevateFirewallAsync: WindowsFirewallCoordinator.RequestElevatedConfigureAsync);
+        if (_options.Language is not null) vm.Settings.CliLanguageOverride = _loc.LanguageTag;
         if (error is not null) vm.ShowError(error);
         vm.VaultSwitchRequested += (_, path) =>
         {

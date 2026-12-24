@@ -7,7 +7,7 @@ namespace Skalda.Core.Storage;
 
 /// <summary>
 /// Gives every person on the PC a vault of their own: a local profile gets <c>Users\local_&lt;id&gt;\Default</c>, a domain user
-/// <c>Users\CRB_sayo\Default</c> (a sanitized <c>DOMAIN_user</c>), nobody signed in <c>Users\guest\Default</c>. Each vault has
+/// <c>Users\CORP_alice\Default</c> (a sanitized <c>DOMAIN_user</c>), nobody signed in <c>Users\guest\Default</c>. Each vault has
 /// its own SQLite database and <c>assets</c>.
 /// <para>
 /// Migration: the vault used before per-user vaults existed (<c>Documents\Skalda\Default</c>, or the last vault opened) is
@@ -66,7 +66,7 @@ public sealed class ProfileVaultRouter
         return LocalPrefix + Sanitize(profile.Id);
     }
 
-    /// <summary>The folder name under <see cref="UsersRoot"/>: <c>CRB_sayo</c> for a domain user, the key otherwise.</summary>
+    /// <summary>The folder name under <see cref="UsersRoot"/>: <c>CORP_alice</c> for a domain user, the key otherwise.</summary>
     public static string FolderFor(string key) => key.StartsWith(DomainPrefix, StringComparison.Ordinal) ? key[DomainPrefix.Length..] : key;
 
     /// <summary>Letters, digits, '-' and '.' only (no path tricks); anything else becomes '_'.</summary>

@@ -35,6 +35,8 @@ public sealed partial class DatabaseView : UserControl
         Content = _root;
         AutomationProperties.SetAutomationId(this, "DatabaseView");
         ActualThemeChanged += (_, _) => QueueRebuild();
+        Loaded += (_, _) => AttachDatabaseEvents(Database);
+        Unloaded += (_, _) => DetachDatabaseEvents(Database);
     }
 
     public DatabaseViewModel? Database
@@ -49,14 +51,31 @@ public sealed partial class DatabaseView : UserControl
     private DatabaseViewModel Vm => Database!;
     private bool ReadOnly => Vm.IsReadOnly;
 
+    private void AttachDatabaseEvents(DatabaseViewModel? db)
+    {
+        if (db is null) return;
+        db.PropertyChanged -= Vm_PropertyChanged;
+        db.Main.PropertyChanged -= Main_PropertyChanged;
+        db.Main.LocalizationRefreshed -= Main_LocalizationRefreshed;
+        db.PropertyChanged += Vm_PropertyChanged;
+        db.Main.PropertyChanged += Main_PropertyChanged;
+        db.Main.LocalizationRefreshed += Main_LocalizationRefreshed;
+    }
+
+    private void DetachDatabaseEvents(DatabaseViewModel? db)
+    {
+        if (db is null) return;
+        db.PropertyChanged -= Vm_PropertyChanged;
+        db.Main.PropertyChanged -= Main_PropertyChanged;
+        db.Main.LocalizationRefreshed -= Main_LocalizationRefreshed;
+    }
+
     private void OnDatabaseChanged(DatabaseViewModel? old)
     {
-        if (old is not null) { old.PropertyChanged -= Vm_PropertyChanged; old.Main.PropertyChanged -= Main_PropertyChanged; old.Main.LocalizationRefreshed -= Main_LocalizationRefreshed; }
+        DetachDatabaseEvents(old);
         if (Database is not null)
         {
-            Database.PropertyChanged += Vm_PropertyChanged;
-            Database.Main.PropertyChanged += Main_PropertyChanged;
-            Database.Main.LocalizationRefreshed += Main_LocalizationRefreshed;
+            AttachDatabaseEvents(Database);
             _builtFor = Database.Main.Metrics;
         }
         Rebuild();
@@ -190,8 +209,9 @@ public sealed partial class DatabaseView : UserControl
             Content = Helpers.Icons.Create("more"),
             Flyout = moreMenu,
             Padding = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
         });
+        moreMenu.Opening += (_, _) => Helpers.ThemeResolver.SyncFlyoutTheme(moreMenu, moreBtn);
         AutomationProperties.SetAutomationId(moreBtn, "DatabaseHeaderMenuButton");
         AutomationProperties.SetName(moreBtn, L.T("page.options"));
         ToolTipService.SetToolTip(moreBtn, L.T("page.options"));
@@ -392,7 +412,7 @@ public sealed partial class DatabaseView : UserControl
             {
                 var rel = DbUi.Sub(DisplayFormat.TypeLabel(t), DisplayFormat.TypeGlyph(t));
                 foreach (var (id, title) in Vm.OtherDatabases())
-                    rel.Items.Add(DbUi.Item(title + (id == Vm.DatabaseId ? " (this database)" : ""), () => Vm.AddRelation(id, twoWay: id != Vm.DatabaseId)));
+                    rel.Items.Add(DbUi.Item(title + (id == Vm.DatabaseId ? L.T("db.thisDatabaseSuffix") : ""), () => Vm.AddRelation(id, twoWay: id != Vm.DatabaseId)));
                 items.Add(rel);
                 continue;
             }
@@ -1026,7 +1046,7 @@ public sealed partial class DatabaseView : UserControl
             }
             stack.Children.Add(chip);
         }
-        if (day.Rows.Count > 4) stack.Children.Add(DbUi.Text($"+{day.Rows.Count - 4} more", 11, DbUi.Secondary));
+        if (day.Rows.Count > 4) stack.Children.Add(DbUi.Text(L.T("db.moreCount", day.Rows.Count - 4), 11, DbUi.Secondary));
         var border = new Border
         {
             Child = stack, BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 1, 1, 0),

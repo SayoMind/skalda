@@ -1,7 +1,7 @@
 namespace Skalda.Core.Identity;
 
 /// <summary>
-/// Separates the real directory groups of a domain user (<c>CRB\Domain Users</c>, department groups…) from the technical
+/// Separates the real directory groups of a domain user (<c>CORP\Domain Users</c>, department groups…) from the technical
 /// tokens Windows adds to every logon: <c>NT AUTHORITY\…</c>, <c>BUILTIN\…</c>, Everyone, LOCAL, CONSOLE LOGON, the
 /// mandatory integrity label, the "authentication authority asserted identity" claim, local groups of this PC. Names in
 /// English and Russian Windows are recognised, and so are well-known SIDs.

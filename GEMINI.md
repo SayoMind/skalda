@@ -25,9 +25,13 @@
 - **Localization:** 100% of user-visible strings must live in `src/Skalda.Core/Localization/Strings/<tag>.json` across all **12 supported languages** (`en-US` master, `h:Loc.*` in XAML, `L.T`/`L.Plural` in C#), with zero English fallbacks or untranslated strings (enforced by `DictionaryTests`, `LocalizationCoverageTests`, and `LocalizationCompletenessTests`).
 
 ## 5. Verification Gate
+- **Stop running `Skalda.exe` before building:** Always terminate any running `Skalda.exe` (`Stop-Process -Name Skalda -Force -ErrorAction SilentlyContinue`) before running `dotnet build` / `dotnet publish` so MSBuild never hits file locks on `Skalda.exe` or native DLLs.
+- **Live visual & crash verification before every release:** Before publishing any release or tag, launch the freshly built Release `Skalda.exe` on an isolated workspace, capture screenshots of all affected views, inspect them visually with eyes for layout/contrast/clipping defects, close the app, confirm zero crashes in Event Viewer (`Application Error` / `.NET Runtime`), and remove temporary screenshot artifacts before committing.
+
 After every code change, verify **both** Release build and tests:
 ```powershell
-dotnet build Skalda.sln -c Release        # 0 errors, 0 warnings
+Stop-Process -Name Skalda -Force -ErrorAction SilentlyContinue
+dotnet build Skalda.sln -c Release --disable-build-servers   # 0 errors, 0 warnings
 dotnet test tests/Skalda.Core.Tests -c Release
 dotnet test tests/Skalda.ViewModels.Tests -c Release
 dotnet test tests/Skalda.Setup.Tests -c Release

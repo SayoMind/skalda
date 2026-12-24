@@ -322,13 +322,21 @@ public sealed partial class PageEditorView : UserControl
 
     internal async Task<string?> PromptLinkAsync()
     {
+        if (XamlRoot is null) return null;
+        var theme = Helpers.ThemeResolver.IsEffectiveDark(this) ? ElementTheme.Dark : ElementTheme.Light;
         var box = new Microsoft.UI.Xaml.Controls.TextBox { PlaceholderText = "https://…" };
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = L.T("link.title"), Content = box, PrimaryButtonText = L.T("common.apply"), SecondaryButtonText = L.T("link.remove"),
-            CloseButtonText = L.T("common.cancel"), DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot,
+            RequestedTheme = theme,
+            Title = L.T("link.title"),
+            Content = box,
+            PrimaryButtonText = L.T("common.apply"),
+            SecondaryButtonText = L.T("link.remove"),
+            CloseButtonText = L.T("common.cancel"),
+            DefaultButton = ContentDialogButton.Primary,
         };
-        var result = await dialog.ShowAsync();
+        var result = await Services.DialogService.ShowExclusiveAsync(dialog);
         return result switch
         {
             ContentDialogResult.Primary => box.Text.Trim(),
@@ -367,10 +375,23 @@ public sealed partial class PageEditorView : UserControl
 
     private async void Root_Drop(object sender, DragEventArgs e)
     {
-        if (Editor is null || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        if (Editor is not { } ed || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.Handled = true;
-        var items = await e.DataView.GetStorageItemsAsync();
-        Editor.DropFiles(null, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+        var deferral = e.GetDeferral();
+        try
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            if (!IsLoaded) return;
+            ed.DropFiles(null, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+        }
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Warning("Editor file drop failed", ex);
+        }
+        finally
+        {
+            deferral.Complete();
+        }
     }
 }
 
@@ -384,6 +405,7 @@ internal sealed partial class BlockElementFactory : IElementFactory
 
     public void RecycleElement(ElementFactoryRecycleArgs args)
     {
+        if (args.Element is BlockView bv) bv.Block = null;
         if (args.Parent is Panel panel) panel.Children.Remove(args.Element);
     }
 }

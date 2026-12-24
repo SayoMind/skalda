@@ -766,7 +766,7 @@
                                             </MenuFlyoutItem>
                                         </MenuFlyout>
                                     </TreeViewItem.ContextFlyout>
-                                    <Grid Height="28" ColumnSpacing="8">
+                                    <Grid Height="32" ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
@@ -787,11 +787,16 @@
                     </TreeView>
 
                     <!-- Shared over network ("Общие по сети") -->
-                    <StackPanel x:Name="RemoteSectionsPanel" Grid.Row="3" Spacing="4" Margin="0,8,0,0" MaxHeight="180"
-                                Visibility="{x:Bind h:Bind.Visible(ViewModel.P2P.HasRemoteSections), Mode=OneWay}"
-                                AutomationProperties.AutomationId="RemoteSectionsPanel">
+                    <Grid x:Name="RemoteSectionsPanel" Grid.Row="3" Margin="0,8,0,0" MaxHeight="180"
+                          Visibility="{x:Bind h:Bind.Visible(ViewModel.P2P.HasRemoteSections), Mode=OneWay}"
+                          AutomationProperties.AutomationId="RemoteSectionsPanel">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
                         <TextBlock x:Name="RemoteSectionsHeader" h:Loc.Text="p2p.remoteSectionHeader" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,2" />
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,8,4" />
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" Padding="0,0,8,4">
                         <ItemsRepeater ItemsSource="{x:Bind ViewModel.P2P.RemoteSections, Mode=OneWay}">
                             <ItemsRepeater.Layout>
                                 <StackLayout Spacing="6" />
@@ -808,7 +813,7 @@
                                             <Ellipse Width="8" Height="8" Fill="{x:Bind h:Bind.RemoteStatusBrush(Status), Mode=OneWay}" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind HostSummary}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{x:Bind StatusLabel, Mode=OneWay}" FontSize="11"
+                                            <TextBlock Grid.Column="2" Text="{x:Bind StatusLabel, Mode=OneWay}" FontSize="11" Margin="4,0,2,0"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                         </Grid>
                                         <ItemsRepeater ItemsSource="{x:Bind Pages}">
@@ -834,7 +839,8 @@
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
-                    </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
                 </h:CardGrid>
             </Grid>
 

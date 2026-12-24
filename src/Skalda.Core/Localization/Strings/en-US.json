@@ -515,7 +515,7 @@
   "about.stage": "Public Beta: keep regular backups of your vaults.",
   "about.ai": "Skalda is developed with the help of AI. The code is reviewed by tests, not by a team of humans, so treat it as experimental software.",
   "about.license": "Licensed under the MIT License. Third-party components and their licenses:",
-  "about.third": "Windows App SDK — MIT\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — public domain\nFlaUI (tests only) — MIT\nClosedXML — MIT\nDocumentFormat.OpenXml — MIT\nSixLabors.Fonts — Apache-2.0",
+  "about.third": "Windows App SDK — Microsoft License Terms\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — public domain\nFlaUI (tests only) — MIT\nClosedXML — MIT\nDocumentFormat.OpenXml — MIT\nSixLabors.Fonts — Apache-2.0",
   "block.addRow": "+ Row",
   "block.addColumn": "+ Column",
   "db.err.notNumber": "\"{0}\" is not a number.",
@@ -1101,7 +1101,7 @@
   "smb.err.unreachable": "Cannot reach target folder: {0}",
   "smb.err.noWrite": "Read/write check failed on target folder: {0}",
   "smb.err.alreadyExists": "This folder already contains a Skalda vault. Choose \"Connect\" instead.",
-  "smb.err.noVault": "No Skalda vault (vault.db) was found in this share folder.",
+  "smb.err.noVault": "No Skalda vault (skalda.db) was found in this share folder.",
   "dbx.settingsTitle": "Databases",
   "dbx.settingsDesc": "Import or export standalone databases (.skaldadb.zip, Notion .zip, CSV, JSON, Excel) with optional Files & Media attachments.",
   "dbx.exportMenu": "Export database…",
@@ -1240,7 +1240,7 @@
   "p2p.advancedTitle": "Advanced network parameters",
   "p2p.advancedDesc": "Custom TCP listener port (default 47820) and direct IP:Port connection",
   "p2p.portDesc": "TCP listener port synchronized with Skalda Android (default 47820)",
-  "p2p.directConnectDesc": "Connect directly by host IP:Port or paste a skalda://p2p link when multicast is filtered",
+  "p2p.directConnectDesc": "Connect directly by host IP:Port or paste a skalda-p2p://connect?... link when multicast is filtered",
   "p2p.vpnHintTitle": "Active VPN detected",
   "p2p.vpnHintDesc": "A VPN may block local Wi-Fi/LAN discovery. If nearby devices do not appear, pause VPN or enable local network access.",
   "p2p.inviteCardTitle": "{0} shares \"{1}\"",
@@ -1263,5 +1263,8 @@
   "p2p.err.unreachableLan": "Could not reach {0}:{1} on the local network. Make sure both devices are on the same Wi-Fi/LAN and Skalda is open.",
   "p2p.err.unreachableVpn": "Could not reach {0}:{1} while VPN is active. Pause VPN or allow local LAN traffic in your VPN settings.",
   "p2p.err.connectionRefused": "Device {0}:{1} refused the connection. Open Skalda on that device and check firewall settings.",
-  "p2p.err.handshakeFailed": "Security verification with {0} failed: {1}"
+  "p2p.err.handshakeFailed": "Security verification with {0} failed: {1}",
+  "db.openToSeeRows": "  · open to see its rows",
+  "db.thisDatabaseSuffix": " (this database)",
+  "db.moreCount": "+{0} more"
 }

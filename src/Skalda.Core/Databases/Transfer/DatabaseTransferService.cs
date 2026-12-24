@@ -1191,6 +1191,7 @@ public static class DatabaseTransferService
                 || header.Contains("attach", StringComparison.OrdinalIgnoreCase)
                 || header.Contains("файл", StringComparison.OrdinalIgnoreCase);
         }
+        var root = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         return values.All(v => v.Split([", ", "; "], StringSplitOptions.RemoveEmptyEntries).All(tok =>
         {
             var link = StripMarkdownLink(tok.Trim(), out _);
@@ -1199,10 +1200,12 @@ public static class DatabaseTransferService
             try
             {
                 var unescaped = Uri.UnescapeDataString(link).Replace('/', Path.DirectorySeparatorChar);
+                if (Path.IsPathRooted(unescaped) || unescaped.StartsWith('\\') || unescaped.StartsWith('/'))
+                    return false;
                 var full = Path.GetFullPath(Path.Combine(baseDir, unescaped));
-                return File.Exists(full);
+                return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(full);
             }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException)
             {
                 return false;
             }
@@ -1233,8 +1236,10 @@ public static class DatabaseTransferService
                     if (NotionMarkdown.IsWebLink(link)) continue;
                     try
                     {
-                        var root = Path.GetFullPath(baseDir) + Path.DirectorySeparatorChar;
-                        var full = Path.GetFullPath(Path.Combine(baseDir, Uri.UnescapeDataString(link).Replace('/', Path.DirectorySeparatorChar)));
+                        var unescaped = Uri.UnescapeDataString(link).Replace('/', Path.DirectorySeparatorChar);
+                        if (Path.IsPathRooted(unescaped) || unescaped.StartsWith('\\') || unescaped.StartsWith('/')) continue;
+                        var root = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                        var full = Path.GetFullPath(Path.Combine(baseDir, unescaped));
                         if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
                         {
                             found.Add(full);
@@ -1242,7 +1247,7 @@ public static class DatabaseTransferService
                             if (AttachmentSafety.IsRisky(name)) riskyNames.Add(name);
                         }
                     }
-                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException) { }
                 }
             }
         }
@@ -1473,7 +1478,7 @@ public static class DatabaseTransferService
                 warnings.Add($"Skipped unsafe archive entry '{entry.FullName}'.");
                 continue;
             }
-            if (entry.FullName.EndsWith('/'))
+            if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
             {
                 Directory.CreateDirectory(dest);
                 continue;

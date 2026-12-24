@@ -91,7 +91,7 @@ internal static class CommentCards
             b.Padding = new Thickness(6, 0, 6, 0);
             reactions.Children.Add(b);
         }
-        var add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("cmt.react"), "AddReactionButton");
+        var add = DbUi.Button(Helpers.Icons.Create("smile", 14), (_, _) => { }, L.T("cmt.react"), "AddReactionButton");
         var flyout = new Flyout();
         var grid = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         foreach (var emoji in PageCommentsViewModel.Reactions)

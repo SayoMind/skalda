@@ -249,52 +249,64 @@ public sealed class SmbNetworkStorageProvider : IWorkspaceStorageProvider
     /// Checkpoints SQLite WAL to main DB, takes an atomic local backup snapshot, and syncs DB + assets to the SMB share.
     /// Never throws on transient network disconnects: transitions to <see cref="StorageSyncState.OfflineCache"/> instead.
     /// </summary>
+    private long _dbSyncGeneration;
+
     public StorageSyncState FlushAndSync(SqliteConnection? activeConnection, bool releaseLock = false)
     {
         if (_disposed) return _status.SyncState;
 
-        if (activeConnection is not null)
+        _asyncSyncGate.Wait();
+        try
         {
-            if (!CaptureDatabaseSnapshot(activeConnection, StagedDbPath))
-                return _status.SyncState;
-        }
-        else if (File.Exists(LocalDbPath))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(StagedDbPath)!);
-            File.Copy(LocalDbPath, StagedDbPath, overwrite: true);
-        }
+            if (activeConnection is not null)
+            {
+                if (!CaptureDatabaseSnapshot(activeConnection, StagedDbPath))
+                    return _status.SyncState;
+            }
+            else if (File.Exists(LocalDbPath))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(StagedDbPath)!);
+                File.Copy(LocalDbPath, StagedDbPath, overwrite: true);
+            }
 
-        lock (_stateGate)
-        {
-            _state.HasPendingDbSync = true;
-            SmbCacheLayout.SaveState(LocalWorkingRoot, _state);
-        }
+            lock (_stateGate)
+            {
+                _dbSyncGeneration++;
+                _state.HasPendingDbSync = true;
+                SmbCacheLayout.SaveState(LocalWorkingRoot, _state);
+            }
 
-        return SyncStagedInternal(releaseLock);
+            return SyncStagedInternal(releaseLock);
+        }
+        finally
+        {
+            _asyncSyncGate.Release();
+        }
     }
 
     /// <summary>
-    /// Non-blocking asynchronous sync: takes the fast local SQLite snapshot via <paramref name="snapshotDb"/> on the
-    /// caller thread and runs all SMB share network I/O on a background thread.
+    /// Non-blocking asynchronous sync: takes the fast local SQLite snapshot via <paramref name="snapshotDb"/> under
+    /// the sync gate and runs all SMB share network I/O on a background thread.
     /// </summary>
     public async Task<StorageSyncState> SyncAsync(Func<string, bool>? snapshotDb = null, CancellationToken ct = default)
     {
         if (_disposed) return _status.SyncState;
 
-        if (snapshotDb is not null)
-        {
-            if (!snapshotDb(StagedDbPath))
-                return _status.SyncState;
-            lock (_stateGate)
-            {
-                _state.HasPendingDbSync = true;
-                SmbCacheLayout.SaveState(LocalWorkingRoot, _state);
-            }
-        }
-
         await _asyncSyncGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (snapshotDb is not null)
+            {
+                if (!snapshotDb(StagedDbPath))
+                    return _status.SyncState;
+                lock (_stateGate)
+                {
+                    _dbSyncGeneration++;
+                    _state.HasPendingDbSync = true;
+                    SmbCacheLayout.SaveState(LocalWorkingRoot, _state);
+                }
+            }
+
             SetStatus(StorageSyncState.Syncing, null);
             return await Task.Run(() => SyncStagedInternal(releaseLock: false), ct).ConfigureAwait(false);
         }
@@ -344,21 +356,22 @@ public sealed class SmbNetworkStorageProvider : IWorkspaceStorageProvider
     {
         try
         {
-            try { source.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); }
-            catch (SqliteException ex) { Log.Info($"Checkpoint skipped before backup: {ex.Message}"); }
-
             var dir = Path.GetDirectoryName(Path.GetFullPath(stageFile))!;
             Directory.CreateDirectory(dir);
             var tmp = stageFile + $".{Guid.NewGuid():N}.tmp";
             try
             {
-                using (var dest = new SqliteConnection(new SqliteConnectionStringBuilder
+                lock (source)
                 {
-                    DataSource = tmp,
-                    Pooling = false,
-                    Mode = SqliteOpenMode.ReadWriteCreate,
-                }.ToString()))
-                {
+                    try { source.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); }
+                    catch (SqliteException ex) { Log.Info($"Checkpoint skipped before backup: {ex.Message}"); }
+
+                    using var dest = new SqliteConnection(new SqliteConnectionStringBuilder
+                    {
+                        DataSource = tmp,
+                        Pooling = false,
+                        Mode = SqliteOpenMode.ReadWriteCreate,
+                    }.ToString());
                     dest.Open();
                     source.BackupDatabase(dest);
                 }
@@ -405,10 +418,12 @@ public sealed class SmbNetworkStorageProvider : IWorkspaceStorageProvider
             // Before pushing local pending DB after an offline gap, check if someone else updated remote DB.
             string? pendingDbSource = null;
             bool shouldPushDb;
+            long capturedGeneration;
             List<string> pendingAssets;
             lock (_stateGate)
             {
                 shouldPushDb = _state.HasPendingDbSync;
+                capturedGeneration = _dbSyncGeneration;
                 pendingAssets = [.. _state.PendingAssets];
             }
 
@@ -454,13 +469,14 @@ public sealed class SmbNetworkStorageProvider : IWorkspaceStorageProvider
             if (pendingDbSource is not null && HasValidSqliteHeader(pendingDbSource))
             {
                 _channel.CopyFromLocalAtomic(pendingDbSource, Vault.DbFileName);
-                newRemoteHash = ComputeSha256(File.ReadAllBytes(pendingDbSource));
+                newRemoteHash = ComputeFileSha256(pendingDbSource);
             }
 
             lock (_stateGate)
             {
                 _state.PendingAssets = remainingAssets;
-                _state.HasPendingDbSync = false;
+                if (_dbSyncGeneration == capturedGeneration)
+                    _state.HasPendingDbSync = false;
                 _state.LastSyncedRemoteDbSha256 = newRemoteHash;
                 _state.LastSyncedUtcMs = _clock.NowMs;
                 SmbCacheLayout.SaveState(LocalWorkingRoot, _state);
@@ -524,15 +540,25 @@ public sealed class SmbNetworkStorageProvider : IWorkspaceStorageProvider
         }
     }
 
+    private static string ComputeFileSha256(string filePath)
+    {
+        using var fs = File.OpenRead(filePath);
+        return Convert.ToHexStringLower(SHA256.HashData(fs));
+    }
+
     private void PullMissingAssetsIncremental()
     {
         if (!_channel.DirectoryExists(Vault.AssetsDirName)) return;
+        var rootBoundary = Path.GetFullPath(LocalWorkingRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         foreach (var remote in _channel.ListFiles(Vault.AssetsDirName, recursive: true))
         {
             if (remote.RelativePath.EndsWith(".chunks.json", StringComparison.OrdinalIgnoreCase) ||
                 remote.RelativePath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
                 continue;
-            var localPath = Path.Combine(LocalWorkingRoot, remote.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+            var relSanitized = remote.RelativePath.Replace('/', Path.DirectorySeparatorChar);
+            if (Path.IsPathRooted(relSanitized)) continue;
+            var localPath = Path.GetFullPath(Path.Combine(LocalWorkingRoot, relSanitized));
+            if (!localPath.StartsWith(rootBoundary, StringComparison.OrdinalIgnoreCase)) continue;
             if (File.Exists(localPath) && new FileInfo(localPath).Length == remote.Length) continue;
             _channel.CopyToLocalAtomic(remote.RelativePath, localPath);
         }

@@ -10,6 +10,8 @@ namespace Skalda.Core.P2P;
 public sealed class P2PChunkSyncService
 {
     public const int MaxChunkPayloadBytes = 512 * 1024;
+    public const long MaxAssetBytes = 128L * 1024 * 1024;
+    public const int MaxChunkCount = 4096;
     private readonly AssetStore _assets;
     private readonly string _assetsDir;
     private readonly Func<Func<object?>, object?>? _storeThreadDispatcher;
@@ -56,6 +58,19 @@ public sealed class P2PChunkSyncService
         });
     }
 
+    public static string SanitizeExtension(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "bin";
+        var trimmed = raw.Trim().TrimStart('.');
+        if (trimmed.Length is < 1 or > 10) return "bin";
+        foreach (var ch in trimmed)
+        {
+            var ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
+            if (!ok) return "bin";
+        }
+        return trimmed.ToLowerInvariant();
+    }
+
     public ChunkManifestResponsePayload HandleManifestRequest(ChunkManifestRequestPayload req)
     {
         if (!IsValidSha256Hex(req.AssetHash))
@@ -77,7 +92,7 @@ public sealed class P2PChunkSyncService
         var manifest = cachedManifest
             ?? AssetChunker.BuildManifest(path, hash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
-        return new ChunkManifestResponsePayload(hash, true, manifest, asset.Ext, asset.Mime, asset.OriginalName);
+        return new ChunkManifestResponsePayload(hash, true, manifest, SanitizeExtension(asset.Ext), asset.Mime, Path.GetFileName(asset.OriginalName));
     }
 
     public ChunkDataResponsePayload HandleChunkDataRequest(ChunkDataRequestPayload req)
@@ -132,12 +147,30 @@ public sealed class P2PChunkSyncService
             return null;
 
         var manifest = manifestResp.Manifest;
-        var ext = (manifestResp.Ext ?? Path.GetExtension(manifestResp.OriginalName ?? "")?.TrimStart('.') ?? "bin").TrimStart('.');
-        if (string.IsNullOrWhiteSpace(ext)) ext = "bin";
+        var totalChunks = manifest.Chunks.Count;
+        if (manifest.TotalSize < 0 || manifest.TotalSize > MaxAssetBytes)
+            throw new InvalidDataException($"Asset {hash} declared size {manifest.TotalSize} exceeds allowed limit ({MaxAssetBytes} bytes).");
+        if (totalChunks <= 0 || totalChunks > MaxChunkCount)
+            throw new InvalidDataException($"Asset {hash} chunk count {totalChunks} exceeds allowed limit ({MaxChunkCount}).");
+
+        long declaredChunkSum = 0;
+        var hasDeclaredLengths = true;
+        foreach (var c in manifest.Chunks)
+        {
+            if (c.Length < 0 || c.Length > MaxChunkPayloadBytes)
+                throw new InvalidDataException($"Asset {hash} chunk {c.Index} length {c.Length} exceeds max chunk size.");
+            if (c.Length == 0) hasDeclaredLengths = false;
+            checked { declaredChunkSum += c.Length; }
+            if (declaredChunkSum > MaxAssetBytes)
+                throw new InvalidDataException($"Asset {hash} sum of chunk lengths exceeds allowed limit.");
+        }
+        if (hasDeclaredLengths && manifest.TotalSize > 0 && declaredChunkSum != manifest.TotalSize)
+            throw new InvalidDataException($"Asset {hash} manifest TotalSize ({manifest.TotalSize}) does not match chunk length sum ({declaredChunkSum}).");
+
+        var ext = SanitizeExtension(manifestResp.Ext ?? Path.GetExtension(manifestResp.OriginalName ?? ""));
         var rawName = Path.GetFileName(manifestResp.OriginalName ?? $"{hash}.{ext}");
         if (string.IsNullOrWhiteSpace(rawName)) rawName = $"{hash}.{ext}";
         var fileName = !string.IsNullOrEmpty(Path.GetExtension(rawName)) ? rawName : $"{rawName}.{ext}";
-        var totalChunks = manifest.Chunks.Count;
 
         ProgressChanged?.Invoke(new AssetTransferProgress(hash, fileName, 0, totalChunks, manifest.TotalSize, false));
 
@@ -145,6 +178,7 @@ public sealed class P2PChunkSyncService
         var tempFile = Path.Combine(_assetsDir, $".p2p-{Guid.NewGuid():N}.tmp");
         try
         {
+            long totalWritten = 0;
             using (var fs = new FileStream(tempFile, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
                 for (var i = 0; i < totalChunks; i++)
@@ -158,6 +192,10 @@ public sealed class P2PChunkSyncService
                     var data = Convert.FromBase64String(chunkResp.DataBase64);
                     if (data.Length > MaxChunkPayloadBytes || (expected.Length > 0 && data.Length != expected.Length))
                         throw new InvalidDataException($"Invalid chunk {i} length for asset {hash}.");
+
+                    totalWritten += data.Length;
+                    if (totalWritten > MaxAssetBytes || (manifest.TotalSize > 0 && totalWritten > manifest.TotalSize))
+                        throw new InvalidDataException($"Cumulative written bytes ({totalWritten}) exceed declared/max asset size for {hash}.");
 
                     var actualSha = Convert.ToHexStringLower(SHA256.HashData(data));
                     if (!string.Equals(actualSha, expected.Sha256, StringComparison.OrdinalIgnoreCase))

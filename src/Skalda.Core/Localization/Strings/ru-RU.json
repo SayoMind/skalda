@@ -537,7 +537,7 @@
   "about.stage": "Бета-версия (Public Beta): рекомендуем регулярно делать резервные копии хранилищ.",
   "about.ai": "Skalda разрабатывается с помощью ИИ. Код проверяется тестами, а не командой людей, поэтому считайте программу экспериментальной.",
   "about.license": "Распространяется под лицензией MIT. Сторонние компоненты и их лицензии:",
-  "about.third": "Windows App SDK — MIT\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — общественное достояние\nFlaUI (только тесты) — MIT\nClosedXML — MIT\nDocumentFormat.OpenXml — MIT\nSixLabors.Fonts — Apache-2.0",
+  "about.third": "Windows App SDK — условия лицензии Microsoft\nCommunityToolkit.Mvvm — MIT\nMicrosoft.Data.Sqlite — MIT\nSQLite — общественное достояние\nFlaUI (только тесты) — MIT\nClosedXML — MIT\nDocumentFormat.OpenXml — MIT\nSixLabors.Fonts — Apache-2.0",
   "block.addRow": "+ Строка",
   "block.addColumn": "+ Столбец",
   "db.err.notNumber": "«{0}» — не число.",
@@ -1123,7 +1123,7 @@
   "smb.err.unreachable": "Целевая папка недоступна: {0}",
   "smb.err.noWrite": "Нет прав чтения и записи для целевой папки: {0}",
   "smb.err.alreadyExists": "В этой папке уже есть хранилище Skalda. Выберите режим подключения.",
-  "smb.err.noVault": "В указанной папке шары не найдено хранилище Skalda (vault.db).",
+  "smb.err.noVault": "В указанной папке шары не найдено хранилище Skalda (skalda.db).",
   "dbx.settingsTitle": "Базы данных",
   "dbx.settingsDesc": "Импорт и экспорт отдельных баз данных (.skaldadb.zip, Notion .zip, CSV, JSON, Excel) с вложениями из колонок «Файлы».",
   "dbx.exportMenu": "Экспорт базы данных…",
@@ -1262,7 +1262,7 @@
   "p2p.advancedTitle": "Расширенные сетевые параметры",
   "p2p.advancedDesc": "Пользовательский TCP-порт узла (по умолчанию 47820) и прямое подключение по IP:Port",
   "p2p.portDesc": "TCP-порт прослушивания, единый со Skalda Android (по умолчанию 47820)",
-  "p2p.directConnectDesc": "Подключиться напрямую по адресу IP:Port или ссылке skalda://p2p, если mDNS фильтруется маршрутизатором",
+  "p2p.directConnectDesc": "Подключиться напрямую по адресу IP:Port или ссылке skalda-p2p://connect?..., если mDNS фильтруется маршрутизатором",
   "p2p.vpnHintTitle": "Обнаружен активный VPN",
   "p2p.vpnHintDesc": "VPN может блокировать локальный трафик Wi-Fi/LAN. Если устройства рядом не видны, приостановите VPN или разрешите локальную сеть.",
   "p2p.inviteCardTitle": "{0} делится страницей «{1}»",
@@ -1285,5 +1285,8 @@
   "p2p.err.unreachableLan": "Устройство {0}:{1} недоступно в локальной сети. Убедитесь, что оба устройства подключены к одной сети Wi-Fi/LAN и Skalda открыта.",
   "p2p.err.unreachableVpn": "Не удалось связаться с {0}:{1} при включённом VPN. Приостановите VPN или разрешите трафик локальной сети в настройках VPN.",
   "p2p.err.connectionRefused": "Устройство {0}:{1} отклонило подключение. Откройте Skalda на этом устройстве и проверьте настройки брандмауэра.",
-  "p2p.err.handshakeFailed": "Не удалось подтвердить защиту соединения с {0}: {1}"
+  "p2p.err.handshakeFailed": "Не удалось подтвердить защиту соединения с {0}: {1}",
+  "db.openToSeeRows": "  · откройте, чтобы увидеть строки",
+  "db.thisDatabaseSuffix": " (эта база)",
+  "db.moreCount": "Ещё +{0}"
 }

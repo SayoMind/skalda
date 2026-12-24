@@ -105,6 +105,8 @@ public sealed class CommentService
     /// <summary>Raised with the page id after any change to the comments of a page.</summary>
     public event EventHandler<string>? Changed;
 
+    internal void NotifyExternalChange(string pageId) => Changed?.Invoke(this, pageId);
+
     // ------------------------------------------------------------------ reading
 
     public IReadOnlyList<BlockCommentThread> GetThreads(string pageId, bool includeResolved = true) =>

@@ -266,6 +266,7 @@ public sealed partial class SettingsView : UserControl
                         b.ClearValue(Control.BackgroundProperty);
                         b.ClearValue(Control.ForegroundProperty);
                         b.ClearValue(Control.BorderBrushProperty);
+                        Helpers.Toolbar.ApplyAccentContrast(b);
                     }
                     break;
                 case ToggleSwitch ts:
@@ -304,6 +305,7 @@ public sealed partial class SettingsView : UserControl
                     nb.Foreground = primary;
                     break;
                 case SettingsCard sc:
+                    sc.HasCustomSurface = cardBg is not null;
                     sc.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
                     sc.Background = cardBg ?? Helpers.ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
                     sc.BorderBrush = borderBrush ?? Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);

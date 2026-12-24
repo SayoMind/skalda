@@ -111,7 +111,7 @@ public static partial class SkaldaJson
                     {
                         var dest = Path.GetFullPath(Path.Combine(temp, e.FullName));
                         if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"Unsafe path in the archive: {e.FullName}");
-                        if (e.FullName.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
+                        if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) { Directory.CreateDirectory(dest); continue; }
                         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                         used += ZipLimits.ExtractTo(e, dest, ZipLimits.DefaultMaxUnpackedBytes - used);
                     }

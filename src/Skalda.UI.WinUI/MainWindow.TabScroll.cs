@@ -15,9 +15,9 @@ public sealed partial class MainWindow
     private ScrollViewer? _tabScroller;
     private ScrollContentPresenter? _tabScrollContent;
     private const double MinTabWidth = 68;
-    private const double ComfortableMinTabWidth = 104;
+    private const double ComfortableMinTabWidth = 86;
     private const double MaxTabWidth = 210;
-    private const double CompactTabTitleCutoff = 96;
+    private const double CompactTabTitleCutoff = 78;
     private bool _isTabStripCompact;
 
     /// <summary>Hooks the tab list's ScrollViewer for seamless wheel scrolling and compact width adaptation.</summary>
@@ -39,7 +39,7 @@ public sealed partial class MainWindow
 
         _tabScroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
         NeutralizeTabStripLeadingInsets();
-        _tabScroller.ViewChanged += (_, _) => { SyncSheetCorners(); PlaceTabCovers(); };
+        _tabScroller.ViewChanged += (_, _) => { SyncSheetCorners(); PlaceTabCovers(); QueueSheetShadow(); };
 
         foreach (var b in Descendants(_tabScroller).OfType<RepeatButton>()
             .Where(b => b.Name is "ScrollDecreaseButton" or "ScrollIncreaseButton")
