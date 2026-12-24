@@ -19,7 +19,7 @@ internal static class CoverPicker
 {
     public static StackPanel BuildSection(PageTabViewModel tab, Action closeFlyout)
     {
-        var dark = PageSurface.IsDark;
+        var dark = tab.Main.IsDarkTheme;
         var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 136 };
         var bar = new SelectorBar();
         AutomationProperties.SetAutomationId(bar, "CoverPickerTabs");
@@ -27,10 +27,18 @@ internal static class CoverPicker
         {
             ("cover.colors", () => BuildColorsPage(tab, closeFlyout, dark)),
             ("cover.gradients", () => Grid(Enumerable.Range(0, PageTabViewModel.GradientCount).Select(i =>
-                Swatch(Bind.CoverBrush($"gradient:{i}"), $"{L.T("cover.gradients")} {i + 1}", "CoverGradient", () => Apply(tab, closeFlyout, $"gradient:{i}"))))),
+            {
+                var key = $"gradient:{i}";
+                return Swatch(Bind.CoverBrush(key), $"{L.T("cover.gradients")} {i + 1}", "CoverGradient",
+                    string.Equals(tab.Cover, key, StringComparison.OrdinalIgnoreCase), dark, () => Apply(tab, closeFlyout, key));
+            }))),
             ("cover.patterns", () => Grid(PageTabViewModel.CoverPatterns.Select(p =>
-                Swatch(Bind.PatternBrush(p), L.T("cover.pattern." + p), "CoverPattern", () => Apply(tab, closeFlyout, "pattern:" + p))))),
-            ("cover.upload", () => UploadPage(tab, closeFlyout)),
+            {
+                var key = "pattern:" + p;
+                return Swatch(Bind.PatternBrush(p), L.T("cover.pattern." + p), "CoverPattern",
+                    string.Equals(tab.Cover, key, StringComparison.OrdinalIgnoreCase), dark, () => Apply(tab, closeFlyout, key));
+            }))),
+            ("cover.upload", () => UploadPage(tab, closeFlyout, dark)),
         };
         foreach (var (key, _) in pages)
         {
@@ -107,7 +115,11 @@ internal static class CoverPicker
     private static StackPanel BuildColorsPage(PageTabViewModel tab, Action closeFlyout, bool dark)
     {
         var swatches = Grid(PageTabViewModel.CoverColors.Select(hex =>
-            Swatch(Bind.CoverBrush("color:" + hex), hex, "CoverColor", () => Apply(tab, closeFlyout, "color:" + hex))));
+        {
+            var key = "color:" + hex;
+            return Swatch(Bind.CoverBrush(key), hex, "CoverColor",
+                string.Equals(tab.Cover, key, StringComparison.OrdinalIgnoreCase), dark, () => Apply(tab, closeFlyout, key));
+        }));
         var initial = tab.Cover is { } c && c.StartsWith("color:", StringComparison.Ordinal)
             && Skalda.Core.Theming.Rgb.TryParse(c[6..], out var parsed)
             ? parsed
@@ -142,22 +154,44 @@ internal static class CoverPicker
         return g;
     }
 
-    private static Button Swatch(Brush brush, string name, string id, Action click)
+    private static Button Swatch(Brush brush, string name, string id, bool selected, bool dark, Action click)
     {
+        var inner = new Grid { Width = 80, Height = 50 };
+        inner.Children.Add(new Border { Background = brush, CornerRadius = new CornerRadius(5), Width = 80, Height = 50 });
+        if (selected)
+        {
+            var badgeBg = ThemeResolver.Brush("AccentFillColorDefaultBrush", dark);
+            var badgeFg = ThemeResolver.Brush("TextOnAccentFillColorPrimaryBrush", dark);
+            var check = Skalda.UI.WinUI.Helpers.Icons.FromGlyph("", 10);
+            check.Foreground = badgeFg;
+            inner.Children.Add(new Border
+            {
+                Width = 18,
+                Height = 18,
+                CornerRadius = new CornerRadius(9),
+                Background = badgeBg,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 4, 4, 0),
+                Child = check,
+            });
+        }
         var b = new Button
         {
             Width = 82, Height = 52, Padding = new Thickness(0), CornerRadius = new CornerRadius(6),
-            Content = new Border { Background = brush, CornerRadius = new CornerRadius(5), Width = 80, Height = 50 },
-            BorderThickness = new Thickness(1), BorderBrush = PageSurface.ThemeBrush("CardStrokeColorDefaultBrush", PageSurface.IsDark),
+            Content = inner,
+            BorderThickness = new Thickness(selected ? 2 : 1),
+            BorderBrush = PageSurface.ThemeBrush(selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush", dark),
         };
         AutomationProperties.SetName(b, name);
         AutomationProperties.SetAutomationId(b, id);
+        AutomationProperties.SetItemStatus(b, selected ? "selected" : "");
         ToolTipService.SetToolTip(b, name);
         b.Click += (_, _) => click();
         return b;
     }
 
-    private static UIElement UploadPage(PageTabViewModel tab, Action closeFlyout)
+    private static UIElement UploadPage(PageTabViewModel tab, Action closeFlyout, bool dark)
     {
         var upload = DbUi.Button(L.T("cover.uploadImage"), (_, _) => { closeFlyout(); tab.UploadCoverCommand.Execute(null); }, id: "CoverUploadButton", subtle: false);
         upload.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
@@ -171,7 +205,7 @@ internal static class CoverPicker
                 {
                     Text = L.T("cover.uploadDesc"),
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", PageSurface.IsDark),
+                    Foreground = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark),
                     FontSize = 12,
                 },
             },

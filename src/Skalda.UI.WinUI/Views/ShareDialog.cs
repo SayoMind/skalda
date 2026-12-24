@@ -36,8 +36,12 @@ public sealed class ShareDialog : ContentDialog
         CloseButtonText = L.T("common.close");
         DefaultButton = ContentDialogButton.Close;
 
-        var existing = p2p.SharedSections.FirstOrDefault(s => s.SectionPageId == sectionPageId);
-        if (existing is not null) _selectedAccess = existing.DefaultAccess;
+        var existing = p2p.Coordinator.GetSharedSections().FirstOrDefault(s => s.SectionPageId == sectionPageId);
+        if (existing is not null)
+        {
+            _selectedAccess = existing.DefaultAccess;
+            _shareEntireBranch = existing.IncludeSubpages;
+        }
 
         // Auto-Ready: start P2P node & mDNS automatically when authenticated
         if (p2p.IsAuthenticated)
@@ -248,11 +252,15 @@ public sealed class ShareDialog : ContentDialog
         var pageOnlyBtn = MakePillButton(L.T("p2p.scopePage"), !_shareEntireBranch, () =>
         {
             _shareEntireBranch = false;
+            if (p2p.IsSectionShared(sectionPageId))
+                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: false);
             BuildContent(p2p, sectionPageId, sectionTitle, dark);
         });
         var branchBtn = MakePillButton(L.T("p2p.scopeBranch"), _shareEntireBranch, () =>
         {
             _shareEntireBranch = true;
+            if (p2p.IsSectionShared(sectionPageId))
+                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: true);
             BuildContent(p2p, sectionPageId, sectionTitle, dark);
         });
         Grid.SetColumn(pageOnlyBtn, 0);
@@ -269,7 +277,7 @@ public sealed class ShareDialog : ContentDialog
         {
             _selectedAccess = ShareAccessLevel.Edit;
             if (p2p.IsSectionShared(sectionPageId))
-                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null);
+                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
             BuildContent(p2p, sectionPageId, sectionTitle, dark);
         });
         AutomationProperties.SetAutomationId(editPill, "ShareDialogEditPill");
@@ -277,7 +285,7 @@ public sealed class ShareDialog : ContentDialog
         {
             _selectedAccess = ShareAccessLevel.ReadOnly;
             if (p2p.IsSectionShared(sectionPageId))
-                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null);
+                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
             BuildContent(p2p, sectionPageId, sectionTitle, dark);
         });
         AutomationProperties.SetAutomationId(readOnlyPill, "ShareDialogReadOnlyPill");
@@ -348,7 +356,7 @@ public sealed class ShareDialog : ContentDialog
                 sendBtn.Click += async (_, _) =>
                 {
                     sendBtn.IsEnabled = false;
-                    var (ok, err) = await p2p.SendShareInviteToPeerAsync(peer, sectionPageId, sectionTitle, _selectedAccess);
+                    var (ok, err) = await p2p.SendShareInviteToPeerAsync(peer, sectionPageId, sectionTitle, _selectedAccess, includeSubpages: _shareEntireBranch);
                     _statusIsError = !ok;
                     _statusMessage = ok ? L.T("p2p.inviteSent", peer.DisplayName) : (err ?? "");
                     BuildContent(p2p, sectionPageId, sectionTitle, dark);
@@ -417,7 +425,7 @@ public sealed class ShareDialog : ContentDialog
         qrToggleBtn.Click += (_, _) =>
         {
             if (!p2p.IsSectionShared(sectionPageId))
-                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null);
+                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
             _showQr = !_showQr;
             BuildContent(p2p, sectionPageId, sectionTitle, dark);
         };

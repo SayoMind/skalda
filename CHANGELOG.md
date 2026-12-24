@@ -5,6 +5,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 Skalda is developed with AI assistance. It is public beta software: keep regular backups of your notes.
 
+## [Unreleased]
+
+### Fixed
+- **P2P Security, Scope & CRDT Convergence Parity (`P2PCoordinator.cs`, `CrdtDocumentEngine.cs`, `CrdtWorkspaceBridge.cs`, `P2PForkService.cs`, `P2PModels.cs`, `P2PTransport.cs`, `P2PChunkSyncService.cs`, `P2PViewModel.cs`, `ShareDialog.cs`):**
+  - Enforced active-session and section-subtree authorization across `CrdtOperations`, `CrdtSnapshotRequest`, `SectionForkRequest`, `ChunkManifestRequest`, and `ChunkDataRequest`, plus non-blank TLS certificate thumbprint validation.
+  - Added LWW clock register for `PageMetaUpdate` and converged CRDT materialization in `CrdtWorkspaceBridge` (including `BlockMove` and `DatabaseCellSet` replication) so stale `BlockInsert` operations never resurrect deleted blocks and concurrent metadata edits converge deterministically.
+  - Wired single-page vs. branch sharing scope (`SharePolicy.IncludeSubpages`) end-to-end from `ShareDialog` through `P2PViewModel` (preserving `ApprovedPeers`), `P2PForkService`, `CrdtWorkspaceBridge`, and `P2PCoordinator`.
+  - Fixed a post-connect presence race where background `BroadcastPresenceAsync(..., null, 0)` could overwrite an already-focused block's presence, added `ReconnectTarget` wake latch, connection disposal on failed `AccessRequest`, `PendingRequests` cleanup, multi-session presence preservation, and extension preservation in `P2PChunkSyncService`.
+- **WinUI 3 Visual Polish & Layout Clearance (`PageView.xaml.cs`, `MainWindow.Surface.cs`, `PageEditorView.xaml`, `PageEditorView.xaml.cs`, `CoverPicker.cs`, `EmojiPicker.cs`, `DatabaseView.cs`, `CollaborationViews.cs`):**
+  - Prevented the hover-revealed vertical `PageActionsPlate` from overlapping full-page `DatabaseView` toolbar buttons (`Create` / `…`) and `RemotePageBanner` on coverless pages by applying right clearance to `DatabaseHost` and `RemotePageBanner` and recalculating on `ContentStack.SizeChanged`.
+  - Refreshed inactive tab overlap shadows during tab geometry updates, adapted header Presence avatar contrast over photo/pattern covers, upgraded the `/` slash menu popup to `ShellCornerRadius = 10 DIP` + `SkaldaPopupBackground` + live theme sync + narrow-window clamping, added active-cover selection indicators in `CoverPicker`, synced nested flyout themes in `EmojiPicker` and `CommentsPanel`, localized the `DatabaseView` Layout submenu, and adapted `DatabaseView`, `CommentsPanel`, and `HistoryPanel` to live Light ↔ Dark theme switches via `AdaptiveContrastEngine`.
+
 ## [0.4.0-beta.2] - 2026-12-23
 
 *Public Beta — Developed with AI assistance.*

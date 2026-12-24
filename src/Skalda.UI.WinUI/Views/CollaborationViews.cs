@@ -1,6 +1,8 @@
 using Skalda.Core.Comments;
 using Skalda.Core.Localization;
 using Skalda.Core.Revisions;
+using Skalda.Core.Theming;
+using Skalda.UI.WinUI.Helpers;
 using Skalda.UI.WinUI.Views.Database;
 using Skalda.ViewModels;
 using Skalda.ViewModels.Collaboration;
@@ -98,6 +100,7 @@ internal static class CommentCards
             grid.Children.Add(eb);
         }
         flyout.Content = grid;
+        flyout.Opening += (_, _) => ThemeResolver.SyncFlyoutTheme(flyout, add);
         add.Flyout = flyout;
         reactions.Children.Add(add);
         box.Children.Add(reactions);
@@ -135,7 +138,10 @@ internal static class CommentCards
         };
         AutomationProperties.SetAutomationId(input, id);
         AutomationProperties.SetName(input, placeholder);
-        var error = new TextBlock { Foreground = new SolidColorBrush(Color.FromArgb(255, 212, 76, 71)), FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var dark = ThemeResolver.IsDark;
+        var surfaceRgb = dark ? new Rgb(38, 38, 42) : new Rgb(249, 249, 249);
+        var errBrush = ThemeResolver.ToBrush(AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(212, 76, 71), surfaceRgb, Wcag.AaNormalText));
+        var error = new TextBlock { Foreground = errBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         void Send()
         {
             if (send(input.Text)) { input.Text = ""; return; }
@@ -200,6 +206,7 @@ public sealed class CommentsPanel : Grid
 
         _vm.Reloaded += OnReloaded;
         Unloaded += (_, _) => _vm.Reloaded -= OnReloaded;
+        ActualThemeChanged += (_, _) => Rebuild();
         Rebuild();
     }
 
@@ -223,8 +230,19 @@ public sealed class CommentsPanel : Grid
 /// <summary>The history side panel: feed with author/date filters, a coloured diff, who and when, restore buttons.</summary>
 public sealed class HistoryPanel : Grid
 {
-    private static readonly Brush Red = new SolidColorBrush(Color.FromArgb(255, 214, 64, 64));
-    private static readonly Brush Green = new SolidColorBrush(Color.FromArgb(255, 46, 160, 90));
+    private static Brush AdaptiveRed()
+    {
+        var dark = ThemeResolver.IsDark;
+        var surface = dark ? new Rgb(38, 38, 42) : new Rgb(249, 249, 249);
+        return ThemeResolver.ToBrush(AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(214, 64, 64), surface, Wcag.AaNormalText));
+    }
+
+    private static Brush AdaptiveGreen()
+    {
+        var dark = ThemeResolver.IsDark;
+        var surface = dark ? new Rgb(38, 38, 42) : new Rgb(249, 249, 249);
+        return ThemeResolver.ToBrush(AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(46, 160, 90), surface, Wcag.AaNormalText));
+    }
 
     private readonly PageHistoryViewModel _vm;
     private readonly ListView _list = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 280 };
@@ -280,6 +298,7 @@ public sealed class HistoryPanel : Grid
         _vm.Reloaded += OnReloaded;
         _vm.PropertyChanged += OnVmChanged;
         Unloaded += (_, _) => { _vm.Reloaded -= OnReloaded; _vm.PropertyChanged -= OnVmChanged; };
+        ActualThemeChanged += (_, _) => Rebuild();
         _vm.Refresh();
         Rebuild();
     }
@@ -329,7 +348,7 @@ public sealed class HistoryPanel : Grid
         if (sig.Length > 0)
         {
             var g = DbUi.Glyph(sig, 12);
-            g.Foreground = i.Signature == SignatureStatus.Valid ? Green : Red;
+            g.Foreground = i.Signature == SignatureStatus.Valid ? AdaptiveGreen() : AdaptiveRed();
             ToolTipService.SetToolTip(g, i.SignatureText);
             SetColumn(g, 1);
             line.Children.Add(g);
@@ -348,8 +367,10 @@ public sealed class HistoryPanel : Grid
             return;
         }
         var e = sel.Entry;
+        var red = AdaptiveRed();
+        var green = AdaptiveGreen();
         _detail.Children.Add(DbUi.Text($"{sel.ActionText} · {sel.AuthorText}", 13, bold: true, trim: false));
-        _detail.Children.Add(DbUi.Text($"{sel.TimeText} · {sel.SignatureText}", 12, sel.Signature == SignatureStatus.Invalid ? Red : DbUi.Secondary, trim: false));
+        _detail.Children.Add(DbUi.Text($"{sel.TimeText} · {sel.SignatureText}", 12, sel.Signature == SignatureStatus.Invalid ? red : DbUi.Secondary, trim: false));
 
         // the diff: removed words red and struck through, added words green and underlined
         var diff = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
@@ -357,8 +378,8 @@ public sealed class HistoryPanel : Grid
         foreach (var seg in _vm.Diff)
         {
             var run = new Run { Text = seg.Text };
-            if (seg.Kind == DiffKind.Delete) { run.Foreground = Red; run.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough; }
-            else if (seg.Kind == DiffKind.Insert) { run.Foreground = Green; run.TextDecorations = Windows.UI.Text.TextDecorations.Underline; }
+            if (seg.Kind == DiffKind.Delete) { run.Foreground = red; run.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough; }
+            else if (seg.Kind == DiffKind.Insert) { run.Foreground = green; run.TextDecorations = Windows.UI.Text.TextDecorations.Underline; }
             diff.Inlines.Add(run);
         }
         _detail.Children.Add(new Border

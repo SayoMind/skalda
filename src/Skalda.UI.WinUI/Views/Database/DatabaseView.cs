@@ -34,6 +34,7 @@ public sealed partial class DatabaseView : UserControl
     {
         Content = _root;
         AutomationProperties.SetAutomationId(this, "DatabaseView");
+        ActualThemeChanged += (_, _) => QueueRebuild();
     }
 
     public DatabaseViewModel? Database
@@ -225,7 +226,7 @@ public sealed partial class DatabaseView : UserControl
         }, ""));
         var layout = DbUi.Sub(L.T("db.layout"), "");
         foreach (var type in new[] { ViewTypes.Table, ViewTypes.Board, ViewTypes.Gallery, ViewTypes.List, ViewTypes.Calendar, ViewTypes.Timeline })
-            layout.Items.Add(DbUi.Item(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(type), () => { Vm.SelectedView = v; Vm.ChangeViewType(type); }));
+            layout.Items.Add(DbUi.Item(L.T("db.view." + type), () => { Vm.SelectedView = v; Vm.ChangeViewType(type); }));
         menu.Items.Add(layout);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(DbUi.Item(L.T("db.deleteView"), () => Vm.DeleteView(v.Id), ""));

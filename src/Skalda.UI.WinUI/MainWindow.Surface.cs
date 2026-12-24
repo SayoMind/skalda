@@ -821,6 +821,7 @@ public sealed partial class MainWindow
             if (TabContainerOf(firstItem) is { } firstContainer) EnforceFirstTabContainerFlush(firstItem, firstContainer);
         }
         ClipPageTabsToWorkArea(new Windows.Foundation.Size(WorkArea.ActualWidth, WorkArea.ActualHeight));
+        UpdateInactiveTabsDepthOcclusion();
         SyncSheetCorners();
         PlaceTabCovers();
     }

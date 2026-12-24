@@ -24,7 +24,7 @@ public static partial class P2PForkService
     [GeneratedRegex(@"""hash""\s*:\s*""([0-9a-fA-F]{64})""")]
     private static partial Regex AssetHashPropRegex();
 
-    public static IReadOnlyList<RemotePageNode> BuildSectionTree(Workspace ws, string sectionPageId)
+    public static IReadOnlyList<RemotePageNode> BuildSectionTree(Workspace ws, string sectionPageId, bool includeSubpages = true)
     {
         var nodes = new List<RemotePageNode>();
         void Walk(string pageId, string? parentPageId)
@@ -40,6 +40,8 @@ public static partial class P2PForkService
                 meta?.Cover,
                 block.SortKey,
                 block.Type == BlockTypes.Database));
+
+            if (!includeSubpages && pageId == sectionPageId) return;
 
             foreach (var child in ws.Blocks.GetChildren(pageId))
             {

@@ -39,6 +39,7 @@ public sealed partial class PageView : UserControl
             UpdateContentSheetMinHeight();
         };
         PageRoot.SizeChanged += (_, e) => ClipPageRoot(e.NewSize);
+        ContentStack.SizeChanged += (_, _) => AlignToShellGrid();
         Scroller.SizeChanged += (_, _) => UpdateContentSheetMinHeight();
         Loaded += (_, _) => { StartCoverParallax(); UpdateContentSheetMinHeight(); ApplyPaper(); if (Tab is not null) { Tab.Main.AppearanceChanged -= Main_AppearanceChanged; Tab.Main.AppearanceChanged += Main_AppearanceChanged; } };
         Unloaded += (_, _) => { if (Tab is not null) Tab.Main.AppearanceChanged -= Main_AppearanceChanged; };
@@ -122,13 +123,19 @@ public sealed partial class PageView : UserControl
         if (hasCover)
         {
             if (PageHeader.Margin != default) PageHeader.Margin = new Thickness(0);
+            if (DatabaseHost.Margin != default) DatabaseHost.Margin = new Thickness(0);
+            var bannerMargin = new Thickness(0, 0, 0, 12);
+            if (RemotePageBanner.Margin != bannerMargin) RemotePageBanner.Margin = bannerMargin;
         }
         else
         {
-            var stackRightGap = Math.Max(0, (col0Width - ContentStack.ActualWidth) / 2);
+            var stackRightGap = ContentStack.ActualWidth > 0 ? Math.Max(0, (col0Width - ContentStack.ActualWidth) / 2) : 0;
             var clearance = Math.Max(0, (rightMargin + plateWidth + 12) - (stackRightGap + ContentStack.Padding.Right));
             var headerMargin = new Thickness(0, 0, clearance, 0);
             if (PageHeader.Margin != headerMargin) PageHeader.Margin = headerMargin;
+            if (DatabaseHost.Margin != headerMargin) DatabaseHost.Margin = headerMargin;
+            var bannerMargin = new Thickness(0, 0, clearance, 12);
+            if (RemotePageBanner.Margin != bannerMargin) RemotePageBanner.Margin = bannerMargin;
         }
         UpdateActionsVisibility();
     }
@@ -456,6 +463,10 @@ public sealed partial class PageView : UserControl
             {
                 var band = Skalda.Core.Theming.CoverGradients.SampleTabBand(gn, Math.Max(320, PageRoot.ActualWidth), CoverHeight);
                 if (band.Count > 0) topBarBg = band.First();
+            }
+            else
+            {
+                topBarBg = Helpers.ThemeResolver.ToRgb(ComputeCoverBackingColor(Tab, dark));
             }
         }
 

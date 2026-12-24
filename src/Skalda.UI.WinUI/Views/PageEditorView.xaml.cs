@@ -207,6 +207,9 @@ public sealed partial class PageEditorView : UserControl
             case nameof(InlinePickerViewModel.IsOpen):
                 if (picker.IsOpen)
                 {
+                    var effTheme = Helpers.ThemeResolver.EffectiveElementTheme;
+                    PickerBorder.RequestedTheme = effTheme;
+                    PickerBorder.Background = Helpers.ThemeResolver.Brush("SkaldaPopupBackground", effTheme == ElementTheme.Dark);
                     PickerList.ItemsSource = picker.Items;
                     PickerList.SelectedIndex = picker.SelectedIndex;
                     var anchorView = picker.Block is { } pb ? (FindBlock(pb.Id) ?? _active) : _active;
@@ -233,7 +236,8 @@ public sealed partial class PageEditorView : UserControl
     {
         if (!PickerPopup.IsOpen && Editor is not { Slash.IsOpen: true } and not { Mention.IsOpen: true }) return;
         var p = view.CaretPosition(Root);
-        PickerPopup.HorizontalOffset = p.X;
+        var maxX = Root.ActualWidth > 328 ? Root.ActualWidth - 328 : 0;
+        PickerPopup.HorizontalOffset = Math.Clamp(p.X, 0, Math.Max(0, maxX));
         PickerPopup.VerticalOffset = p.Y;
     }
 

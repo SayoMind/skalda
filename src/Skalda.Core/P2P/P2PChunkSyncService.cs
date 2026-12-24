@@ -132,7 +132,11 @@ public sealed class P2PChunkSyncService
             return null;
 
         var manifest = manifestResp.Manifest;
-        var fileName = Path.GetFileName(manifestResp.OriginalName ?? $"{hash}.{manifestResp.Ext ?? "bin"}");
+        var ext = (manifestResp.Ext ?? Path.GetExtension(manifestResp.OriginalName ?? "")?.TrimStart('.') ?? "bin").TrimStart('.');
+        if (string.IsNullOrWhiteSpace(ext)) ext = "bin";
+        var rawName = Path.GetFileName(manifestResp.OriginalName ?? $"{hash}.{ext}");
+        if (string.IsNullOrWhiteSpace(rawName)) rawName = $"{hash}.{ext}";
+        var fileName = !string.IsNullOrEmpty(Path.GetExtension(rawName)) ? rawName : $"{rawName}.{ext}";
         var totalChunks = manifest.Chunks.Count;
 
         ProgressChanged?.Invoke(new AssetTransferProgress(hash, fileName, 0, totalChunks, manifest.TotalSize, false));

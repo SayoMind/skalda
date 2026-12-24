@@ -39,6 +39,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 31. Editor `+` fix & full UI button audit (`EveryButtonActionAuditTests`), lossless Notion `CF_HTML`+`PlainText` paste (`ClipboardPasteParser`), Android-parity 2-click P2P UX (`ShareInvite`, `dev`/`titles` mDNS, VPN hint, port `47820`), 12-language i18n & release **`v0.3.0-alpha.1`** (Part 2/2) | ✅ Done (2026-12-17) |
 | 32. Full Windows client stabilization (SQLite profile-switch race fix, Win32 monitor geometry restore, `SystemThemeService` `theme=system` + Dark Mica Settings/shadow fix, 4-corner `10 DIP` `ContentSheet` clipping, deterministic `PagesTree` & `SkaldaMotion` animations, 5-frame visual audit) & promotion to **Public Beta (`v0.4.0-beta.1`)** | ✅ Done (2026-12-17) |
 | 33. Cross-platform Windows ↔ Android P2P stabilization (bilateral `ShareInvite` + `MainWindow` floating card, real-time SHA-256 photo-cover/asset chunk sync, `5 s / 13 s` WebSocket heartbeat + VPN auto-reconnect + mDNS Ed25519 wakeup, live block presence contour + author/device badge) & release **`v0.4.0-beta.2`** | ✅ Done (2026-12-23) |
+| 34. Stage 1 Windows UI/UX polish, Android `v0.2.5-pre-alpha.1` P2P/CRDT parity sync & live visual audit (pre-QA, no release) | ✅ Done (2026-12-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -79,6 +80,19 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 34 — Windows UI/UX Polish, Android P2P/CRDT Parity Sync & Live Visual Audit (Pre-QA) ✅ (2026-12-24)
+
+1. **Android `v0.2.5-pre-alpha.1` P2P & CRDT Security/Convergence Parity (`P2PCoordinator.cs`, `CrdtDocumentEngine.cs`, `CrdtWorkspaceBridge.cs`, `P2PForkService.cs`, `P2PModels.cs`, `P2PTransport.cs`, `P2PChunkSyncService.cs`, `MainViewModel.cs`, `P2PViewModel.cs`, `ShareDialog.cs`):**
+   - Enforced strict session and section-subtree authorization across `CrdtOperations`, `CrdtSnapshotRequest`, `SectionForkRequest`, `ChunkManifestRequest`, and `ChunkDataRequest`, plus non-blank TLS certificate thumbprint validation.
+   - Added LWW clock register for `PageMetaUpdate` in `CrdtDocumentEngine` and converged-state SQLite materialization in `CrdtWorkspaceBridge` (`BlockInsert`, `BlockDelete`, `BlockMove`, `BlockTypeChange`, `PageMetaUpdate`, `DatabaseCellSet`) so stale inserts never resurrect deleted blocks and concurrent metadata edits converge deterministically; tracked local block moves (`_knownPosition`).
+   - Wired `SharePolicy.IncludeSubpages` end-to-end across `ShareDialog` (*Only this page* / *Entire branch*), `P2PViewModel` (preserving `ApprovedPeers`), `P2PForkService.BuildSectionTree`, `CrdtWorkspaceBridge.SeedSectionSnapshot`, and `P2PCoordinator`.
+   - Fixed post-connect presence race in `P2PCoordinator` (preserving latest local block focus instead of overwriting with `null`), added `ReconnectTarget` `_wakePending` latch, connection teardown cleanup on failed `AccessRequest`, `PendingRequests` pruning, multi-session-safe `RemovePeerPresenceIfNoLiveSession`, and extension preservation in `P2PChunkSyncService`.
+   - Added 3 regression tests in `CrossPlatformP2PParityTests`.
+2. **WinUI 3 & Index Card Stack UI/UX Polish (`PageView.xaml.cs`, `MainWindow.Surface.cs`, `PageEditorView.xaml`, `PageEditorView.xaml.cs`, `CoverPicker.cs`, `EmojiPicker.cs`, `DatabaseView.cs`, `CollaborationViews.cs`):**
+   - Fixed hover-revealed `PageActionsPlate` overlapping full-page `DatabaseView` toolbar (`Create` / `…`) and `RemotePageBanner` when no cover is set (caught in live screenshot `02_dark_database.png`) by applying right clearance to `DatabaseHost` and `RemotePageBanner` and subscribing to `ContentStack.SizeChanged`.
+   - Refreshed inactive tab overlap shadows inside `UpdateTabGeometry()`, routed photo/pattern cover header Presence avatar contrast through `ComputeCoverBackingColor`, upgraded `/` slash menu `PickerBorder` to `ShellCornerRadius = 10 DIP` + `SkaldaPopupBackground` + dynamic theme sync + narrow-window horizontal clamping, added active swatch selection badges to `CoverPicker`, synced `EmojiPicker` skin-tone & `CommentCards` reaction flyout themes, localized `DatabaseView` Layout submenu items (`L.T("db.view." + type)`), and updated `DatabaseView`, `CommentsPanel`, and `HistoryPanel` to rebuild on `ActualThemeChanged` with `AdaptiveContrastEngine` diff/error colors.
+3. **Verification:** Release build (`dotnet build Skalda.sln -c Release --disable-build-servers`, `0` errors, `0` warnings), `Skalda.Core.Tests` **836/836**, `Skalda.ViewModels.Tests` **278/278**, `Skalda.Setup.Tests` **22/22**, 3x flake-free `P2PRealNetworkE2ETests` + `CrossPlatformP2PParityTests` (**15/15 × 3**), visual inspection of 8 live `Skalda.exe` screenshots across Dark Mica, Light, Zen Gradient, Solid (`DisableTransparency`), Settings, Database, narrow, and 21:9 ultrawide layouts (followed by `.verify-shots/` removal), `0` Event Viewer crashes, and `0` forbidden strings.
 
 ## Stage 33 — Cross-Platform Windows ↔ Android P2P Stabilization & Release `v0.4.0-beta.2` ✅ (2026-12-23)
 

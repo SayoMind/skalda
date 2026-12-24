@@ -7,6 +7,7 @@ using Skalda.Core.Identity;
 using Skalda.Core.Model;
 using Skalda.Core.Ordering;
 using Skalda.Core.P2P;
+using Skalda.Core.P2P.Crdt;
 
 namespace Skalda.Core.Tests.P2P;
 
@@ -378,6 +379,171 @@ public sealed class CrossPlatformP2PParityTests
         {
             if (Directory.Exists(dirPc)) Directory.Delete(dirPc, true);
             if (Directory.Exists(dirPhone)) Directory.Delete(dirPhone, true);
+        }
+    }
+
+    [Fact]
+    public void CrdtLwwConvergence_PageMetaAndDeleteNeverResurrectStaleOps()
+    {
+        var dir = NewTempDir("crdt-lww");
+        try
+        {
+            using var ws = Workspace.Create(dir, "LwwVault");
+            var crdt = new CrdtDocumentEngine("peer-local");
+            var pageId = Ids.New();
+            var blockId = Ids.New();
+
+            var newerMeta = new CrdtOperation(
+                new CrdtOpId(10, "peer-b", 1),
+                CrdtOpKind.PageMetaUpdate, pageId, pageId, pageId,
+                "peer-b", "Bob", null, null, 2000)
+            {
+                MetaKey = "title",
+                MetaValue = "Newer Title"
+            };
+            var staleMeta = new CrdtOperation(
+                new CrdtOpId(5, "peer-a", 1),
+                CrdtOpKind.PageMetaUpdate, pageId, pageId, pageId,
+                "peer-a", "Alice", null, null, 1000)
+            {
+                MetaKey = "title",
+                MetaValue = "Stale Title"
+            };
+
+            var caret = 0;
+            Assert.True(crdt.ApplyOperation(newerMeta, isRemote: true, ref caret));
+            Assert.True(crdt.ApplyOperation(staleMeta, isRemote: true, ref caret));
+            Assert.Equal("Newer Title", crdt.GetPageMeta(pageId, "title")?.Value);
+
+            var delOp = new CrdtOperation(
+                new CrdtOpId(20, "peer-b", 2),
+                CrdtOpKind.BlockDelete, pageId, pageId, blockId,
+                "peer-b", "Bob", null, null, 2500);
+            var staleInsert = new CrdtOperation(
+                new CrdtOpId(12, "peer-a", 2),
+                CrdtOpKind.BlockInsert, pageId, pageId, blockId,
+                "peer-a", "Alice", null, null, 1500)
+            {
+                ParentId = pageId,
+                SortKey = "a0",
+                BlockType = BlockTypes.Paragraph,
+                PropsJson = "{}"
+            };
+
+            Assert.True(crdt.ApplyOperation(delOp, isRemote: true, ref caret));
+            Assert.True(crdt.ApplyOperation(staleInsert, isRemote: true, ref caret));
+            Assert.True(crdt.GetBlock(blockId)?.IsDeleted);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task SectionScopeAuthorization_EnforcesIncludeSubpagesAndRejectsForeignForkRequests()
+    {
+        var dirHost = NewTempDir("scope-host");
+        var dirGuest = NewTempDir("scope-guest");
+        try
+        {
+            using var wsHost = Workspace.Create(dirHost, "HostScope");
+            using var wsGuest = Workspace.Create(dirGuest, "GuestScope");
+
+            var idHost = new IdentityService(Path.Combine(dirHost, "profiles.json"), new PlainSecretProtector());
+            idHost.CreateLocalProfile("HostUser", null, null, null);
+            wsHost.Author = idHost.CurrentAuthor;
+
+            var idGuest = new IdentityService(Path.Combine(dirGuest, "profiles.json"), new PlainSecretProtector());
+            idGuest.CreateLocalProfile("GuestUser", null, null, null);
+            wsGuest.Author = idGuest.CurrentAuthor;
+
+            var ed = wsHost.CreateEditor();
+            var sharedId = Ids.New();
+            var childId = Ids.New();
+            var privateId = Ids.New();
+            var k1 = FractionalIndex.Between(null, null);
+            var k2 = FractionalIndex.Between(k1, null);
+            ed.Commit([
+                Ops.CreatePage(null, k1, "Shared Only", id: sharedId),
+                Ops.CreatePage(sharedId, k1, "Hidden Child", id: childId),
+                Ops.CreatePage(null, k2, "Private Page", id: privateId)
+            ], "Create hierarchy");
+
+            // BuildSectionTree(includeSubpages: false) excludes child subpages
+            var singlePageTree = P2PForkService.BuildSectionTree(wsHost, sharedId, includeSubpages: false);
+            Assert.Single(singlePageTree);
+            Assert.Equal(sharedId, singlePageTree[0].PageId);
+
+            await using var hostNode = new P2PCoordinator("host-scope")
+            {
+                LocalSectionForkProvider = (pid, sub) => P2PForkService.BuildForkResponse(wsHost, pid, sub)
+            };
+            hostNode.LocalSectionTreeProvider = secId =>
+            {
+                var inc = hostNode.GetSharedSections().FirstOrDefault(s => s.SectionPageId == secId)?.IncludeSubpages ?? true;
+                return P2PForkService.BuildSectionTree(wsHost, secId, inc);
+            };
+            hostNode.SetAuthor(idHost.CurrentAuthor);
+            hostNode.StartHost(0, enableDiscovery: false);
+
+            await using var guestNode = new P2PCoordinator("guest-scope");
+            guestNode.SetAuthor(idGuest.CurrentAuthor);
+            guestNode.StartHost(0, enableDiscovery: false);
+
+            var inviteTcs = new TaskCompletionSource<IncomingShareInvite>(TaskCreationOptions.RunContinuationsAsynchronously);
+            guestNode.ShareInviteReceived += inv => inviteTcs.TrySetResult(inv);
+
+            await hostNode.SendShareInviteToPeerAsync(
+                "127.0.0.1", guestNode.BoundPort, sharedId, "Shared Only", ShareAccessLevel.ReadOnly,
+                localHostIpOverride: "127.0.0.1", includeSubpages: false);
+
+            var inv = await inviteTcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await guestNode.AcceptShareInviteAsync(inv.InviteId);
+
+            // Requesting a foreign private page outside the shared section must be denied
+            var foreignFork = await guestNode.RequestSectionForkAsync(sharedId, privateId, includeSubpages: true);
+            Assert.NotNull(foreignFork);
+            Assert.False(foreignFork!.Found);
+
+            // Requesting the shared root with includeSubpages=true must still obey policy.IncludeSubpages=false
+            var rootFork = await guestNode.RequestSectionForkAsync(sharedId, sharedId, includeSubpages: true);
+            Assert.NotNull(rootFork);
+            Assert.True(rootFork!.Found);
+            Assert.Single(rootFork.Pages);
+            Assert.Equal(sharedId, rootFork.Pages[0].Id);
+        }
+        finally
+        {
+            if (Directory.Exists(dirHost)) Directory.Delete(dirHost, true);
+            if (Directory.Exists(dirGuest)) Directory.Delete(dirGuest, true);
+        }
+    }
+
+    [Fact]
+    public async Task ChunkSync_PreservesExtensionWhenOriginalNameHasNoDot()
+    {
+        var dir = NewTempDir("chunk-ext");
+        try
+        {
+            using var ws = Workspace.Create(dir, "ChunkExtVault");
+            var payload = "hello-android-cover-bytes"u8.ToArray();
+            var hash = Convert.ToHexStringLower(SHA256.HashData(payload));
+            var sync = new P2PChunkSyncService(ws.Assets, ws.Vault.AssetsDir);
+            var manifest = new AssetChunkManifest(1, hash, payload.Length, 65536, null, 0, [hash]);
+
+            var asset = await sync.SyncAssetAsync(
+                hash,
+                (_, _) => Task.FromResult(new ChunkManifestResponsePayload(hash, true, manifest, "jpg", "image/jpeg", "cover_photo_no_ext")),
+                (_, _) => Task.FromResult(new ChunkDataResponsePayload(hash, 0, true, Convert.ToBase64String(payload), hash)));
+
+            Assert.NotNull(asset);
+            Assert.Equal("jpg", asset!.Ext);
+            Assert.EndsWith(".jpg", asset.OriginalName, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
 }

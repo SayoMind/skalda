@@ -188,6 +188,7 @@ public sealed class CrdtDocumentEngine
     private readonly HashSet<CrdtOpId> _seenOps = [];
     private readonly List<CrdtOperation> _opLog = [];
     private readonly Dictionary<string, CrdtBlockState> _blocks = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string PageId, string MetaKey), (string? Value, CrdtOpId Clock)> _pageMeta = [];
     private readonly Dictionary<string, CrdtDbPropertyState> _dbProperties = new(StringComparer.Ordinal);
     private readonly Dictionary<(string PageId, string PropId), CrdtDbCellState> _dbCells = [];
     private readonly Dictionary<string, CrdtCommentState> _comments = new(StringComparer.Ordinal);
@@ -591,6 +592,14 @@ public sealed class CrdtDocumentEngine
                 }
                 case CrdtOpKind.PageMetaUpdate:
                 {
+                    if (op.MetaKey is not null)
+                    {
+                        var key = (op.PageId, op.MetaKey);
+                        if (!_pageMeta.TryGetValue(key, out var existing) || op.Id >= existing.Clock)
+                        {
+                            _pageMeta[key] = (op.MetaValue, op.Id);
+                        }
+                    }
                     revision = MakeRevision(op, RevisionAction.PropertyChanged, op.MetaKey, op.MetaValue);
                     break;
                 }
@@ -654,6 +663,11 @@ public sealed class CrdtDocumentEngine
     public CrdtBlockState? GetBlock(string blockId)
     {
         lock (_gate) return _blocks.TryGetValue(blockId, out var b) ? b : null;
+    }
+
+    public (string? Value, CrdtOpId Clock)? GetPageMeta(string pageId, string metaKey)
+    {
+        lock (_gate) return _pageMeta.TryGetValue((pageId, metaKey), out var entry) ? entry : null;
     }
 
     public IReadOnlyList<CrdtBlockState> GetOrderedBlocks(string pageId)

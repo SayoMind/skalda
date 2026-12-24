@@ -582,7 +582,9 @@ public static class P2PPeerClient
             var chal = chalMsg.Deserialize<HandshakeChallengePayload>()
                 ?? throw new AuthenticationException("Invalid HandshakeChallenge payload.");
 
-            if (!string.Equals(chal.TlsThumbprint, serverCertThumbprint, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(serverCertThumbprint) ||
+                string.IsNullOrWhiteSpace(chal.TlsThumbprint) ||
+                !string.Equals(chal.TlsThumbprint, serverCertThumbprint, StringComparison.OrdinalIgnoreCase))
                 throw new AuthenticationException("TLS certificate binding mismatch.");
 
             var hostPubBytes = Convert.FromBase64String(chal.HostIdentity.PublicKeyBase64);

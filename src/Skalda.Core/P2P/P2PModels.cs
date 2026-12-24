@@ -52,6 +52,8 @@ public sealed class SharePolicy
     public string? AllowedGroup { get; set; }
     /// <summary>Explicitly approved peers mapped by KeyFingerprint -> AccessLevel.</summary>
     public Dictionary<string, ShareAccessLevel> ApprovedPeers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>When false, only the shared page itself (no child subpages) is exported/replicated.</summary>
+    public bool IncludeSubpages { get; set; } = true;
 }
 
 public sealed record DiscoveredPeer(

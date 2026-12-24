@@ -72,8 +72,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ChunkSync = new Skalda.Core.P2P.P2PChunkSyncService(
                 workspace.Assets,
                 workspace.Vault.AssetsDir),
-            LocalSectionTreeProvider = secId => { lock (workspace.Vault.SyncRoot) return Skalda.Core.P2P.P2PForkService.BuildSectionTree(workspace, secId); },
             LocalSectionForkProvider = (pageId, includeSub) => { lock (workspace.Vault.SyncRoot) return Skalda.Core.P2P.P2PForkService.BuildForkResponse(workspace, pageId, includeSub); }
+        };
+        p2pCoordinator.LocalSectionTreeProvider = secId =>
+        {
+            var includeSub = p2pCoordinator.GetSharedSections()
+                .FirstOrDefault(s => s.SectionPageId == secId)?.IncludeSubpages ?? true;
+            lock (workspace.Vault.SyncRoot)
+                return Skalda.Core.P2P.P2PForkService.BuildSectionTree(workspace, secId, includeSub);
         };
         _crdtBridge = new Skalda.Core.P2P.CrdtWorkspaceBridge(workspace, p2pCoordinator, DispatchOnWorkspace);
         P2P = new Collaboration.P2PViewModel(

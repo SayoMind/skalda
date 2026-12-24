@@ -342,7 +342,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         DiscoveredPeer peer,
         string sectionPageId,
         string sectionTitle,
-        ShareAccessLevel accessLevel)
+        ShareAccessLevel accessLevel,
+        bool includeSubpages = true)
     {
         if (IsAnonymousBlocked)
             return (false, L.T("p2p.err.signInRequired"));
@@ -350,7 +351,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         {
             EnsureAutoReady();
             SectionPublished?.Invoke(sectionPageId);
-            await _coordinator.SendShareInviteToPeerAsync(peer.Host, peer.Port, sectionPageId, sectionTitle, accessLevel).ConfigureAwait(false);
+            await _coordinator.SendShareInviteToPeerAsync(peer.Host, peer.Port, sectionPageId, sectionTitle, accessLevel, includeSubpages: includeSubpages).ConfigureAwait(false);
             RunUi(RefreshFromCoordinator);
             return (true, null);
         }
@@ -595,8 +596,13 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         ShareAdmissionMode mode,
         ShareAccessLevel defaultAccess,
         string? allowedDomain,
-        string? allowedGroup)
+        string? allowedGroup,
+        bool includeSubpages = true)
     {
+        var existing = _coordinator.GetSharedSections().FirstOrDefault(s => s.SectionPageId == sectionPageId);
+        var approved = existing is not null
+            ? new Dictionary<string, ShareAccessLevel>(existing.ApprovedPeers, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, ShareAccessLevel>(StringComparer.OrdinalIgnoreCase);
         _coordinator.ShareSection(new SharePolicy
         {
             SectionPageId = sectionPageId,
@@ -604,7 +610,9 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
             AdmissionMode = mode,
             DefaultAccess = defaultAccess,
             AllowedDomain = allowedDomain,
-            AllowedGroup = allowedGroup
+            AllowedGroup = allowedGroup,
+            ApprovedPeers = approved,
+            IncludeSubpages = includeSubpages
         });
         SectionPublished?.Invoke(sectionPageId);
         if (!_coordinator.IsRunning)

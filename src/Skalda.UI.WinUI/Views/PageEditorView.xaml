@@ -28,8 +28,8 @@
 
         <!-- Slash menu / mention picker (native light-dismiss + global outside click dismissal) -->
         <Popup x:Name="PickerPopup" IsLightDismissEnabled="True" ShouldConstrainToRootBounds="False" Closed="PickerPopup_Closed">
-            <Border Width="320" MaxHeight="340" CornerRadius="8" Padding="4" BorderThickness="1"
-                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}">
+            <Border x:Name="PickerBorder" Width="320" MaxHeight="340" CornerRadius="{StaticResource ShellCornerRadius}" Padding="4" BorderThickness="1"
+                    Background="{ThemeResource SkaldaPopupBackground}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}">
                 <ListView x:Name="PickerList" AutomationProperties.AutomationId="BlockPicker" SelectionMode="Single" IsItemClickEnabled="True"
                           ItemClick="PickerList_ItemClick">
                     <ListView.ItemTemplate>

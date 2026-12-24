@@ -69,6 +69,7 @@ internal sealed partial class EmojiPicker : UserControl
             tones.Children.Add(b);
         }
         toneFlyout.Content = tones;
+        toneFlyout.Opening += (_, _) => ThemeResolver.SyncFlyoutTheme(toneFlyout, this);
         _toneButton.Flyout = toneFlyout;
 
         var top = new Grid { ColumnSpacing = 4 };

@@ -31,6 +31,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
     private readonly ConcurrentDictionary<string, string> _knownText = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _knownType = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _knownProps = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string? ParentId, string SortKey)> _knownPosition = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string Title, string? Icon, string? Cover)> _knownMeta = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _pagesWaitingForAsset = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _blocksWaitingForAsset = new(StringComparer.OrdinalIgnoreCase);
@@ -112,12 +113,24 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
 
         var author = _ws.Author;
         var canEmit = emitInitialOps && !P2PCoordinator.IsAnonymousAuthor(author);
+        var includeSubpages = _coordinator.GetSharedSections()
+            .FirstOrDefault(s => s.SectionPageId == sectionPageId)?.IncludeSubpages ?? true;
 
+        var skippedPageIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var b in _ws.Blocks.GetSubtree(sectionPageId))
         {
             if (b.IsDeleted) continue;
+            if (!includeSubpages && b.Id != sectionPageId)
+            {
+                if (b.IsPageLike || (b.PageId is not null && skippedPageIds.Contains(b.PageId)) || (b.ParentId is not null && skippedPageIds.Contains(b.ParentId)))
+                {
+                    if (b.IsPageLike) skippedPageIds.Add(b.Id);
+                    continue;
+                }
+            }
             _knownType[b.Id] = b.Type;
             _knownProps[b.Id] = b.PropsJson;
+            _knownPosition[b.Id] = (b.ParentId, b.SortKey);
             if (b.IsPageLike)
             {
                 var meta = _ws.Blocks.GetPageMeta(b.Id);
@@ -194,15 +207,18 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     {
                         _knownText.TryRemove(b.Id, out _);
                         _knownProps.TryRemove(b.Id, out _);
+                        _knownPosition.TryRemove(b.Id, out _);
                         _coordinator.Crdt.CreateBlockDelete(sectionId, pageId, b.Id, author.Id, author.Name, author.DomainAccount, author.PublicKey);
                     }
                     continue;
                 }
 
+                var curPos = (b.ParentId, b.SortKey);
                 if (!_knownType.TryGetValue(b.Id, out var prevType))
                 {
                     _knownType[b.Id] = b.Type;
                     _knownProps[b.Id] = b.PropsJson;
+                    _knownPosition[b.Id] = curPos;
                     _coordinator.Crdt.CreateBlockInsert(
                         sectionId, pageId, b.Id, b.ParentId, b.SortKey, b.Type,
                         author.Id, author.Name, author.DomainAccount, author.PublicKey, b.PropsJson);
@@ -213,6 +229,17 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 }
                 else
                 {
+                    if (_knownPosition.TryGetValue(b.Id, out var prevPos) && prevPos != curPos)
+                    {
+                        _knownPosition[b.Id] = curPos;
+                        _coordinator.Crdt.CreateBlockMove(
+                            sectionId, pageId, b.Id, b.ParentId, b.SortKey,
+                            author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    }
+                    else
+                    {
+                        _knownPosition[b.Id] = curPos;
+                    }
                     if (!string.Equals(prevType, b.Type, StringComparison.Ordinal))
                     {
                         _knownType[b.Id] = b.Type;
@@ -374,6 +401,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     _knownType.TryRemove(id, out _);
                     _knownText.TryRemove(id, out _);
                     _knownProps.TryRemove(id, out _);
+                    _knownPosition.TryRemove(id, out _);
                     _knownMeta.TryRemove(id, out _);
                 }
             });
@@ -429,45 +457,63 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
         {
             case CrdtOpKind.BlockInsert:
             {
+                var converged = _coordinator.Crdt.GetBlock(op.BlockId);
+                if (converged is null) break;
                 EnsureRemotePagePlaceholder(conn, op.SectionPageId, op.PageId, now);
-                var effectiveParent = op.ParentId ?? op.PageId;
+                var effectiveParent = converged.ParentId ?? op.PageId;
                 if (!string.IsNullOrEmpty(effectiveParent) && !string.Equals(effectiveParent, op.PageId, StringComparison.Ordinal))
                     EnsureRemoteBlockPlaceholder(conn, effectiveParent, op.PageId, now);
 
-                var propsJson = op.PropsJson ?? "{}";
+                var bType = converged.BlockType;
+                var propsJson = converged.PropsJson;
+                var sortKey = converged.SortKey;
+                object deletedAtVal = converged.IsDeleted ? now : DBNull.Value;
+                var deletedRootVal = converged.IsDeleted ? 1 : 0;
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.CommandText = """
                         INSERT INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
-                        VALUES(@id, @t, @par, @pg, @sk, '[]', @pr, @now, @now, NULL, 0)
+                        VALUES(@id, @t, @par, @pg, @sk, '[]', @pr, @now, @now, @da, @dr)
                         ON CONFLICT(id) DO UPDATE SET
                             type=excluded.type,
                             parent_id=excluded.parent_id,
                             sort_key=excluded.sort_key,
                             props=excluded.props,
-                            deleted_at=NULL,
-                            deleted_root=0,
+                            deleted_at=excluded.deleted_at,
+                            deleted_root=excluded.deleted_root,
                             updated_at=excluded.updated_at
                         """;
                     cmd.Parameters.AddWithValue("@id", op.BlockId);
-                    cmd.Parameters.AddWithValue("@t", op.BlockType ?? BlockTypes.Paragraph);
+                    cmd.Parameters.AddWithValue("@t", bType);
                     cmd.Parameters.AddWithValue("@par", string.IsNullOrEmpty(effectiveParent) ? DBNull.Value : effectiveParent);
                     cmd.Parameters.AddWithValue("@pg", string.IsNullOrEmpty(op.PageId) ? DBNull.Value : op.PageId);
-                    cmd.Parameters.AddWithValue("@sk", op.SortKey ?? "a0");
+                    cmd.Parameters.AddWithValue("@sk", sortKey);
                     cmd.Parameters.AddWithValue("@pr", propsJson);
                     cmd.Parameters.AddWithValue("@now", now);
+                    cmd.Parameters.AddWithValue("@da", deletedAtVal);
+                    cmd.Parameters.AddWithValue("@dr", deletedRootVal);
                     cmd.ExecuteNonQuery();
                 }
-                if (op.BlockType is BlockTypes.Page or BlockTypes.Database)
+                if (bType is BlockTypes.Page or BlockTypes.Database)
                 {
                     using var pcmd = conn.CreateCommand();
                     pcmd.CommandText = "INSERT OR IGNORE INTO pages(id, title) VALUES(@id, '')";
                     pcmd.Parameters.AddWithValue("@id", op.BlockId);
                     pcmd.ExecuteNonQuery();
                 }
-                _knownType[op.BlockId] = op.BlockType ?? BlockTypes.Paragraph;
-                _knownProps[op.BlockId] = propsJson;
-                _knownText.TryAdd(op.BlockId, "");
+                if (converged.IsDeleted)
+                {
+                    _knownType.TryRemove(op.BlockId, out _);
+                    _knownProps.TryRemove(op.BlockId, out _);
+                    _knownPosition.TryRemove(op.BlockId, out _);
+                }
+                else
+                {
+                    _knownType[op.BlockId] = bType;
+                    _knownProps[op.BlockId] = propsJson;
+                    _knownPosition[op.BlockId] = (string.IsNullOrEmpty(effectiveParent) ? null : effectiveParent, sortKey);
+                    _knownText.TryAdd(op.BlockId, "");
+                }
 
                 foreach (var hash in ExtractAssetHashes(propsJson))
                 {
@@ -478,6 +524,8 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
             }
             case CrdtOpKind.BlockDelete:
             {
+                var converged = _coordinator.Crdt.GetBlock(op.BlockId);
+                if (converged is { IsDeleted: false }) break;
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "UPDATE blocks SET deleted_at=@now, deleted_root=1, updated_at=@now WHERE id=@id";
                 cmd.Parameters.AddWithValue("@id", op.BlockId);
@@ -486,28 +534,34 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 _knownType.TryRemove(op.BlockId, out _);
                 _knownText.TryRemove(op.BlockId, out _);
                 _knownProps.TryRemove(op.BlockId, out _);
+                _knownPosition.TryRemove(op.BlockId, out _);
                 break;
             }
             case CrdtOpKind.BlockMove:
             {
+                var converged = _coordinator.Crdt.GetBlock(op.BlockId);
+                if (converged is null) break;
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "UPDATE blocks SET parent_id=@par, sort_key=@sk, updated_at=@now WHERE id=@id";
                 cmd.Parameters.AddWithValue("@id", op.BlockId);
-                cmd.Parameters.AddWithValue("@par", (object?)op.ParentId ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@sk", op.SortKey ?? "a0");
+                cmd.Parameters.AddWithValue("@par", (object?)converged.ParentId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@sk", converged.SortKey);
                 cmd.Parameters.AddWithValue("@now", now);
                 cmd.ExecuteNonQuery();
+                _knownPosition[op.BlockId] = (converged.ParentId, converged.SortKey);
                 break;
             }
             case CrdtOpKind.BlockTypeChange:
             {
+                var converged = _coordinator.Crdt.GetBlock(op.BlockId);
+                if (converged is null) break;
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "UPDATE blocks SET type=@t, updated_at=@now WHERE id=@id";
                 cmd.Parameters.AddWithValue("@id", op.BlockId);
-                cmd.Parameters.AddWithValue("@t", op.BlockType ?? BlockTypes.Paragraph);
+                cmd.Parameters.AddWithValue("@t", converged.BlockType);
                 cmd.Parameters.AddWithValue("@now", now);
                 cmd.ExecuteNonQuery();
-                _knownType[op.BlockId] = op.BlockType ?? BlockTypes.Paragraph;
+                _knownType[op.BlockId] = converged.BlockType;
                 break;
             }
             case CrdtOpKind.TextInsert:
@@ -535,28 +589,43 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 };
                 if (col is not null)
                 {
+                    var convergedMeta = _coordinator.Crdt.GetPageMeta(op.PageId, col);
+                    var effectiveVal = convergedMeta.HasValue ? convergedMeta.Value.Value : op.MetaValue;
                     EnsureRemotePagePlaceholder(conn, op.SectionPageId, op.PageId, now);
 
                     using var cmd = conn.CreateCommand();
                     cmd.CommandText = $"UPDATE pages SET {col}=@v WHERE id=@id";
                     cmd.Parameters.AddWithValue("@id", op.PageId);
-                    cmd.Parameters.AddWithValue("@v", (object?)op.MetaValue ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@v", (object?)effectiveVal ?? DBNull.Value);
                     cmd.ExecuteNonQuery();
                     var prev = _knownMeta.GetValueOrDefault(op.PageId);
                     _knownMeta[op.PageId] = col switch
                     {
-                        "title" => (op.MetaValue ?? "", prev.Icon, prev.Cover),
-                        "icon" => (prev.Title, op.MetaValue, prev.Cover),
-                        "cover" => (prev.Title, prev.Icon, op.MetaValue),
+                        "title" => (effectiveVal ?? "", prev.Icon, prev.Cover),
+                        "icon" => (prev.Title, effectiveVal, prev.Cover),
+                        "cover" => (prev.Title, prev.Icon, effectiveVal),
                         _ => prev
                     };
 
-                    foreach (var hash in ExtractAssetHashes(op.MetaValue))
+                    foreach (var hash in ExtractAssetHashes(effectiveVal))
                     {
                         if (!HasLocalAssetInWorkspace(hash))
                             missingAssets.Add((op.SectionPageId, hash, op.PageId, null));
                     }
                 }
+                break;
+            }
+            case CrdtOpKind.DatabaseCellSet:
+            {
+                if (string.IsNullOrEmpty(op.PropertyId)) break;
+                var convergedCell = _coordinator.Crdt.GetDatabaseCell(op.PageId, op.PropertyId);
+                var effectiveVal = convergedCell?.ValueJson ?? op.CellValueJson ?? "";
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "INSERT OR REPLACE INTO db_values(page_id, property_id, value) VALUES(@pg, @pr, @v)";
+                cmd.Parameters.AddWithValue("@pg", op.PageId);
+                cmd.Parameters.AddWithValue("@pr", op.PropertyId);
+                cmd.Parameters.AddWithValue("@v", effectiveVal);
+                cmd.ExecuteNonQuery();
                 break;
             }
         }
