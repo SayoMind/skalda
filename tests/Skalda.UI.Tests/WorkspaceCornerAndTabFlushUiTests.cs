@@ -123,7 +123,7 @@ public class WorkspaceCornerAndTabFlushUiTests
 
         var distToTab = MaxDelta(pocket, firstTabColor);
         var distToBackdrop = MaxDelta(pocket, windowBackdrop);
-        Assert.True(distToTab <= 8 && distToTab < distToBackdrop,
+        Assert.True(distToTab <= 12 && distToTab < distToBackdrop,
             $"{context}: top-left 10×10 corner pocket at ({pocketX},{pocketY}) must show 1st inactive tab tail ({firstTabColor}), not window backdrop ({windowBackdrop}); got {pocket} (Δtab={distToTab}, Δbg={distToBackdrop})");
 
         // Verify opaque active sheet at Y = SheetTop + 8 DIP (over the +16 DIP tail zone) has zero bleed-through

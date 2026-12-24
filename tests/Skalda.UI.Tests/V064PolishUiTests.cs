@@ -171,9 +171,9 @@ public class V064PolishUiTests
         var sampled = s.SampleRect(new Rectangle(coverArea.Left + (int)(40 * k), coverArea.Top + (int)(80 * k), 4, 4));
         Assert.True(sampled.B > sampled.R + 25, $"custom HEX cover #3B6E8C applied cleanly ({sampled})");
 
-        // Enable Sunset Zen theme and verify Settings panel & status cards synchronize with high readable contrast
+        // Enable Rowan Concept A theme and verify Settings panel & status cards synchronize with high readable contrast
         SettingsHub.Category(s, "Appearance & Themes", "ThemeCombo");
-        var sunset = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Sunset")));
+        var sunset = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Rowan")));
         Assert.NotNull(sunset);
         if (sunset!.Patterns.ScrollItem.IsSupported) sunset.Patterns.ScrollItem.Pattern.ScrollIntoView();
         sunset.AsButton().Invoke();

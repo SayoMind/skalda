@@ -7,6 +7,16 @@ Skalda is developed with AI assistance. It is public beta software: keep regular
 
 ## [Unreleased]
 
+### Added
+- **Concept A ("Warm Tactile Paper & Index Stack") Cross-Platform Design Code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`, `ConceptATokens.cs`):**
+  - Added machine-readable `docs/design/design-tokens.json` defining Light/Dark 6-level surface ladders, Matte `DisableTransparency` surfaces, 8 calibrated OKLCH autumn/forest accents (Cranberry default) + custom seed adaptation (`>= 4.5:1` WCAG AA), 12-paper color matrix with hue-inherited cards/code wells and dynamic accent harmony, P2P semantic colors, 6-color Presence palette, DB tag colors, concentric radius law `R_inner = max(4, R_outer - padding)`, index-card overlap/contact shadows, typography, and motion tokens.
+
+### Changed
+- **WinUI 3 Concept A Theme, Index Card Stack & Concentric Geometry (`App.xaml`, `ThemeResolver.cs`, `ShellGrid.cs`, `Toolbar.cs`, `MainWindow.Appearance.cs`, `MainWindow.Surface.cs`, `MainWindow.xaml`, `PageView.xaml.cs`, `BlockView.xaml/.cs`, `PageEditorView.xaml`, `DbUi.cs`, `PageColorPicker.cs`, `SettingsView.xaml`, `PageColors.cs`, `AdaptiveContrastEngine.cs`, `CoverGeometry.cs`, `ThemeSpec.cs`, `Wcag.cs`, `P2PCoordinator.cs`):**
+  - Applied warm cotton Light (`#E9E2D7` → `#F1EBE1` → `#FAF7F1`, `#241E1A` espresso ink) and anti-halation Dark (`#14110F` → `#1D1815` → `#25201C`, `#EDE6DC` parchment ink) themes, calibrated warm Mica tint and solid Matte `DisableTransparency` plates, and overrode the WinUI 3 `SystemAccentColor*` ramp so `CheckBox`, `ToggleSwitch`, `Slider`, `ListView` selection pills, quote bars, and primary buttons render uniformly in Concept A Cranberry.
+  - Upgraded all 11 colored page palettes to inherit paper hue in `InactiveTabHover`, `ElevatedCard`, `CodeWell`, `RemotePageBanner`, and `BorderTint` (eliminating muddy neutral gray boxes on colored sheets), paired with `HarmonizePageAccent` to prevent color clashes.
+  - Enforced all 4 visual invariants: pixel-flush `Tab 0` corner (`ΔX = 0 px`), monolithic seam-free active coverless spine, strictly isolated single-tab hover with soft warm overlap/contact shadows (`×` pill glows only over `×`), and concentric `6 DIP` inner radii inside `10 DIP` capsules, menus, and settings navigation items.
+
 ## [0.4.0-beta.4] - 2026-12-24
 
 *Public Beta — Developed with AI assistance.*

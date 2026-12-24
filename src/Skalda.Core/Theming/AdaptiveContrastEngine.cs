@@ -142,6 +142,35 @@ public static class AdaptiveContrastEngine
     }
 
     /// <summary>
+    /// Harmonizes a user accent color for page-local elements (checkboxes, quote bars, accent tags) over a tinted paper:
+    /// when accent hue and paper hue clash complementarily (135°..225°), gently dampens chroma by 22% (C × 0.78) to avoid
+    /// visual vibration; when analogous (&lt;= 32°), maintains clear lightness separation; always verifies WCAG AA (&gt;= 4.8:1).
+    /// </summary>
+    public static Rgb HarmonizePageAccent(Rgb rawAccent, Rgb pageSheet, double? pageHue, bool dark, double minRatio = 4.8)
+    {
+        var accentLch = ColorSpace.ToOklch(rawAccent);
+        var seed = rawAccent;
+        if (pageHue is { } ph && accentLch.C >= 0.025)
+        {
+            var deltaH = Math.Abs(ColorSpace.HueDelta(accentLch.H, ph));
+            if (deltaH is >= 135.0 and <= 225.0)
+            {
+                seed = ColorSpace.ToRgb(accentLch with { C = accentLch.C * 0.78 });
+            }
+            else if (deltaH <= 32.0)
+            {
+                var sheetL = ColorSpace.ToOklch(pageSheet).L;
+                var minDeltaL = dark ? 0.42 : 0.40;
+                var targetL = dark
+                    ? Math.Clamp(Math.Max(accentLch.L, sheetL + minDeltaL), 0.58, 0.86)
+                    : Math.Clamp(Math.Min(accentLch.L, sheetL - minDeltaL), 0.24, 0.56);
+                seed = ColorSpace.ToRgb(accentLch with { L = targetL });
+            }
+        }
+        return AdaptAccentForContrast(seed, pageSheet, minRatio);
+    }
+
+    /// <summary>
     /// Computes active-tab text styling over a solid or gradient cover with ZERO darkening overlay (<c>ScrimOpacity = 0</c>),
     /// selecting optimal adaptive ink directly from sampled cover band pixels.
     /// </summary>
@@ -229,7 +258,7 @@ public static class AdaptiveContrastEngine
     {
         IReadOnlyCollection<Rgb> samples = backdropSamples is { Count: > 0 }
             ? backdropSamples
-            : [dark ? new Rgb(20, 23, 29) : new Rgb(236, 239, 244)];
+            : [ConceptATokens.ForTheme(dark).WindowBackdrop];
 
         double sumR = 0, sumG = 0, sumB = 0;
         foreach (var s in samples)
@@ -246,16 +275,16 @@ public static class AdaptiveContrastEngine
 
         var lch = ColorSpace.ToOklch(avg);
         var targetL = dark
-            ? Math.Clamp(lch.L + 0.10, 0.19, 0.40)
-            : Math.Clamp(lch.L - 0.09, 0.68, 0.90);
+            ? Math.Clamp(lch.L + 0.08, 0.22, 0.40)
+            : Math.Clamp(lch.L - 0.07, 0.68, 0.89);
 
-        // Preserve backdrop Hue and harmonized Chroma (giving default non-gradient themes a crisp architectural slate tone rather than muddy gray)
-        var hue = lch.C >= 0.004 ? lch.H : 252.0;
-        var baseChroma = lch.C >= 0.004 ? lch.C * 1.12 : (dark ? 0.016 : 0.013);
+        // Preserve backdrop Hue and harmonized Chroma (defaulting to Concept A warm linen/walnut rather than cold muddy gray)
+        var hue = lch.C >= 0.004 ? lch.H : (dark ? 55.0 : 76.0);
+        var baseChroma = lch.C >= 0.004 ? lch.C * 1.08 : (dark ? 0.011 : 0.016);
         var targetC = Math.Min(baseChroma, ColorSpace.MaxChroma(targetL, hue) * 0.92);
         var plateRgb = ColorSpace.ToRgb(new Oklch(targetL, targetC, hue));
 
-        var alphaDouble = disableTransparency ? 1.0 : (dark ? 0.78 : 0.82);
+        var alphaDouble = disableTransparency ? 1.0 : (dark ? 0.80 : 0.84);
         var alphaByte = disableTransparency ? (byte)255 : (byte)Math.Round(255 * alphaDouble);
 
         var composited = samples
@@ -278,7 +307,7 @@ public static class AdaptiveContrastEngine
     public static (Rgb Color, byte Alpha) ComputeTonalPlateBorder(Rgb plateColor, bool dark)
     {
         var lch = ColorSpace.ToOklch(plateColor);
-        var hue = lch.C >= 0.004 ? lch.H : 252.0;
+        var hue = lch.C >= 0.004 ? lch.H : (dark ? 55.0 : 76.0);
         var rimL = dark ? Math.Clamp(lch.L + 0.44, 0.72, 0.96) : Math.Clamp(lch.L - 0.48, 0.12, 0.36);
         var rimC = Math.Min(Math.Max(lch.C * 0.9, 0.010), ColorSpace.MaxChroma(rimL, hue) * 0.85);
         var rimRgb = ColorSpace.ToRgb(new Oklch(rimL, rimC, hue));

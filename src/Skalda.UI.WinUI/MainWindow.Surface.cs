@@ -580,18 +580,16 @@ public sealed partial class MainWindow
         else if (palette is not null)
         {
             var tint = ChromeSeparation.Separate(palette.InactiveTab, palette.Background, dark);
-            var alpha = opaque ? (byte)255 : (byte)225;
+            var hoverRgb = ChromeSeparation.Separate(palette.InactiveTabHover, palette.Background, dark);
+            var alpha = opaque ? (byte)255 : (byte)238;
             inactive = new SolidColorBrush(Color.FromArgb(alpha, tint.R, tint.G, tint.B));
-            var lch = Skalda.Core.Theming.ColorSpace.ToOklch(tint);
-            var hoverRgb = Skalda.Core.Theming.ColorSpace.ToRgb(lch with { L = Math.Clamp(lch.L + (dark ? 0.04 : -0.03), 0, 1) });
-            hover = new SolidColorBrush(Color.FromArgb(alpha, hoverRgb.R, hoverRgb.G, hoverRgb.B));
+            hover = new SolidColorBrush(Color.FromArgb(opaque ? (byte)255 : (byte)248, hoverRgb.R, hoverRgb.G, hoverRgb.B));
         }
         else if (opaque)
         {
-            var page = PageSurface.DefaultColor(dark);
-            var chrome = ChromeSeparation.Compute(new Rgb(SolidBase(dark).R, SolidBase(dark).G, SolidBase(dark).B), new Rgb(page.R, page.G, page.B), dark);
-            inactive = new SolidColorBrush(ToColor(chrome.InactiveTab));
-            hover = new SolidColorBrush(ToColor(chrome.InactiveTabHover));
+            var ladder = ConceptATokens.ForTheme(dark);
+            inactive = new SolidColorBrush(ToColor(ladder.InactiveTabSpine));
+            hover = new SolidColorBrush(ToColor(ladder.InactiveTabHover));
         }
         else if (ViewModel.Appearance.Gradient.Enabled && _topCenterPalette is not null)
         {
@@ -605,13 +603,10 @@ public sealed partial class MainWindow
         }
         else
         {
-            var baseRgb = new Rgb(SolidBase(dark).R, SolidBase(dark).G, SolidBase(dark).B);
-            var (plateRgb, plateAlpha, _) = AdaptiveContrastEngine.ComputeTonalShellPlate([baseRgb], dark, disableTransparency: false);
-            var calmLch = ColorSpace.ToOklch(plateRgb);
-            var calmRgb = ColorSpace.ToRgb(calmLch with { L = Math.Clamp(calmLch.L + (dark ? -0.015 : -0.015), 0.08, 0.92) });
-            var hoverRgb = ColorSpace.ToRgb(calmLch with { L = Math.Clamp(calmLch.L + (dark ? 0.035 : -0.04), 0, 1) });
-            inactive = new SolidColorBrush(Color.FromArgb((byte)Math.Round(plateAlpha * 0.86), calmRgb.R, calmRgb.G, calmRgb.B));
-            hover = new SolidColorBrush(Color.FromArgb(plateAlpha, hoverRgb.R, hoverRgb.G, hoverRgb.B));
+            // Concept A warm stationery inactive tab spine (#1D1815 Dark / #F1EBE1 Light) & isolated single-tab hover (#241E1A / #F6F1E9)
+            var ladder = ConceptATokens.ForTheme(dark);
+            inactive = new SolidColorBrush(Color.FromArgb(242, ladder.InactiveTabSpine.R, ladder.InactiveTabSpine.G, ladder.InactiveTabSpine.B));
+            hover = new SolidColorBrush(Color.FromArgb(250, ladder.InactiveTabHover.R, ladder.InactiveTabHover.G, ladder.InactiveTabHover.B));
         }
 
         SetTabThemeResource(item, "TabViewItemHeaderBackground", Helpers.ThemeResolver.CloneBrush(inactive));
@@ -741,15 +736,17 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Tier-2 elevation: casts a subtle directional contact shadow from ContentSheet's top edge and the active tab spine's
-    /// side edges onto background inactive tab spines (strictly clipped inside inactive TabSpine; zero impact on active seam).
+    /// Tier-2 elevation: casts a warm directional contact shadow from ContentSheet's top edge and the active tab spine's
+    /// side edges onto background inactive tab spines, plus a subtle left overlap shadow separating adjacent colorless
+    /// inactive spines without flat 1px dividers (strictly clipped inside inactive TabSpine; hidden on active tab).
     /// </summary>
     private void UpdateInactiveTabsDepthOcclusion()
     {
         var dark = IsResolvedDark;
         var selectedIdx = ViewModel.SelectedTab is { } sel ? ViewModel.Tabs.IndexOf(sel) : -1;
         var bottomAlpha = InactiveContactBottomAlpha(dark);
-        var sideAlpha = dark ? (byte)0x38 : (byte)0x1C;
+        var sideAlpha = dark ? (byte)0x38 : (byte)0x1A;
+        var shadowTint = dark ? Color.FromArgb(255, 0, 0, 0) : Color.FromArgb(255, 0x36, 0x28, 0x18);
 
         foreach (var (item, tab) in _tabItems)
         {
@@ -768,9 +765,9 @@ public sealed partial class MainWindow
             if (Descendants(layer).OfType<Border>().FirstOrDefault(b => b.Name == "InactiveBottomContactShadow") is { } bottom)
             {
                 var bg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1) };
-                bg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(0, 0, 0, 0) });
-                bg.GradientStops.Add(new GradientStop { Offset = 0.55, Color = Color.FromArgb((byte)(bottomAlpha / 3), 0, 0, 0) });
-                bg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(bottomAlpha, 0, 0, 0) });
+                bg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(0, shadowTint.R, shadowTint.G, shadowTint.B) });
+                bg.GradientStops.Add(new GradientStop { Offset = 0.55, Color = Color.FromArgb((byte)(bottomAlpha / 3), shadowTint.R, shadowTint.G, shadowTint.B) });
+                bg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(bottomAlpha, shadowTint.R, shadowTint.G, shadowTint.B) });
                 bottom.Background = bg;
             }
             if (Descendants(layer).OfType<Border>().FirstOrDefault(b => b.Name == "InactiveRightEdgeShadow") is { } rightEdge)
@@ -780,8 +777,8 @@ public sealed partial class MainWindow
                 if (isLeftNeighborOfActive)
                 {
                     var rg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
-                    rg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(0, 0, 0, 0) });
-                    rg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(sideAlpha, 0, 0, 0) });
+                    rg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(0, shadowTint.R, shadowTint.G, shadowTint.B) });
+                    rg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(sideAlpha, shadowTint.R, shadowTint.G, shadowTint.B) });
                     rightEdge.Background = rg;
                 }
             }
@@ -793,17 +790,17 @@ public sealed partial class MainWindow
                 if (isRightNeighborOfActive)
                 {
                     var lg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
-                    lg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(sideAlpha, 0, 0, 0) });
-                    lg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(0, 0, 0, 0) });
+                    lg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(sideAlpha, shadowTint.R, shadowTint.G, shadowTint.B) });
+                    lg.GradientStops.Add(new GradientStop { Offset = 1.0, Color = Color.FromArgb(0, shadowTint.R, shadowTint.G, shadowTint.B) });
                     leftEdge.Background = lg;
                 }
                 else if (isInactiveOverlap)
                 {
-                    var overlapAlpha = dark ? (byte)0x26 : (byte)0x14;
+                    var overlapAlpha = dark ? (byte)0x2E : (byte)0x17;
                     var lg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
-                    lg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(overlapAlpha, 0, 0, 0) });
-                    lg.GradientStops.Add(new GradientStop { Offset = 0.4, Color = Color.FromArgb((byte)(overlapAlpha / 3), 0, 0, 0) });
-                    lg.GradientStops.Add(new GradientStop { Offset = 0.85, Color = Color.FromArgb(0, 0, 0, 0) });
+                    lg.GradientStops.Add(new GradientStop { Offset = 0.0, Color = Color.FromArgb(overlapAlpha, shadowTint.R, shadowTint.G, shadowTint.B) });
+                    lg.GradientStops.Add(new GradientStop { Offset = 0.35, Color = Color.FromArgb((byte)(overlapAlpha / 3), shadowTint.R, shadowTint.G, shadowTint.B) });
+                    lg.GradientStops.Add(new GradientStop { Offset = 0.80, Color = Color.FromArgb(0, shadowTint.R, shadowTint.G, shadowTint.B) });
                     leftEdge.Background = lg;
                 }
             }

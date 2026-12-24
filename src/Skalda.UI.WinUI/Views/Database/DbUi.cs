@@ -11,12 +11,11 @@ namespace Skalda.UI.WinUI.Views.Database;
 /// <summary>Small factory helpers so the code-built database views stay readable.</summary>
 internal static class DbUi
 {
-    private static readonly Dictionary<string, Color> Colors = new()
-    {
-        ["gray"] = Color.FromArgb(255, 120, 119, 116), ["brown"] = Color.FromArgb(255, 159, 107, 83), ["orange"] = Color.FromArgb(255, 217, 115, 13),
-        ["yellow"] = Color.FromArgb(255, 203, 145, 47), ["green"] = Color.FromArgb(255, 68, 131, 97), ["blue"] = Color.FromArgb(255, 51, 126, 169),
-        ["purple"] = Color.FromArgb(255, 144, 101, 176), ["pink"] = Color.FromArgb(255, 193, 76, 138), ["red"] = Color.FromArgb(255, 212, 76, 71),
-    };
+    private static readonly Dictionary<string, Color> Colors =
+        Skalda.Core.Theming.ConceptATokens.DatabaseTagColors.ToDictionary(
+            kv => kv.Key,
+            kv => Color.FromArgb(255, kv.Value.R, kv.Value.G, kv.Value.B),
+            StringComparer.OrdinalIgnoreCase);
 
     public static readonly string[] OptionColors = ["default", "gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
 
@@ -77,8 +76,8 @@ internal static class DbUi
         return new Border
         {
             Background = ChipBrush(color),
-            CornerRadius = new CornerRadius(3),
-            Padding = new Thickness(6, 1, 6, 1),
+            CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellInnerCornerRadius),
+            Padding = new Thickness(7, 2, 7, 2),
             Child = Text(name, size, fg),
         };
     }

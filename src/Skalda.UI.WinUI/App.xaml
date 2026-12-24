@@ -12,64 +12,182 @@
                 <ResourceDictionary Source="ms-appx:///Themes/SkaldaSpacing.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
-                <!-- The page (and the active tab) is always opaque: nothing shows through the text you write. -->
+                <!-- Concept A ("Warm Tactile Paper & Index Stack"): calibrated warm cotton paper & walnut graphite. -->
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="SkaldaPageBackground" Color="#FFFFFFFF" />
-                    <SolidColorBrush x:Key="SkaldaInactiveTabBackground" Color="#59FFFFFF" />
-                    <SolidColorBrush x:Key="SkaldaInactiveTabBackgroundPointerOver" Color="#99FFFFFF" />
-                    <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FFF9F9F9" />
-                    <!-- the rim of the raised sheet (sides and bottom; the tabs have none): a soft contour in the light theme -->
-                    <SolidColorBrush x:Key="SkaldaSheetRimBrush" Color="#12000000" />
-                    <!-- Plates of the sidebar and of the page: clean matte surfaces with zero specular glow or bright top edge -->
-                    <SolidColorBrush x:Key="SkaldaPlateFill" Color="#12182030" />
-                    <SolidColorBrush x:Key="SkaldaPlateFillHover" Color="#1C182030" />
-                    <SolidColorBrush x:Key="SkaldaPlateStroke" Color="#1B182234" />
-                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#D1D0D7E3" />
-                    <!-- explicit control defaults so Light theme stays crisp dark-on-light even when OS started Dark -->
-                    <SolidColorBrush x:Key="ApplicationForegroundThemeBrush" Color="#E4000000" />
-                    <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#E4000000" />
-                    <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#9E000000" />
-                    <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#72000000" />
-                    <SolidColorBrush x:Key="TextFillColorDisabledBrush" Color="#5C000000" />
-                    <SolidColorBrush x:Key="ButtonForeground" Color="#E4000000" />
-                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#E4000000" />
-                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#9E000000" />
-                    <SolidColorBrush x:Key="TextControlForeground" Color="#E4000000" />
-                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9E000000" />
-                    <!-- the keyboard focus ring: a calm 1.5 DIP line instead of the stark white / black double frame -->
-                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#B3000000" />
+                    <SolidColorBrush x:Key="SkaldaPageBackground" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="SkaldaInactiveTabBackground" Color="#FFF1EBE1" />
+                    <SolidColorBrush x:Key="SkaldaInactiveTabBackgroundPointerOver" Color="#FFF6F1E9" />
+                    <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#FFEFE8DC" />
+                    <SolidColorBrush x:Key="ControlAltFillColorSecondaryBrush" Color="#FFEFE8DC" />
+                    <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#1A362A20" />
+                    <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#1A362A20" />
+                    <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#16362A20" />
+                    <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="#22362A20" />
+                    <!-- the rim of the raised sheet (sides and bottom; the tabs have none): a soft warm contour in the light theme -->
+                    <SolidColorBrush x:Key="SkaldaSheetRimBrush" Color="#14362A20" />
+                    <!-- Plates of the sidebar and of the page: warm linen matte surfaces with zero specular glow -->
+                    <SolidColorBrush x:Key="SkaldaPlateFill" Color="#12362A20" />
+                    <SolidColorBrush x:Key="SkaldaPlateFillHover" Color="#1D362A20" />
+                    <SolidColorBrush x:Key="SkaldaPlateStroke" Color="#1A362A20" />
+                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#D6E1D8CB" />
+                    <!-- Concept A warm Cranberry accent (WCAG AA >= 5.1:1 on paper & fill) -->
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#FFA43844" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#FF922F3A" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#FFA43844" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="SliderThumbBackground" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorBrush" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFillPointerOver" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFillPressed" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver" Color="#FFA13A44" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePressed" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="HyperlinkForeground" Color="#FFA43844" />
+                    <SolidColorBrush x:Key="HyperlinkForegroundPointerOver" Color="#FF8F313B" />
+                    <SolidColorBrush x:Key="HyperlinkForegroundPressed" Color="#FF782730" />
+                    <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#FF2A7946" />
+                    <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="#FF945F00" />
+                    <SolidColorBrush x:Key="SystemFillColorCriticalBrush" Color="#FFB74443" />
+                    <!-- explicit warm espresso ink defaults so Light theme reads comfortably for hours -->
+                    <SolidColorBrush x:Key="ApplicationForegroundThemeBrush" Color="#FF241E1A" />
+                    <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FF241E1A" />
+                    <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#FF635A52" />
+                    <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#FF7B7066" />
+                    <SolidColorBrush x:Key="TextFillColorDisabledBrush" Color="#66241E1A" />
+                    <SolidColorBrush x:Key="ButtonForeground" Color="#FF241E1A" />
+                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FF241E1A" />
+                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FF635A52" />
+                    <SolidColorBrush x:Key="TextControlForeground" Color="#FF241E1A" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#FF635A52" />
+                    <!-- the keyboard focus ring: calm 1.5 DIP Cranberry focus line -->
+                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#FFB3434E" />
                     <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#00FFFFFF" />
-                    <!-- the row under the pointer in the editor (as in Notion): ~3.5 % dark -->
-                    <SolidColorBrush x:Key="SkaldaBlockHoverBrush" Color="#09000000" />
-                    <SolidColorBrush x:Key="SkaldaScrollBarBrush" Color="#4D1C1E24" />
+                    <!-- the row under the pointer in the editor: warm ~5% tint -->
+                    <SolidColorBrush x:Key="SkaldaBlockHoverBrush" Color="#0D362A20" />
+                    <SolidColorBrush x:Key="SkaldaScrollBarBrush" Color="#52362A20" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="SkaldaPageBackground" Color="#FF1E1E1E" />
-                    <SolidColorBrush x:Key="SkaldaInactiveTabBackground" Color="#1FFFFFFF" />
-                    <SolidColorBrush x:Key="SkaldaInactiveTabBackgroundPointerOver" Color="#33FFFFFF" />
-                    <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FF242424" />
-                    <!-- a hair of light on the edge of the floating sheet in the dark theme (sides and bottom; the tabs have none) -->
-                    <SolidColorBrush x:Key="SkaldaSheetRimBrush" Color="#0AFFFFFF" />
-                    <SolidColorBrush x:Key="SkaldaPlateFill" Color="#18DCE4F5" />
-                    <SolidColorBrush x:Key="SkaldaPlateFillHover" Color="#24DCE4F5" />
-                    <SolidColorBrush x:Key="SkaldaPlateStroke" Color="#1FC8D4EC" />
-                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#C72B303D" />
-                    <SolidColorBrush x:Key="ApplicationForegroundThemeBrush" Color="#FFFFFFFF" />
-                    <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FFFFFFFF" />
-                    <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#C5FFFFFF" />
-                    <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#87FFFFFF" />
-                    <SolidColorBrush x:Key="TextFillColorDisabledBrush" Color="#5DFFFFFF" />
-                    <SolidColorBrush x:Key="ButtonForeground" Color="#FFFFFFFF" />
-                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFFFF" />
-                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#C5FFFFFF" />
-                    <SolidColorBrush x:Key="TextControlForeground" Color="#FFFFFFFF" />
-                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#C5FFFFFF" />
-                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#A6FFFFFF" />
+                    <SolidColorBrush x:Key="SkaldaPageBackground" Color="#FF25201C" />
+                    <SolidColorBrush x:Key="SkaldaInactiveTabBackground" Color="#FF1D1815" />
+                    <SolidColorBrush x:Key="SkaldaInactiveTabBackgroundPointerOver" Color="#FF241E1A" />
+                    <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#FF1D1815" />
+                    <SolidColorBrush x:Key="ControlAltFillColorSecondaryBrush" Color="#FF1B1714" />
+                    <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#1AF5E7D4" />
+                    <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#17F5E7D4" />
+                    <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#1BF5E7D4" />
+                    <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="#28F5E7D4" />
+                    <!-- a hair of warm light on the edge of the floating sheet in the dark theme -->
+                    <SolidColorBrush x:Key="SkaldaSheetRimBrush" Color="#0FF5E7D4" />
+                    <SolidColorBrush x:Key="SkaldaPlateFill" Color="#14F5E7D4" />
+                    <SolidColorBrush x:Key="SkaldaPlateFillHover" Color="#22F5E7D4" />
+                    <SolidColorBrush x:Key="SkaldaPlateStroke" Color="#1AF5E7D4" />
+                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#D62A241F" />
+                    <!-- Concept A warm Cranberry accent for Dark (WCAG AA >= 5.1:1 on sheet & fill) -->
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#FFE58086" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#FFEC959A" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FF1A1412" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FF1A1412" />
+                    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FF1A1412" />
+                    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FF1A1412" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FF1A1412" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FF1A1412" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#FF1A1412" />
+                    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="SliderThumbBackground" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorBrush" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFillPointerOver" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFillPressed" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver" Color="#FFE3848A" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePressed" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#FF1A1412" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="HyperlinkForeground" Color="#FFE58086" />
+                    <SolidColorBrush x:Key="HyperlinkForegroundPointerOver" Color="#FFEC959A" />
+                    <SolidColorBrush x:Key="HyperlinkForegroundPressed" Color="#FFC96268" />
+                    <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#FF58A56F" />
+                    <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="#FFC58A35" />
+                    <SolidColorBrush x:Key="SystemFillColorCriticalBrush" Color="#FFE9716C" />
+                    <!-- anti-halation warm parchment ink -->
+                    <SolidColorBrush x:Key="ApplicationForegroundThemeBrush" Color="#FFEDE6DC" />
+                    <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FFEDE6DC" />
+                    <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#FFB2A89C" />
+                    <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#FF968C81" />
+                    <SolidColorBrush x:Key="TextFillColorDisabledBrush" Color="#66EDE6DC" />
+                    <SolidColorBrush x:Key="ButtonForeground" Color="#FFEDE6DC" />
+                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFEDE6DC" />
+                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFB2A89C" />
+                    <SolidColorBrush x:Key="TextControlForeground" Color="#FFEDE6DC" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#FFB2A89C" />
+                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#FFDB7177" />
                     <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#00000000" />
-                    <SolidColorBrush x:Key="SkaldaBlockHoverBrush" Color="#0AFFFFFF" />
-                    <SolidColorBrush x:Key="SkaldaScrollBarBrush" Color="#52EBEFF5" />
+                    <SolidColorBrush x:Key="SkaldaBlockHoverBrush" Color="#0FF5E7D4" />
+                    <SolidColorBrush x:Key="SkaldaScrollBarBrush" Color="#52EDE6DC" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
+            <!-- Override WinUI 3 OS accent color ramp with Concept A Cranberry so ToggleSwitch, CheckBox, Slider,
+                 RadioButton, ListView selection pills, and focus lines match Concept A in both Light and Dark themes. -->
+            <Color x:Key="SystemAccentColor">#FFB3434E</Color>
+            <Color x:Key="SystemAccentColorDark1">#FFB3434E</Color>
+            <Color x:Key="SystemAccentColorDark2">#FFA13A44</Color>
+            <Color x:Key="SystemAccentColorDark3">#FF8F313B</Color>
+            <Color x:Key="SystemAccentColorLight1">#FFC96268</Color>
+            <Color x:Key="SystemAccentColorLight2">#FFDB7177</Color>
+            <Color x:Key="SystemAccentColorLight3">#FFE3848A</Color>
             <FontFamily x:Key="SkaldaSansFont">Segoe UI Variable Text, Segoe UI</FontFamily>
             <FontFamily x:Key="SkaldaSerifFont">Georgia, Cambria</FontFamily>
             <FontFamily x:Key="SkaldaMonoFont">Cascadia Mono, Consolas</FontFamily>

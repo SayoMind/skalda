@@ -314,40 +314,38 @@ public static class Toolbar
         return c;
     }
 
-    /// <summary>Computes WCAG AA ink against the actual rendered OS accent fill (not a hardcoded fallback).</summary>
+    /// <summary>Applies Concept A warm accent fill and guaranteed WCAG AA ink across Light &amp; Dark themes.</summary>
     internal static void ApplyAccentContrast(Control c)
     {
         var dark = ThemeResolver.IsEffectiveDark(c);
-        var bgColor = ResolveActualAccentFillColor(c, dark);
+        var bgColor = ThemeResolver.ColorValue("AccentFillColorDefaultBrush", dark);
+        var bgBrush = new SolidColorBrush(bgColor);
         var bg = new Skalda.Core.Theming.Rgb(bgColor.R, bgColor.G, bgColor.B);
         var ink = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([bg]);
         var fg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, ink.R, ink.G, ink.B));
+        c.Background = bgBrush;
         c.Foreground = fg;
+        c.Resources["AccentButtonBackground"] = ThemeResolver.CloneBrush(bgBrush);
         c.Resources["AccentButtonForeground"] = ThemeResolver.CloneBrush(fg);
         c.Resources["AccentButtonForegroundPointerOver"] = ThemeResolver.CloneBrush(fg);
         c.Resources["AccentButtonForegroundPressed"] = ThemeResolver.CloneBrush(fg);
 
         foreach (var (themeName, isDark) in new[] { ("Light", false), ("Dark", true) })
         {
-            var tColor = ResolveActualAccentFillColor(isDark == dark ? c : null, isDark);
+            var tColor = ThemeResolver.ColorValue("AccentFillColorDefaultBrush", isDark);
+            var tHover = ThemeResolver.ColorValue("AccentFillColorSecondaryBrush", isDark);
+            var tPress = ThemeResolver.ColorValue("AccentFillColorTertiaryBrush", isDark);
             var tInk = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([new Skalda.Core.Theming.Rgb(tColor.R, tColor.G, tColor.B)]);
             var tFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, tInk.R, tInk.G, tInk.B));
             var d = c.Resources.ThemeDictionaries.TryGetValue(themeName, out var existing) && existing is ResourceDictionary rd
                 ? rd : (ResourceDictionary)(c.Resources.ThemeDictionaries[themeName] = new ResourceDictionary());
+            d["AccentButtonBackground"] = new SolidColorBrush(tColor);
+            d["AccentButtonBackgroundPointerOver"] = new SolidColorBrush(tHover);
+            d["AccentButtonBackgroundPressed"] = new SolidColorBrush(tPress);
             d["AccentButtonForeground"] = ThemeResolver.CloneBrush(tFg);
             d["AccentButtonForegroundPointerOver"] = ThemeResolver.CloneBrush(tFg);
             d["AccentButtonForegroundPressed"] = ThemeResolver.CloneBrush(tFg);
         }
-    }
-
-    private static Windows.UI.Color ResolveActualAccentFillColor(Control? c, bool dark)
-    {
-        if (c is not null && c.IsLoaded && c.Background is SolidColorBrush b && b.Color.A > 0)
-            return b.Color;
-        var sysKey = dark ? "SystemAccentColorLight2" : "SystemAccentColorDark1";
-        if (Application.Current?.Resources.TryGetValue(sysKey, out var obj) == true && obj is Windows.UI.Color sysColor && sysColor.A > 0)
-            return sysColor;
-        return ThemeResolver.ColorValue("AccentFillColorDefaultBrush", dark);
     }
 
     /// <summary>A text field in a toolbar (search): the same 32 DIP box, text centred vertically.</summary>

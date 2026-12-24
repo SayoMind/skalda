@@ -76,23 +76,23 @@
                                     <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
                                     <SolidColorBrush x:Key="TabViewBorderBrush" Color="Transparent" />
                                     <SolidColorBrush x:Key="TabViewItemSeparator" Color="Transparent" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FF5C5C5C" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundPressed" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundDisabled" Color="#5C000000" />
-                                    <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#FF5C5C5C" />
-                                    <SolidColorBrush x:Key="TabViewItemIconForegroundPointerOver" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewItemIconForegroundPressed" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderCloseButtonForeground" Color="#FF5C5C5C" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderPointerOverCloseButtonBackground" Color="#12000000" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderPointerOverCloseButtonForeground" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderPressedCloseButtonBackground" Color="#1F000000" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderPressedCloseButtonForeground" Color="#E4000000" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FF635A52" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#FF241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundPressed" Color="#FF241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FF241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundDisabled" Color="#66241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#FF635A52" />
+                                    <SolidColorBrush x:Key="TabViewItemIconForegroundPointerOver" Color="#FF241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemIconForegroundPressed" Color="#FF241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#FF241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderCloseButtonForeground" Color="#FF635A52" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderPointerOverCloseButtonBackground" Color="#18362A20" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderPointerOverCloseButtonForeground" Color="#FF241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderPressedCloseButtonBackground" Color="#26362A20" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderPressedCloseButtonForeground" Color="#FF241E1A" />
                                     <SolidColorBrush x:Key="TabViewItemHeaderSelectedCloseButtonBackground" Color="Transparent" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderSelectedCloseButtonForeground" Color="#E4000000" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderDisabledCloseButtonForeground" Color="#5C000000" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderSelectedCloseButtonForeground" Color="#FF241E1A" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderDisabledCloseButtonForeground" Color="#66241E1A" />
                                     <SolidColorBrush x:Key="TabViewSelectedItemBorderBrush" Color="Transparent" />
                                 </ResourceDictionary>
                                 <ResourceDictionary x:Key="Dark">
@@ -104,23 +104,23 @@
                                     <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
                                     <SolidColorBrush x:Key="TabViewBorderBrush" Color="Transparent" />
                                     <SolidColorBrush x:Key="TabViewItemSeparator" Color="Transparent" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FFC5C5C5" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundPressed" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundDisabled" Color="#5DFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#FFC5C5C5" />
-                                    <SolidColorBrush x:Key="TabViewItemIconForegroundPointerOver" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemIconForegroundPressed" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderCloseButtonForeground" Color="#FFC5C5C5" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderPointerOverCloseButtonBackground" Color="#18FFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderPointerOverCloseButtonForeground" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderPressedCloseButtonBackground" Color="#24FFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderPressedCloseButtonForeground" Color="#FFFFFFFF" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FFB2A89C" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#FFEDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundPressed" Color="#FFEDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FFEDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderForegroundDisabled" Color="#66EDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#FFB2A89C" />
+                                    <SolidColorBrush x:Key="TabViewItemIconForegroundPointerOver" Color="#FFEDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemIconForegroundPressed" Color="#FFEDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#FFEDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderCloseButtonForeground" Color="#FFB2A89C" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderPointerOverCloseButtonBackground" Color="#1EF5E7D4" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderPointerOverCloseButtonForeground" Color="#FFEDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderPressedCloseButtonBackground" Color="#2CF5E7D4" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderPressedCloseButtonForeground" Color="#FFEDE6DC" />
                                     <SolidColorBrush x:Key="TabViewItemHeaderSelectedCloseButtonBackground" Color="Transparent" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderSelectedCloseButtonForeground" Color="#FFFFFFFF" />
-                                    <SolidColorBrush x:Key="TabViewItemHeaderDisabledCloseButtonForeground" Color="#5DFFFFFF" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderSelectedCloseButtonForeground" Color="#FFEDE6DC" />
+                                    <SolidColorBrush x:Key="TabViewItemHeaderDisabledCloseButtonForeground" Color="#66EDE6DC" />
                                     <SolidColorBrush x:Key="TabViewSelectedItemBorderBrush" Color="Transparent" />
                                 </ResourceDictionary>
                             </ResourceDictionary.ThemeDictionaries>
@@ -646,6 +646,7 @@
                                     <Setter Property="Height" Value="28" />
                                     <Setter Property="Padding" Value="4,1" />
                                     <Setter Property="Margin" Value="0,1" />
+                                    <Setter Property="CornerRadius" Value="{StaticResource ShellInnerCornerRadius}" />
                                 </Style>
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>

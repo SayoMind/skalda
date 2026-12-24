@@ -157,9 +157,8 @@ public sealed partial class BlockView : UserControl
         if (Block is null) return;
         var dark = ThemeResolver.IsEffectiveDark(this);
         var palette = pagePaletteOverride ?? ResolvePagePalette();
-        var baseSurfaceRgb = palette is not null
-            ? palette.Background
-            : (dark ? new Skalda.Core.Theming.Rgb(0x1E, 0x1E, 0x1E) : new Skalda.Core.Theming.Rgb(0xFF, 0xFF, 0xFF));
+        var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
+        var baseSurfaceRgb = palette is not null ? palette.Background : ladder.Sheet;
         var effectiveBg = Bind.BlockEffectiveBackground(Block.Color, baseSurfaceRgb);
         var hasCustomBg = palette is not null || Block.Color.EndsWith("_background", StringComparison.Ordinal);
         var adaptive = hasCustomBg
@@ -173,7 +172,21 @@ public sealed partial class BlockView : UserControl
         Foreground = primaryBrush;
         if (Bullet is not null) Bullet.Foreground = primaryBrush;
         if (NumberText is not null) NumberText.Foreground = primaryBrush;
-        if (QuoteBar is not null) QuoteBar.Fill = primaryBrush;
+        if (QuoteBar is not null)
+        {
+            var rawAccent = dark ? Skalda.Core.Theming.ConceptATokens.DefaultAccent.DarkFill : Skalda.Core.Theming.ConceptATokens.DefaultAccent.LightFill;
+            double? pageHue = palette is not null ? Skalda.Core.Theming.ColorSpace.ToOklch(palette.Background).H : null;
+            var harmonizedAccent = Skalda.Core.Theming.AdaptiveContrastEngine.HarmonizePageAccent(rawAccent, effectiveBg, pageHue, dark);
+            QuoteBar.Fill = ThemeResolver.ToBrush(harmonizedAccent);
+        }
+        if (CodePanel is not null)
+        {
+            var codeBg = palette is not null ? palette.CodeWell : ladder.RecessedWell;
+            var codeBorder = palette is not null ? palette.BorderTint : ladder.BorderBase;
+            CodePanel.Background = ThemeResolver.ToBrush(codeBg);
+            CodePanel.BorderBrush = ThemeResolver.ToBrush(codeBorder, 28);
+            CodePanel.BorderThickness = new Thickness(1);
+        }
         if (DividerLine is not null) DividerLine.Fill = dividerBrush;
         if (CodeBox is not null) CodeBox.Foreground = primaryBrush;
         if (EquationBox is not null) EquationBox.Foreground = primaryBrush;
@@ -345,7 +358,7 @@ public sealed partial class BlockView : UserControl
             var caret = focused ? RichTextBridge.Selection(TextEditor, _map).Start : 0;
             var dark = ThemeResolver.IsEffectiveDark(this);
             var baseSurface = ResolvePagePalette()?.Background
-                ?? (dark ? new Skalda.Core.Theming.Rgb(0x1E, 0x1E, 0x1E) : new Skalda.Core.Theming.Rgb(0xFF, 0xFF, 0xFF));
+                ?? Skalda.Core.Theming.ConceptATokens.ForTheme(dark).Sheet;
             var effBg = Bind.BlockEffectiveBackground(Block.Color, baseSurface);
             RichTextBridge.Load(TextEditor, Block.Content, effBg);
             RichTextBridge.Read(TextEditor, out _map);

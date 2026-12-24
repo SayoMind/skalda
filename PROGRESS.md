@@ -42,6 +42,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 34. Stage 1 Windows UI/UX polish, Android `v0.2.5-pre-alpha.1` P2P/CRDT parity sync & live visual audit (pre-QA, no release) | ✅ Done (2026-12-24) |
 | 35. Full QA audit remediation (all 42 Windows P0/P1/P2 findings closed: P2P security/CRDT/chunk auth, `Motion.HoverReveal` crash fix, import path-traversal hardening, WCAG AA Accent/Link contrast, tab/cover/DB/Zen UI polish, 12-lang i18n, live visual verification + 0 Event Viewer crashes) & release **`v0.4.0-beta.3`** | ✅ Done (2026-12-24) |
 | 36. Live P2P lab bug-fix pass (`P2P-02`..`P2P-09`: Disconnect+Reconnect CRDT `ForgetSection`, `DispatcherQueueSaveScheduler` + live `Editor_PendingChanged` typing sync, RFC 6066 TLS SNI `skalda.p2p.local`, explicit `ShareInvite` decline + `ApprovedPeers` revocation, `(PeerId, SectionPageId)` Presence isolation, stale access modal guard, self-handshake block, P2P dialog/badge/tab-cover UI fixes) & release **`v0.4.0-beta.4`** | ✅ Done (2026-12-24) |
+| 37. **Concept A ("Warm Tactile Paper & Index Stack")** permanent design code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`) & production WinUI 3 rollout (6-level Light/Dark + Matte ladders, 8 OKLCH accents + custom seed + dynamic harmony, 12-paper palette with hue-inherited cards/code wells, 4 visual invariants verified on live `Skalda.exe`, no GitHub release) | ✅ Done (2026-12-24) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -82,6 +83,20 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 37 — Concept A ("Warm Tactile Paper & Index Stack") Design Code & WinUI 3 Rollout ✅ (2026-12-24)
+
+1. **Permanent Cross-Platform Design Code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`):**
+   - Added machine-readable token contract `docs/design/design-tokens.json` covering the 6-level Light/Dark + Matte (`DisableTransparency`) surface ladders, 8 calibrated autumn/forest OKLCH accents + custom seed formula (`>= 4.5:1` WCAG AA), 12-paper color matrix (default cotton/walnut + 11 colored papers with hue-inherited `InactiveTabHover`, `ElevatedCard`, `CodeWell`, and `BorderTint` plus dynamic accent harmony), P2P semantic statuses, 6-color Presence palette, callouts, markers, DB tags, code syntax, platform geometry (Windows / Android Tablet / Android Phone), concentric radius formula `R_inner = max(4, R_outer - padding)`, index-card overlap/contact shadows, typography, and motion curves.
+   - Updated `DESIGN_SYSTEM.md` to reference `docs/design/design-tokens.json` and codify all 4 strict visual invariants.
+2. **Core Theming & P2P Palette (`ConceptATokens.cs`, `CoverGeometry.cs`, `Wcag.cs`, `PageColors.cs`, `AdaptiveContrastEngine.cs`, `ThemeSpec.cs`, `P2PCoordinator.cs`):**
+   - Implemented `ConceptATokens` (surface ladders, 8 OKLCH accents with Cranberry default, `AdaptCustomAccent`, P2P semantics, 6-color Presence palette, warm DB tags), `CoverGeometry.ConcentricInnerRadius`, `AdaptiveContrastEngine.HarmonizePageAccent` (`135°..225°` chroma dampening & `<= 32°` lightness separation), and extended `PagePalette` across all 11 colored papers + default paper.
+3. **WinUI 3 Production Rollout & 4 Visual Invariants (`App.xaml`, `ThemeResolver.cs`, `ShellGrid.cs`, `Toolbar.cs`, `MainWindow.Appearance.cs`, `MainWindow.Surface.cs`, `MainWindow.xaml`, `PageView.xaml.cs`, `BlockView.xaml/.cs`, `PageEditorView.xaml`, `DbUi.cs`, `PageColorPicker.cs`, `SettingsView.xaml`):**
+   - Rolled out warm cotton Light (`#E9E2D7` → `#F1EBE1` → `#FAF7F1`, `#241E1A` ink) and anti-halation Dark (`#14110F` → `#1D1815` → `#25201C`, `#EDE6DC` ink), clean Matte `DisableTransparency` plates, calibrated warm Mica tint (`0.78/0.86` tint, `0.88/0.95` luminosity), and full WinUI `SystemAccentColor*` + control brush overrides (`CheckBox`, `ToggleSwitch`, `Slider`, `ListView` selection pill, `QuoteBar`, `AccentButtonStyle`) to Concept A Cranberry.
+   - Verified all 4 visual invariants on live Release `Skalda.exe` (3 visual audit passes with 2× macro crops, zero Event Viewer crashes): flush `Tab 0` corner (`ΔX = 0 px`), monolithic active coverless spine with zero horizontal seam, strictly isolated single-tab hover (`×` pill glows only over `×`), and concentric `6 DIP` inner corners inside `10 DIP` shell capsules, menus, and cards.
+4. **Verification Gate:**
+   - `dotnet build Skalda.sln -c Release --disable-build-servers`: **0 errors, 0 warnings**.
+   - Tests: `Skalda.Core.Tests` (**849/849**), `Skalda.ViewModels.Tests` (**285/285**), `Skalda.Setup.Tests` (**23/23**), and live pixel-regression `Skalda.UI.Tests` (**20/20** across `WorkspaceCornerAndTabFlushUiTests`, `TabCoverRenderingUiTests`, `ThemeContrastUiTests`, `BetaStabilizationUiTests`).
 
 ## Stage 36 — Live P2P Lab Remediation & Release `v0.4.0-beta.4` ✅ (2026-12-24)
 

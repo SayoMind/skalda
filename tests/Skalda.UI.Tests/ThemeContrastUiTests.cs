@@ -123,9 +123,9 @@ public class ThemeContrastUiTests
         using var s = new AppSession();
         var k = Scale(s);
 
-        // Open Appearance, enable vibrant preset ("Sunset") while keeping Zone=Frame default
+        // Open Appearance, enable vibrant Concept A preset ("Rowan") while keeping Zone=Frame default
         SettingsHub.Category(s, "Appearance & Themes", "ThemeCombo");
-        var preset = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Sunset")));
+        var preset = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Rowan")));
         Assert.NotNull(preset);
         if (preset!.Patterns.ScrollItem.IsSupported) preset.Patterns.ScrollItem.Pattern.ScrollIntoView();
         Thread.Sleep(150);

@@ -127,11 +127,11 @@ public class ThemingSettingsTests
         using var h = new Harness();
         var vm = h.Main.Settings;
         Assert.False(vm.GradientEnabled);
-        var sunset = vm.Presets.First(p => p.Name == "Sunset");
-        vm.ApplyPresetCommand.Execute(sunset);
+        var rowan = vm.Presets.First(p => p.Name == "Rowan");
+        vm.ApplyPresetCommand.Execute(rowan);
         Assert.True(vm.GradientEnabled);
-        Assert.Equal(sunset.Colors, vm.CurrentSpec.Colors);
-        sunset.Colors[0] = "#000000"; // the preset itself is never edited by later changes
+        Assert.Equal(rowan.Colors, vm.CurrentSpec.Colors);
+        rowan.Colors[0] = "#000000"; // the preset itself is never edited by later changes
         Assert.NotEqual("#000000", vm.CurrentSpec.Colors[0]);
     }
 
@@ -160,19 +160,19 @@ public class ThemingSettingsTests
     {
         using var h = new Harness();
         var vm = h.Main.Settings;
-        vm.ApplyPresetCommand.Execute(vm.Presets.First(p => p.Name == "Ocean"));
-        var file = Path.Combine(h.Root, "ocean.json");
+        vm.ApplyPresetCommand.Execute(vm.Presets.First(p => p.Name == "Fjord Teal"));
+        var file = Path.Combine(h.Root, "fjord.json");
         h.Dialogs.SaveResult = file;
         await vm.ExportThemeCommand.ExecuteAsync(null);
         Assert.True(File.Exists(file));
         Assert.Contains("skalda-theme", File.ReadAllText(file));
 
-        vm.ApplyPresetCommand.Execute(vm.Presets.First(p => p.Name == "Sunset"));
+        vm.ApplyPresetCommand.Execute(vm.Presets.First(p => p.Name == "Rowan"));
         h.Dialogs.FileResult = file;
         await vm.ImportThemeCommand.ExecuteAsync(null);
-        Assert.Equal("Ocean", vm.CurrentSpec.Name);
+        Assert.Equal("Fjord Teal", vm.CurrentSpec.Name);
         Assert.True(vm.GradientEnabled);
-        Assert.Equal(vm.Presets.First(p => p.Name == "Ocean").Colors, vm.CurrentSpec.Colors);
+        Assert.Equal(vm.Presets.First(p => p.Name == "Fjord Teal").Colors, vm.CurrentSpec.Colors);
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public class ThemingSettingsTests
     {
         using var h = new Harness();
         var vm = h.Main.Settings;
-        vm.ApplyPresetCommand.Execute(vm.Presets.First(p => p.Name == "Rose & Teal"));
+        vm.ApplyPresetCommand.Execute(vm.Presets.First(p => p.Name == "Pine Moss"));
         var colorsBefore = vm.CurrentSpec.Colors.ToList();
         vm.ThemeIndex = 1; // light
         vm.ThemeIndex = 2; // dark

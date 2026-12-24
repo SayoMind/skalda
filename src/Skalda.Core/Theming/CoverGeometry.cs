@@ -34,6 +34,10 @@ public static class CoverGeometry
     /// <summary>Strictly concentric inner corner radius (DIP) for buttons/avatars inside shell plates: max(4, ShellCornerRadius - ShellPlatePadding) = 6 DIP.</summary>
     public const double ShellInnerCornerRadius = 6;
 
+    /// <summary>Concentric inner corner radius rule: <c>max(4, outerRadius - padding)</c>.</summary>
+    public static double ConcentricInnerRadius(double outerRadius, double padding) =>
+        Math.Max(4.0, outerRadius - padding);
+
     /// <summary>Height of the top shell plates (4 + 36 + 4 DIP) and single-row footer plate.</summary>
     public const double TitleBarPlateHeight = 44;
 
@@ -104,16 +108,16 @@ public static class CoverGeometry
 public static class HeaderPlates
 {
     /// <summary>
-    /// The plate's opacity over a cover: 78 % of the dark page colour, 86 % of white in the light theme (the light theme's secondary text
-    /// is darker grey on a lighter plate, so it needs a little more to stay at 4.5:1 over a black picture).
+    /// The plate's opacity over a cover: 88 % in both themes so Concept A warm secondary ink (#B2A89C Dark / #635A52 Light)
+    /// always exceeds WCAG AA (>= 4.5:1) even over pure white or pure black photographs.
     /// </summary>
-    public static double ScrimOpacity(bool dark) => dark ? 0.78 : 0.86;
+    public static double ScrimOpacity(bool dark) => 0.88;
 
-    /// <summary>The plate's colour: the theme's page colour.</summary>
-    public static Rgb ScrimColor(bool dark) => dark ? new Rgb(0x1E, 0x1E, 0x1E) : new Rgb(0xFF, 0xFF, 0xFF);
+    /// <summary>The plate's colour: Concept A's warm page surface.</summary>
+    public static Rgb ScrimColor(bool dark) => ConceptATokens.ForTheme(dark).Sheet;
 
     /// <summary>The weakest text drawn on the plate (secondary text: breadcrumbs, icons in their rest state).</summary>
-    public static Rgb WeakestText(bool dark) => dark ? new Rgb(0xC5, 0xC5, 0xC5) : new Rgb(0x5C, 0x5C, 0x5C);
+    public static Rgb WeakestText(bool dark) => ConceptATokens.ForTheme(dark).InkSecondary;
 
     /// <summary>
     /// The lowest contrast of the plate's weakest text over any cover: the scrim composited (sRGB, like the compositor) over pure black,

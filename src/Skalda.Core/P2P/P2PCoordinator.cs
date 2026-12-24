@@ -15,10 +15,7 @@ namespace Skalda.Core.P2P;
 /// </summary>
 public sealed partial class P2PCoordinator : IAsyncDisposable
 {
-    private static readonly string[] PresencePalette =
-    [
-        "#2563EB", "#059669", "#D97706", "#DC2626", "#7C3AED", "#0891B2", "#DB2777", "#4F46E5"
-    ];
+    private static readonly string[] PresencePalette = [.. Theming.ConceptATokens.PresencePaletteHex];
 
     [GeneratedRegex(@"asset:([0-9a-fA-F]{64})")]
     private static partial Regex AssetPrefixRegex();

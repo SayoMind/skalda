@@ -118,7 +118,7 @@ internal static class PageColorPicker
         });
         if (selected)
         {
-            var bgColor = fill is SolidColorBrush scb ? ThemeResolver.ToRgb(scb.Color) : (dark ? new Rgb(0x1E, 0x1E, 0x1E) : new Rgb(0xFF, 0xFF, 0xFF));
+            var bgColor = fill is SolidColorBrush scb ? ThemeResolver.ToRgb(scb.Color) : ConceptATokens.ForTheme(dark).Sheet;
             var check = Skalda.UI.WinUI.Helpers.Icons.FromGlyph("", 12);
             check.Foreground = ThemeResolver.ToBrush(Wcag.BestTextColor(bgColor));
             circle.Children.Add(check);

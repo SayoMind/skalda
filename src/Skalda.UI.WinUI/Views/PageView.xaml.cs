@@ -911,16 +911,19 @@ public sealed partial class PageView : UserControl
         Helpers.Toolbar.SetCustomSurface(AddCoverButton, headerActionPalette, useSecondaryRest: true);
         SyncHeaderActionButtonsForeground();
 
-        var plateBase = Helpers.ThemeResolver.ToRgb(Helpers.ThemeResolver.ColorValue("SkaldaPlateFill", dark));
-        var plateAlpha = palette is not null ? (dark ? 0.14 : 0.08) : (Helpers.ThemeResolver.ColorValue("SkaldaPlateFill", dark).A / 255.0);
-        var bannerComposite = Skalda.Core.Theming.Wcag.CompositeOver(plateBase, plateAlpha, effectivePageRgb);
-        var bannerPalette = Skalda.Core.Theming.Wcag.ComputeAdaptivePalette(bannerComposite);
-        var bannerPri = Helpers.ThemeResolver.ToBrush(bannerPalette.PrimaryText);
-        RemotePageBanner.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-            Windows.UI.Color.FromArgb((byte)Math.Round(255 * plateAlpha), plateBase.R, plateBase.G, plateBase.B));
+        var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
+        var bannerBgRgb = palette is not null ? palette.ElevatedCard : ladder.ElevatedCard;
+        var bannerBorderRgb = palette is not null ? palette.BorderTint : ladder.BorderBase;
+        var bannerPalette = Skalda.Core.Theming.Wcag.ComputeAdaptivePalette(bannerBgRgb);
+        var bannerPri = Helpers.ThemeResolver.ToBrush(palette is not null ? palette.Text : ladder.InkPrimary);
+        var bannerSec = Helpers.ThemeResolver.ToBrush(palette is not null ? palette.SecondaryText : ladder.InkSecondary);
+        RemotePageBanner.Background = Helpers.ThemeResolver.ToBrush(bannerBgRgb);
+        RemotePageBanner.BorderBrush = Helpers.ThemeResolver.ToBrush(bannerBorderRgb, 28);
+        RemotePageBanner.BorderThickness = new Thickness(1);
         RemotePageBannerIcon.Foreground = bannerPri;
         RemotePageBannerText.Foreground = bannerPri;
-        RemoteAccessBadge.Background = Helpers.ThemeResolver.ToBrush(bannerPalette.HoverFill, (byte)Math.Round(255 * Math.Max(0.14, bannerPalette.HoverFillAlpha)));
+        RemotePageStatusText.Foreground = bannerSec;
+        RemoteAccessBadge.Background = Helpers.ThemeResolver.ToBrush(bannerPalette.HoverFill, (byte)Math.Round(255 * Math.Max(0.12, bannerPalette.HoverFillAlpha)));
         RemoteAccessText.Foreground = bannerPri;
         Helpers.Toolbar.SetCustomSurface(DisconnectRemoteButton, bannerPalette);
 

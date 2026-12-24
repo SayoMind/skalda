@@ -22,11 +22,11 @@ public static class Wcag
     /// <summary>The minimum contrast for icons, focus rings, and control boundaries at level AA.</summary>
     public const double AaUiComponent = 3.0;
 
-    /// <summary>Default crisp dark ink for light surfaces (#18181B).</summary>
-    public static readonly Rgb DarkInk = new(0x18, 0x18, 0x1B);
+    /// <summary>Default warm espresso ink for light paper surfaces (#241E1A).</summary>
+    public static readonly Rgb DarkInk = ConceptATokens.Light.InkPrimary;
 
-    /// <summary>Default crisp light ink for dark surfaces (#F5F5F5).</summary>
-    public static readonly Rgb LightInk = new(0xF5, 0xF5, 0xF5);
+    /// <summary>Default warm parchment ink for dark paper surfaces (#EDE6DC, anti-halation).</summary>
+    public static readonly Rgb LightInk = ConceptATokens.Dark.InkPrimary;
 
     public static double RelativeLuminance(Rgb c) =>
         0.2126 * ColorSpace.SrgbToLinear(c.R / 255.0) + 0.7152 * ColorSpace.SrgbToLinear(c.G / 255.0) + 0.0722 * ColorSpace.SrgbToLinear(c.B / 255.0);

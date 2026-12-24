@@ -26,17 +26,24 @@
         <Button x:Name="SelectionSink" h:Loc.AutomationName="editor.blockSelection" Width="1" Height="1" Opacity="0" IsTabStop="True" HorizontalAlignment="Left" VerticalAlignment="Top"
                 AutomationProperties.AutomationId="SelectionSink" PreviewKeyDown="SelectionSink_PreviewKeyDown" />
 
-        <!-- Slash menu / mention picker (native light-dismiss + global outside click dismissal) -->
+        <!-- Slash menu / mention picker (concentric 10 DIP outer / 4 DIP padding -> 6 DIP inner rows & icons) -->
         <Popup x:Name="PickerPopup" IsLightDismissEnabled="True" ShouldConstrainToRootBounds="False" Closed="PickerPopup_Closed">
             <Border x:Name="PickerBorder" Width="320" MaxHeight="340" CornerRadius="{StaticResource ShellCornerRadius}" Padding="4" BorderThickness="1"
-                    Background="{ThemeResource SkaldaPopupBackground}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}">
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                 <ListView x:Name="PickerList" AutomationProperties.AutomationId="BlockPicker" SelectionMode="Single" IsItemClickEnabled="True"
                           ItemClick="PickerList_ItemClick">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="CornerRadius" Value="{StaticResource ShellInnerCornerRadius}" />
+                            <Setter Property="Margin" Value="0,1" />
+                            <Setter Property="Padding" Value="8,2" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="be:PickerItem">
                             <Grid ColumnSpacing="10" Padding="0,4" AutomationProperties.Name="{x:Bind Label}">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="36" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <Border Width="34" Height="34" CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="34" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Border Width="32" Height="32" CornerRadius="{StaticResource ShellInnerCornerRadius}" Background="{ThemeResource SkaldaPageBackground}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                                     <TextBlock Text="{x:Bind Icon}" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe UI, Segoe UI Emoji" />
                                 </Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">

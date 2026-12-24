@@ -22,8 +22,8 @@ public sealed partial class MainWindow
 
     private static Color ToColor(Rgb c) => Color.FromArgb(255, c.R, c.G, c.B);
 
-    /// <summary>Solid base color of the current theme (distinct from ContentSheet #FFFFFF / #1E1E1E so the floating sheet always reads clearly).</summary>
-    private static Color SolidBase(bool dark) => dark ? Color.FromArgb(255, 20, 22, 27) : Color.FromArgb(255, 236, 239, 244);
+    /// <summary>Concept A solid window backdrop (#14110F Dark / #E9E2D7 Light), distinctly separated from ContentSheet (#25201C / #FAF7F1).</summary>
+    private static Color SolidBase(bool dark) => ToColor(ConceptATokens.ForTheme(dark).WindowBackdrop);
 
     /// <summary>Applies every appearance preference at once. Cheap enough to run on each slider tick (live preview).</summary>
     internal void ApplyAppearance()
@@ -79,14 +79,16 @@ public sealed partial class MainWindow
             _backdrop = new SkaldaBackdrop(effective);
             SystemBackdrop = _backdrop;
         }
-        // With the workspace gradient the material is tinted by the gradient's surface color; otherwise use an architectural tint distinct from ContentSheet
-        var tint = dark ? Color.FromArgb(255, 18, 21, 27) : Color.FromArgb(255, 234, 238, 244);
+        // Concept A warm stationery Mica/Acrylic tint (stays warmly balanced even over vivid desktop wallpapers)
+        var tint = dark ? Color.FromArgb(255, 0x18, 0x13, 0x10) : Color.FromArgb(255, 0xE9, 0xE2, 0xD7);
         if (ap.Gradient.Enabled && ap.Gradient.Zone == GradientZone.Workspace)
             tint = ToColor(GradientEngine.Generate(ap.Gradient, dark).Surface);
         var effectiveTint = effective == BackdropKinds.Acrylic
-            ? Math.Clamp(ap.TintOpacity * 0.65, 0.08, 0.72)
-            : Math.Max(ap.TintOpacity, dark ? 0.55 : 0.65);
-        var effectiveLuminosity = effective == BackdropKinds.Acrylic ? Math.Clamp(ap.LuminosityOpacity * 0.78, 0.20, 0.90) : ap.LuminosityOpacity;
+            ? Math.Clamp(ap.TintOpacity * 0.72, 0.14, 0.78)
+            : Math.Max(ap.TintOpacity, dark ? 0.78 : 0.86);
+        var effectiveLuminosity = effective == BackdropKinds.Acrylic
+            ? Math.Clamp(ap.LuminosityOpacity * 0.82, 0.24, 0.92)
+            : Math.Max(ap.LuminosityOpacity, dark ? 0.88 : 0.95);
         _backdrop.Update(effectiveTint, effectiveLuminosity, tint, SolidBase(dark), dark);
     }
 
@@ -102,13 +104,26 @@ public sealed partial class MainWindow
             ContentVeil.Visibility = Visibility.Collapsed;
             _gradientBrush = null;
             _topCenterPalette = _sidebarPalette = _navPalette = null;
-            var defaultPlate = AdaptiveContrastEngine.ComputeTonalShellPlate([baseRgb], dark, ap.DisableTransparency);
-            var defaultBorder = AdaptiveContrastEngine.ComputeTonalPlateBorder(defaultPlate.Color, dark);
-            var defaultColor = Color.FromArgb(defaultPlate.Alpha, defaultPlate.Color.R, defaultPlate.Color.G, defaultPlate.Color.B);
-            var defaultBorderColor = Color.FromArgb(defaultBorder.Alpha, defaultBorder.Color.R, defaultBorder.Color.G, defaultBorder.Color.B);
+            var ladder = ConceptATokens.ForTheme(dark);
+            var plateRgb = ap.DisableTransparency ? ladder.RailPlateMatte : ladder.RailPlateGlass;
+            var plateAlpha = ap.DisableTransparency ? (byte)255 : ladder.RailPlateGlassAlpha;
+            var rimAlpha = ap.DisableTransparency ? ladder.BorderAlphaMatte : ladder.BorderAlphaGlass;
+            var effectivePlate = AdaptiveContrastEngine.ComputeEffectiveBackground(baseRgb, (plateRgb, plateAlpha / 255.0));
+            var defaultPalette = Wcag.ComputeAdaptivePalette(effectivePlate) with
+            {
+                PrimaryText = ladder.InkPrimary,
+                SecondaryText = ladder.InkSecondary,
+                Icon = ladder.InkPrimary,
+                HoverFill = ladder.HoverOverlay,
+                HoverFillAlpha = ladder.HoverAlpha / 255.0,
+                PressedFill = ladder.HoverOverlay,
+                PressedFillAlpha = ladder.PressedAlpha / 255.0,
+            };
+            var defaultColor = Color.FromArgb(plateAlpha, plateRgb.R, plateRgb.G, plateRgb.B);
+            var defaultBorderColor = Color.FromArgb(rimAlpha, ladder.BorderBase.R, ladder.BorderBase.G, ladder.BorderBase.B);
             _railPlateColor = _topRightPlateColor = defaultColor;
             _railPlateBorderColor = _topRightPlateBorderColor = defaultBorderColor;
-            _railPlatePalette = _topRightPalette = defaultPlate.Palette;
+            _railPlatePalette = _topRightPalette = defaultPalette;
             return;
         }
 

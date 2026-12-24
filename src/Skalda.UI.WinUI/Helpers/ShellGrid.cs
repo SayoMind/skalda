@@ -64,8 +64,8 @@ public static class ShellGrid
 /// </summary>
 public static class PageSurface
 {
-    /// <summary>The default page colours (Light / Dark): the same values as <c>SkaldaPageBackground</c> in App.xaml.</summary>
-    public static readonly Color LightPage = Color.FromArgb(255, 0xFF, 0xFF, 0xFF), DarkPage = Color.FromArgb(255, 0x1E, 0x1E, 0x1E);
+    /// <summary>Concept A default paper colours (Light #FAF7F1 / Dark #25201C): identical to <c>SkaldaPageBackground</c> in App.xaml.</summary>
+    public static readonly Color LightPage = Color.FromArgb(255, 0xFA, 0xF7, 0xF1), DarkPage = Color.FromArgb(255, 0x25, 0x20, 0x1C);
 
     public static SolidColorBrush Active { get; } = new(LightPage);
 

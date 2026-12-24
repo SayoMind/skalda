@@ -106,14 +106,14 @@ public static class ThemePresets
 {
     public static IReadOnlyList<ThemeSpec> All { get; } =
     [
-        Make("Aurora", ["#7C5CFF", "#4CC9F0", "#4ADE80"], HarmonyMode.Analogous, 135),
-        Make("Sunset", ["#FF7A59", "#FF4D8D", "#FFB347"], HarmonyMode.Analogous, 120),
-        Make("Ocean", ["#2B8CFF", "#00C2B8", "#6C7CFF"], HarmonyMode.Analogous, 160),
-        Make("Forest", ["#3FA66B", "#B7C94A", "#2E8B8B"], HarmonyMode.Analogous, 100),
-        Make("Rose & Teal", ["#FF5C8A", "#2EC4B6"], HarmonyMode.Complementary, 145),
-        Make("Triad", ["#FF5C5C", "#5CFF8A", "#5C7CFF"], HarmonyMode.Triadic, 135),
-        Make("Split", ["#F59E0B", "#3B82F6", "#A855F7"], HarmonyMode.SplitComplementary, 150),
-        Make("Graphite", ["#8A94A6", "#6B7280", "#9CA3AF"], HarmonyMode.Custom, 135, intensity: 0.15),
+        Make("Cranberry", ["#B3434E", "#AE4B2B", "#C28B38"], HarmonyMode.Analogous, 135, intensity: 0.48),
+        Make("Rowan", ["#AE4B2B", "#C28B38", "#D9A47C"], HarmonyMode.Analogous, 125, intensity: 0.50),
+        Make("Ochre", ["#915F00", "#C28B38", "#B36A3E"], HarmonyMode.Analogous, 120, intensity: 0.46),
+        Make("Pine Moss", ["#2E7747", "#58A06D", "#2AA0A1"], HarmonyMode.Analogous, 115, intensity: 0.48),
+        Make("Fjord Teal", ["#007577", "#356CA6", "#58A06D"], HarmonyMode.Analogous, 150, intensity: 0.50),
+        Make("Storm Slate", ["#356CA6", "#5F95CF", "#75665D"], HarmonyMode.Analogous, 145, intensity: 0.42),
+        Make("Damson Plum", ["#8D5496", "#B3434E", "#5F95CF"], HarmonyMode.Analogous, 140, intensity: 0.48),
+        Make("Warm Espresso", ["#75665D", "#9E8E84", "#B2A89C"], HarmonyMode.Custom, 135, intensity: 0.16),
     ];
 
     private static ThemeSpec Make(string name, string[] colors, HarmonyMode harmony, double angle, double intensity = 0.6) =>

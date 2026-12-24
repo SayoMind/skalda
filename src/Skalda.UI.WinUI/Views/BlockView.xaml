@@ -134,8 +134,9 @@
                 </RichEditBox.Resources>
             </RichEditBox>
 
-            <!-- Code -->
-            <Border x:Name="CodePanel" Grid.Column="1" x:Load="{x:Bind Block.IsCode, Mode=OneWay}" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" CornerRadius="4" Padding="12,8">
+            <!-- Code (Concept A recessed paper well, concentric 8 DIP outer / 6 DIP inner buttons) -->
+            <Border x:Name="CodePanel" Grid.Column="1" x:Load="{x:Bind Block.IsCode, Mode=OneWay}" Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
                 <StackPanel Spacing="4">
                     <!-- Header: language, then Copy and Run on the right; one height (32 DIP, the app-wide minimum click target) for all three -->
                     <Grid x:Name="CodeHeader" ColumnSpacing="4">

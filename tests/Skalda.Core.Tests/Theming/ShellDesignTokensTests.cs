@@ -13,6 +13,49 @@ public sealed class ShellDesignTokensTests
         Assert.Equal(
             CoverGeometry.ShellCornerRadius - CoverGeometry.ShellPlatePadding,
             CoverGeometry.ShellInnerCornerRadius);
+        Assert.Equal(6, CoverGeometry.ConcentricInnerRadius(10, 4));
+        Assert.Equal(4, CoverGeometry.ConcentricInnerRadius(10, 8));
+        Assert.Equal(12, CoverGeometry.ConcentricInnerRadius(20, 8));
+    }
+
+    [Fact]
+    public void ConceptATokens_SurfaceLadder_AndAccents_MeetWcagContrastInBothThemes()
+    {
+        foreach (var dark in new[] { false, true })
+        {
+            var ladder = ConceptATokens.ForTheme(dark);
+            Assert.True(Wcag.Contrast(ladder.InkPrimary, ladder.Sheet) >= 12.0, $"primary ink {(dark ? "dark" : "light")}");
+            Assert.True(Wcag.Contrast(ladder.InkSecondary, ladder.Sheet) >= 6.0, $"secondary ink {(dark ? "dark" : "light")}");
+            Assert.True(Wcag.Contrast(ladder.InkTertiary, ladder.Sheet) >= Wcag.AaNormalText, $"tertiary ink {(dark ? "dark" : "light")}");
+            Assert.True(ChromeSeparation.DeltaL(ladder.WindowBackdrop, ladder.Sheet) >= 0.055, "backdrop vs sheet ΔL");
+            Assert.True(ChromeSeparation.DeltaL(ladder.InactiveTabSpine, ladder.Sheet) >= 0.032, "inactive spine vs sheet ΔL");
+
+            foreach (var accent in ConceptATokens.Accents)
+            {
+                var fill = dark ? accent.DarkFill : accent.LightFill;
+                var onFill = dark ? accent.DarkOnAccent : accent.LightOnAccent;
+                Assert.True(Wcag.Contrast(fill, ladder.Sheet) >= 4.9, $"{accent.Id} on sheet");
+                Assert.True(Wcag.Contrast(onFill, fill) >= 4.9, $"{accent.Id} onAccent");
+            }
+
+            var (customFill, customInk) = ConceptATokens.AdaptCustomAccent(Rgb.Parse("#38B2AC"), ladder.Sheet, dark);
+            Assert.True(Wcag.Contrast(customFill, ladder.Sheet) >= 4.9);
+            Assert.True(Wcag.Contrast(customInk, customFill) >= Wcag.AaNormalText);
+        }
+
+        // Dynamic harmony dampens complementary clash (Rose page H~14° vs Pine Moss accent H=152°) while keeping WCAG AA
+        var roseLight = PageColors.Adapt("rose", dark: false)!;
+        var mossLight = ConceptATokens.Accents.First(a => a.Id == "moss").LightFill;
+        var harmonized = AdaptiveContrastEngine.HarmonizePageAccent(mossLight, roseLight.Background, ColorSpace.ToOklch(roseLight.Background).H, dark: false);
+        Assert.True(Wcag.Contrast(harmonized, roseLight.Background) >= 4.8);
+        Assert.True(ColorSpace.ToOklch(harmonized).C < ColorSpace.ToOklch(mossLight).C);
+
+        // Colored pages expose hue-harmonized elevated cards and code wells
+        var sageDark = PageColors.Adapt("sage", dark: true)!;
+        Assert.True(Wcag.Contrast(sageDark.Text, sageDark.ElevatedCard) >= Wcag.AaNormalText);
+        Assert.True(Wcag.Contrast(sageDark.Text, sageDark.CodeWell) >= 7.0);
+        Assert.NotEqual(sageDark.Background, sageDark.ElevatedCard);
+        Assert.NotEqual(sageDark.Background, sageDark.CodeWell);
     }
 
     [Fact]

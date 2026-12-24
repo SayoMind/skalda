@@ -44,7 +44,7 @@ public class AppearanceFlowTests
         OpenAppearance(s);
         s.ById("HarmonyCombo").AsComboBox().Select("Custom");
 
-        var preset = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Sunset")));
+        var preset = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Rowan")));
         Assert.NotNull(preset);
         preset!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("gradient").GetProperty("enabled").GetBoolean()), "a preset enables the gradient");
