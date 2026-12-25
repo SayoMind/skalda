@@ -423,13 +423,12 @@ public sealed partial class PageView : UserControl
     private void Editor_BlocksRefreshed(object? sender, EventArgs e) =>
         DispatcherQueue.TryEnqueue(UpdatePresenceStack);
 
-    private void Editor_FocusedBlockChanged(object? sender, string blockId)
+    private void Editor_FocusedBlockChanged(object? sender, string? blockId)
     {
-        if (Tab is { Main.P2P.IsAuthenticated: true } tab)
-        {
-            _lastOutboundPresenceMs = Environment.TickCount64;
-            _ = tab.Main.P2P.Coordinator.BroadcastPresenceAsync(tab.PageId, blockId, 0);
-        }
+        if (Tab is not { Main.P2P.IsAuthenticated: true } tab || tab.Main.IsDisposed) return;
+        if (blockId is null && tab.IsEditingTitle) return;
+        _lastOutboundPresenceMs = Environment.TickCount64;
+        _ = tab.Main.P2P.Coordinator.BroadcastPresenceAsync(tab.PageId, blockId, 0);
     }
 
     private void Editor_PendingChangedForPresence(object? sender, EventArgs e)
@@ -1138,6 +1137,8 @@ public sealed partial class PageView : UserControl
     {
         if (Tab is null) return;
         Tab.IsEditingTitle = true;
+        foreach (var b in Tab.Editor.AllBlocks()) b.IsFocused = false;
+        Tab.ReportFocus(null);
         if (Tab.Main.P2P.IsAuthenticated)
         {
             _lastOutboundPresenceMs = Environment.TickCount64;
@@ -1183,11 +1184,12 @@ public sealed partial class PageView : UserControl
         var tab = Tab;
         tab.IsEditingTitle = false;
         tab.CommitTitle();
-        if (tab.Main.P2P.IsAuthenticated)
+        if (tab.Main.P2P.IsAuthenticated && !tab.Main.IsDisposed)
         {
             // If focus moved outside blocks (not into a block which emits its own FocusedBlockChanged), clear __title__ presence
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
+                if (!IsLoaded || tab.Main.IsDisposed) return;
                 if (TitleBox.FocusState == FocusState.Unfocused && string.IsNullOrEmpty(tab.FocusBlockId))
                     _ = tab.Main.P2P.Coordinator.BroadcastPresenceAsync(tab.PageId, null, 0);
             });
@@ -1269,10 +1271,19 @@ public sealed partial class PageView : UserControl
 
     private async void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (Tab is null) return;
-        try { await Tab.Main.AutoSave.FlushAsync("save button"); }
-        catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Saving from the save button failed", ex); }
-        ShowSaveState(Tab.Main.AutoSave.State);
+        if (Tab is not { } tab) return;
+        try
+        {
+            await tab.Main.AutoSave.FlushAsync("save button");
+            if (IsLoaded && Tab is not null && !tab.Main.IsDisposed)
+                ShowSaveState(tab.Main.AutoSave.State);
+        }
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Warning("Saving from the save button failed", ex);
+            if (IsLoaded && Tab is not null && !tab.Main.IsDisposed)
+                ShowSaveState(tab.Main.AutoSave.State);
+        }
     }
 
     /// <summary>While writing, the icon breathes (opacity 1 ↔ 0.45, composition thread); static with animations off.</summary>

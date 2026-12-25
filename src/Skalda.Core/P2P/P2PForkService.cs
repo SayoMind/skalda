@@ -272,8 +272,8 @@ public static partial class P2PForkService
                 var newParent = isRoot ? targetParentPageId : (b.ParentId is null ? null : RemapId(b.ParentId));
                 var newPage = isRoot ? targetParentPageId : (b.PageId is null ? null : RemapId(b.PageId));
                 var sortKey = isRoot ? rootSortKey : b.SortKey;
-                var content = RemapLinks(b.ContentJson);
-                var props = RemapLinks(b.PropsJson);
+                var content = CrdtWorkspaceBridge.SanitizeContentJson(RemapLinks(b.ContentJson), $"Fork block={b.Id}");
+                var props = CrdtWorkspaceBridge.SanitizePropsJson(RemapLinks(b.PropsJson), $"Fork block={b.Id}");
 
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = """

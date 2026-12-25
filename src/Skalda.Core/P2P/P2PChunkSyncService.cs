@@ -47,6 +47,25 @@ public sealed class P2PChunkSyncService
         return true;
     }
 
+    public const string EmptyFileSha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    private static bool VerifyLocalFileIntegrity(Asset asset, string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            var info = new FileInfo(path);
+            if (info.Length != asset.Size) return false;
+            using var fs = File.OpenRead(path);
+            var actual = Convert.ToHexStringLower(SHA256.HashData(fs));
+            return string.Equals(actual, asset.Hash, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public bool HasLocalAsset(string assetHash)
     {
         if (!IsValidSha256Hex(assetHash)) return false;
@@ -54,7 +73,7 @@ public sealed class P2PChunkSyncService
         return OnStore(() =>
         {
             var asset = _assets.Get(normalized);
-            return asset is not null && File.Exists(_assets.GetPath(asset));
+            return asset is not null && VerifyLocalFileIntegrity(asset, _assets.GetPath(asset));
         });
     }
 
@@ -137,7 +156,7 @@ public sealed class P2PChunkSyncService
         var existing = OnStore(() =>
         {
             var a = _assets.Get(hash);
-            return a is not null && File.Exists(_assets.GetPath(a)) ? a : null;
+            return a is not null && VerifyLocalFileIntegrity(a, _assets.GetPath(a)) ? a : null;
         });
         if (existing is not null)
             return existing;
@@ -150,7 +169,9 @@ public sealed class P2PChunkSyncService
         var totalChunks = manifest.Chunks.Count;
         if (manifest.TotalSize < 0 || manifest.TotalSize > MaxAssetBytes)
             throw new InvalidDataException($"Asset {hash} declared size {manifest.TotalSize} exceeds allowed limit ({MaxAssetBytes} bytes).");
-        if (totalChunks <= 0 || totalChunks > MaxChunkCount)
+        var isZeroByteAsset = manifest.TotalSize == 0 && totalChunks == 0
+                              && string.Equals(hash, EmptyFileSha256, StringComparison.OrdinalIgnoreCase);
+        if (!isZeroByteAsset && (totalChunks <= 0 || totalChunks > MaxChunkCount))
             throw new InvalidDataException($"Asset {hash} chunk count {totalChunks} exceeds allowed limit ({MaxChunkCount}).");
 
         long declaredChunkSum = 0;

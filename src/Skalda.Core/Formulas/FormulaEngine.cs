@@ -26,6 +26,14 @@ public sealed class FormulaEngine : IFormulaEngine
         {
             return new ErrorValue(ex.Message);
         }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            return new ErrorValue("Regular expression timed out");
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            return new ErrorValue(ex.Message);
+        }
     }
 
     /// <summary>Parses and validates function names; lists the properties referenced via prop("…").</summary>

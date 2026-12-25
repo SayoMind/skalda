@@ -192,6 +192,7 @@
   "block.code": "Код",
   "block.texEquation": "Формула TeX",
   "block.uploadImage": "Загрузить изображение…",
+  "block.inkSyncing": "Рукописная заметка — загрузка превью…",
   "block.caption": "Добавьте подпись",
   "block.bookmarkHint": "Вставьте ссылку и нажмите Enter",
   "block.noFile": "Файла пока нет",

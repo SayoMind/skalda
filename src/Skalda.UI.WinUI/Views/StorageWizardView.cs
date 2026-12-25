@@ -102,7 +102,11 @@ internal sealed partial class StorageWizardView : UserControl
         };
         AutomationProperties.SetAutomationId(_browseBtn, "StorageWizardBrowse");
         AutomationProperties.SetName(_browseBtn, L.T("smb.wiz.browse"));
-        _browseBtn.Click += async (_, _) => await _vm.BrowseTargetCommand.ExecuteAsync(null);
+        _browseBtn.Click += async (_, _) =>
+        {
+            try { await _vm.BrowseTargetCommand.ExecuteAsync(null); }
+            catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Storage wizard browse failed", ex); }
+        };
         Grid.SetColumn(_browseBtn, 1);
         pathGrid.Children.Add(_browseBtn);
         root.Children.Add(pathGrid);
@@ -165,7 +169,11 @@ internal sealed partial class StorageWizardView : UserControl
         };
         AutomationProperties.SetAutomationId(_testBtn, "StorageWizardTestAccess");
         AutomationProperties.SetName(_testBtn, L.T("smb.wiz.testAccess"));
-        _testBtn.Click += async (_, _) => await _vm.TestAccessCommand.ExecuteAsync(null);
+        _testBtn.Click += async (_, _) =>
+        {
+            try { await _vm.TestAccessCommand.ExecuteAsync(null); }
+            catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Storage wizard access test failed", ex); }
+        };
         root.Children.Add(_testBtn);
 
         _probeBar = new InfoBar { IsOpen = false, IsClosable = false, IsTabStop = false };

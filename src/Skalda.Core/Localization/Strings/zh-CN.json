@@ -165,6 +165,7 @@
   "block.code": "代码",
   "block.texEquation": "TeX 公式",
   "block.uploadImage": "上传图片…",
+  "block.inkSyncing": "手写笔记 — 正在同步预览…",
   "block.caption": "添加说明",
   "block.bookmarkHint": "粘贴网页链接并按 Enter",
   "block.noFile": "尚无文件",

@@ -25,7 +25,7 @@ public sealed class P2PConnection : IAsyncDisposable
     private readonly TimeSpan _pingInterval;
     private readonly TimeSpan _pongTimeout;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<P2PMessage>> _pendingRpc = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (TaskCompletionSource<P2PMessage> Tcs, long StartedUtcMs)> _pendingRpc = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cts = new();
     private Task? _receiveLoop;
     private Task? _watchdogLoop;
@@ -90,8 +90,8 @@ public sealed class P2PConnection : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _disconnectedRaised, 1) != 0) return;
         Log.Info($"[P2P] Disconnected peer={RemotePeer.DisplayName} ({RemotePeer.Host}:{RemotePeer.Port}) fp={RemotePeer.KeyFingerprint} reason={reason ?? "closed"}");
-        foreach (var (_, tcs) in _pendingRpc)
-            tcs.TrySetCanceled();
+        foreach (var (_, pending) in _pendingRpc)
+            pending.Tcs.TrySetCanceled();
         _pendingRpc.Clear();
         Disconnected?.Invoke(this, reason);
     }
@@ -99,7 +99,10 @@ public sealed class P2PConnection : IAsyncDisposable
     private async Task HeartbeatWatchdogLoopAsync(CancellationToken ct)
     {
         // ManagedWebSocket sends RFC 6455 Ping every _pingInterval and aborts after _pongTimeout without Pong.
-        // This secondary watchdog guarantees teardown even if an underlying OS socket buffer stalls silently.
+        // Note: ManagedWebSocket consumes Ping/Pong frames internally without waking ReceiveAsync, so _lastInboundUtcMs
+        // does not advance while an idle connection is healthy. We therefore check:
+        // (1) _socket.State transitioning to Aborted/Closed on RFC 6455 Pong timeout, and
+        // (2) whether the OLDEST in-flight RPC has stalled past 2x (_pongTimeout + _pingInterval) with no inbound traffic.
         var checkPeriod = TimeSpan.FromMilliseconds(Math.Clamp(_pingInterval.TotalMilliseconds / 2.0, 100, 1500));
         var hardTimeoutMs = (long)Math.Max(600, (_pongTimeout + _pingInterval).TotalMilliseconds);
         try
@@ -117,12 +120,24 @@ public sealed class P2PConnection : IAsyncDisposable
                     break;
                 }
 
-                // If a half-open socket hangs inside SendAsync or OS read well past Pong timeout + grace, abort it.
-                var idleMs = Environment.TickCount64 - Volatile.Read(ref _lastInboundUtcMs);
-                if (idleMs > hardTimeoutMs * 2 && _pendingRpc.Count > 0)
+                // Only abort on stalled RPC when an actual in-flight RPC has been waiting longer than hardTimeoutMs * 2
+                // without any inbound traffic (never kill an idle healthy connection on its first fresh RPC!).
+                if (!_pendingRpc.IsEmpty)
                 {
-                    ForceAbort("RPC / Heartbeat timeout");
-                    break;
+                    var now = Environment.TickCount64;
+                    var oldestRpcStart = long.MaxValue;
+                    foreach (var (_, pending) in _pendingRpc)
+                    {
+                        if (pending.StartedUtcMs < oldestRpcStart)
+                            oldestRpcStart = pending.StartedUtcMs;
+                    }
+                    var oldestRpcAgeMs = oldestRpcStart < long.MaxValue ? now - oldestRpcStart : 0;
+                    var idleMs = now - Volatile.Read(ref _lastInboundUtcMs);
+                    if (oldestRpcAgeMs > hardTimeoutMs * 2 && idleMs > hardTimeoutMs * 2)
+                    {
+                        ForceAbort("RPC / Heartbeat timeout");
+                        break;
+                    }
                 }
             }
         }
@@ -171,7 +186,7 @@ public sealed class P2PConnection : IAsyncDisposable
         var corr = string.IsNullOrEmpty(request.CorrelationId) ? Guid.NewGuid().ToString("N") : request.CorrelationId;
         var envelope = request with { CorrelationId = corr };
         var tcs = new TaskCompletionSource<P2PMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pendingRpc[corr] = tcs;
+        _pendingRpc[corr] = (tcs, Environment.TickCount64);
         try
         {
             if (!IsOpen)
@@ -199,9 +214,9 @@ public sealed class P2PConnection : IAsyncDisposable
                 if (msg is null) break;
                 TouchInboundActivity();
 
-                if (!string.IsNullOrEmpty(msg.CorrelationId) && _pendingRpc.TryRemove(msg.CorrelationId, out var tcs))
+                if (!string.IsNullOrEmpty(msg.CorrelationId) && _pendingRpc.TryRemove(msg.CorrelationId, out var pending))
                 {
-                    tcs.TrySetResult(msg);
+                    pending.Tcs.TrySetResult(msg);
                     continue;
                 }
 
@@ -321,6 +336,13 @@ public sealed class P2PTransportHost : IAsyncDisposable
     /// </summary>
     public const string TlsSniHost = "skalda.p2p.local";
 
+    /// <summary>
+    /// Legacy single-label SNI sent by older Skalda Android builds; accepted on the server only during
+    /// migration with an explicit warning log and mandatory Ed25519 mutual authentication.
+    /// Outbound Windows connections always send <see cref="TlsSniHost"/>.
+    /// </summary>
+    public const string LegacyTlsSniHost = "Skalda-P2P";
+
     private readonly Func<PeerIdentity> _identityProvider;
     private readonly Func<byte[], byte[]> _signFunc;
     private readonly X509Certificate2 _ephemeralCert;
@@ -395,10 +417,18 @@ public sealed class P2PTransportHost : IAsyncDisposable
             }, hsToken).ConfigureAwait(false);
 
             var receivedSni = ssl.TargetHostName;
-            if (!string.IsNullOrEmpty(receivedSni) &&
-                !string.Equals(receivedSni, TlsSniHost, StringComparison.OrdinalIgnoreCase))
+            var remoteIpForLog = (tcp.Client?.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "unknown";
+            if (!string.IsNullOrEmpty(receivedSni))
             {
-                return;
+                if (string.Equals(receivedSni, LegacyTlsSniHost, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log.Info($"[P2P] WARN: Incoming TLS connection from {remoteIpForLog} used legacy SNI '{receivedSni}' (expected '{TlsSniHost}'); continuing with strict Ed25519 mutual authentication.");
+                }
+                else if (!string.Equals(receivedSni, TlsSniHost, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log.Info($"[P2P] Rejected incoming TLS connection from {remoteIpForLog}: SNI mismatch (received='{receivedSni}', expected='{TlsSniHost}').");
+                    return;
+                }
             }
 
             ws = WebSocket.CreateFromStream(ssl, new WebSocketCreationOptions
@@ -476,7 +506,7 @@ public sealed class P2PTransportHost : IAsyncDisposable
                 P2PMessageType.HandshakeComplete,
                 new HandshakeCompletePayload(true, null)), hsToken).ConfigureAwait(false);
 
-            var remoteEp = tcp.Client.RemoteEndPoint as IPEndPoint;
+            var remoteEp = tcp.Client?.RemoteEndPoint as IPEndPoint;
             var remoteIp = remoteEp?.Address is { } addr
                 ? (addr.IsIPv4MappedToIPv6 ? addr.MapToIPv4().ToString() : addr.ToString())
                 : "";

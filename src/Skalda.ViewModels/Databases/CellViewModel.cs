@@ -195,12 +195,8 @@ public sealed class CellEditor(MainViewModel main)
         }
     }
 
-    internal static bool TryParseNumber(string s, out double n)
-    {
-        s = s.Trim().TrimEnd('%').Replace("$", "").Replace("€", "").Replace("£", "").Replace("₽", "").Trim();
-        if (double.TryParse(s, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out n)) return double.IsFinite(n);
-        return double.TryParse(s, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out n) && double.IsFinite(n);
-    }
+    internal static bool TryParseNumber(string s, out double n) =>
+        DatabaseService.TryParseFlexibleNumber(s, L.Service.Culture, out n);
 
     public bool SetChecked(CellViewModel cell, bool on) => Set(cell, on ? Cells.Checkbox(true) : null);
 

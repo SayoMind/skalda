@@ -129,8 +129,15 @@ public sealed class SaveRemoteCopyDialog : ContentDialog
 
             if (forkResult is not null)
             {
-                main.OpenPage(forkResult.NewRootPageId);
-                main.ShowInfo(L.T("p2p.saveCopySuccess", forkResult.PageCount));
+                try
+                {
+                    main.OpenPage(forkResult.NewRootPageId);
+                    main.ShowInfo(L.T("p2p.saveCopySuccess", forkResult.PageCount));
+                }
+                catch (Exception ex)
+                {
+                    Skalda.Core.Diagnostics.Log.Warning("Opening forked remote copy failed", ex);
+                }
             }
         };
     }

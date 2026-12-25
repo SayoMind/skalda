@@ -266,6 +266,18 @@ public sealed partial class PageEditorViewModel : ObservableObject
                     vm.AssetName = props["name"]?.GetValue<string>() ?? asset?.OriginalName ?? "";
                     break;
                 }
+                case BlockTypes.Ink:
+                case BlockTypes.Sketch:
+                {
+                    var refStr = props["previewAsset"]?.GetValue<string>()
+                                 ?? props["src"]?.GetValue<string>()
+                                 ?? (props["hash"]?.GetValue<string>() is { Length: 64 } h ? Core.Assets.AssetStore.ReferencePrefix + h : null);
+                    var asset = Ws.Assets.Resolve(refStr);
+                    var path = asset is null ? null : Ws.Assets.GetPath(asset);
+                    vm.AssetPath = path is not null && File.Exists(path) ? path : null;
+                    vm.AssetName = props["recognizedText"]?.GetValue<string>() ?? "";
+                    break;
+                }
                 case BlockTypes.TableRow:
                 {
                     var cells = props["cells"] as JsonArray;
@@ -1036,8 +1048,15 @@ public sealed partial class PageEditorViewModel : ObservableObject
         FocusedBlockChanged?.Invoke(this, b.Id);
     }
 
-    /// <summary>The caret moved into another block (the session remembers it, to put the caret back after a restart).</summary>
-    public event EventHandler<string>? FocusedBlockChanged;
+    /// <summary>Clears focused-block state when focus leaves every block editor on the page.</summary>
+    public void ClearFocusIfUnfocused()
+    {
+        if (AllBlocks().Any(x => x.IsFocused)) return;
+        FocusedBlockChanged?.Invoke(this, null);
+    }
+
+    /// <summary>The caret moved into another block (or null when focus left all blocks).</summary>
+    public event EventHandler<string?>? FocusedBlockChanged;
 
     // ================================================================== tables
 

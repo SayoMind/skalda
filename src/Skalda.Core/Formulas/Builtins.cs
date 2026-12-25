@@ -127,10 +127,10 @@ internal static class Builtins
                     : Value.OfBool(T(0).Contains(T(1), StringComparison.Ordinal));
             case "startsWith": Arity(2, 2); return Value.OfBool(T(0).StartsWith(T(1), StringComparison.Ordinal));
             case "endsWith": Arity(2, 2); return Value.OfBool(T(0).EndsWith(T(1), StringComparison.Ordinal));
-            case "replace": Arity(3, 3); return Value.OfText(Rx(T(1), call).Replace(T(0), T(2), 1));
-            case "replaceAll": Arity(3, 3); return Value.OfText(Rx(T(1), call).Replace(T(0), T(2)));
-            case "test": Arity(2, 2); return Value.OfBool(Rx(T(1), call).IsMatch(T(0)));
-            case "match": Arity(2, 2); return Value.OfList(Rx(T(1), call).Matches(T(0)).Select(m => Value.OfText(m.Value)));
+            case "replace": Arity(3, 3); return Value.OfText(ExecRegex(call, () => Rx(T(1), call).Replace(T(0), T(2), 1)));
+            case "replaceAll": Arity(3, 3); return Value.OfText(ExecRegex(call, () => Rx(T(1), call).Replace(T(0), T(2))));
+            case "test": Arity(2, 2); return Value.OfBool(ExecRegex(call, () => Rx(T(1), call).IsMatch(T(0))));
+            case "match": Arity(2, 2); return Value.OfList(ExecRegex(call, () => Rx(T(1), call).Matches(T(0)).Select(m => Value.OfText(m.Value)).ToArray()));
             case "lower": Arity(1, 1); return Value.OfText(T(0).ToLowerInvariant());
             case "upper": Arity(1, 1); return Value.OfText(T(0).ToUpperInvariant());
             case "trim": Arity(1, 1); return Value.OfText(T(0).Trim());
@@ -219,8 +219,20 @@ internal static class Builtins
             case "minute": Arity(1, 1); return Value.OfNumber(Date(a[0], P(0)).Start.Minute);
             case "timestamp": Arity(1, 1); return Value.OfNumber(Timestamp(Date(a[0], P(0)).Start));
             case "fromTimestamp":
+            {
                 Arity(1, 1);
-                return new DateValue(DateTime.SpecifyKind(DateTimeOffset.FromUnixTimeMilliseconds((long)N(0)).UtcDateTime, DateTimeKind.Unspecified), null, true);
+                var rawMs = N(0);
+                if (!double.IsFinite(rawMs) || rawMs < -62135596800000.0 || rawMs > 253402300799999.0)
+                    throw new FormulaException("Timestamp is out of range", P(0));
+                try
+                {
+                    return new DateValue(DateTime.SpecifyKind(DateTimeOffset.FromUnixTimeMilliseconds((long)rawMs).UtcDateTime, DateTimeKind.Unspecified), null, true);
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    throw new FormulaException("Timestamp is out of range", P(0));
+                }
+            }
 
             // ------------------------------------------------------------ lists
             case "at":
@@ -383,6 +395,15 @@ internal static class Builtins
             i += tok.Length;
         }
         return sb.ToString();
+    }
+
+    private static T ExecRegex<T>(CallNode call, Func<T> action)
+    {
+        try { return action(); }
+        catch (RegexMatchTimeoutException)
+        {
+            throw new FormulaException("Regular expression timed out", call.Pos);
+        }
     }
 
     private static string Ordinal(int n) => (n % 100) is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };

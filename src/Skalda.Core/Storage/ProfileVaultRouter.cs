@@ -125,10 +125,19 @@ public sealed class ProfileVaultRouter
             if (File.Exists(_registryPath))
             {
                 var r = JsonSerializer.Deserialize<Registry>(File.ReadAllText(_registryPath), Json);
-                if (r is not null) { r.Vaults = new Dictionary<string, string>(r.Vaults, StringComparer.OrdinalIgnoreCase); return r; }
+                if (r is not null)
+                {
+                    r.Vaults = r.Vaults is not null
+                        ? new Dictionary<string, string>(r.Vaults, StringComparer.OrdinalIgnoreCase)
+                        : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    return r;
+                }
             }
         }
-        catch (JsonException) { File.Copy(_registryPath, _registryPath + ".bad", overwrite: true); }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            try { File.Copy(_registryPath, _registryPath + ".bad", overwrite: true); } catch { /* ignore backup error */ }
+        }
         return new Registry();
     }
 

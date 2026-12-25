@@ -210,6 +210,7 @@
   "block.code": "شيفرة",
   "block.texEquation": "معادلة TeX",
   "block.uploadImage": "رفع صورة…",
+  "block.inkSyncing": "ملاحظة مكتوبة بخط اليد — جارٍ مزامنة المعاينة…",
   "block.caption": "اكتب تعليقًا",
   "block.bookmarkHint": "الصق رابط ويب واضغط Enter",
   "block.noFile": "لا يوجد ملف بعد",

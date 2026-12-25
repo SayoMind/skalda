@@ -87,6 +87,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         public required string SectionPageId { get; init; }
         public required string HostKeyFingerprint { get; set; }
         public required string HostIp { get; set; }
+        public List<string> CandidateHosts { get; set; } = [];
         public required int HostPort { get; set; }
         public CancellationTokenSource? LoopCts { get; set; }
         public Task? LoopTask { get; set; }
@@ -369,7 +370,14 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                 continue;
 
             if (!string.IsNullOrWhiteSpace(peer.Host) && peer.Host != "0.0.0.0")
+            {
                 target.HostIp = peer.Host;
+                MergeCandidateHosts(target.CandidateHosts, peer.Host, peer.CandidateHosts);
+            }
+            else if (peer.CandidateHosts is { Count: > 0 })
+            {
+                MergeCandidateHosts(target.CandidateHosts, null, peer.CandidateHosts);
+            }
             if (peer.Port > 0)
                 target.HostPort = peer.Port;
 
@@ -496,6 +504,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             if (_reconnectTargets.TryGetValue(resolvedSectionId, out var existingTarget))
             {
                 existingTarget.HostIp = host;
+                MergeCandidateHosts(existingTarget.CandidateHosts, host, candidateHosts);
                 existingTarget.HostPort = port;
                 existingTarget.HostKeyFingerprint = conn.RemotePeer.KeyFingerprint;
                 existingTarget.ExhaustedToOffline = false;
@@ -512,11 +521,14 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             }
             else
             {
+                var merged = new List<string>();
+                MergeCandidateHosts(merged, host, candidateHosts);
                 _reconnectTargets[resolvedSectionId] = new ReconnectTarget
                 {
                     SectionPageId = resolvedSectionId,
                     HostKeyFingerprint = conn.RemotePeer.KeyFingerprint,
                     HostIp = host,
+                    CandidateHosts = merged,
                     HostPort = port
                 };
             }
@@ -738,18 +750,19 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         var localId = GetLocalIdentity();
         if (localId is null) return;
 
-        var hostIp = !string.IsNullOrWhiteSpace(invite.HostIp) && invite.HostIp != "0.0.0.0"
-            ? invite.HostIp
-            : invite.FromPeer.Host;
-        if (string.IsNullOrWhiteSpace(hostIp) || invite.HostPort <= 0)
+        var candidates = new List<string>();
+        MergeCandidateHosts(candidates, invite.HostIp, invite.CandidateHosts);
+        if (!string.IsNullOrWhiteSpace(invite.FromPeer.Host) && invite.FromPeer.Host != "0.0.0.0")
+            MergeCandidateHosts(candidates, invite.FromPeer.Host, null);
+        if (candidates.Count == 0 || invite.HostPort <= 0)
             return;
 
         try
         {
             using var declineCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
             declineCts.CancelAfter(TimeSpan.FromSeconds(5));
-            await using var conn = await P2PPeerClient.ConnectAsync(
-                hostIp,
+            await using var conn = await P2PPeerClient.ConnectToAnyHostAsync(
+                candidates,
                 invite.HostPort,
                 localId,
                 _author.Sign!,
@@ -829,6 +842,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             policy.ApprovedPeers.Remove(entry.Info.Peer.KeyFingerprint);
 
         RemovePeerPresenceIfNoLiveSession(entry.Info.Peer.PeerId, entry.SectionPageId);
+        BroadcastPeerLeftRelay(entry.Info.Peer, entry.SectionPageId, excludeConnectionId: sessionId);
 
         try
         {
@@ -918,12 +932,15 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                     if (now - state.UpdatedAtUtc < timeout) continue;
 
                     var (peerId, sectionPageId) = key;
-                    var stillConnected = _sessions.Values.Any(s =>
+                    // Only directly connected peers keep a persistent header avatar when idle;
+                    // host-relayed 3rd-party guests must expire after TTL if they stop sending heartbeats/presence
+                    // so departed guests never leave permanent ghost avatars behind.
+                    var isDirectlyConnected = _sessions.Values.Any(s =>
                         s.Connection.IsOpen &&
                         string.Equals(s.SectionPageId, sectionPageId, StringComparison.Ordinal) &&
-                        (string.Equals(s.Info.Peer.PeerId, peerId, StringComparison.Ordinal) || !s.Info.IsIncoming));
+                        string.Equals(s.Info.Peer.PeerId, peerId, StringComparison.Ordinal));
 
-                    if (!stillConnected)
+                    if (!isDirectlyConnected)
                     {
                         if (_presenceByPeer.TryRemove(key, out _))
                             changed = true;
@@ -1250,6 +1267,13 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                         else
                         {
                             if (string.IsNullOrWhiteSpace(p.State.PeerId)) return;
+                            // Explicit peer-left relay signal (CaretOffset < 0): immediately drop departed guest's avatar
+                            if (p.State.CaretOffset < 0)
+                            {
+                                if (_presenceByPeer.TryRemove((p.State.PeerId, session.SectionPageId), out _))
+                                    PresenceChanged?.Invoke(_presenceByPeer.Values.ToList());
+                                return;
+                            }
                             verifiedState = p.State with
                             {
                                 BaseColorHex = ColorForPeer(p.State.PeerId),
@@ -1933,7 +1957,9 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         if (removedSession is not null)
         {
             RemovePeerPresenceIfNoLiveSession(conn.RemotePeer.PeerId, removedSession.SectionPageId);
-            if (!removedSession.Info.IsIncoming)
+            if (removedSession.Info.IsIncoming)
+                BroadcastPeerLeftRelay(conn.RemotePeer, removedSession.SectionPageId, excludeConnectionId: conn.ConnectionId);
+            else
                 RemoveAllSectionPresenceIfNoLiveSession(removedSession.SectionPageId);
         }
 
@@ -2036,10 +2062,14 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         if (ct.IsCancellationRequested || !_remoteSections.ContainsKey(target.SectionPageId))
             return false;
 
+        var candidates = new List<string>();
+        MergeCandidateHosts(candidates, target.HostIp, target.CandidateHosts);
+        if (candidates.Count == 0) return false;
+
         try
         {
-            await ConnectToPeerCoreAsync([target.HostIp], target.HostPort, target.SectionPageId, isReconnect: true, ct).ConfigureAwait(false);
-            Log.Info($"[P2P] Auto-reconnected section={target.SectionPageId} to {target.HostIp}:{target.HostPort}");
+            await ConnectToPeerCoreAsync(candidates, target.HostPort, target.SectionPageId, isReconnect: true, ct).ConfigureAwait(false);
+            Log.Info($"[P2P] Auto-reconnected section={target.SectionPageId} to [{string.Join(", ", candidates)}]:{target.HostPort}");
             return true;
         }
         catch (UnauthorizedAccessException)
@@ -2054,6 +2084,108 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         catch
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes live page/section title edits into both the host's <see cref="SharePolicy.SectionTitle"/>
+    /// (and mDNS announcement) and the guest's <see cref="_remoteSections"/> sidebar tree so titles never stay frozen.
+    /// </summary>
+    public void UpdateSectionOrPageTitle(string pageId, string? newTitle)
+    {
+        if (string.IsNullOrWhiteSpace(pageId)) return;
+        var title = newTitle ?? "";
+        var changed = false;
+
+        if (_sharedSections.TryGetValue(pageId, out var policy) &&
+            !string.Equals(policy.SectionTitle, title, StringComparison.Ordinal))
+        {
+            policy.SectionTitle = title;
+            changed = true;
+            if (_discovery is not null) _ = _discovery.AnnounceOnceAsync(_cts.Token);
+        }
+
+        foreach (var (secId, tree) in _remoteSections.ToList())
+        {
+            var treeChanged = false;
+            var updatedSectionTitle = tree.SectionTitle;
+            if (string.Equals(secId, pageId, StringComparison.Ordinal) &&
+                !string.Equals(tree.SectionTitle, title, StringComparison.Ordinal))
+            {
+                updatedSectionTitle = title;
+                treeChanged = true;
+            }
+
+            List<RemotePageNode>? updatedPages = null;
+            for (var i = 0; i < tree.Pages.Count; i++)
+            {
+                if (string.Equals(tree.Pages[i].PageId, pageId, StringComparison.Ordinal) &&
+                    !string.Equals(tree.Pages[i].Title, title, StringComparison.Ordinal))
+                {
+                    updatedPages ??= [.. tree.Pages];
+                    updatedPages[i] = tree.Pages[i] with { Title = title };
+                    treeChanged = true;
+                }
+            }
+
+            if (treeChanged)
+            {
+                _remoteSections[secId] = tree with
+                {
+                    SectionTitle = updatedSectionTitle,
+                    Pages = updatedPages ?? tree.Pages
+                };
+                changed = true;
+            }
+        }
+
+        if (changed)
+            StateChanged?.Invoke();
+    }
+
+    private void BroadcastPeerLeftRelay(PeerIdentity departedPeer, string sectionPageId, string excludeConnectionId)
+    {
+        if (string.IsNullOrWhiteSpace(departedPeer.PeerId) || string.IsNullOrWhiteSpace(sectionPageId)) return;
+        var hasOtherSession = _sessions.Values.Any(s =>
+            s.Connection.IsOpen &&
+            s.Connection.ConnectionId != excludeConnectionId &&
+            string.Equals(s.SectionPageId, sectionPageId, StringComparison.Ordinal) &&
+            string.Equals(s.Info.Peer.PeerId, departedPeer.PeerId, StringComparison.Ordinal));
+        if (hasOtherSession) return;
+
+        var leaveState = new PeerPresenceState(
+            departedPeer.PeerId,
+            departedPeer.DisplayName,
+            departedPeer.DomainAccount,
+            sectionPageId,
+            BlockId: null,
+            CaretOffset: -1,
+            ShareAccessLevel.ReadOnly,
+            ColorForPeer(departedPeer.PeerId),
+            DateTimeOffset.UtcNow,
+            ResolveDeviceNameForPeer(departedPeer));
+        var msg = P2PMessage.Create(P2PMessageType.PresenceUpdate, new PresenceUpdatePayload(leaveState));
+        foreach (var (otherId, other) in _sessions)
+        {
+            if (otherId != excludeConnectionId && other.SectionPageId == sectionPageId && other.Connection.IsOpen)
+                EnqueueOutbound(otherId, msg);
+        }
+    }
+
+    private static void MergeCandidateHosts(List<string> dest, string? primary, IReadOnlyList<string>? extra)
+    {
+        void Add(string? ip)
+        {
+            if (string.IsNullOrWhiteSpace(ip)) return;
+            var trimmed = ip.Trim();
+            if (trimmed == "0.0.0.0") return;
+            if (!dest.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+                dest.Add(trimmed);
+        }
+        Add(primary);
+        if (extra is not null)
+        {
+            foreach (var ip in extra) Add(ip);
         }
     }
 

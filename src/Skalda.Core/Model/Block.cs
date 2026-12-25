@@ -12,6 +12,7 @@ public static class BlockTypes
     public const string Quote = "quote", Callout = "callout", Divider = "divider", Toc = "toc", Code = "code";
     public const string Table = "table", TableRow = "table_row";
     public const string Image = "image", File = "file", Bookmark = "bookmark", Equation = "equation";
+    public const string Ink = "ink", Sketch = "sketch";
     public const string SyncedSource = "synced_source", SyncedRef = "synced_ref";
     public const string Page = "page", Database = "database", LinkedView = "linked_view";
     /// <summary>A link to an existing page elsewhere in the workspace (props: <c>{"page": id}</c>); the target is not moved.</summary>
@@ -22,7 +23,7 @@ public static class BlockTypes
     {
         Paragraph, Heading1, Heading2, Heading3, Bulleted, Numbered, Todo, Toggle,
         ToggleHeading1, ToggleHeading2, ToggleHeading3, Quote, Callout, Divider, Toc, Code,
-        Table, TableRow, Image, File, Bookmark, Equation, SyncedSource, SyncedRef,
+        Table, TableRow, Image, File, Bookmark, Equation, Ink, Sketch, SyncedSource, SyncedRef,
         Page, Database, LinkedView, ColumnList, Column, LinkToPage,
     };
 
@@ -52,8 +53,16 @@ public sealed record Block
     public bool IsPageLike => BlockTypes.IsPageLike(Type);
     public bool IsDeleted => DeletedAt is not null;
 
-    /// <summary>A fresh, mutable copy of the props.</summary>
-    public JsonObject Props => JsonNode.Parse(PropsJson) as JsonObject ?? new JsonObject();
+    /// <summary>A fresh, mutable copy of the props (returns an empty object if stored JSON is corrupted).</summary>
+    public JsonObject Props
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(PropsJson)) return new JsonObject();
+            try { return JsonNode.Parse(PropsJson) as JsonObject ?? new JsonObject(); }
+            catch (System.Text.Json.JsonException) { return new JsonObject(); }
+        }
+    }
 }
 
 /// <summary>A page or database as listed in the sidebar tree.</summary>

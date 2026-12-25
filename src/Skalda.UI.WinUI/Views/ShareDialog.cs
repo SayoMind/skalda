@@ -253,11 +253,18 @@ public sealed class ShareDialog : ContentDialog
         AutomationProperties.SetName(nodeToggle, L.T("p2p.enable"));
         nodeToggle.Toggled += async (_, _) =>
         {
-            if (nodeToggle.IsOn == p2p.HostRunning) return;
-            if (nodeToggle.IsOn)
-                p2p.EnsureAutoReady();
-            else
-                await p2p.StopHostAsync();
+            if (_closed || nodeToggle.IsOn == p2p.HostRunning) return;
+            try
+            {
+                if (nodeToggle.IsOn)
+                    p2p.EnsureAutoReady();
+                else
+                    await p2p.StopHostAsync();
+            }
+            catch (Exception ex)
+            {
+                Skalda.Core.Diagnostics.Log.Warning("Toggling P2P host failed", ex);
+            }
         };
         Grid.SetColumn(nodeToggle, 2);
         nodeGrid.Children.Add(nodeToggle);
@@ -293,8 +300,18 @@ public sealed class ShareDialog : ContentDialog
             allowBtn.Click += async (_, _) =>
             {
                 allowBtn.IsEnabled = false;
-                await p2p.AllowFirewallAccessCommand.ExecuteAsync(null);
-                allowBtn.IsEnabled = true;
+                try
+                {
+                    await p2p.AllowFirewallAccessCommand.ExecuteAsync(null);
+                }
+                catch (Exception ex)
+                {
+                    Skalda.Core.Diagnostics.Log.Warning("Firewall allow action failed", ex);
+                }
+                finally
+                {
+                    if (!_closed) allowBtn.IsEnabled = true;
+                }
             };
             var dismissBtn = Toolbar.Subtle(new Button { Content = MakeTrimmedLabel(L.T("p2p.fw.dontAsk")) });
             dismissBtn.Click += (_, _) => p2p.DismissFirewallPromptCommand.Execute(null);
@@ -327,8 +344,16 @@ public sealed class ShareDialog : ContentDialog
             accept.Click += async (_, _) =>
             {
                 accept.IsEnabled = false;
-                await p2p.AcceptShareInviteAsync(inv.InviteId);
-                Hide();
+                try
+                {
+                    await p2p.AcceptShareInviteAsync(inv.InviteId);
+                    if (!_closed) Hide();
+                }
+                catch (Exception ex)
+                {
+                    Skalda.Core.Diagnostics.Log.Warning("Accept share invite failed", ex);
+                    if (!_closed) accept.IsEnabled = true;
+                }
             };
             var decline = Toolbar.Subtle(new Button { Content = L.T("p2p.decline") });
             decline.Click += (_, _) => p2p.DeclineShareInvite(inv.InviteId);
@@ -493,10 +518,24 @@ public sealed class ShareDialog : ContentDialog
                     sendBtn.Click += async (_, _) =>
                     {
                         sendBtn.IsEnabled = false;
-                        var (ok, err) = await p2p.SendShareInviteToPeerAsync(peer, sectionPageId!, pageTitle, _selectedAccess, includeSubpages: _shareEntireBranch);
-                        _statusIsError = !ok;
-                        _statusMessage = ok ? L.T("p2p.inviteSent", peer.DisplayName) : (err ?? "");
-                        BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+                        try
+                        {
+                            var (ok, err) = await p2p.SendShareInviteToPeerAsync(peer, sectionPageId!, pageTitle, _selectedAccess, includeSubpages: _shareEntireBranch);
+                            if (_closed) return;
+                            _statusIsError = !ok;
+                            _statusMessage = ok ? L.T("p2p.inviteSent", peer.DisplayName) : (err ?? "");
+                            BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+                        }
+                        catch (Exception ex)
+                        {
+                            Skalda.Core.Diagnostics.Log.Warning("Send share invite failed", ex);
+                            if (!_closed)
+                            {
+                                _statusIsError = true;
+                                _statusMessage = ex.Message;
+                                BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+                            }
+                        }
                     };
                     Grid.SetColumn(sendBtn, 2);
                     inviteRow.Children.Add(sendBtn);
@@ -523,11 +562,25 @@ public sealed class ShareDialog : ContentDialog
                         joinBtn.Click += async (_, _) =>
                         {
                             joinBtn.IsEnabled = false;
-                            var (ok, err) = await p2p.ConnectToPeerSectionAsync(peerCandidates, peer.Port, secId);
-                            if (ok) { Hide(); return; }
-                            _statusIsError = true;
-                            _statusMessage = err ?? "";
-                            BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+                            try
+                            {
+                                var (ok, err) = await p2p.ConnectToPeerSectionAsync(peerCandidates, peer.Port, secId);
+                                if (_closed) return;
+                                if (ok) { Hide(); return; }
+                                _statusIsError = true;
+                                _statusMessage = err ?? "";
+                                BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+                            }
+                            catch (Exception ex)
+                            {
+                                Skalda.Core.Diagnostics.Log.Warning("Join shared page failed", ex);
+                                if (!_closed)
+                                {
+                                    _statusIsError = true;
+                                    _statusMessage = ex.Message;
+                                    BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+                                }
+                            }
                         };
                         peersStack.Children.Add(joinBtn);
                     }
@@ -718,16 +771,30 @@ public sealed class ShareDialog : ContentDialog
             p2p.DirectAddressInput = raw;
             p2p.DirectSectionInput = "";
             connectIpBtn.IsEnabled = false;
-            await p2p.ConnectDirectCommand.ExecuteAsync(null);
-            connectIpBtn.IsEnabled = true;
-            if (!string.IsNullOrWhiteSpace(p2p.DirectConnectError))
+            try
             {
-                ipError.Text = p2p.DirectConnectError;
-                ipError.Visibility = Visibility.Visible;
+                await p2p.ConnectDirectCommand.ExecuteAsync(null);
+                if (_closed) return;
+                connectIpBtn.IsEnabled = true;
+                if (!string.IsNullOrWhiteSpace(p2p.DirectConnectError))
+                {
+                    ipError.Text = p2p.DirectConnectError;
+                    ipError.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    Hide();
+                }
             }
-            else
+            catch (Exception ex)
             {
-                Hide();
+                Skalda.Core.Diagnostics.Log.Warning("Direct IP connect failed", ex);
+                if (!_closed)
+                {
+                    connectIpBtn.IsEnabled = true;
+                    ipError.Text = ex.Message;
+                    ipError.Visibility = Visibility.Visible;
+                }
             }
         };
         ipStack.Children.Add(ipBox);

@@ -59,11 +59,10 @@ public sealed partial class PageTabViewModel : ObservableObject
     partial void OnTitleChanged(string value)
     {
         if (_loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
-        if (NormalizeTitle(value) != Meta.Title)
-        {
-            HasPendingTitleEdit = true;
+        var hasDiff = NormalizeTitle(value) != Meta.Title;
+        HasPendingTitleEdit = hasDiff;
+        if (hasDiff)
             _main.AutoSave.MarkDirty();
-        }
     }
 
     private static string NormalizeTitle(string? title) => (title ?? "").ReplaceLineEndings(" ").Trim();

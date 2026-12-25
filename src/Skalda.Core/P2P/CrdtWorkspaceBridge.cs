@@ -345,6 +345,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     {
                         var op = _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "title", meta.Title, author.Id, author.Name, author.DomainAccount, author.PublicKey);
                         Log.Info($"[P2P] Outbound SetPageMeta(title) page={b.Id} lamport={op.Id.Lamport} len={meta.Title?.Length ?? 0}");
+                        _coordinator.UpdateSectionOrPageTitle(b.Id, meta.Title);
                     }
                     if (!string.Equals(prev.Icon, meta.Icon, StringComparison.Ordinal))
                         _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "icon", meta.Icon, author.Id, author.Name, author.DomainAccount, author.PublicKey);
@@ -555,21 +556,65 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 return;
             }
 
-            var allToRemove = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var rootId in remoteRoots)
             {
                 foreach (var subId in _ws.Blocks.GetSubtreeIds(rootId))
+                    seen.Add(subId);
+            }
+
+            // Build strict topological bottom-up (leaves before parents) delete order so self-referencing
+            // blocks.parent_id FK never fails regardless of SQLite rowid or UUID scan order.
+            var parentOf = new Dictionary<string, string?>(seen.Count, StringComparer.Ordinal);
+            var childCount = new Dictionary<string, int>(seen.Count, StringComparer.Ordinal);
+            foreach (var id in seen) childCount[id] = 0;
+
+            using (var pq = conn.CreateCommand())
+            {
+                pq.CommandText = "SELECT id, parent_id FROM blocks WHERE id IN (SELECT value FROM json_each(@ids))";
+                pq.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(seen));
+                using var pr = pq.ExecuteReader();
+                while (pr.Read())
                 {
-                    if (seen.Add(subId)) allToRemove.Add(subId);
+                    var id = pr.GetString(0);
+                    var par = pr.IsDBNull(1) ? null : pr.GetString(1);
+                    parentOf[id] = par;
+                    if (par is not null && childCount.ContainsKey(par))
+                        childCount[par]++;
                 }
             }
-            // Delete leaf-first so self-referencing blocks.parent_id FK never fails
-            allToRemove.Reverse();
+
+            var orderedLeavesFirst = new List<string>(seen.Count);
+            var ready = new Queue<string>(childCount.Where(kv => kv.Value == 0).Select(kv => kv.Key));
+            while (ready.Count > 0)
+            {
+                var leaf = ready.Dequeue();
+                orderedLeavesFirst.Add(leaf);
+                if (parentOf.TryGetValue(leaf, out var par) && par is not null && childCount.TryGetValue(par, out var rem))
+                {
+                    rem--;
+                    childCount[par] = rem;
+                    if (rem == 0) ready.Enqueue(par);
+                }
+            }
+            var hasCycleRemainder = orderedLeavesFirst.Count < seen.Count;
+            if (hasCycleRemainder)
+            {
+                foreach (var id in seen)
+                    if (!orderedLeavesFirst.Contains(id)) orderedLeavesFirst.Add(id);
+            }
 
             _ws.Vault.InTransaction(() =>
             {
-                foreach (var id in allToRemove)
+                if (hasCycleRemainder)
+                {
+                    using var breakCycle = conn.CreateCommand();
+                    breakCycle.CommandText = "UPDATE blocks SET parent_id=NULL WHERE id IN (SELECT value FROM json_each(@ids))";
+                    breakCycle.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(orderedLeavesFirst));
+                    breakCycle.ExecuteNonQuery();
+                }
+
+                foreach (var id in orderedLeavesFirst)
                 {
                     using var sdel = conn.CreateCommand();
                     sdel.CommandText = "DELETE FROM search WHERE rowid=(SELECT rowid FROM blocks WHERE id=@id)";
@@ -667,7 +712,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     EnsureRemoteBlockPlaceholder(conn, effectiveParent, op.PageId, now);
 
                 var bType = converged.BlockType;
-                var propsJson = converged.PropsJson;
+                var propsJson = SanitizePropsJson(converged.PropsJson, $"CRDT BlockInsert block={op.BlockId}");
                 var sortKey = converged.SortKey;
                 var crdtText = _coordinator.Crdt.GetBlockText(op.BlockId);
                 var contentJson = string.IsNullOrEmpty(crdtText) ? "[]" : RichText.Plain(crdtText).ToJson();
@@ -821,7 +866,10 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                         _ => prev
                     };
                     if (col == "title")
+                    {
                         Log.Info($"[P2P] Inbound SetPageMeta(title) page={op.PageId} from={op.AuthorName} lamport={op.Id.Lamport} len={effectiveVal?.Length ?? 0}");
+                        _coordinator.UpdateSectionOrPageTitle(op.PageId, effectiveVal ?? "");
+                    }
 
                     foreach (var hash in ExtractAssetHashes(effectiveVal))
                     {
@@ -1054,6 +1102,36 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
             if (pagesToRefresh.Count > 0 || blocksToRefresh.Count > 0)
                 ExecuteApplyingRemote(() => _ws.NotifyExternalChange(blocksToRefresh, pagesToRefresh));
         });
+    }
+
+    /// <summary>Validates that peer-supplied block props JSON parses as a JSON object; falls back to "{}" with a warning log.</summary>
+    internal static string SanitizePropsJson(string? raw, string context)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "{}";
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(raw) is System.Text.Json.Nodes.JsonObject)
+                return raw;
+        }
+        catch (JsonException) { }
+        Log.Info($"[P2P] WARN: Sanitized malformed PropsJson ({context}) to '{{}}'");
+        return "{}";
+    }
+
+    /// <summary>Validates that peer-supplied block rich-text content JSON parses cleanly; falls back to "[]" with a warning log.</summary>
+    internal static string SanitizeContentJson(string? raw, string context)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "[]";
+        try
+        {
+            _ = RichText.FromJson(raw);
+            return raw;
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
+        {
+            Log.Info($"[P2P] WARN: Sanitized malformed ContentJson ({context}) to '[]': {ex.Message}");
+            return "[]";
+        }
     }
 
     public void Dispose()

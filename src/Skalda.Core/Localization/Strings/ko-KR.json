@@ -165,6 +165,7 @@
   "block.code": "코드",
   "block.texEquation": "TeX 수식",
   "block.uploadImage": "이미지 업로드…",
+  "block.inkSyncing": "손글씨 메모 — 미리보기 동기화 중…",
   "block.caption": "캡션 입력",
   "block.bookmarkHint": "웹 링크를 붙여넣고 Enter를 누르세요",
   "block.noFile": "아직 파일이 없습니다",

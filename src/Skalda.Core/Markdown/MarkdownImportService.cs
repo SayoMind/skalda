@@ -333,7 +333,8 @@ public sealed class MarkdownImportService(Workspace workspace, Editor editor)
         if (string.IsNullOrWhiteSpace(value)) return null;
         value = value.Trim();
         if (value.StartsWith("gradient:", StringComparison.Ordinal) || value.StartsWith("color:#", StringComparison.Ordinal)
-            || value.StartsWith("pattern:", StringComparison.Ordinal)) return value;
+            || value.StartsWith("pattern:", StringComparison.Ordinal)
+            || value.StartsWith(Skalda.Core.Theming.ConceptACovers.Prefix, StringComparison.Ordinal)) return value;
         if (value.StartsWith("[[") && value.EndsWith("]]")) value = value[2..^2];
         if (value.StartsWith('!') && value.Contains("](")) value = value[(value.IndexOf("](") + 2)..].TrimEnd(')');
         if (NotionMarkdown.IsWebLink(value)) return null; // Skalda is offline: remote pictures are not downloaded

@@ -391,7 +391,11 @@ public sealed class HistoryPanel : Grid
         var buttons = new StackPanel { Spacing = 6 };
         if (_vm.CanRestoreBlock)
             buttons.Children.Add(DbUi.Button(L.T("his.restoreBlock"), (_, _) => _vm.RestoreSelectedBlock(), id: "RestoreBlockButton", subtle: false));
-        buttons.Children.Add(DbUi.Button(L.T("his.restorePage"), async (_, _) => await _vm.RestorePageAsync(), id: "RestorePageButton", subtle: false));
+        buttons.Children.Add(DbUi.Button(L.T("his.restorePage"), async (_, _) =>
+        {
+            try { await _vm.RestorePageAsync(); }
+            catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Restore page from history failed", ex); }
+        }, id: "RestorePageButton", subtle: false));
         foreach (var b in buttons.Children.OfType<Button>()) b.HorizontalAlignment = HorizontalAlignment.Left;
         _detail.Children.Add(buttons);
         if (_vm.Notice is not null) _detail.Children.Add(DbUi.Text(_vm.Notice, 12, DbUi.Secondary, trim: false));

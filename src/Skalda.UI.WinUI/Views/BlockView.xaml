@@ -196,6 +196,26 @@
                          Visibility="{x:Bind h:Bind.Visible(Block.HasAsset), Mode=OneWay}" />
             </StackPanel>
 
+            <!-- Handwritten Ink / Sketch preview (synced from Android as PNG asset:<sha256>) -->
+            <Border x:Name="InkPanel" Grid.Column="1" x:Load="{x:Bind Block.IsInk, Mode=OneWay}"
+                    AutomationProperties.AutomationId="InkBlockPanel"
+                    CornerRadius="8" BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                    Padding="8" Margin="0,4">
+                <StackPanel Spacing="6">
+                    <Image x:Name="InkImageView" AutomationProperties.AutomationId="InkPreviewImage"
+                           Stretch="Uniform" MaxHeight="520" HorizontalAlignment="Left"
+                           Visibility="{x:Bind h:Bind.Visible(Block.HasAsset), Mode=OneWay}" />
+                    <StackPanel x:Name="InkPlaceholder" Orientation="Horizontal" Spacing="8" Padding="8,14"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Visibility="{x:Bind h:Bind.Visible(Block.NeedsUpload), Mode=OneWay}">
+                        <PathIcon h:Icons.Name="edit" Width="16" Height="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock h:Loc.Text="block.inkSyncing" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- File -->
             <Grid x:Name="FilePanel" Grid.Column="1" x:Load="{x:Bind Block.IsFile, Mode=OneWay}" ColumnSpacing="8" Padding="8,6" CornerRadius="4" Background="{ThemeResource ControlAltFillColorSecondaryBrush}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

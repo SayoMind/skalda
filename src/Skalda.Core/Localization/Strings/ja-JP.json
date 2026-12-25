@@ -165,6 +165,7 @@
   "block.code": "コード",
   "block.texEquation": "TeX 数式",
   "block.uploadImage": "画像をアップロード…",
+  "block.inkSyncing": "手書きメモ — プレビューを同期中…",
   "block.caption": "キャプションを入力",
   "block.bookmarkHint": "Web リンクを貼り付けて Enter を押す",
   "block.noFile": "ファイルはまだありません",

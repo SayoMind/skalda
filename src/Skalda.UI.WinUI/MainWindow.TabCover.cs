@@ -411,9 +411,16 @@ public sealed partial class MainWindow
         }
         finally { _measuring.Remove(hash); }
         if (_windowClosed) return;
-        foreach (var (i, t) in _tabItems.ToList())
-            if (t.Cover == cover) ApplyTabCover(i, t);
-        if (ViewModel.SelectedTab?.Cover == cover) ApplySheetColour();
+        try
+        {
+            foreach (var (i, t) in _tabItems.ToList())
+                if (t.Cover == cover) ApplyTabCover(i, t);
+            if (ViewModel.SelectedTab?.Cover == cover) ApplySheetColour();
+        }
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Warning("Applying measured cover tone failed", ex);
+        }
     }
 
     private static Color ComputeCoveredTailColor(string? cover, Brush? fillBrush, Rgb veilColor, double veilOpacity)

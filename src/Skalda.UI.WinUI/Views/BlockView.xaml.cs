@@ -516,8 +516,17 @@ public sealed partial class BlockView : UserControl
 
     private void TextBox_LostFocus(object sender, RoutedEventArgs e)
     {
+        var ed = Editor;
         if (Block is not null) Block.IsFocused = false;
-        Editor?.FlushPending();
+        ed?.FlushPending();
+        if (ed is not null)
+        {
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (IsLoaded && ReferenceEquals(Editor, ed))
+                    ed.ClearFocusIfUnfocused();
+            });
+        }
     }
 
     private static bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(CoreVirtualKeyStates.Down);
@@ -601,8 +610,21 @@ public sealed partial class BlockView : UserControl
             case VirtualKey.K when end > start:
             {
                 e.Handled = true;
-                var url = await _host!.PromptLinkAsync();
-                if (url is not null) { ed.SetLink(Block, start, end, url.Length == 0 ? null : url); Restore(start, end); }
+                var targetBlock = Block;
+                if (_host is null) return;
+                try
+                {
+                    var url = await _host.PromptLinkAsync();
+                    if (url is not null && ReferenceEquals(Block, targetBlock) && !ed.IsReadOnly)
+                    {
+                        ed.SetLink(targetBlock, start, end, url.Length == 0 ? null : url);
+                        Restore(start, end);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Skalda.Core.Diagnostics.Log.Warning("Ctrl+K link prompt failed", ex);
+                }
                 return;
             }
         }
@@ -633,53 +655,63 @@ public sealed partial class BlockView : UserControl
 
     private async void TextBox_Paste(object sender, TextControlPasteEventArgs e)
     {
-        if (Block is null || Editor is not { } ed || ed.IsReadOnly) return;
+        if (Block is not { } targetBlock || Editor is not { } ed || ed.IsReadOnly) return;
         e.Handled = true;
-        // Sync any buffered keystrokes from RichEditBox into Block.Content before reading selection & pasting
-        var live = RichTextBridge.Read(TextEditor, out _map);
-        var (start, end) = RichTextBridge.Selection(TextEditor, _map);
-        if (!live.Equals(Block.Content))
+        try
         {
-            _lastSent = live;
-            ed.TextChanged(Block, live, start);
-            start = Math.Min(start, Block.Content.Length());
-            end = Math.Min(end, Block.Content.Length());
-        }
+            // Sync any buffered keystrokes from RichEditBox into Block.Content before reading selection & pasting
+            var live = RichTextBridge.Read(TextEditor, out _map);
+            var (start, end) = RichTextBridge.Selection(TextEditor, _map);
+            if (!live.Equals(targetBlock.Content))
+            {
+                _lastSent = live;
+                ed.TextChanged(targetBlock, live, start);
+                start = Math.Min(start, targetBlock.Content.Length());
+                end = Math.Min(end, targetBlock.Content.Length());
+            }
 
-        var content = DataTransferManagerContent();
-        if (content.Contains(StandardDataFormats.StorageItems))
-        {
-            var items = await content.GetStorageItemsAsync();
-            ed.DropFiles(Block, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
-            return;
-        }
-        if (content.Contains(StandardDataFormats.Bitmap))
-        {
-            var path = await _host!.SaveClipboardBitmapAsync(content);
-            if (path is not null) ed.DropFiles(Block, [path]);
-            return;
-        }
+            var content = DataTransferManagerContent();
+            if (content.Contains(StandardDataFormats.StorageItems))
+            {
+                var items = await content.GetStorageItemsAsync();
+                if (ReferenceEquals(Block, targetBlock) && !ed.IsReadOnly)
+                    ed.DropFiles(targetBlock, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+                return;
+            }
+            if (content.Contains(StandardDataFormats.Bitmap) && _host is not null)
+            {
+                var path = await _host.SaveClipboardBitmapAsync(content);
+                if (path is not null && ReferenceEquals(Block, targetBlock) && !ed.IsReadOnly)
+                    ed.DropFiles(targetBlock, [path]);
+                return;
+            }
 
-        string? html = null;
-        string? plainText = null;
-        if (content.Contains(StandardDataFormats.Html))
-        {
-            try { html = await content.GetHtmlFormatAsync(); }
-            catch (Exception) { html = null; }
-        }
-        if (content.Contains(StandardDataFormats.Text))
-        {
-            try { plainText = await content.GetTextAsync(); }
-            catch (Exception) { plainText = null; }
-        }
-        if (string.IsNullOrEmpty(html) && string.IsNullOrEmpty(plainText)) return;
+            string? html = null;
+            string? plainText = null;
+            if (content.Contains(StandardDataFormats.Html))
+            {
+                try { html = await content.GetHtmlFormatAsync(); }
+                catch (Exception) { html = null; }
+            }
+            if (content.Contains(StandardDataFormats.Text))
+            {
+                try { plainText = await content.GetTextAsync(); }
+                catch (Exception) { plainText = null; }
+            }
+            if (string.IsNullOrEmpty(html) && string.IsNullOrEmpty(plainText)) return;
+            if (!ReferenceEquals(Block, targetBlock) || ed.IsReadOnly) return;
 
-        if (end > start)
-        {
-            var cut = Block.Content.Delete(start, end);
-            ed.TextChanged(Block, cut, start);
+            if (end > start)
+            {
+                var cut = targetBlock.Content.Delete(start, end);
+                ed.TextChanged(targetBlock, cut, start);
+            }
+            ed.Paste(ed.Find(targetBlock.Id) ?? targetBlock, start, plainText, html);
         }
-        ed.Paste(ed.Find(Block.Id) ?? Block, start, plainText, html);
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Warning("Clipboard paste failed", ex);
+        }
     }
 
     private static DataPackageView DataTransferManagerContent() => Clipboard.GetContent();
@@ -961,8 +993,10 @@ public sealed partial class BlockView : UserControl
 
     private void ReloadImage()
     {
-        if (Block is not { IsImage: true } || ImageView is null) return;
-        ImageView.Source = Block.AssetPath is { } p ? new BitmapImage(new Uri(p)) : null;
+        if (Block is { IsImage: true } && ImageView is not null)
+            ImageView.Source = Block.AssetPath is { } p && File.Exists(p) ? new BitmapImage(new Uri(p)) : null;
+        if (Block is { IsInk: true } && InkImageView is not null)
+            InkImageView.Source = Block.AssetPath is { } ip && File.Exists(ip) ? new BitmapImage(new Uri(ip)) : null;
     }
 
     // ------------------------------------------------------------------ columns and tables (built in code)
@@ -1269,6 +1303,7 @@ public sealed partial class BlockView : UserControl
                 ed.DropFiles(blk, items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
                 return;
             }
+            if (!e.DataView.Contains(StandardDataFormats.Text)) return;
             var text = await e.DataView.GetTextAsync();
             if (IsLoaded && text.StartsWith(DragPrefix, StringComparison.Ordinal))
                 ed.MoveBlocks(text[DragPrefix.Length..], blk.Id, placement);

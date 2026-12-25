@@ -446,7 +446,7 @@ public sealed partial class MainWindow : Window
             if (MainViewModel.CanImportMarkdown(paths))
                 ViewModel.ImportMarkdown([.. paths.Where(p => Directory.Exists(p) || Skalda.Core.Markdown.MarkdownImportService.IsMarkdownFile(p))]);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex)
         {
             Skalda.Core.Diagnostics.Log.Warning("A dropped item could not be read", ex);
         }
@@ -1287,6 +1287,10 @@ public sealed partial class MainWindow : Window
             e.DragUIOverride.Caption = pos switch { DropPosition.Before => L.T("shell.moveAbove"), DropPosition.After => L.T("shell.moveBelow"), _ => L.T("shell.moveInside") };
             item.BorderBrush = Helpers.ThemeResolver.Brush("AccentFillColorDefaultBrush", IsResolvedDark);
             item.BorderThickness = pos switch { DropPosition.Before => new Thickness(0, 2, 0, 0), DropPosition.After => new Thickness(0, 0, 0, 2), _ => new Thickness(2) };
+        }
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Warning("Tree node DragOver failed", ex);
         }
         finally
         {

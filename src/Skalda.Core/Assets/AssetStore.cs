@@ -67,7 +67,7 @@ public sealed partial class AssetStore
                 if (existing is not null)
                 {
                     var existingPath = RawPath(existing);
-                    if (File.Exists(existingPath))
+                    if (IsValidOnDisk(existingPath, existing.Hash, size))
                     {
                         _vault.StorageProvider.OnAssetWritten(existing, existingPath);
                         return existing;
@@ -78,10 +78,10 @@ public sealed partial class AssetStore
                     size, Path.GetFileName(originalName), _vault.Clock.NowMs);
                 var target = RawPath(asset);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                if (!File.Exists(target))
+                if (!IsValidOnDisk(target, asset.Hash, size))
                 {
                     try { File.Move(tmp, target, overwrite: true); }
-                    catch (IOException) when (File.Exists(target)) { /* concurrent identical content-addressed write */ }
+                    catch (IOException) when (IsValidOnDisk(target, asset.Hash, size)) { /* concurrent identical content-addressed write */ }
                 }
                 if (existing is null)
                 {
@@ -96,6 +96,23 @@ public sealed partial class AssetStore
         finally
         {
             if (File.Exists(tmp)) try { File.Delete(tmp); } catch (IOException) { }
+        }
+    }
+
+    private static bool IsValidOnDisk(string path, string expectedHash, long expectedSize)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            var info = new FileInfo(path);
+            if (info.Length != expectedSize) return false;
+            using var fs = File.OpenRead(path);
+            var actual = Convert.ToHexStringLower(SHA256.HashData(fs));
+            return string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 

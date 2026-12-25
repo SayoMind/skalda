@@ -191,7 +191,11 @@ public sealed partial class DatabaseView : UserControl
             Icon = Helpers.Icons.Create("export"),
         };
         AutomationProperties.SetAutomationId(exportItem, "DbHeaderExportItem");
-        exportItem.Click += async (_, _) => await Vm.ExportDatabase();
+        exportItem.Click += async (_, _) =>
+        {
+            try { if (Database is { } db) await db.ExportDatabase(); }
+            catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Database export failed", ex); }
+        };
         moreMenu.Items.Add(exportItem);
         if (!ReadOnly)
         {
@@ -201,7 +205,11 @@ public sealed partial class DatabaseView : UserControl
                 Icon = Helpers.Icons.Create("upload"),
             };
             AutomationProperties.SetAutomationId(importItem, "DbHeaderImportItem");
-            importItem.Click += async (_, _) => await Vm.ImportDatabase();
+            importItem.Click += async (_, _) =>
+            {
+                try { if (Database is { } db) await db.ImportDatabase(); }
+                catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Database import failed", ex); }
+            };
             moreMenu.Items.Add(importItem);
         }
         var moreBtn = Helpers.Toolbar.Subtle(new Button
@@ -241,8 +249,13 @@ public sealed partial class DatabaseView : UserControl
         if (ReadOnly) return menu;
         menu.Items.Add(DbUi.Item(L.T("common.rename"), async () =>
         {
-            var name = await Vm.Dialogs.PromptAsync(L.T("db.renameView"), v.Name);
-            if (name is not null) Vm.RenameView(v.Id, name);
+            try
+            {
+                if (Database is not { } db) return;
+                var name = await db.Dialogs.PromptAsync(L.T("db.renameView"), v.Name);
+                if (name is not null && Database is { } cur) cur.RenameView(v.Id, name);
+            }
+            catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Rename view failed", ex); }
         }, ""));
         var layout = DbUi.Sub(L.T("db.layout"), "");
         foreach (var type in new[] { ViewTypes.Table, ViewTypes.Board, ViewTypes.Gallery, ViewTypes.List, ViewTypes.Calendar, ViewTypes.Timeline })
@@ -428,8 +441,13 @@ public sealed partial class DatabaseView : UserControl
         {
             menu.Items.Add(DbUi.Item(L.T("common.rename"), async () =>
             {
-                var name = await Vm.Dialogs.PromptAsync(L.T("db.renameProperty"), p.Name);
-                if (name is not null) Vm.RenameProperty(p.Id, name);
+                try
+                {
+                    if (Database is not { } db) return;
+                    var name = await db.Dialogs.PromptAsync(L.T("db.renameProperty"), p.Name);
+                    if (name is not null && Database is { } cur) cur.RenameProperty(p.Id, name);
+                }
+                catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Rename property failed", ex); }
             }, ""));
             if (p.Type != PropertyTypes.Title)
             {
@@ -447,8 +465,13 @@ public sealed partial class DatabaseView : UserControl
             if (p.Type == PropertyTypes.Formula)
                 menu.Items.Add(DbUi.Item(L.T("db.editFormula"), async () =>
                 {
-                    var expr = await Vm.Dialogs.PromptAsync(L.T("db.formula"), p.FormulaExpression ?? "");
-                    if (expr is not null) Vm.SetFormula(p.Id, expr);
+                    try
+                    {
+                        if (Database is not { } db) return;
+                        var expr = await db.Dialogs.PromptAsync(L.T("db.formula"), p.FormulaExpression ?? "");
+                        if (expr is not null && Database is { } cur) cur.SetFormula(p.Id, expr);
+                    }
+                    catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Edit formula failed", ex); }
                 }, ""));
             if (p.Type == PropertyTypes.Rollup) menu.Items.Add(RollupMenu(p));
             if (p.Type == PropertyTypes.Relation)
@@ -608,10 +631,23 @@ public sealed partial class DatabaseView : UserControl
         target.DragOver += (_, e) => { if (e.DataView.Contains(StandardDataFormats.Text)) e.AcceptedOperation = DataPackageOperation.Move; };
         target.Drop += async (_, e) =>
         {
-            var text = await e.DataView.GetTextAsync();
-            if (!text.StartsWith(RowDragPrefix, StringComparison.Ordinal)) return;
-            var id = text[RowDragPrefix.Length..].Split('|')[0];
-            if (id != row.PageId) Vm.MoveRow(id, row.PageId);
+            if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+            var deferral = e.GetDeferral();
+            try
+            {
+                var text = await e.DataView.GetTextAsync();
+                if (!text.StartsWith(RowDragPrefix, StringComparison.Ordinal)) return;
+                var id = text[RowDragPrefix.Length..].Split('|')[0];
+                if (id != row.PageId && Database is { } db) db.MoveRow(id, row.PageId);
+            }
+            catch (Exception ex)
+            {
+                Skalda.Core.Diagnostics.Log.Warning("Database table row drop failed", ex);
+            }
+            finally
+            {
+                deferral.Complete();
+            }
         };
     }
 
@@ -861,10 +897,23 @@ public sealed partial class DatabaseView : UserControl
                 lane.DragOver += (_, e) => { if (e.DataView.Contains(StandardDataFormats.Text)) e.AcceptedOperation = DataPackageOperation.Move; };
                 lane.Drop += async (_, e) =>
                 {
-                    var text = await e.DataView.GetTextAsync();
-                    if (!text.StartsWith(RowDragPrefix, StringComparison.Ordinal)) return;
-                    var parts = text[RowDragPrefix.Length..].Split('|');
-                    if (parts.Length == 2) Vm.MoveRowToGroup(parts[0], parts[1], key);
+                    if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+                    var deferral = e.GetDeferral();
+                    try
+                    {
+                        var text = await e.DataView.GetTextAsync();
+                        if (!text.StartsWith(RowDragPrefix, StringComparison.Ordinal)) return;
+                        var parts = text[RowDragPrefix.Length..].Split('|');
+                        if (parts.Length == 2 && Database is { } db) db.MoveRowToGroup(parts[0], parts[1], key);
+                    }
+                    catch (Exception ex)
+                    {
+                        Skalda.Core.Diagnostics.Log.Warning("Database board lane drop failed", ex);
+                    }
+                    finally
+                    {
+                        deferral.Complete();
+                    }
                 };
             }
             lanes.Children.Add(lane);
@@ -1057,8 +1106,22 @@ public sealed partial class DatabaseView : UserControl
         border.DragOver += (_, e) => { if (e.DataView.Contains(StandardDataFormats.Text)) e.AcceptedOperation = DataPackageOperation.Move; };
         border.Drop += async (_, e) =>
         {
-            var text = await e.DataView.GetTextAsync();
-            if (text.StartsWith(RowDragPrefix, StringComparison.Ordinal)) Vm.MoveRowToDate(text[RowDragPrefix.Length..].Split('|')[0], day.Date);
+            if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+            var deferral = e.GetDeferral();
+            try
+            {
+                var text = await e.DataView.GetTextAsync();
+                if (text.StartsWith(RowDragPrefix, StringComparison.Ordinal) && Database is { } db)
+                    db.MoveRowToDate(text[RowDragPrefix.Length..].Split('|')[0], day.Date);
+            }
+            catch (Exception ex)
+            {
+                Skalda.Core.Diagnostics.Log.Warning("Database calendar drop failed", ex);
+            }
+            finally
+            {
+                deferral.Complete();
+            }
         };
         return border;
     }

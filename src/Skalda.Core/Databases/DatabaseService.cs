@@ -486,10 +486,10 @@ public sealed class DatabaseService
             case PropertyTypes.Phone:
                 return plain.Length == 0 ? null : Cells.String(plain);
             case PropertyTypes.Number:
-                if (v is NumberValue n) return Cells.Number(n.Number);
+                if (v is NumberValue n) return double.IsFinite(n.Number) ? Cells.Number(n.Number) : null;
                 if (v is BoolValue b) return Cells.Number(b.Bool ? 1 : 0);
-                var cleaned = new string(plain.Where(ch => char.IsDigit(ch) || ch is '.' or '-' or ',' or 'e' or 'E').ToArray()).Replace(",", "");
-                return double.TryParse(cleaned, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? Cells.Number(d) : null;
+                var numericPart = new string(plain.Where(ch => char.IsDigit(ch) || ch is '.' or '-' or '+' or ',' or 'e' or 'E' or '%').ToArray());
+                return TryParseFlexibleNumber(numericPart, CultureInfo.CurrentCulture, out var d) ? Cells.Number(d) : null;
             case PropertyTypes.Checkbox:
                 var on = v switch { BoolValue bb => bb.Bool, NumberValue nn => nn.Number != 0, _ => TruthyWords.Contains(plain) };
                 return on ? Cells.Checkbox(true) : null;
@@ -511,6 +511,89 @@ public sealed class DatabaseService
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Parses a user-entered or converted number across locales (both <c>12,5</c> and <c>12.5</c>),
+    /// handles thousands separators (<c>1,234.56</c>, <c>1 234,56</c>, <c>1.234,56</c>),
+    /// normalizes trailing <c>%</c> (<c>50%</c> → <c>0.5</c>), and rejects non-finite values.
+    /// </summary>
+    public static bool TryParseFlexibleNumber(string? raw, CultureInfo? culture, out double value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+
+        var s = raw.Trim();
+        var isPercent = s.EndsWith('%');
+        if (isPercent) s = s[..^1].Trim();
+
+        s = s.Replace("CN¥", "", StringComparison.Ordinal)
+             .Replace("$", "", StringComparison.Ordinal)
+             .Replace("€", "", StringComparison.Ordinal)
+             .Replace("£", "", StringComparison.Ordinal)
+             .Replace("₽", "", StringComparison.Ordinal)
+             .Replace("₹", "", StringComparison.Ordinal)
+             .Replace("₩", "", StringComparison.Ordinal)
+             .Replace("¥", "", StringComparison.Ordinal)
+             .Replace("\u00A0", "", StringComparison.Ordinal)
+             .Replace("\u202F", "", StringComparison.Ordinal)
+             .Replace(" ", "", StringComparison.Ordinal)
+             .Trim();
+        if (s.Length == 0) return false;
+
+        var commaCount = 0;
+        var dotCount = 0;
+        var lastComma = -1;
+        var lastDot = -1;
+        for (var i = 0; i < s.Length; i++)
+        {
+            var ch = s[i];
+            if (ch == ',') { commaCount++; lastComma = i; }
+            else if (ch == '.') { dotCount++; lastDot = i; }
+        }
+
+        string normalized;
+        if (commaCount > 0 && dotCount > 0)
+        {
+            // Both separators present: whichever comes last is the decimal separator.
+            normalized = lastComma > lastDot
+                ? s.Replace(".", "", StringComparison.Ordinal).Replace(",", ".", StringComparison.Ordinal)
+                : s.Replace(",", "", StringComparison.Ordinal);
+        }
+        else if (commaCount > 0)
+        {
+            if (commaCount > 1)
+            {
+                normalized = s.Replace(",", "", StringComparison.Ordinal);
+            }
+            else
+            {
+                var afterComma = s[(lastComma + 1)..];
+                var digitsAfter = afterComma.TakeWhile(char.IsDigit).Count();
+                var cultureUsesComma = string.Equals((culture ?? CultureInfo.CurrentCulture).NumberFormat.NumberDecimalSeparator, ",", StringComparison.Ordinal);
+                // A single comma is a decimal separator if the active culture uses ',' OR if there aren't exactly 3 digits after it (e.g. "12,5", "12,50").
+                var treatAsDecimal = cultureUsesComma || digitsAfter != 3 || afterComma.Length != 3;
+                normalized = treatAsDecimal
+                    ? s.Replace(",", ".", StringComparison.Ordinal)
+                    : s.Replace(",", "", StringComparison.Ordinal);
+            }
+        }
+        else if (dotCount > 1)
+        {
+            normalized = s.Replace(".", "", StringComparison.Ordinal);
+        }
+        else
+        {
+            normalized = s;
+        }
+
+        if (!double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) || !double.IsFinite(parsed))
+            return false;
+
+        if (isPercent) parsed /= 100.0;
+        if (!double.IsFinite(parsed)) return false;
+        value = parsed;
+        return true;
     }
 
     private static string OptionFor(string name, List<SelectOption> options)

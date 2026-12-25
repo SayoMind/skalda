@@ -99,6 +99,7 @@ public sealed partial class BlockViewModel : ObservableObject
     public bool IsDivider => Type == BlockTypes.Divider;
     public bool IsEquation => Type == BlockTypes.Equation;
     public bool IsImage => Type == BlockTypes.Image;
+    public bool IsInk => Type is BlockTypes.Ink or BlockTypes.Sketch;
     public bool IsFile => Type == BlockTypes.File;
     public bool IsBookmark => Type == BlockTypes.Bookmark;
     public bool IsPageLink => Type == BlockTypes.Page;
@@ -147,7 +148,7 @@ public sealed partial class BlockViewModel : ObservableObject
         {
             nameof(IsText), nameof(IsHeading1), nameof(IsHeading2), nameof(IsHeading3), nameof(IsHeading), nameof(IsBulleted),
             nameof(IsNumbered), nameof(IsTodo), nameof(IsToggle), nameof(IsQuote), nameof(IsCallout), nameof(IsCode), nameof(IsDivider),
-            nameof(IsEquation), nameof(IsImage), nameof(IsFile), nameof(IsBookmark), nameof(IsPageLink), nameof(IsDatabaseLink), nameof(IsLink), nameof(IsLinkToPage),
+            nameof(IsEquation), nameof(IsImage), nameof(IsInk), nameof(IsFile), nameof(IsBookmark), nameof(IsPageLink), nameof(IsDatabaseLink), nameof(IsLink), nameof(IsLinkToPage),
             nameof(IsToc), nameof(IsTable), nameof(IsTableRow), nameof(IsColumnList), nameof(IsColumn), nameof(IsSynced),
             nameof(HasMarker), nameof(ShowChildren), nameof(Placeholder), nameof(FontSize),
         })

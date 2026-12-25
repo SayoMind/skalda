@@ -174,6 +174,7 @@
   "block.code": "Code",
   "block.texEquation": "TeX equation",
   "block.uploadImage": "Upload an image…",
+  "block.inkSyncing": "Handwritten note — syncing preview…",
   "block.caption": "Write a caption",
   "block.bookmarkHint": "Paste a web link and press Enter",
   "block.noFile": "No file yet",

@@ -197,13 +197,36 @@ public sealed class SettingsStore(string path)
         if (!File.Exists(Path)) return new AppSettings();
         try
         {
-            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Path), Options) ?? new AppSettings();
+            var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Path), Options) ?? new AppSettings();
+            return Normalize(loaded);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            File.Copy(Path, Path + ".bad", overwrite: true);
+            try { File.Copy(Path, Path + ".bad", overwrite: true); } catch { /* ignore backup error */ }
             return new AppSettings();
         }
+    }
+
+    private static AppSettings Normalize(AppSettings s)
+    {
+        s.RecentVaults ??= [];
+        s.Theme ??= AppSettings.ThemeSystem;
+        s.Language ??= "auto";
+        s.Appearance ??= new AppearanceSettings();
+        s.Appearance.Density ??= AppearanceSettings.DensityStandard;
+        s.Appearance.Backdrop ??= BackdropKinds.Mica;
+        s.Appearance.Gradient ??= new ThemeSpec { Name = "Aurora" }.Normalize();
+        s.Appearance.MyThemes ??= [];
+        s.Appearance.AppIconTheme ??= AppIconThemes.Paper;
+        s.Account ??= new AccountSettings();
+        s.Backup ??= new BackupSettings();
+        s.Collaboration ??= new CollaborationSettings();
+        s.Calendar ??= new CalendarSettings();
+        s.Ai ??= new AiSettings();
+        s.RecentEmoji ??= [];
+        s.Vaults ??= new Dictionary<string, VaultUiState>();
+        s.SmbVaults ??= [];
+        return s;
     }
 
     /// <summary>Writes atomically (temp file + replace) so a crash never leaves a half-written file.</summary>

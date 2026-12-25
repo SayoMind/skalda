@@ -139,12 +139,29 @@ public partial class App : Application
         {
             ws = VaultLauncher.Open(vaultPath, _settings, seedDemo: !_options.NoDemo, smbConnector: _smbConnector);
         }
-        catch (Exception ex) when (ex is VaultFormatException or IOException or UnauthorizedAccessException or SqliteException)
+        catch (Exception ex) when (ex is VaultFormatException or IOException or UnauthorizedAccessException or SqliteException or System.Text.Json.JsonException)
         {
             Log.Error($"Could not open the vault {vaultPath}", ex);
             var fallback = _resolver.Router.ResolveKey(userKey);
-            if (string.Equals(Skalda.Core.Storage.StoragePathHelper.Normalize(vaultPath), Skalda.Core.Storage.StoragePathHelper.Normalize(fallback), StringComparison.OrdinalIgnoreCase)) throw;
             error = L.T("error.openVault", vaultPath, ex.Message);
+            if (string.Equals(Skalda.Core.Storage.StoragePathHelper.Normalize(vaultPath), Skalda.Core.Storage.StoragePathHelper.Normalize(fallback), StringComparison.OrdinalIgnoreCase))
+            {
+                // Default vault itself is corrupted (e.g. truncated vault.json or broken skalda.db):
+                // quarantine the broken folder to a timestamped backup and open a fresh recoverable vault
+                // instead of crashing OnLaunched.
+                var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+                var backupDir = $"{fallback}.corrupt-{stamp}";
+                try
+                {
+                    if (Directory.Exists(fallback))
+                        Directory.Move(fallback, backupDir);
+                }
+                catch (Exception moveEx)
+                {
+                    Log.Warning($"Could not move corrupt vault '{fallback}' to '{backupDir}': {moveEx.Message}");
+                    fallback = Path.Combine(Path.GetDirectoryName(fallback) ?? Path.GetTempPath(), $"Recovery-{stamp}");
+                }
+            }
             ws = VaultLauncher.Open(fallback, _settings, seedDemo: !_options.NoDemo, smbConnector: _smbConnector);
         }
 

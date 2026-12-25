@@ -437,6 +437,11 @@ internal sealed class DialogService : IDialogService
                 if (!await vm.ExecuteAsync())
                     e.Cancel = true;
             }
+            catch (Exception ex)
+            {
+                Skalda.Core.Diagnostics.Log.Warning("Storage wizard execution failed", ex);
+                e.Cancel = true;
+            }
             finally
             {
                 def.Complete();
