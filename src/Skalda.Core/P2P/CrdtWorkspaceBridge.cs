@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Skalda.Core.Assets;
+using Skalda.Core.Diagnostics;
 using Skalda.Core.Model;
 using Skalda.Core.P2P.Crdt;
 
@@ -341,12 +342,15 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 {
                     var prev = _knownMeta.GetValueOrDefault(b.Id);
                     if (!string.Equals(prev.Title, meta.Title, StringComparison.Ordinal))
-                        _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "title", meta.Title, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                    {
+                        var op = _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "title", meta.Title, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                        Log.Info($"[P2P] Outbound SetPageMeta(title) page={b.Id} lamport={op.Id.Lamport} len={meta.Title?.Length ?? 0}");
+                    }
                     if (!string.Equals(prev.Icon, meta.Icon, StringComparison.Ordinal))
                         _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "icon", meta.Icon, author.Id, author.Name, author.DomainAccount, author.PublicKey);
                     if (!string.Equals(prev.Cover, meta.Cover, StringComparison.Ordinal))
                         _coordinator.Crdt.CreatePageMetaUpdate(sectionId, b.Id, "cover", meta.Cover, author.Id, author.Name, author.DomainAccount, author.PublicKey);
-                    _knownMeta[b.Id] = (meta.Title, meta.Icon, meta.Cover);
+                    _knownMeta[b.Id] = (meta.Title ?? "", meta.Icon, meta.Cover);
                 }
 
                 // Emit DatabasePropertyUpsert / DatabaseCellSet for shared databases and rows
@@ -816,6 +820,8 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                         "cover" => (prev.Title, prev.Icon, effectiveVal),
                         _ => prev
                     };
+                    if (col == "title")
+                        Log.Info($"[P2P] Inbound SetPageMeta(title) page={op.PageId} from={op.AuthorName} lamport={op.Id.Lamport} len={effectiveVal?.Length ?? 0}");
 
                     foreach (var hash in ExtractAssetHashes(effectiveVal))
                     {

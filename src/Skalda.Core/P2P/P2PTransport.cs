@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using Skalda.Core.Diagnostics;
 using Skalda.Core.Identity;
 
 namespace Skalda.Core.P2P;
@@ -88,6 +89,7 @@ public sealed class P2PConnection : IAsyncDisposable
     private void RaiseDisconnectedOnce(string? reason)
     {
         if (Interlocked.Exchange(ref _disconnectedRaised, 1) != 0) return;
+        Log.Info($"[P2P] Disconnected peer={RemotePeer.DisplayName} ({RemotePeer.Host}:{RemotePeer.Port}) fp={RemotePeer.KeyFingerprint} reason={reason ?? "closed"}");
         foreach (var (_, tcs) in _pendingRpc)
             tcs.TrySetCanceled();
         _pendingRpc.Clear();
@@ -346,6 +348,9 @@ public sealed class P2PTransportHost : IAsyncDisposable
         _listener = new TcpListener(IPAddress.Any, port);
         _listener.Start();
         BoundPort = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        var snap = P2PNetworkInterfaceHelper.GetNetworkSnapshot();
+        var eps = string.Join(", ", snap.Endpoints.Select(e => $"{e.Kind}:{e.Ip}"));
+        Log.Info($"[P2P] Host listening on 0.0.0.0:{BoundPort} (LAN=[{eps}], vpnActive={snap.IsVpnActive})");
         _acceptTask = Task.Run(() => AcceptLoopAsync(_cts.Token));
     }
 
@@ -483,13 +488,16 @@ public sealed class P2PTransportHost : IAsyncDisposable
             };
 
             var conn = new P2PConnection(ws, ssl, verifiedPeer, isIncoming: true, tcp, PingInterval, PongTimeout, receivedSni);
+            Log.Info($"[P2P] Accepted incoming peer={verifiedPeer.DisplayName} ip={remoteIp} fp={canonicalClientFp}");
             handedOff = true;
             ClientConnected?.Invoke(conn);
             conn.StartReceiveLoop();
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Handled in finally when !handedOff
+            var ep = tcp.Client?.RemoteEndPoint?.ToString() ?? "unknown";
+            var sock = ex as SocketException ?? ex.InnerException as SocketException;
+            Log.Info($"[P2P] Incoming handshake failed from {ep}: {ex.GetType().Name}{(sock is not null ? $" ({sock.SocketErrorCode})" : "")}: {ex.Message}");
         }
         finally
         {
@@ -673,23 +681,121 @@ public static class P2PPeerClient
                 Port = port
             };
             var conn = new P2PConnection(ws, ssl, verifiedHost, isIncoming: false, tcp, effPing, effPong, P2PTransportHost.TlsSniHost);
+            Log.Info($"[P2P] Connected to {host}:{port} peer={verifiedHost.DisplayName} fp={canonicalHostFp}");
             if (autoStartReceiveLoop)
                 conn.StartReceiveLoop();
             return conn;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            Log.Info($"[P2P] Connect timed out to {host}:{port}");
             ws?.Dispose();
             if (ssl is not null) { try { await ssl.DisposeAsync().ConfigureAwait(false); } catch { } }
             tcp.Dispose();
             throw new TimeoutException($"Connection to {host}:{port} timed out.");
         }
-        catch
+        catch (Exception ex)
         {
+            var sock = ex as SocketException ?? ex.InnerException as SocketException;
+            Log.Info($"[P2P] Connect failed to {host}:{port}: {ex.GetType().Name}{(sock is not null ? $" ({sock.SocketErrorCode})" : "")}: {ex.Message}");
             ws?.Dispose();
             if (ssl is not null) { try { await ssl.DisposeAsync().ConfigureAwait(false); } catch { } }
             tcp.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Attempts to connect across all candidate IPv4 hosts (ordered by physical LAN subnet affinity) using a
+    /// staggered parallel race (300 ms head-start for the top LAN candidate) so an unreachable VPN IP never blocks
+    /// a healthy physical LAN/Wi-Fi address.
+    /// </summary>
+    public static async Task<P2PConnection> ConnectToAnyHostAsync(
+        IReadOnlyList<string> candidateHosts,
+        int port,
+        PeerIdentity localIdentity,
+        Func<byte[], byte[]> signFunc,
+        CancellationToken ct = default,
+        TimeSpan? pingInterval = null,
+        TimeSpan? pongTimeout = null,
+        TimeSpan? connectTimeout = null,
+        bool autoStartReceiveLoop = true,
+        string? expectedPeerFingerprint = null)
+    {
+        var ordered = P2PNetworkInterfaceHelper.OrderCandidateHostsForLan(candidateHosts);
+        if (ordered.Count == 0)
+            throw new ArgumentException("At least one candidate host is required.", nameof(candidateHosts));
+        if (ordered.Count == 1)
+        {
+            return await ConnectAsync(
+                ordered[0], port, localIdentity, signFunc, ct,
+                pingInterval, pongTimeout, connectTimeout, autoStartReceiveLoop, expectedPeerFingerprint).ConfigureAwait(false);
+        }
+
+        using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var tasks = new List<Task<P2PConnection>>(ordered.Count);
+        var failures = new List<(string Host, Exception Error)>();
+        P2PConnection? winner = null;
+
+        async Task<P2PConnection> TryOneAsync(string h, int staggerMs)
+        {
+            if (staggerMs > 0)
+                await Task.Delay(staggerMs, raceCts.Token).ConfigureAwait(false);
+            return await ConnectAsync(
+                h, port, localIdentity, signFunc, raceCts.Token,
+                pingInterval, pongTimeout, connectTimeout, autoStartReceiveLoop: false, expectedPeerFingerprint).ConfigureAwait(false);
+        }
+
+        for (var i = 0; i < Math.Min(ordered.Count, 6); i++)
+            tasks.Add(TryOneAsync(ordered[i], i == 0 ? 0 : 280 + (i - 1) * 120));
+
+        var remaining = new List<Task<P2PConnection>>(tasks);
+        while (remaining.Count > 0)
+        {
+            var finished = await Task.WhenAny(remaining).ConfigureAwait(false);
+            var idx = remaining.IndexOf(finished);
+            remaining.RemoveAt(idx);
+            if (finished.IsCompletedSuccessfully)
+            {
+                winner = finished.Result;
+                raceCts.Cancel();
+                break;
+            }
+            if (finished.Exception?.InnerException is { } err && err is not OperationCanceledException)
+            {
+                var failedHost = ordered[Math.Min(tasks.IndexOf(finished), ordered.Count - 1)];
+                failures.Add((failedHost, err));
+            }
+        }
+
+        // Clean up any losing tasks/sockets in the background so nothing leaks
+        if (remaining.Count > 0)
+        {
+            _ = Task.Run(async () =>
+            {
+                foreach (var t in remaining)
+                {
+                    try
+                    {
+                        var extra = await t.ConfigureAwait(false);
+                        await extra.DisposeAsync().ConfigureAwait(false);
+                    }
+                    catch { }
+                }
+            });
+        }
+
+        if (winner is not null)
+        {
+            if (autoStartReceiveLoop)
+                winner.StartReceiveLoop();
+            return winner;
+        }
+
+        var preferred = failures.Select(f => f.Error).FirstOrDefault(e => e is AuthenticationException)
+            ?? failures.Select(f => f.Error).FirstOrDefault(e => e is SocketException || e.InnerException is SocketException)
+            ?? failures.Select(f => f.Error).FirstOrDefault()
+            ?? new TimeoutException($"Connection to {string.Join(", ", ordered.Select(h => $"{h}:{port}"))} timed out.");
+        throw preferred;
     }
 }

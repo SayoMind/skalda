@@ -97,7 +97,8 @@ public class V065PolishUiTests
         s.ById("NewPageButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2, 5));
         s.ById("AddCoverButton").AsButton().Invoke();
-        Flaui.Retry(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("CoverColor")).ElementAtOrDefault(3))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_forestBerry")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_pine-canopy")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 5));
 
         Tabs(s)[1].FindFirstDescendant(cf => cf.ByAutomationId("CloseButton"))!.AsButton().Invoke();

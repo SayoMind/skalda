@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _autoBackupTimer;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _prewarmTimer;
     private Action<string, string>? _onShareDialogRequested;
+    private Action? _onNetworkPanelRequested;
     private EventHandler? _onIdentityReloaded;
     private Action? _onOpenAccountSwitcherRequested;
     private Action<string>? _onCopyTextRequested;
@@ -37,25 +38,46 @@ public sealed partial class MainWindow : Window
     private Action<Skalda.Core.P2P.PendingAccessRequest>? _onAccessRequested;
     private EventHandler? _onAnimationConfigChanged;
 
-    private async Task ShowShareDialogAsync(string sectionId, string sectionTitle)
+    private async Task ShowShareDialogAsync(string? sectionId = null, string? sectionTitle = null)
     {
         if (_windowClosed || RootGrid.XamlRoot is null) return;
+        var targetId = sectionId ?? ViewModel.SelectedTab?.PageId;
+        var targetTitle = sectionTitle;
+        if (string.IsNullOrWhiteSpace(targetTitle) && !string.IsNullOrEmpty(targetId))
+        {
+            var metaTitle = ViewModel.Workspace.Blocks.GetPageMeta(targetId)?.Title;
+            targetTitle = !string.IsNullOrWhiteSpace(metaTitle)
+                ? metaTitle
+                : ViewModel.Tabs.FirstOrDefault(t => t.PageId == targetId)?.Title;
+        }
         try
         {
             await Services.DialogService.RunExclusiveAsync(RootGrid.XamlRoot, async () =>
             {
                 if (_windowClosed || RootGrid.XamlRoot is null) return false;
-                var dlg = new Views.ShareDialog(ViewModel.P2P, sectionId, sectionTitle, RootGrid.XamlRoot, ResolvedElementTheme);
+                var dlg = new Views.ShareDialog(
+                    ViewModel.P2P,
+                    targetId,
+                    targetTitle,
+                    RootGrid.XamlRoot,
+                    ResolvedElementTheme,
+                    main: ViewModel);
                 await dlg.ShowAsync();
-                if (dlg.SignInClicked && !ViewModel.P2P.IsAuthenticated)
-                    _pendingShareAfterSignIn = (sectionId, sectionTitle);
+                if (dlg.SignInClicked && !ViewModel.P2P.IsAuthenticated && !string.IsNullOrEmpty(targetId))
+                    _pendingShareAfterSignIn = (targetId, targetTitle ?? L.T("common.untitled"));
                 return true;
             }, false);
         }
         catch (Exception ex)
         {
-            Skalda.Core.Diagnostics.Log.Warning("ShareDialog failed", ex);
+            Skalda.Core.Diagnostics.Log.Warning("Unified network panel failed", ex);
         }
+    }
+
+    private void RailP2P_Click(object sender, RoutedEventArgs e)
+    {
+        if (_windowClosed) return;
+        _ = ShowShareDialogAsync(ViewModel.SelectedTab?.PageId, ViewModel.SelectedTab?.Title);
     }
 
     internal MainWindow(MainViewModel viewModel, DialogService dialogs, LaunchOptions? options = null)
@@ -120,17 +142,19 @@ public sealed partial class MainWindow : Window
         ApplyAppearance();
         SyncSelectedTab();
         InitPageHost();
-        // the profile card opens the account switcher (Windows 11 Start menu style); RailP2PButton opens the live P2P quick flyout
+        // The profile card opens the account switcher (Windows 11 Start menu style);
+        // RailP2PButton opens the unified Concept A "Nearby / Network" panel via RailP2P_Click.
         ProfileButton.Flyout = Views.AccountSwitcher.Create(ViewModel.Identity);
-        RailP2PButton.Flyout = Views.RailP2PFlyout.Create(ViewModel, (secId, secTitle) =>
-        {
-            DispatcherQueue.TryEnqueue(() => _ = ShowShareDialogAsync(secId, secTitle));
-        });
         _onShareDialogRequested = (sectionId, sectionTitle) =>
         {
             DispatcherQueue.TryEnqueue(() => _ = ShowShareDialogAsync(sectionId, sectionTitle));
         };
         ViewModel.ShareDialogRequested += _onShareDialogRequested;
+        _onNetworkPanelRequested = () =>
+        {
+            DispatcherQueue.TryEnqueue(() => _ = ShowShareDialogAsync(ViewModel.SelectedTab?.PageId, ViewModel.SelectedTab?.Title));
+        };
+        ViewModel.NetworkPanelRequested += _onNetworkPanelRequested;
 
         _onIdentityReloaded = (_, _) =>
         {
@@ -314,6 +338,7 @@ public sealed partial class MainWindow : Window
             CleanupSurfaceCaches();
             if (_onAnimationConfigChanged is not null) Services.AnimationConfigService.Changed -= _onAnimationConfigChanged;
             if (_onShareDialogRequested is not null) ViewModel.ShareDialogRequested -= _onShareDialogRequested;
+            if (_onNetworkPanelRequested is not null) ViewModel.NetworkPanelRequested -= _onNetworkPanelRequested;
             if (_onIdentityReloaded is not null) ViewModel.Identity.Reloaded -= _onIdentityReloaded;
             if (_onOpenAccountSwitcherRequested is not null) ViewModel.P2P.OpenAccountSwitcherRequested -= _onOpenAccountSwitcherRequested;
             if (_onCopyTextRequested is not null) ViewModel.P2P.CopyTextRequested -= _onCopyTextRequested;
@@ -458,22 +483,51 @@ public sealed partial class MainWindow : Window
         }
 
         var dark = IsResolvedDark;
+        var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
         IncomingInviteCard.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
-        IncomingInviteCard.Background = Helpers.ThemeResolver.Brush("SolidBackgroundFillColorBaseBrush", dark);
-        IncomingInviteCard.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
-        IncomingInviteHeadline.Foreground = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
-        IncomingInviteSubtitle.Foreground = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+        IncomingInviteCard.Background = Helpers.ThemeResolver.ToBrush(ladder.ElevatedCard);
+        IncomingInviteCard.BorderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
+        IncomingInviteHeadline.Foreground = Helpers.ThemeResolver.ToBrush(ladder.InkPrimary);
+        IncomingInviteSubtitle.Foreground = Helpers.ThemeResolver.ToBrush(ladder.InkSecondary);
+        UpdateFloatingOverlayBounds();
 
         IncomingInviteHeadline.Text = topInvite.CardHeadline;
         IncomingInviteSubtitle.Text = topInvite.AccessLabel;
         AcceptIncomingInviteButton.IsEnabled = true;
         DeclineIncomingInviteButton.IsEnabled = true;
+        Helpers.Toolbar.RefreshTheme(AcceptIncomingInviteButton, dark);
+        Helpers.Toolbar.RefreshTheme(DeclineIncomingInviteButton, dark);
 
         var isNewInvite = !string.Equals(_activeBannerInviteId, topInvite.InviteId, StringComparison.Ordinal);
         _activeBannerInviteId = topInvite.InviteId;
         IncomingInviteCard.Visibility = Visibility.Visible;
         if (isNewInvite)
             Helpers.Motion.Enter(IncomingInviteCard, 6);
+    }
+
+    private void UpdateFloatingOverlayBounds()
+    {
+        var hostW = ZoomHost.ActualWidth > 0 ? ZoomHost.ActualWidth : 1024;
+        var maxCardW = Math.Max(260, Math.Min(396, hostW - 32));
+        if (IncomingInviteCard is not null)
+            IncomingInviteCard.MaxWidth = maxCardW;
+        if (ErrorBar is not null)
+            ErrorBar.MaxWidth = Math.Max(280, Math.Min(540, hostW - 32));
+    }
+
+    private void SyncErrorBarTheme()
+    {
+        if (ErrorBar is null) return;
+        var dark = IsResolvedDark;
+        var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
+        var sem = Skalda.Core.Theming.ConceptATokens.SemanticForTheme(dark);
+        ErrorBar.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        ErrorBar.Background = Helpers.ThemeResolver.ToBrush(ladder.ElevatedCard);
+        ErrorBar.BorderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
+        ErrorBarMessage.Foreground = Helpers.ThemeResolver.ToBrush(ladder.InkPrimary);
+        ErrorBarAccentStripe.Background = Helpers.ThemeResolver.ToBrush(ViewModel.IsNoticeInfo ? sem.Live : sem.Error);
+        Helpers.Toolbar.RefreshTheme(ErrorBarCloseButton, dark);
+        UpdateFloatingOverlayBounds();
     }
 
     private async void AcceptIncomingInvite_Click(object sender, RoutedEventArgs e)
@@ -605,13 +659,11 @@ public sealed partial class MainWindow : Window
         }
         ApplyLayout();
         if (!_animatingSidebar) SyncSidebarColumnImmediate();
+        UpdateFloatingOverlayBounds();
     }
 
     private bool _animatingSidebar;
-    private EventHandler<object>? _sidebarRenderTick;
-    private double _sidebarAnimFrom, _sidebarAnimTo, _sidebarExpandedWidth;
-    private bool _sidebarAnimOpening;
-    private long _sidebarAnimStartTicks;
+    private int _sidebarAnimGeneration;
 
     private double TargetSidebarColumnWidth()
     {
@@ -626,20 +678,21 @@ public sealed partial class MainWindow : Window
         StopSidebarWidthAnimation();
         SidebarColumn.Width = new GridLength(TargetSidebarColumnWidth());
         WorkspaceTreePane.ClearValue(FrameworkElement.WidthProperty);
-        WorkspaceTreePane.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
+        WorkspaceTreePane.HorizontalAlignment = HorizontalAlignment.Stretch;
         WorkspaceTreePane.Opacity = 1;
+        WorkspaceTreePane.IsHitTestVisible = ViewModel.IsSidebarOpen;
+        WorkspaceTreeClipHost.IsHitTestVisible = ViewModel.IsSidebarOpen;
         if (WorkspaceTreePane.RenderTransform is Microsoft.UI.Xaml.Media.TranslateTransform tt) tt.X = 0;
+        Helpers.Motion.ResetToRest(WorkspaceTreePane);
         QueueSheetShadow();
+        QueueTitleBarRegions(force: true);
     }
 
     private void StopSidebarWidthAnimation()
     {
-        if (_sidebarRenderTick is not null)
-        {
-            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _sidebarRenderTick;
-            _sidebarRenderTick = null;
-        }
+        _sidebarAnimGeneration++;
         _animatingSidebar = false;
+        Helpers.Motion.ResetToRest(WorkspaceTreePane);
     }
 
     internal void DismissActiveEditorPickers()
@@ -679,12 +732,12 @@ public sealed partial class MainWindow : Window
             SidebarRoot.ClearValue(FrameworkElement.WidthProperty);
             SidebarRoot.Background = SidebarBrush();
             Canvas.SetZIndex(SidebarScrim, 0);
-            Canvas.SetZIndex(SidebarRoot, 2);
+            Canvas.SetZIndex(SidebarRoot, 4);
         }
         SidebarScrim.Visibility = floating ? Visibility.Visible : Visibility.Collapsed;
         Splitter.Visibility = !m.SidebarOverlay && ViewModel.IsSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
         ApplySidebarShape();
-        QueueTitleBarRegions();
+        QueueTitleBarRegions(force: true);
     }
 
     private double? WorkAreaX()
@@ -694,80 +747,112 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Smoothly expands or collapses WorkspaceTreePane while LeftActivityRail (48 DIP) stays completely stationary:
-    /// WorkspaceTreePane keeps its full expanded width during the cubic-bezier ease-out clip transition so labels never wrap or jump.
+    /// Layout-free pure GPU Composition expand/collapse for WorkspaceTreePane (145–155 ms QuinticEase-out):
+    /// NEVER animates SidebarColumn.Width per frame (prevents Windows 10 text smearing / re-wrapping), keeps
+    /// WorkspaceTreePane at its fixed expanded width clipped inside WorkspaceTreeClipHost, and leaves LeftActivityRail
+    /// stationary and 100% hit-testable at Canvas.ZIndex=10 on every frame.
     /// </summary>
     private void AnimateSidebarToggle(double fromWidth, bool opening)
     {
         StopSidebarWidthAnimation();
         var toWidth = TargetSidebarColumnWidth();
-        var durationMs = Skalda.Core.Theming.MotionTokens.PaneSlideMs * Services.AnimationConfigService.AnimationSpeedMultiplier;
-        if (!Services.AnimationConfigService.IsEnabled || durationMs <= 1 || ViewModel.Metrics.SidebarOverlay || Math.Abs(fromWidth - toWidth) < 1)
+        var baseMs = opening ? 155.0 : 140.0;
+        var duration = Services.AnimationConfigService.Duration(baseMs);
+        if (!Services.AnimationConfigService.IsEnabled || duration == TimeSpan.Zero || ViewModel.Metrics.SidebarOverlay || Math.Abs(fromWidth - toWidth) < 1)
         {
+            _railState = null;
             ApplyLayout();
             SyncSidebarColumnImmediate();
             return;
         }
 
         _animatingSidebar = true;
-        _sidebarAnimOpening = opening;
-        _sidebarAnimFrom = fromWidth;
-        _sidebarAnimTo = toWidth;
-        _sidebarExpandedWidth = Math.Max(fromWidth, toWidth);
-        _sidebarAnimStartTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-        var fixedTreeWidth = Math.Max(160, _sidebarExpandedWidth - RailWidth - TreePaneLeadingGap);
-        if (WorkspaceTreePane.RenderTransform is not Microsoft.UI.Xaml.Media.TranslateTransform treeTt)
-            WorkspaceTreePane.RenderTransform = treeTt = new Microsoft.UI.Xaml.Media.TranslateTransform();
+        var gen = ++_sidebarAnimGeneration;
+        var expandedWidth = Math.Max(fromWidth, toWidth);
+        var fixedTreeWidth = Math.Max(160, expandedWidth - RailWidth - TreePaneLeadingGap);
+        var dir = FlowDirectionSign();
 
-        if (opening)
+        try
         {
-            ApplyLayout();
-            SidebarColumn.Width = new GridLength(fromWidth);
-            WorkspaceTreePane.HorizontalAlignment = HorizontalAlignment.Left;
-            WorkspaceTreePane.Width = fixedTreeWidth;
-            WorkspaceTreePane.Opacity = 0;
-            treeTt.X = -6 * FlowDirectionSign();
-        }
-        else
-        {
-            // Keep WorkspaceTreePane visible at full expanded width during collapse squeeze so labels fade smoothly without wrapping
-            WorkspaceTreePane.Visibility = Visibility.Visible;
-            WorkspaceTreePane.HorizontalAlignment = HorizontalAlignment.Left;
-            WorkspaceTreePane.Width = fixedTreeWidth;
-            SidebarColumn.Width = new GridLength(fromWidth);
-            Splitter.Visibility = Visibility.Collapsed;
-            _railState = null;
-            ApplySidebarShape();
-            WorkspaceTreePane.Visibility = Visibility.Visible;
-        }
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(WorkspaceTreePane);
+            var c = visual.Compositor;
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(WorkspaceTreePane, true);
+            if (visual.Properties.TryGetVector3("Translation", out _) != Microsoft.UI.Composition.CompositionGetValueStatus.Succeeded)
+                visual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+            visual.StopAnimation("Opacity");
+            visual.StopAnimation("Translation");
 
-        _sidebarRenderTick = (_, _) =>
-        {
-            if (_windowClosed) { StopSidebarWidthAnimation(); return; }
-            var elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _sidebarAnimStartTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            var t = Math.Clamp(elapsedMs / durationMs, 0.0, 1.0);
-            var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
-            var w = _sidebarAnimFrom + (_sidebarAnimTo - _sidebarAnimFrom) * eased;
-            SidebarColumn.Width = new GridLength(w);
-            WorkspaceTreePane.Opacity = _sidebarAnimOpening
-                ? Math.Clamp((t - 0.12) / 0.88, 0.0, 1.0)
-                : Math.Clamp(1.0 - t * 1.75, 0.0, 1.0);
-            treeTt.X = _sidebarAnimOpening
-                ? -6.0 * (1.0 - eased) * FlowDirectionSign()
-                : -4.0 * eased * FlowDirectionSign();
-            QueueSheetShadow();
+            // QuinticEase-out approximation: crisp fast launch with silky settle and zero dark ghosting
+            var ease = c.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.22f, 1.0f), new System.Numerics.Vector2(0.36f, 1.0f));
+            var batch = c.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
 
-            if (t >= 1.0)
+            if (opening)
             {
-                StopSidebarWidthAnimation();
-                SyncSidebarColumnImmediate();
+                SidebarColumn.Width = new GridLength(toWidth);
                 _railState = null;
                 ApplyLayout();
-                QueueTitleBarRegions();
-                QueueSheetShadow();
+                WorkspaceTreePane.Visibility = Visibility.Visible;
+                WorkspaceTreePane.IsHitTestVisible = true;
+                WorkspaceTreeClipHost.IsHitTestVisible = true;
+                WorkspaceTreePane.HorizontalAlignment = HorizontalAlignment.Left;
+                WorkspaceTreePane.Width = fixedTreeWidth;
+                WorkspaceTreePane.Opacity = 1.0;
+
+                var slide = c.CreateVector3KeyFrameAnimation();
+                slide.InsertKeyFrame(0f, new System.Numerics.Vector3(-20f * dir, 0f, 0f));
+                slide.InsertKeyFrame(1f, System.Numerics.Vector3.Zero, ease);
+                slide.Duration = duration;
+                visual.StartAnimation("Translation", slide);
+
+                var fade = c.CreateScalarKeyFrameAnimation();
+                fade.InsertKeyFrame(0f, 0f);
+                fade.InsertKeyFrame(1f, 1f, ease);
+                fade.Duration = duration;
+                visual.StartAnimation("Opacity", fade);
             }
-        };
-        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += _sidebarRenderTick;
+            else
+            {
+                // Disable hit-testing immediately so clicks during collapse pass through cleanly, while keeping fixed text width
+                WorkspaceTreePane.Visibility = Visibility.Visible;
+                WorkspaceTreePane.IsHitTestVisible = false;
+                WorkspaceTreeClipHost.IsHitTestVisible = false;
+                WorkspaceTreePane.HorizontalAlignment = HorizontalAlignment.Left;
+                WorkspaceTreePane.Width = fixedTreeWidth;
+                WorkspaceTreePane.Opacity = 1.0;
+                Splitter.Visibility = Visibility.Collapsed;
+
+                var slide = c.CreateVector3KeyFrameAnimation();
+                slide.InsertKeyFrame(0f, System.Numerics.Vector3.Zero);
+                slide.InsertKeyFrame(1f, new System.Numerics.Vector3(-18f * dir, 0f, 0f), ease);
+                slide.Duration = duration;
+                visual.StartAnimation("Translation", slide);
+
+                var fade = c.CreateScalarKeyFrameAnimation();
+                fade.InsertKeyFrame(0f, 1f);
+                fade.InsertKeyFrame(1f, 0f, ease);
+                fade.Duration = duration;
+                visual.StartAnimation("Opacity", fade);
+            }
+
+            batch.End();
+            batch.Completed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_windowClosed || _sidebarAnimGeneration != gen) return;
+                _animatingSidebar = false;
+                Helpers.Motion.ResetToRest(WorkspaceTreePane);
+                _railState = null;
+                ApplyLayout();
+                SyncSidebarColumnImmediate();
+            });
+            QueueSheetShadow();
+        }
+        catch (Exception)
+        {
+            _animatingSidebar = false;
+            _railState = null;
+            ApplyLayout();
+            SyncSidebarColumnImmediate();
+        }
     }
 
     /// <summary>
@@ -1008,6 +1093,7 @@ public sealed partial class MainWindow : Window
         TitleRightPlate.Background = Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
         TitleRightPlate.BorderBrush = Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
         SyncIncomingInviteBanner();
+        SyncErrorBarTheme();
         UpdateProfileAvatar();
         ApplyAppearance();
         UpdateCaptionButtons();
@@ -1089,6 +1175,10 @@ public sealed partial class MainWindow : Window
                 ApplyLayout();
                 SyncSidebarColumnImmediate();
                 break;
+            case nameof(MainViewModel.ErrorMessage):
+            case nameof(MainViewModel.IsNoticeInfo):
+                SyncErrorBarTheme();
+                break;
         }
     }
 
@@ -1156,7 +1246,7 @@ public sealed partial class MainWindow : Window
             });
     }
 
-    private void ErrorBar_CloseButtonClick(InfoBar sender, object args) => ViewModel.DismissErrorCommand.Execute(null);
+    private void ErrorBarClose_Click(object sender, RoutedEventArgs e) => ViewModel.DismissErrorCommand.Execute(null);
 
     // ------------------------------------------------------------------ sidebar
 

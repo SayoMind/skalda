@@ -43,18 +43,16 @@ public class TabCoverRenderingUiTests
             Directory.CreateDirectory(Path.Combine(root, "settings"));
             File.WriteAllText(Path.Combine(root, "settings", "settings.json"), "{ \"theme\": \"" + theme + "\" }");
             using var s = new AppSession(root);
-            s.ById("AddCoverButton").AsButton().Invoke();
-            var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
-            if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
-            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
+            s.ById("PageColorButton").AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")))!.AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_fjord-mist")))!.AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"));
             s.MainWindow.Focus();
             s.ById("NewPageButton").AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2));
             s.ById("AddCoverButton").AsButton().Invoke();
-            var patterns = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_patterns")))!;
-            if (patterns.Patterns.SelectionItem.IsSupported) patterns.Patterns.SelectionItem.Pattern.Select(); else patterns.Click();
-            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPattern")))!.AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_geometry")))!.AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_arch-terracotta")))!.AsButton().Invoke();
             s.MainWindow.Focus();
             AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(t => t.BoundingRectangle)));
             s.Screenshot($"tabcover-{theme}-1");
@@ -72,11 +70,15 @@ public class TabCoverRenderingUiTests
     {
         using var s = new AppSession();
         s.MainWindow.SetForeground();
-        // a red cover (#E03E3E) on the welcome page
-        s.ById("AddCoverButton").AsButton().Invoke();
-        var colors = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_colors")))!;
-        if (colors.Patterns.SelectionItem.IsSupported) colors.Patterns.SelectionItem.Pattern.Select(); else colors.Click();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColor")))!.AsButton().Invoke();
+        // a red cover (#E03E3E) on the welcome page via Upload/Custom solid color
+        s.ById("PageColorButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_upload")))!.AsButton().Invoke();
+        var customExp = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColorCustom")))!;
+        if (customExp.Patterns.ExpandCollapse.IsSupported) customExp.Patterns.ExpandCollapse.Pattern.Expand();
+        else customExp.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput")) is not null, 5));
+        s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput"))!.Patterns.Value.Pattern.SetValue("#E03E3E");
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverCustomApply")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => State(Tabs(s)[0]).GetValueOrDefault("cover") == "color"), "the tab shows the cover");
         s.MainWindow.Focus(); // close the picker
         Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle.ToString()), "the tab has settled");
@@ -134,11 +136,11 @@ public class TabCoverRenderingUiTests
             var k = Scale(s);
             s.MainWindow.SetForeground();
 
-            // Tab 0 gets green cover (#4D7868), then we switch to a brand-new plain coverless uncolored tab ("kzkz")
-            s.ById("AddCoverButton").AsButton().Invoke();
-            var greenSwatch = Flaui.Retry(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("CoverColor")).ElementAtOrDefault(3))!;
-            greenSwatch.AsButton().Invoke();
-            Assert.True(AppSession.WaitUntil(() => State(Tabs(s)[0]).GetValueOrDefault("cover") == "color", 5));
+            // Tab 0 already has Concept A cover, switch to pine-canopy then open brand-new plain coverless uncolored tab ("kzkz")
+            s.ById("PageColorButton").AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_forestBerry")))!.AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_pine-canopy")))!.AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => State(Tabs(s)[0]).GetValueOrDefault("cover") != "none", 5));
 
             s.ById("NewPageButton").AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2, 5));

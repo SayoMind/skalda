@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
+using Skalda.Core.Diagnostics;
 using Skalda.Core.Identity;
 using Skalda.Core.Model;
 using Skalda.Core.P2P.Crdt;
@@ -409,10 +410,17 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         int port,
         string sectionPageId,
         CancellationToken ct = default) =>
-        ConnectToPeerCoreAsync(host, port, sectionPageId, isReconnect: false, ct);
+        ConnectToPeerCoreAsync([host], port, sectionPageId, isReconnect: false, ct);
+
+    public Task<ActivePeerSession> ConnectToPeerAsync(
+        IReadOnlyList<string> candidateHosts,
+        int port,
+        string sectionPageId,
+        CancellationToken ct = default) =>
+        ConnectToPeerCoreAsync(candidateHosts, port, sectionPageId, isReconnect: false, ct);
 
     private async Task<ActivePeerSession> ConnectToPeerCoreAsync(
-        string host,
+        IReadOnlyList<string> candidateHosts,
         int port,
         string sectionPageId,
         bool isReconnect,
@@ -421,8 +429,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         var localId = GetLocalIdentity()
             ?? throw new InvalidOperationException("Anonymous P2P is prohibited. Sign in first.");
 
-        var conn = await P2PPeerClient.ConnectAsync(
-            host,
+        var conn = await P2PPeerClient.ConnectToAnyHostAsync(
+            candidateHosts,
             port,
             localId,
             _author.Sign!,
@@ -431,6 +439,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             HeartbeatPongTimeout,
             ConnectTimeout,
             autoStartReceiveLoop: false).ConfigureAwait(false);
+        var host = conn.RemotePeer.Host;
 
         var sessionReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _pendingOutgoingSessions[conn.ConnectionId] = sessionReady;
@@ -582,7 +591,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         string? localHostIpOverride = null,
         CancellationToken ct = default,
         bool includeSubpages = true,
-        string? expectedPeerFingerprint = null)
+        string? expectedPeerFingerprint = null,
+        IReadOnlyList<string>? targetCandidateHosts = null)
     {
         var localId = GetLocalIdentity()
             ?? throw new InvalidOperationException("Anonymous P2P is prohibited. Sign in first.");
@@ -619,8 +629,14 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         // Refresh localId after host binding so BoundPort is accurate
         localId = GetLocalIdentity()!;
 
-        await using var conn = await P2PPeerClient.ConnectAsync(
-            targetHost,
+        var targets = new List<string>();
+        if (!string.IsNullOrWhiteSpace(targetHost)) targets.Add(targetHost);
+        if (targetCandidateHosts is not null) targets.AddRange(targetCandidateHosts);
+
+        Log.Info($"[P2P] Sending ShareInvite section={sectionPageId} ('{sectionTitle}') access={accessLevel} to [{string.Join(", ", targets.Distinct())}]:{targetPort}");
+
+        await using var conn = await P2PPeerClient.ConnectToAnyHostAsync(
+            targets,
             targetPort,
             localId,
             _author.Sign!,
@@ -633,13 +649,26 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         MarkIntentionalDisconnect(conn.ConnectionId);
         policy.ApprovedPeers[conn.RemotePeer.KeyFingerprint] = accessLevel;
 
+        var connectedTargetHost = conn.RemotePeer.Host;
         var advertiseIp = !string.IsNullOrWhiteSpace(localHostIpOverride) && localHostIpOverride != "127.0.0.1"
             ? localHostIpOverride
-            : P2PNetworkInterfaceHelper.GetPrimaryLanIp();
+            : P2PNetworkInterfaceHelper.PickBestLocalIpForTarget(connectedTargetHost);
 
         // If connecting over loopback in local tests, advertise 127.0.0.1 so local test nodes connect right back
-        if (targetHost is "127.0.0.1" or "localhost")
+        IReadOnlyList<string> localCandidates;
+        if (connectedTargetHost is "127.0.0.1" or "localhost" || targetHost is "127.0.0.1" or "localhost")
+        {
             advertiseIp = "127.0.0.1";
+            localCandidates = ["127.0.0.1"];
+        }
+        else
+        {
+            localCandidates = new[] { advertiseIp }
+                .Concat(P2PNetworkInterfaceHelper.GetAllActiveLanIps())
+                .Where(ip => !string.IsNullOrWhiteSpace(ip) && ip != "0.0.0.0")
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+        }
 
         var inviteId = Guid.NewGuid().ToString("N");
         var payload = new ShareInvitePayload(
@@ -650,7 +679,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             BoundPort,
             localId.DisplayName,
             DeviceName,
-            accessLevel);
+            accessLevel,
+            localCandidates);
 
         _sentInvites[inviteId] = (sectionPageId, conn.RemotePeer.KeyFingerprint);
 
@@ -664,9 +694,11 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             _sentInvites.TryRemove(inviteId, out _);
             policy.ApprovedPeers.Remove(conn.RemotePeer.KeyFingerprint);
             var err = ackMsg.Deserialize<P2PErrorPayload>();
+            Log.Info($"[P2P] ShareInvite rejected by {conn.RemotePeer.DisplayName}: {err?.Message}");
             throw new InvalidOperationException(err?.Message ?? "Target device rejected the invitation.");
         }
 
+        Log.Info($"[P2P] ShareInvite delivered to {conn.RemotePeer.DisplayName} ({connectedTargetHost}:{targetPort}) advertise=[{string.Join(", ", localCandidates)}]:{BoundPort}");
         return conn.RemotePeer;
     }
 
@@ -675,11 +707,16 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         if (!_incomingInvites.TryGetValue(inviteId, out var invite))
             throw new InvalidOperationException("Invitation expired or not found.");
 
-        var hostIp = !string.IsNullOrWhiteSpace(invite.HostIp) && invite.HostIp != "0.0.0.0"
-            ? invite.HostIp
-            : invite.FromPeer.Host;
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(invite.HostIp) && invite.HostIp != "0.0.0.0")
+            candidates.Add(invite.HostIp);
+        if (!string.IsNullOrWhiteSpace(invite.FromPeer.Host) && invite.FromPeer.Host != "0.0.0.0")
+            candidates.Add(invite.FromPeer.Host);
+        if (invite.CandidateHosts is not null)
+            candidates.AddRange(invite.CandidateHosts);
 
-        var session = await ConnectToPeerAsync(hostIp, invite.HostPort, invite.SectionPageId, ct).ConfigureAwait(false);
+        Log.Info($"[P2P] Accepting ShareInvite id={inviteId} section={invite.SectionPageId} candidates=[{string.Join(", ", candidates.Distinct())}]:{invite.HostPort}");
+        var session = await ConnectToPeerAsync(candidates, invite.HostPort, invite.SectionPageId, ct).ConfigureAwait(false);
         _incomingInvites.TryRemove(inviteId, out _);
         StateChanged?.Invoke();
         return session;
@@ -1020,17 +1057,23 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                     if (!string.IsNullOrWhiteSpace(conn.RemotePeer.KeyFingerprint) && !string.IsNullOrWhiteSpace(inv.HostDeviceName))
                         _knownDeviceNamesByFingerprint[conn.RemotePeer.KeyFingerprint] = inv.HostDeviceName;
 
+                    var inviteCandidates = P2PNetworkInterfaceHelper.OrderCandidateHostsForLan(
+                        new[] { resolvedIp, remoteHost, inv.HostIp }.Concat(inv.CandidateHosts ?? []));
+                    var bestInviteIp = inviteCandidates.Count > 0 ? inviteCandidates[0] : resolvedIp;
+
                     var incoming = new IncomingShareInvite(
                         inv.InviteId,
                         conn.RemotePeer,
                         inv.SectionPageId,
                         inv.SectionTitle,
-                        resolvedIp,
+                        bestInviteIp,
                         inv.HostPort,
                         inv.HostDeviceName,
                         inv.AccessLevel,
-                        DateTimeOffset.UtcNow);
+                        DateTimeOffset.UtcNow,
+                        inviteCandidates);
                     _incomingInvites[inv.InviteId] = incoming;
+                    Log.Info($"[P2P] Received ShareInvite from {conn.RemotePeer.DisplayName} ({inv.HostDeviceName}) section={inv.SectionPageId} ('{inv.SectionTitle}') candidates=[{string.Join(", ", inviteCandidates)}]:{inv.HostPort}");
                     await conn.SendAsync(P2PMessage.Create(
                         P2PMessageType.ShareInviteAck,
                         new ShareInviteAckPayload(inv.InviteId, true),
@@ -1995,7 +2038,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
 
         try
         {
-            await ConnectToPeerCoreAsync(target.HostIp, target.HostPort, target.SectionPageId, isReconnect: true, ct).ConfigureAwait(false);
+            await ConnectToPeerCoreAsync([target.HostIp], target.HostPort, target.SectionPageId, isReconnect: true, ct).ConfigureAwait(false);
+            Log.Info($"[P2P] Auto-reconnected section={target.SectionPageId} to {target.HostIp}:{target.HostPort}");
             return true;
         }
         catch (UnauthorizedAccessException)

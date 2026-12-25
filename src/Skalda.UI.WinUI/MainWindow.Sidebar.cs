@@ -64,13 +64,15 @@ public sealed partial class MainWindow
         _railState = rail;
 
         WorkspaceTreePane.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
+        WorkspaceTreePane.IsHitTestVisible = !rail;
+        WorkspaceTreeClipHost.IsHitTestVisible = !rail;
 
         ToolTipService.SetToolTip(SidebarSearchButton, Skalda.Core.Localization.L.T("shell.searchTip"));
         ToolTipService.SetToolTip(RailP2PButton, Skalda.Core.Localization.L.T("shell.p2pTip"));
         ToolTipService.SetToolTip(TemplatesButton, Skalda.Core.Localization.L.T("tpl.gallery") + " (Ctrl+Shift+N)");
         ToolTipService.SetToolTip(TrashButton, Skalda.Core.Localization.L.T("shell.trash"));
         ToolTipService.SetToolTip(SettingsButton, Skalda.Core.Localization.L.T("shell.settingsTip"));
-        QueueTitleBarRegions();
+        QueueTitleBarRegions(force: true);
     }
 
     private Button[] RailButtons() =>
@@ -93,6 +95,9 @@ public sealed partial class MainWindow
     /// </summary>
     private void ClipSidebar(Windows.Foundation.Size size) =>
         SidebarRoot.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, size.Width), Math.Max(0, size.Height)) };
+
+    private void WorkspaceTreeClipHost_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        WorkspaceTreeClipHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, e.NewSize.Width), Math.Max(0, e.NewSize.Height)) };
 
     /// <summary>For the UI tests: the horizontal centres (window DIPs) of LeftActivityRail's vertical axis and of every rail button.</summary>
     internal (double Axis, double[] Plates)? RailCentres()

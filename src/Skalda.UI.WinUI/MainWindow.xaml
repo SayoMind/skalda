@@ -39,7 +39,7 @@
             <Rectangle x:Name="GradientRect" />
             <Image x:Name="GrainImage" Stretch="Fill" />
         </Grid>
-        <Grid x:Name="AppTitleBar" Canvas.ZIndex="0" Height="60" VerticalAlignment="Top" HorizontalAlignment="Stretch" Background="Transparent" />
+        <Grid x:Name="AppTitleBar" Canvas.ZIndex="0" Height="60" VerticalAlignment="Top" HorizontalAlignment="Stretch" Background="Transparent" IsHitTestVisible="False" />
 
         <!-- =========================================================================
              LAYER 1 (Canvas.ZIndex = 1): Main Workspace Shell (Monolithic SidebarRoot + WorkArea)
@@ -533,8 +533,8 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Col 0 (48 DIP): Permanent vertical LeftActivityRail (never jumps or rearranges when tree collapses) -->
-                <h:CardGrid x:Name="LeftActivityRail" Grid.Column="0" Width="48"
+                <!-- Col 0 (48 DIP): Permanent vertical LeftActivityRail (never jumps or rearranges when tree collapses; always highest ZIndex in SidebarRoot) -->
+                <h:CardGrid x:Name="LeftActivityRail" Grid.Column="0" Canvas.ZIndex="10" Width="48"
                             AutomationProperties.AutomationId="LeftActivityRail" h:Loc.AutomationName="shell.activityRail"
                             HorizontalAlignment="Left" VerticalAlignment="Stretch"
                             Padding="5" CornerRadius="{StaticResource ShellCornerRadius}"
@@ -561,6 +561,7 @@
                                 <PathIcon h:Icons.Name="search" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Button>
                             <Button x:Name="RailP2PButton" AutomationProperties.AutomationId="RailP2PButton"
+                                    Click="RailP2P_Click"
                                     h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center"
                                     h:Loc.Tooltip="shell.p2pTip" h:Loc.AutomationName="shell.p2p">
                                 <Grid Width="36" Height="36">
@@ -624,9 +625,10 @@
                     </Grid>
                 </h:CardGrid>
 
-                <!-- Col 1 (*): 100%-height WorkspaceTreePane ("Рабочее пространство" + "Общие по сети", zero top/bottom chrome plates) -->
-                <h:CardGrid x:Name="WorkspaceTreePane" Grid.Column="1" AutomationProperties.AutomationId="WorkspaceTreePane"
-                            Background="Transparent" BorderThickness="0"
+                <!-- Col 1 (*): Strictly clipped host for 100%-height WorkspaceTreePane so GPU slide/fade never overlaps LeftActivityRail or re-wraps text -->
+                <Grid x:Name="WorkspaceTreeClipHost" Grid.Column="1" Canvas.ZIndex="1" Background="{x:Null}" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" SizeChanged="WorkspaceTreeClipHost_SizeChanged">
+                <h:CardGrid x:Name="WorkspaceTreePane" AutomationProperties.AutomationId="WorkspaceTreePane"
+                            Background="{x:Null}" BorderThickness="0"
                             RowSpacing="4" Margin="10,4,0,4" VerticalAlignment="Stretch">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -843,16 +845,18 @@
                         </ScrollViewer>
                     </Grid>
                 </h:CardGrid>
+                </Grid>
             </Grid>
 
-            <!-- Incoming LAN Share Invitation floating notification card (Android / PC -> Windows) -->
-            <Border x:Name="IncomingInviteCard" Grid.ColumnSpan="3" Canvas.ZIndex="5"
+            <!-- Incoming LAN Share Invitation floating notification card (Concept A ElevatedCard, strictly clamped inside window >= 900 px) -->
+            <Border x:Name="IncomingInviteCard" Grid.ColumnSpan="3" Canvas.ZIndex="6"
                     AutomationProperties.AutomationId="IncomingInviteCard"
+                    h:Loc.AutomationName="p2p.incomingRequestTitle"
                     Visibility="Collapsed"
                     VerticalAlignment="Top" HorizontalAlignment="Right"
-                    Margin="16,68,16,0" MaxWidth="420"
+                    Margin="16,68,16,0" MaxWidth="396"
                     CornerRadius="{StaticResource ShellCornerRadius}" Padding="14,12"
-                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
                 <StackPanel Spacing="10">
                     <Grid ColumnSpacing="10">
@@ -871,21 +875,42 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="6" HorizontalAlignment="Right">
                         <Button x:Name="AcceptIncomingInviteButton" AutomationProperties.AutomationId="AcceptIncomingInviteButton"
                                 h:Loc.Content="p2p.accept" Click="AcceptIncomingInvite_Click"
-                                h:Toolbar.Kind="Accent" Height="32" MinWidth="96" />
+                                h:Toolbar.Kind="Accent" Height="32" MinWidth="92" />
                         <Button x:Name="DeclineIncomingInviteButton" AutomationProperties.AutomationId="DeclineIncomingInviteButton"
                                 h:Loc.Content="p2p.decline" Click="DeclineIncomingInvite_Click"
-                                h:Toolbar.Kind="Subtle" Height="32" MinWidth="96" />
-                    </StackPanel>
+                                h:Toolbar.Kind="Subtle" Height="32" MinWidth="92" />
+                    </h:WrapPanel>
                 </StackPanel>
             </Border>
 
-            <!-- Error bar -->
-            <InfoBar x:Name="ErrorBar" Grid.ColumnSpan="3" Canvas.ZIndex="4" AutomationProperties.AutomationId="ErrorBar" Severity="{x:Bind h:Bind.NoticeSeverity(ViewModel.IsNoticeInfo), Mode=OneWay}"
-                     IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}" Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                     CloseButtonClick="ErrorBar_CloseButtonClick" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,24" MaxWidth="560" />
+            <!-- Concept A floating toast notification (replaces acid-yellow WinUI InfoBar; >= 12:1 text contrast in Light & Dark) -->
+            <Border x:Name="ErrorBar" Grid.ColumnSpan="3" Canvas.ZIndex="5" AutomationProperties.AutomationId="ErrorBar"
+                    Visibility="{x:Bind h:Bind.Visible(ViewModel.HasError), Mode=OneWay}"
+                    VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,20" MaxWidth="540"
+                    CornerRadius="{StaticResource ShellCornerRadius}" Padding="10,9,8,9"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="ErrorBarAccentStripe" Width="3" CornerRadius="1.5" VerticalAlignment="Stretch" />
+                    <TextBlock x:Name="ErrorBarMessage" Grid.Column="1" AutomationProperties.AutomationId="ErrorBarMessage"
+                               Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                               FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <Button x:Name="ErrorBarCloseButton" Grid.Column="2" AutomationProperties.AutomationId="ErrorBarCloseButton"
+                            h:Loc.AutomationName="common.close" Click="ErrorBarClose_Click"
+                            h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0" VerticalAlignment="Center">
+                        <PathIcon h:Icons.Name="close" Width="14" Height="14" />
+                    </Button>
+                </Grid>
+            </Border>
         </Grid>
 
         <!-- =========================================================================

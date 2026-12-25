@@ -168,9 +168,6 @@ public sealed partial class MainWindow
                     parts.Fill.Background = brush;
                     if (imagePath is not null) MeasureImageTone(cover, imagePath, item, tab);
                     break;
-                case Helpers.CoverPaint.Kind.Gradient:
-                    parts.Fill.Background = Helpers.CoverPaint.Gradient(cover, 1000, Views.PageView.CoverHeight, (0, 0));
-                    break;
                 default:
                     parts.Fill.Background = Helpers.Bind.CoverBrush(cover);
                     break;
@@ -195,22 +192,25 @@ public sealed partial class MainWindow
         var veilColor = TabCoverStyles.VeilColor(dark);
         var veilBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * veilOpacity), veilColor.R, veilColor.G, veilColor.B));
         parts.Veil.Background = veilBrush;
-        SetTabTailCoverColor(item, ComputeCoveredTailColor(parts.Fill.Background, veilColor, veilOpacity));
+        SetTabTailCoverColor(item, ComputeCoveredTailColor(cover, parts.Fill.Background, veilColor, veilOpacity));
 
         var tone = CoverToneOf(cover) ?? CoverTone.Uniform(0.18);
         TabCoverStyle style;
-        if (selected && kind is Helpers.CoverPaint.Kind.Color or Helpers.CoverPaint.Kind.Gradient)
+        if (selected && kind == Helpers.CoverPaint.Kind.Color)
         {
-            IReadOnlyCollection<Rgb>? band = null;
-            if (kind == Helpers.CoverPaint.Kind.Gradient && cover.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cover[9..], out var gn))
-                band = CoverGradients.SampleTabBand(gn, PageHost.ActualWidth > 0 ? PageHost.ActualWidth : 1000, Views.PageView.CoverHeight);
-            else if (cover.StartsWith("color:", StringComparison.Ordinal) && Rgb.TryParse(cover[6..], out var colRgb))
-                band = [colRgb];
+            IReadOnlyCollection<Rgb>? band = cover.StartsWith("color:", StringComparison.Ordinal) && Rgb.TryParse(cover[6..], out var colRgb)
+                ? [colRgb]
+                : null;
             style = AdaptiveContrastEngine.ComputeActiveNoScrimTabStyle(tone, band);
+        }
+        else if (selected && ConceptACovers.ResolveOrFallback(cover) is { } artDef)
+        {
+            // Concept A art covers have calm, uniform top bands so active tab ink reads >= 4.5:1 with zero heavy dark scrim
+            style = AdaptiveContrastEngine.ComputeActiveNoScrimTabStyle(tone, [artDef.Top, artDef.Mid]);
         }
         else
         {
-            bool? textured = kind is Helpers.CoverPaint.Kind.Color or Helpers.CoverPaint.Kind.Gradient ? false : null;
+            bool? textured = kind == Helpers.CoverPaint.Kind.Color ? false : null;
             style = TabCoverStyles.Compute(tone, veilOpacity, veilColor, textured: textured);
         }
         parts.Scrim.Background = ScrimBrush(style, selected);
@@ -335,9 +335,6 @@ public sealed partial class MainWindow
         ClipTopRoundedElement(parts.Layer, new Windows.Foundation.Size(lw, lh), extraBottom: 0);
         switch (parts.Fill.Background)
         {
-            case LinearGradientBrush g when g.MappingMode == BrushMappingMode.Absolute:
-                Helpers.CoverPaint.MoveGradient(g, f.W, f.H, f.Origin);
-                break;
             case ImageBrush b when parts.ImageWidth > 0 && parts.ImageHeight > 0:
                 Helpers.CoverPaint.PlacePicture(b, Helpers.CoverPaint.PictureRect(f.W, f.H, (parts.ImageWidth, parts.ImageHeight), CoverOffsetOf(item), f.Origin), lw, lh);
                 break;
@@ -419,14 +416,18 @@ public sealed partial class MainWindow
         if (ViewModel.SelectedTab?.Cover == cover) ApplySheetColour();
     }
 
-    private static Color ComputeCoveredTailColor(Brush? fillBrush, Rgb veilColor, double veilOpacity)
+    private static Color ComputeCoveredTailColor(string? cover, Brush? fillBrush, Rgb veilColor, double veilOpacity)
     {
-        Color baseColor = fillBrush switch
-        {
-            SolidColorBrush scb => scb.Color,
-            LinearGradientBrush lgb when lgb.GradientStops.Count > 0 => lgb.GradientStops[0].Color,
-            _ => Helpers.PageSurface.Active.Color,
-        };
+        Color baseColor;
+        if (ConceptACovers.ResolveOrFallback(cover) is { } artDef)
+            baseColor = Color.FromArgb(255, artDef.Top.R, artDef.Top.G, artDef.Top.B);
+        else
+            baseColor = fillBrush switch
+            {
+                SolidColorBrush scb => scb.Color,
+                LinearGradientBrush lgb when lgb.GradientStops.Count > 0 => lgb.GradientStops[0].Color,
+                _ => Helpers.PageSurface.Active.Color,
+            };
         if (veilOpacity <= 0.001) return baseColor;
         var a = Math.Clamp(veilOpacity, 0, 1);
         byte Blend(byte bg, byte fg) => (byte)Math.Clamp(Math.Round(bg * (1 - a) + fg * a), 0, 255);

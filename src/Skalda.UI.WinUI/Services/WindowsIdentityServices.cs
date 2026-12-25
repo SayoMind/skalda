@@ -41,6 +41,10 @@ public sealed class WindowsDomainProvider : IDomainProvider
     [DllImport("secur32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool GetUserNameEx(int nameFormat, char[] name, ref int size);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetComputerNameEx(int nameType, char[]? buffer, ref int size);
+
+    private const int ComputerNameDnsDomain = 2;
     private const int NameDisplay = 3, NameUserPrincipal = 8;
 
     public DomainInfo GetDomainInfo()
@@ -51,24 +55,33 @@ public sealed class WindowsDomainProvider : IDomainProvider
             try
             {
                 if (status != NetSetupDomainName) return new DomainInfo(false, null);
-                return new DomainInfo(true, DnsName() ?? Marshal.PtrToStringUni(buffer));
+                // Read local DNS domain name strictly from OS registry/LSA without contacting any AD DC over the network
+                // (prevents 18–20 s ActiveDirectoryServerDownException / AuthenticationException hangs on home Wi-Fi or VPN).
+                return new DomainInfo(true, LocalDnsDomainName() ?? Marshal.PtrToStringUni(buffer));
             }
             finally { NetApiBufferFree(buffer); }
         }
         catch (Exception ex)
         {
-            Log.Warning("Could not read the domain membership of this PC", ex);
+            Log.Info($"Could not read local domain membership: {ex.GetType().Name}: {ex.Message}");
             return new DomainInfo(false, null);
         }
     }
 
-    private static string? DnsName()
+    private static string? LocalDnsDomainName()
     {
-        try { return System.DirectoryServices.ActiveDirectory.Domain.GetComputerDomain().Name; }
-        catch (Exception ex)
+        try
         {
-            // ActiveDirectoryObjectNotFoundException when the controller cannot be reached: the NetBIOS name is enough to show
-            Log.Info($"The DNS name of the domain is not available: {ex.GetType().Name}: {ex.Message}");
+            var size = 0;
+            GetComputerNameEx(ComputerNameDnsDomain, null, ref size);
+            if (size <= 1) return null;
+            var buf = new char[size];
+            if (!GetComputerNameEx(ComputerNameDnsDomain, buf, ref size) || size <= 0) return null;
+            var dns = new string(buf, 0, size).Trim();
+            return dns.Length > 0 ? dns : null;
+        }
+        catch
+        {
             return null;
         }
     }

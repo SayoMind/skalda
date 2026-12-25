@@ -73,8 +73,8 @@ public sealed partial class MainWindow
             _tabScrollContent.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
         if (Descendants(_tabScroller).OfType<ItemsPresenter>().FirstOrDefault() is { } presenter)
             presenter.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
-        _tabList.SizeChanged += (_, _) => { UpdateTabAdaptiveBounds(); QueueTabGeometry(); QueueEnsureActiveTabInView(); };
-        ViewModel.Tabs.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateTabAdaptiveBounds);
+        _tabList.SizeChanged += (_, _) => { UpdateTabAdaptiveBounds(); QueueTabGeometry(); QueueEnsureActiveTabInView(); QueueTitleBarRegions(force: true); };
+        ViewModel.Tabs.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { UpdateTabAdaptiveBounds(); QueueTitleBarRegions(force: true); });
         UpdateTabAdaptiveBounds();
     }
 

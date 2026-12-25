@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
+using Skalda.Core.Diagnostics;
 
 namespace Skalda.Core.P2P;
 
@@ -164,9 +165,10 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             var sections = _sectionsProvider?.Invoke() ?? [];
             var titles = _sectionTitlesProvider?.Invoke() ?? [];
             var deviceName = _deviceNameProvider?.Invoke() ?? Environment.MachineName;
+            var allLanIps = P2PNetworkInterfaceHelper.GetAllActiveLanIps();
             await SendMulticastAcrossLanInterfacesAsync(
                 udp,
-                ip => BuildAnnouncementPacket(id, ip, port, sections, titles, deviceName),
+                ip => BuildAnnouncementPacket(id, ip, port, sections, titles, deviceName, allLanIps),
                 ct).ConfigureAwait(false);
         }
         catch
@@ -232,8 +234,19 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
                     if (localId is not null && string.Equals(parsed.KeyFingerprint, localId.KeyFingerprint, StringComparison.OrdinalIgnoreCase))
                         continue;
 
-                    _peers[parsed.KeyFingerprint] = parsed;
-                    PeerAnnounced?.Invoke(parsed);
+                    var hadPrev = _peers.TryGetValue(parsed.KeyFingerprint, out var prev);
+                    var mergedHosts = P2PNetworkInterfaceHelper.OrderCandidateHostsForLan(
+                        (parsed.CandidateHosts ?? [parsed.Host])
+                        .Concat(prev?.CandidateHosts ?? (prev is not null ? [prev.Host] : [])));
+                    var bestHost = mergedHosts.Count > 0 ? mergedHosts[0] : parsed.Host;
+                    var merged = parsed with { Host = bestHost, CandidateHosts = mergedHosts };
+
+                    _peers[parsed.KeyFingerprint] = merged;
+                    if (!hadPrev || !string.Equals(prev!.Host, merged.Host, StringComparison.Ordinal) || prev.Port != merged.Port)
+                    {
+                        Log.Info($"[P2P] mDNS peer {(hadPrev ? "updated" : "discovered")}: {merged.DisplayName} ({merged.DeviceName}) host={merged.Host}:{merged.Port} candidates=[{string.Join(", ", mergedHosts)}] fp={merged.KeyFingerprint}");
+                    }
+                    PeerAnnounced?.Invoke(merged);
                     PeersChanged?.Invoke(Peers);
                 }
             }
@@ -299,7 +312,8 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         int port,
         IReadOnlyList<string> sectionIds,
         IReadOnlyList<string>? sectionTitles = null,
-        string? deviceName = null)
+        string? deviceName = null,
+        IReadOnlyList<string>? allLanIps = null)
     {
         var dev = string.IsNullOrWhiteSpace(deviceName) ? Environment.MachineName : deviceName.Trim();
         var instanceName = $"{SanitizeLabel(identity.PeerId)}.{ServiceType}";
@@ -312,6 +326,20 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             $"dev={dev}",
             $"sec={string.Join(',', sectionIds.Take(16))}"
         };
+        var advertisedIps = new List<string>();
+        var ipStr = ip.ToString();
+        if (!string.IsNullOrWhiteSpace(ipStr) && ipStr != "0.0.0.0" && ipStr != "127.0.0.1")
+            advertisedIps.Add(ipStr);
+        if (allLanIps is not null)
+        {
+            foreach (var extra in allLanIps)
+            {
+                if (!string.IsNullOrWhiteSpace(extra) && extra != "0.0.0.0" && extra != "127.0.0.1" && !advertisedIps.Contains(extra, StringComparer.Ordinal))
+                    advertisedIps.Add(extra);
+            }
+        }
+        if (advertisedIps.Count > 0)
+            txtEntries.Add($"ips={string.Join(',', advertisedIps.Take(6))}");
         if (sectionTitles is { Count: > 0 })
             txtEntries.Add($"titles={string.Join('|', sectionTitles.Take(4).Select(t => t.Length > 36 ? t[..36] : t))}");
 
@@ -443,21 +471,35 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         var titles = txt.TryGetValue("titles", out var titlesStr) && !string.IsNullOrWhiteSpace(titlesStr)
             ? titlesStr.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             : [];
-        var resolvedIp = aRecordIp is not null && !IPAddress.IsLoopback(aRecordIp) && !aRecordIp.Equals(IPAddress.Any)
-            ? aRecordIp
-            : remoteIp;
+        var candidateList = new List<string>();
+        if (aRecordIp is not null && !IPAddress.IsLoopback(aRecordIp) && !aRecordIp.Equals(IPAddress.Any))
+            candidateList.Add(aRecordIp.ToString());
+        if (!IPAddress.IsLoopback(remoteIp) && !remoteIp.Equals(IPAddress.Any))
+            candidateList.Add(remoteIp.ToString());
+        if (txt.TryGetValue("ips", out var ipsStr) && !string.IsNullOrWhiteSpace(ipsStr))
+        {
+            foreach (var entryIp in ipsStr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                candidateList.Add(entryIp);
+        }
+        var orderedCandidates = P2PNetworkInterfaceHelper.OrderCandidateHostsForLan(candidateList);
+        var resolvedIp = orderedCandidates.Count > 0
+            ? orderedCandidates[0]
+            : (aRecordIp is not null && !IPAddress.IsLoopback(aRecordIp) && !aRecordIp.Equals(IPAddress.Any)
+                ? aRecordIp.ToString()
+                : remoteIp.ToString());
 
         return new DiscoveredPeer(
             pid,
             string.IsNullOrWhiteSpace(displayName) ? pid : displayName,
             string.IsNullOrWhiteSpace(domain) ? null : domain,
-            resolvedIp.ToString(),
+            resolvedIp,
             port,
             fp,
             sections,
             DateTimeOffset.UtcNow,
             string.IsNullOrWhiteSpace(devName) ? srvTargetHost : devName,
-            titles);
+            titles,
+            orderedCandidates.Count > 0 ? orderedCandidates : [resolvedIp]);
     }
 
     private static IPAddress? GetPrimaryLanIPv4()

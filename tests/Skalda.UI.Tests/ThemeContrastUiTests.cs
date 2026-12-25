@@ -60,10 +60,9 @@ public class ThemeContrastUiTests
 
         // Give page a title and cover so both page ink and cover action plate are exercised
         s.ById("PageTitleBox").Patterns.Value.Pattern.SetValue("Contrast Verification Title");
-        s.ById("AddCoverButton").AsButton().Invoke();
-        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
-        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
+        s.ById("PageColorButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_karelia-autumn")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 4));
         Thread.Sleep(350);
 
@@ -149,6 +148,10 @@ public class ThemeContrastUiTests
     {
         using var demo = new AppSession(extraArgs: ["--demo"]);
         Assert.True(AppSession.WaitUntil(() => demo.TreeHas("Skalda examples"), 10), "demo tree loaded");
+        // Remove the flagship cover on Getting Started so this test specifically exercises coverless vertical scrolling
+        demo.ById("PageColorButton").AsButton().Invoke();
+        Flaui.Retry(() => demo.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("RemoveCoverButton")))!.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => demo.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=quiet", 5));
         var scroller = demo.ById("PageScroller");
         var beforeTop = R(demo, "PageActionsPlate").Top;
 

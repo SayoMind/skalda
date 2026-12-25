@@ -153,38 +153,46 @@
             <StackPanel x:Name="ContentStack" Padding="{x:Bind h:Bind.PagePadding(Tab.Main.Metrics), Mode=OneWay}" HorizontalAlignment="Stretch"
                         MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.Main.Metrics), Mode=OneWay}">
 
-                <!-- Remote shared page banner: host, access badge, Save Copy, Disconnect -->
+                <!-- Remote shared page banner: adaptive Concept A card so Save Copy & Disconnect never clip at >= 900 px -->
                 <Border x:Name="RemotePageBanner" AutomationProperties.AutomationId="RemotePageBanner"
+                        h:Loc.AutomationName="p2p.remoteSectionHeader"
                         Visibility="{x:Bind h:Bind.Visible(Tab.IsRemote), Mode=OneWay}"
-                        CornerRadius="{StaticResource ShellCornerRadius}" Padding="12,8" Margin="0,0,0,12"
-                        Background="{ThemeResource SkaldaPlateFill}" BorderThickness="0">
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Ellipse Width="8" Height="8" VerticalAlignment="Center"
-                                 Fill="{x:Bind h:Bind.RemoteStatusBrush(Tab.RemoteStatus), Mode=OneWay}" />
-                        <PathIcon x:Name="RemotePageBannerIcon" Grid.Column="1" h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
-                        <TextBlock x:Name="RemotePageBannerText" Grid.Column="2" Text="{x:Bind Tab.RemoteBannerText, Mode=OneWay}"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
-                        <TextBlock x:Name="RemotePageStatusText" Grid.Column="3" Text="{x:Bind Tab.RemoteStatusLabel, Mode=OneWay}"
-                                   VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Border x:Name="RemoteAccessBadge" Grid.Column="4" CornerRadius="{StaticResource ShellInnerCornerRadius}" Padding="8,2" VerticalAlignment="Center"
-                                Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                            <TextBlock x:Name="RemoteAccessText" Text="{x:Bind Tab.RemoteAccessLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
-                        </Border>
-                        <Button x:Name="SaveRemoteCopyButton" Grid.Column="5" AutomationProperties.AutomationId="SaveRemoteCopyButton"
-                                h:Loc.Content="p2p.saveLocalCopy" Command="{x:Bind Tab.SaveRemoteCopyCommand, Mode=OneWay}"
-                                h:Toolbar.Kind="Accent" Height="32" />
-                        <Button x:Name="DisconnectRemoteButton" Grid.Column="6" AutomationProperties.AutomationId="DisconnectRemoteButton"
-                                h:Loc.Content="p2p.disconnect" Command="{x:Bind Tab.DisconnectRemoteCommand, Mode=OneWay}"
-                                h:Toolbar.Kind="Subtle" Height="32" />
+                        CornerRadius="{StaticResource ShellCornerRadius}" Padding="12,10" Margin="0,0,0,12"
+                        Background="{ThemeResource SkaldaPlateFill}" BorderThickness="1">
+                    <Grid RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                                     Fill="{x:Bind h:Bind.RemoteStatusBrush(Tab.RemoteStatus), Mode=OneWay}" />
+                            <PathIcon x:Name="RemotePageBannerIcon" Grid.Column="1" h:Icons.Name="network" Width="16" Height="16" VerticalAlignment="Center" />
+                            <TextBlock x:Name="RemotePageBannerText" Grid.Column="2" Text="{x:Bind Tab.RemoteBannerText, Mode=OneWay}"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" FontWeight="SemiBold"
+                                       h:TextTrimmingToolTip.IsEnabled="True" />
+                            <TextBlock x:Name="RemotePageStatusText" Grid.Column="3" Text="{x:Bind Tab.RemoteStatusLabel, Mode=OneWay}"
+                                       VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Border x:Name="RemoteAccessBadge" Grid.Column="4" CornerRadius="{StaticResource ShellInnerCornerRadius}" Padding="8,2" VerticalAlignment="Center"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <TextBlock x:Name="RemoteAccessText" Text="{x:Bind Tab.RemoteAccessLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                            </Border>
+                        </Grid>
+                        <h:WrapPanel Grid.Row="1" HorizontalSpacing="8" VerticalSpacing="6">
+                            <Button x:Name="SaveRemoteCopyButton" AutomationProperties.AutomationId="SaveRemoteCopyButton"
+                                    h:Loc.Content="p2p.saveLocalCopy" Command="{x:Bind Tab.SaveRemoteCopyCommand, Mode=OneWay}"
+                                    h:Toolbar.Kind="Accent" Height="32" />
+                            <Button x:Name="DisconnectRemoteButton" AutomationProperties.AutomationId="DisconnectRemoteButton"
+                                    h:Loc.Content="p2p.disconnect" Command="{x:Bind Tab.DisconnectRemoteCommand, Mode=OneWay}"
+                                    h:Toolbar.Kind="Subtle" Height="32" />
+                        </h:WrapPanel>
                     </Grid>
                 </Border>
 
@@ -225,25 +233,47 @@
                     </Button>
                 </StackPanel>
 
-                <!-- Title -->
-                <TextBox x:Name="TitleBox" AutomationProperties.AutomationId="PageTitleBox" h:Loc.AutomationName="page.title"
-                         Text="{x:Bind Tab.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         h:Loc.Placeholder="common.untitled" TextWrapping="Wrap" AcceptsReturn="False"
-                         IsReadOnly="{x:Bind Tab.IsReadOnlyEffective, Mode=OneWay}"
-                         FontSize="{x:Bind h:Bind.TitleSize(Tab.SmallText), Mode=OneWay}"
-                         FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
-                         FontWeight="Bold" BorderThickness="0" Background="Transparent" Padding="0,4" Margin="0,4,0,16"
-                         GotFocus="TitleBox_GotFocus" LostFocus="TitleBox_LostFocus" KeyDown="TitleBox_KeyDown">
-                    <!-- The title edits in place: no text-box chrome in any state. -->
-                    <TextBox.Resources>
-                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
-                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
-                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
-                        <SolidColorBrush x:Key="TextControlBackgroundReadOnly" Color="Transparent" />
-                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                    </TextBox.Resources>
-                </TextBox>
+                <!-- Title with live P2P Presence contour + WCAG AA author/device badge -->
+                <Grid x:Name="TitlePresenceHost" Margin="0,4,0,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border x:Name="TitlePresenceBadge" Grid.Row="0" AutomationProperties.AutomationId="TitlePresenceBadge"
+                            HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-6,0,0,0"
+                            Padding="8,2" CornerRadius="6,6,6,0" Visibility="Collapsed" IsHitTestVisible="False">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <Ellipse x:Name="TitlePresenceDot" Width="6" Height="6" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TitlePresenceLabel" AutomationProperties.AutomationId="TitlePresenceLabel"
+                                       FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Grid Grid.Row="1">
+                        <Border x:Name="TitlePresenceContour" Margin="-6,-2,-4,-2" CornerRadius="6"
+                                BorderThickness="1.5" Visibility="Collapsed" IsHitTestVisible="False" />
+                        <Border x:Name="TitlePresenceStripe" Width="3.5" HorizontalAlignment="Left" Margin="-6,2,0,2"
+                                CornerRadius="2" Visibility="Collapsed" IsHitTestVisible="False" />
+                        <TextBox x:Name="TitleBox" AutomationProperties.AutomationId="PageTitleBox" h:Loc.AutomationName="page.title"
+                                 Text="{x:Bind Tab.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 h:Loc.Placeholder="common.untitled" TextWrapping="Wrap" AcceptsReturn="False"
+                                 IsReadOnly="{x:Bind Tab.IsReadOnlyEffective, Mode=OneWay}"
+                                 FontSize="{x:Bind h:Bind.TitleSize(Tab.SmallText), Mode=OneWay}"
+                                 FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
+                                 FontWeight="Bold" BorderThickness="0" Background="Transparent" Padding="0,4" Margin="0"
+                                 GotFocus="TitleBox_GotFocus" LostFocus="TitleBox_LostFocus"
+                                 TextChanged="TitleBox_TextChanged" KeyDown="TitleBox_KeyDown">
+                            <!-- The title edits in place: no text-box chrome in any state. -->
+                            <TextBox.Resources>
+                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBackgroundReadOnly" Color="Transparent" />
+                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                            </TextBox.Resources>
+                        </TextBox>
+                    </Grid>
+                </Grid>
                 </StackPanel>
 
                 <!-- Backlinks: the pages that link here (mentions and link-to-page blocks); folded by default -->

@@ -62,8 +62,11 @@ public sealed partial class IdentityViewModel : ObservableObject
     public IIdentityService Service => _service;
     public ObservableCollection<ProfileItem> Profiles { get; } = [];
 
-    /// <summary>Longest wait for the directory before the sign-in is reported as timed out.</summary>
+    /// <summary>Longest wait for interactive directory sign-in before timing out.</summary>
     public TimeSpan DomainTimeout { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>Strict short timeout (&lt;= 2.5 s) for background startup domain membership detection so startup/P2P never stalls.</summary>
+    public TimeSpan StartupDomainTimeout { get; set; } = TimeSpan.FromMilliseconds(2500);
 
     /// <summary>Completes when the domain membership was read (in the background, it can take seconds).</summary>
     public Task DomainInfoLoaded { get; }
@@ -108,14 +111,22 @@ public sealed partial class IdentityViewModel : ObservableObject
     private async Task LoadDomainInfoAsync()
     {
         DomainText = L.T("id.domainChecking");
-        try { DomainInfo = await Task.Run(_service.GetDomainInfo).WaitAsync(DomainTimeout); }
+        var probeTimeout = StartupDomainTimeout < DomainTimeout ? StartupDomainTimeout : DomainTimeout;
+        try
+        {
+            var info = await Task.Run(_service.GetDomainInfo).WaitAsync(probeTimeout).ConfigureAwait(false);
+            await OnUiAsync(() => DomainInfo = info).ConfigureAwait(false);
+        }
         catch (Exception ex)
         {
-            Log.Warning("Reading the domain membership failed or timed out", ex);
-            DomainInfo = new DomainInfo(false, null);
+            Log.Info($"Background domain membership check skipped ({ex.GetType().Name}: {ex.Message})");
+            await OnUiAsync(() => DomainInfo = new DomainInfo(false, null)).ConfigureAwait(false);
         }
-        _domainChecked = true;
-        RefreshDomainText();
+        await OnUiAsync(() =>
+        {
+            _domainChecked = true;
+            RefreshDomainText();
+        }).ConfigureAwait(false);
     }
 
     /// <summary>Re-reads the profiles and re-translates the status line (also after a language switch).</summary>

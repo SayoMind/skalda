@@ -51,10 +51,11 @@ public class ContentFlowUiTests
     public void CoverPicker_AppliesAColorCover()
     {
         using var s = new AppSession();
+        s.ById("NewPageButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("AddCoverButton") is not null, 5));
         s.ById("AddCoverButton").AsButton().Invoke();
-        var colors = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_colors")))!;
-        if (colors.Patterns.SelectionItem.IsSupported) colors.Patterns.SelectionItem.Pattern.Select(); else colors.Click();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColor")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_karelia-autumn")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "the cover is shown");
     }
 }

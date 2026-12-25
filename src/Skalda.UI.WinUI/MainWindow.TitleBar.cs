@@ -21,6 +21,7 @@ public sealed partial class MainWindow
 {
     public const double TitleBarHeight = Skalda.Core.Theming.CoverGeometry.TitleBarHeight;
     private RectInt32[] _passthrough = [];
+    private RectInt32[] _captionRect = [];
     private RectInt32[] _minRect = [], _maxRect = [], _closeRect = [];
     private NonClientRegionKind? _captionHoverKind, _captionPressedKind;
     private bool _regionsQueued;
@@ -34,6 +35,9 @@ public sealed partial class MainWindow
         ExtendsContentIntoTitleBar = true;
         // Collapse the system caption strip so our unified 36×36 DIP PathIcon buttons render in their place.
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
+        // Bind AppTitleBar (IsHitTestVisible=False, ZIndex=0) as the title bar host while UpdateTitleBarRegions()
+        // explicitly punches forced Passthrough rects for LeftActivityRail (full height), WorkspaceTreePane,
+        // TabListView, AddTabButton, UndoButton, and RedoButton so BOTH rail clicks AND tab wheel scroll work cleanly.
         SetTitleBar(AppTitleBar);
         ConfigureCloseButtonPalette();
         UpdateMaximizeGlyph();
@@ -74,21 +78,26 @@ public sealed partial class MainWindow
                 _captionPressedKind = null;
                 UpdateCaptionButtonVisualStates();
             }
+            else
+            {
+                QueueTitleBarRegions(force: true);
+            }
         };
 
-        AppTitleBar.SizeChanged += (_, _) => QueueTitleBarRegions();
+        TitleDragArea.SizeChanged += (_, _) => QueueTitleBarRegions(force: true);
+        RootGrid.SizeChanged += (_, _) => QueueTitleBarRegions(force: true);
         PageTabs.LayoutUpdated += (_, _) => QueueTitleBarRegions();
-        LeftActivityRail.SizeChanged += (_, _) => QueueTitleBarRegions();
+        LeftActivityRail.SizeChanged += (_, _) => QueueTitleBarRegions(force: true);
         SidebarToggleButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         SidebarSearchButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         WorkspaceTreePane.SizeChanged += (_, _) => QueueTitleBarRegions();
-        TitleRightPlate.SizeChanged += (_, _) => QueueTitleBarRegions();
+        TitleRightPlate.SizeChanged += (_, _) => QueueTitleBarRegions(force: true);
         WindowMaximizeButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         WindowCloseButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         RootGrid.Loaded += (_, _) =>
         {
-            if (RootGrid.XamlRoot is { } root) root.Changed += (_, _) => QueueTitleBarRegions(); // DPI or size of the island
-            QueueTitleBarRegions();
+            if (RootGrid.XamlRoot is { } root) root.Changed += (_, _) => QueueTitleBarRegions(force: true); // DPI or size of the island
+            QueueTitleBarRegions(force: true);
         };
     }
 
@@ -161,16 +170,21 @@ public sealed partial class MainWindow
 
     private void WindowClose_Click(object sender, RoutedEventArgs e) => Close();
 
+    private bool _forceRegionsUpdate;
+
     /// <summary>Coalesces the many layout passes of a resize or a tab change into one region update.</summary>
-    private void QueueTitleBarRegions()
+    private void QueueTitleBarRegions(bool force = false)
     {
+        if (force) _forceRegionsUpdate = true;
         if (_regionsQueued || _windowClosed) return;
         _regionsQueued = true;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
+            var forceNow = _forceRegionsUpdate;
+            _forceRegionsUpdate = false;
             _regionsQueued = false;
             if (_windowClosed) return;
-            try { UpdateTitleBarRegions(); }
+            try { UpdateTitleBarRegions(forceNow); }
             catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Title bar regions not updated", ex); }
         });
     }
@@ -210,14 +224,13 @@ public sealed partial class MainWindow
     private ListView? _tabList;
 
     /// <summary>Physical-pixel rectangle of an element relative to the window's client area (null when it is not shown).</summary>
-    internal RectInt32? PhysicalBounds(FrameworkElement e)
+    internal RectInt32? PhysicalBounds(FrameworkElement e, bool clampToTitleStrip = true)
     {
         if (e.Visibility != Visibility.Visible || e.ActualWidth < 1 || e.ActualHeight < 1 || e.XamlRoot is null) return null;
         try
         {
             var r = e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
-            // only the part inside the strip matters (the tab list is as tall as the strip; nothing below it is caption)
-            var bottom = Math.Min(r.Bottom, TitleBarHeight * ZoomFactor());
+            var bottom = clampToTitleStrip ? Math.Min(r.Bottom, TitleBarHeight * ZoomFactor()) : r.Bottom;
             if (bottom <= r.Top) return null;
             var scale = e.XamlRoot.RasterizationScale;
             var x = (int)Math.Floor(r.X * scale);
@@ -234,18 +247,27 @@ public sealed partial class MainWindow
     private static bool Overlaps(RectInt32 a, RectInt32 b) =>
         a.X < b.X + b.Width && a.X + a.Width > b.X && a.Y < b.Y + b.Height && a.Y + a.Height > b.Y;
 
-    private void UpdateTitleBarRegions()
+    private void UpdateTitleBarRegions(bool force = false)
     {
         UpdateCaptionButtonsSpace();
-        var passthrough = TitleBarInteractiveElements().Select(PhysicalBounds).OfType<RectInt32>().ToArray();
+        var passthroughList = new List<RectInt32>();
+        foreach (var el in TitleBarInteractiveElements())
+        {
+            // Keep the full vertical rail height pass-through as defense-in-depth on Windows 10 & Windows 11
+            var rect = PhysicalBounds(el, clampToTitleStrip: !ReferenceEquals(el, LeftActivityRail));
+            if (rect is { } r) passthroughList.Add(r);
+        }
+        var passthrough = passthroughList.ToArray();
         var overlayRect = IsAnyOverlayOpen && ActiveOverlayPanel() is { } op ? PhysicalBounds(op) : null;
         bool ClearForOverlay(RectInt32 r) => overlayRect is { } or && Overlaps(r, or);
 
+        var caption = !IsAnyOverlayOpen && PhysicalBounds(TitleDragArea) is { } rCap ? [rCap] : Array.Empty<RectInt32>();
         var min = PhysicalBounds(WindowMinimizeButton) is { } rMin && !ClearForOverlay(rMin) ? [rMin] : Array.Empty<RectInt32>();
         var max = PhysicalBounds(WindowMaximizeButton) is { } rMax && !ClearForOverlay(rMax) ? [rMax] : Array.Empty<RectInt32>();
         var close = PhysicalBounds(WindowCloseButton) is { } rClose && !ClearForOverlay(rClose) ? [rClose] : Array.Empty<RectInt32>();
-        if (passthrough.SequenceEqual(_passthrough) && min.SequenceEqual(_minRect) && max.SequenceEqual(_maxRect) && close.SequenceEqual(_closeRect))
+        if (!force && caption.SequenceEqual(_captionRect) && passthrough.SequenceEqual(_passthrough) && min.SequenceEqual(_minRect) && max.SequenceEqual(_maxRect) && close.SequenceEqual(_closeRect))
             return;
+        _captionRect = caption;
         _passthrough = passthrough;
         _minRect = min;
         _maxRect = max;

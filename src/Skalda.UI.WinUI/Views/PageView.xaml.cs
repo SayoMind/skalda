@@ -379,6 +379,7 @@ public sealed partial class PageView : UserControl
             StopSavePulse();
         }
         StopScrollRestore();
+        _titleLiveTimer?.Stop();
         // Reset scroll and hover flags when a pooled PageView is reassigned to a different Tab (>12 tabs LRU reuse)
         _lastPointerInPageRoot = null;
         _headerHot = false;
@@ -472,6 +473,7 @@ public sealed partial class PageView : UserControl
             PresenceStackHost.Visibility = Visibility.Collapsed;
             PresenceAvatars.ItemsSource = null;
             _lastPresenceAvatarSignature = "";
+            ApplyTitlePresence(null);
             return;
         }
         var dark = ResolveEffectiveDark();
@@ -481,15 +483,10 @@ public sealed partial class PageView : UserControl
         {
             if (cov.StartsWith("color:", StringComparison.Ordinal) && Skalda.Core.Theming.Rgb.TryParse(cov[6..], out var coverRgb))
                 topBarBg = coverRgb;
-            else if (cov.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cov[9..], out var gn))
-            {
-                var band = Skalda.Core.Theming.CoverGradients.SampleTabBand(gn, Math.Max(320, PageRoot.ActualWidth), CoverHeight);
-                if (band.Count > 0) topBarBg = band.First();
-            }
+            else if (Skalda.Core.Theming.ConceptACovers.ResolveOrFallback(cov) is { } artDef)
+                topBarBg = artDef.Top;
             else
-            {
                 topBarBg = Helpers.ThemeResolver.ToRgb(ComputeCoverBackingColor(Tab, dark));
-            }
         }
 
         var avatarBadges = Tab.Main.P2P.GetPresenceBadges(Tab.PageId, topBarBg);
@@ -517,6 +514,9 @@ public sealed partial class PageView : UserControl
             .Where(b => !string.IsNullOrEmpty(b.BlockId))
             .GroupBy(b => b.BlockId!)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        byBlock.TryGetValue(Skalda.Core.P2P.P2PConstants.TitlePresenceBlockId, out var titlePresence);
+        ApplyTitlePresence(titlePresence);
+
         foreach (var b in Tab.Editor.AllBlocks())
         {
             if (byBlock.TryGetValue(b.Id, out var badge))
@@ -536,6 +536,30 @@ public sealed partial class PageView : UserControl
                 b.PresenceForegroundHex = null;
             }
         }
+    }
+
+    private void ApplyTitlePresence(Skalda.ViewModels.Collaboration.PresenceBadgeItem? badge)
+    {
+        if (badge is null)
+        {
+            TitlePresenceBadge.Visibility = Visibility.Collapsed;
+            TitlePresenceContour.Visibility = Visibility.Collapsed;
+            TitlePresenceStripe.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var accent = Helpers.Bind.HexBrush(badge.BackgroundHex);
+        var fg = Helpers.Bind.HexBrush(badge.ForegroundHex);
+        var tint = Helpers.Bind.HexAlphaBrush(badge.BackgroundHex, 0.08);
+        TitlePresenceBadge.Background = accent;
+        TitlePresenceDot.Fill = fg;
+        TitlePresenceLabel.Foreground = fg;
+        TitlePresenceLabel.Text = string.IsNullOrWhiteSpace(badge.BadgeLabel) ? badge.DisplayName : badge.BadgeLabel;
+        TitlePresenceContour.BorderBrush = accent;
+        TitlePresenceContour.Background = tint;
+        TitlePresenceStripe.Background = accent;
+        TitlePresenceBadge.Visibility = Visibility.Visible;
+        TitlePresenceContour.Visibility = Visibility.Visible;
+        TitlePresenceStripe.Visibility = Visibility.Visible;
     }
 
     // ------------------------------------------------------------------ scroll position (session restore)
@@ -746,7 +770,6 @@ public sealed partial class PageView : UserControl
             _coverSource = null;
             CoverArea.Background = kind switch
             {
-                Helpers.CoverPaint.Kind.Gradient => Helpers.CoverPaint.Gradient(Tab!.Cover!, CoverBox.Width, CoverBox.Height, (0, 0)),
                 Helpers.CoverPaint.Kind.Color => Helpers.Bind.CoverBrush(Tab!.Cover),
                 _ => null,
             };
@@ -795,8 +818,6 @@ public sealed partial class PageView : UserControl
         var (w, h) = CoverBox;
         if (w <= 0) return;
         ClipCoverArea(w, h);
-        if (CoverArea.Background is Microsoft.UI.Xaml.Media.LinearGradientBrush g && g.MappingMode == Microsoft.UI.Xaml.Media.BrushMappingMode.Absolute)
-            Helpers.CoverPaint.MoveGradient(g, w, h, (0, 0));
         if (CoverImage.Source is { } src && Helpers.CoverPaint.PixelSize(src) is { W: > 0, H: > 0 } px && Tab is not null)
         {
             var rect = Helpers.CoverPaint.PictureRect(w, h, px, Tab.HasImageCover ? Tab.CoverOffset : 0, (0, 0));
@@ -821,15 +842,8 @@ public sealed partial class PageView : UserControl
         if (cov.StartsWith("color:", StringComparison.Ordinal) && Skalda.Core.Theming.Rgb.TryParse(cov[6..], out var rgb))
             return Windows.UI.Color.FromArgb(255, rgb.R, rgb.G, rgb.B);
 
-        if (cov.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cov[9..], out var gn))
-        {
-            var band = Skalda.Core.Theming.CoverGradients.SampleTabBand(gn, 1000, CoverHeight);
-            if (band.Count > 0)
-            {
-                var first = band.First();
-                return Windows.UI.Color.FromArgb(255, first.R, first.G, first.B);
-            }
-        }
+        if (Skalda.Core.Theming.ConceptACovers.ResolveOrFallback(cov) is { } artDef)
+            return Windows.UI.Color.FromArgb(255, artDef.Top.R, artDef.Top.G, artDef.Top.B);
 
         var tone = cov.StartsWith("asset:", StringComparison.Ordinal)
             ? Skalda.Core.Theming.CoverToneAnalyzer.Cached(cov[6..])
@@ -1118,22 +1132,73 @@ public sealed partial class PageView : UserControl
             DispatcherQueue.TryEnqueue(() => TitleBox.Focus(FocusState.Programmatic));
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _titleLiveTimer;
+
     private void TitleBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        if (Tab is not null) Tab.IsEditingTitle = true;
+        if (Tab is null) return;
+        Tab.IsEditingTitle = true;
+        if (Tab.Main.P2P.IsAuthenticated)
+        {
+            _lastOutboundPresenceMs = Environment.TickCount64;
+            _ = Tab.Main.P2P.Coordinator.BroadcastPresenceAsync(Tab.PageId, Skalda.Core.P2P.P2PConstants.TitlePresenceBlockId, Math.Max(0, TitleBox.SelectionStart));
+        }
+    }
+
+    private void TitleBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (Tab is not { IsLoadingFromStore: false } tab) return;
+        if (_titleLiveTimer is null && DispatcherQueue is not null)
+        {
+            _titleLiveTimer = DispatcherQueue.CreateTimer();
+            _titleLiveTimer.IsRepeating = false;
+            _titleLiveTimer.Tick += (_, _) =>
+            {
+                if (Tab is { HasPendingTitleEdit: true } cur)
+                    cur.CommitTitleLive();
+            };
+        }
+        if (_titleLiveTimer is not null)
+        {
+            var isLiveP2P = tab.Main.P2P.Coordinator.IsSectionSharedOrRemote(tab.PageId, out _);
+            _titleLiveTimer.Interval = TimeSpan.FromMilliseconds(isLiveP2P ? 250 : 350);
+            _titleLiveTimer.Stop();
+            _titleLiveTimer.Start();
+        }
+        if (tab.Main.P2P.IsAuthenticated && TitleBox.FocusState != FocusState.Unfocused)
+        {
+            var now = Environment.TickCount64;
+            if (now - _lastOutboundPresenceMs >= 3500)
+            {
+                _lastOutboundPresenceMs = now;
+                _ = tab.Main.P2P.Coordinator.BroadcastPresenceAsync(tab.PageId, Skalda.Core.P2P.P2PConstants.TitlePresenceBlockId, Math.Max(0, TitleBox.SelectionStart));
+            }
+        }
     }
 
     private void TitleBox_LostFocus(object sender, RoutedEventArgs e)
     {
+        _titleLiveTimer?.Stop();
         if (Tab is null) return;
-        Tab.IsEditingTitle = false;
-        Tab.CommitTitle();
+        var tab = Tab;
+        tab.IsEditingTitle = false;
+        tab.CommitTitle();
+        if (tab.Main.P2P.IsAuthenticated)
+        {
+            // If focus moved outside blocks (not into a block which emits its own FocusedBlockChanged), clear __title__ presence
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (TitleBox.FocusState == FocusState.Unfocused && string.IsNullOrEmpty(tab.FocusBlockId))
+                    _ = tab.Main.P2P.Coordinator.BroadcastPresenceAsync(tab.PageId, null, 0);
+            });
+        }
     }
 
     private void TitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Enter || Tab is null) return;
         e.Handled = true;
+        _titleLiveTimer?.Stop();
         Tab.IsEditingTitle = false;
         Tab.TitleEnter(); // commits and moves the caret into the first block
     }

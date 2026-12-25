@@ -193,16 +193,17 @@ public class UiPolishRegressionTests
     {
         using var s = new AppSession();
         s.MainWindow.SetForeground();
+        s.ById("NewPageButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=quiet", 5));
         s.ById("PageColorButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.Find("PageColor_cream") is not null && s.Find("CoverTab_colors") is not null, 4),
+        Assert.True(AppSession.WaitUntil(() => s.Find("PageColor_cream") is not null && s.Find("CoverTab_landscapes") is not null, 4),
             "PageColorButton opens one unified background + cover flyout");
         Assert.Null(s.Find("RemoveCoverButton"));
 
-        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
-        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_fjord-mist")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 4),
-            "gradient cover applied from unified menu");
+            "Concept A cover applied from unified menu");
         Assert.Null(s.Find("CoverActions"));
 
         s.ById("PageColorButton").AsButton().Invoke();
@@ -348,9 +349,8 @@ public class UiPolishRegressionTests
 
         // Apply cover: breadcrumbs adapt cleanly and remain intact without heavy plate border.
         s.ById("AddCoverButton").AsButton().Invoke();
-        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
-        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_fjord-mist")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 4));
         Assert.Null(s.Find("BreadcrumbPlate"));
         Assert.Equal(2, s.ById("BreadcrumbBar").FindAllDescendants(cf => cf.ByControlType(ControlType.Hyperlink)).Length);

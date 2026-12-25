@@ -32,7 +32,7 @@ public class VisualPolishUiTests
         var keys = Skalda.Core.Ordering.FractionalIndex.Sequence("A", null, 40);
         for (var i = 0; i < 40; i++) ops.Add(Ops.Paragraph(id, keys[i], $"Line {i + 1}: a paragraph long enough to fill the page so that it can scroll over the cover."));
         ed.Commit(ops);
-        ed.Commit([new SetPageMeta(id, ws.Blocks.GetPageMeta(id)! with { Cover = "gradient:3", Background = "sage" })]);
+        ed.Commit([new SetPageMeta(id, ws.Blocks.GetPageMeta(id)! with { Cover = "color:#C84B45", Background = "sage" })]);
         var board = Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), "Board", "📋");
         ed.Commit([board]);
         ed.Commit([Ops.CreatePage(board.Block.Id, "a", "First child"), Ops.CreatePage(board.Block.Id, "b", "Second child")]);

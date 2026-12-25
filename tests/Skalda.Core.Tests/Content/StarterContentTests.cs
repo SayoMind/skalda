@@ -187,23 +187,50 @@ public class DemoContentTests
     }
 }
 
-public class CoverPatternTests
+public class ConceptACoversTests
 {
     [Fact]
-    public void EveryPattern_IsOpaque_TwoToned_AndRightSized()
+    public void Exactly30Covers_In4Categories_OpaqueRichArtwork_AndReadableInBothThemes()
     {
-        foreach (var name in CoverPattern.Names)
+        Assert.Equal(30, ConceptACovers.All.Count);
+        Assert.Equal(30, ConceptACovers.All.Select(c => c.Slug).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(4, ConceptACovers.All.Select(c => c.Category).Distinct().Count());
+        Assert.True(ConceptACovers.IsCoverId(ConceptACovers.DefaultWelcomeCoverId));
+
+        foreach (var cover in ConceptACovers.All)
         {
-            var px = CoverPattern.Render(name, 200, 80);
-            Assert.Equal(200 * 80 * 4, px.Length);
+            var px = ConceptACovers.Render(cover, 240, 96);
+            Assert.Equal(240 * 96 * 4, px.Length);
             var colors = new HashSet<int>();
             for (var i = 0; i < px.Length; i += 4)
             {
                 Assert.Equal(255, px[i + 3]);
                 colors.Add(px[i] | px[i + 1] << 8 | px[i + 2] << 16);
             }
-            Assert.True(colors.Count >= 2, $"{name} has a visible pattern");
+            Assert.True(colors.Count >= 8, $"{cover.Slug} should render rich layered artwork, got {colors.Count} colors");
+
+            // Seamless tab spine continuity & >= 4.5:1 WCAG AA contrast in both Light and Dark themes
+            var tone = CoverToneAnalyzer.ForValue(cover.Id);
+            Assert.NotNull(tone);
+            var band = ConceptACovers.SampleTabBand(cover);
+            var activeStyle = AdaptiveContrastEngine.ComputeActiveNoScrimTabStyle(tone!.Value, band);
+            Assert.True(Wcag.MinContrast(activeStyle.Text, band) >= Wcag.AaNormalText,
+                $"{cover.Slug} active tab contrast {Wcag.MinContrast(activeStyle.Text, band):0.00} < 4.5");
+            foreach (var dark in new[] { false, true })
+            {
+                var inactive = TabCoverStyles.Compute(tone.Value, TabCoverStyles.InactiveVeil, TabCoverStyles.VeilColor(dark));
+                Assert.True(inactive.Contrast >= Wcag.AaNormalText,
+                    $"{cover.Slug} inactive ({(dark ? "dark" : "light")}) contrast {inactive.Contrast:0.00} < 4.5");
+            }
         }
-        Assert.Throws<ArgumentException>(() => CoverPattern.Render("nope", 10, 10));
+    }
+
+    [Fact]
+    public void LegacyStockCoverIds_AreNotInNewCatalog_AndResolveGracefully()
+    {
+        Assert.False(ConceptACovers.IsCoverId("gradient:0"));
+        Assert.False(ConceptACovers.IsCoverId("pattern:dots"));
+        Assert.NotNull(ConceptACovers.ResolveOrFallback("gradient:0"));
+        Assert.NotNull(ConceptACovers.ResolveOrFallback("pattern:dots"));
     }
 }

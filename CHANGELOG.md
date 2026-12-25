@@ -7,6 +7,34 @@ Skalda is developed with AI assistance. It is public beta software: keep regular
 
 ## [Unreleased]
 
+### Added
+- **30 Curated Concept A Built-In Covers (`ConceptACovers.cs`, `CoverPaint.cs`, `CoverPicker.cs`, `VaultLauncher.cs`):**
+  - Replaced all legacy stock gradients and patterns with 30 calm, atmospheric procedural Concept A covers organized across 4 categories (*Landscapes & North*, *Warm Paper & Linen*, *Forest & Berry*, *Calm Geometry*) with circular aspect-corrected light orbs, seamless top-edge tab spine continuity, and WCAG AA `>= 4.5:1` contrast in both Light and Dark themes.
+  - Applied the flagship Concept A cover (`cover:fjord-mist`) to the initial **Getting started** page for new vaults/profiles.
+- **Live Title Presence (`"__title__"`) & Structured `[P2P]` Logging (`P2PModels.cs`, `P2PCoordinator.cs`, `CrdtWorkspaceBridge.cs`, `PageView.xaml/.cs`, `P2PViewModel.cs`):**
+  - Broadcasts live `PresenceUpdate(pageId, "__title__", caret)` when a remote participant focuses or types in the page title, displaying a colored contour and WCAG AA (`>= 4.8:1`) `Name · Device` badge above `TitleBox`.
+  - Added non-spammy `[P2P]` structured log entries for host bind (`0.0.0.0:port` + LAN IPv4 list), mDNS discovery, `ShareInvite` delivery/decline, connection failures (`SocketErrorCode`/TLS), `SetPageMeta(title)`, and disconnects.
+- **Anti-Slop QA Gate (`GEMINI.md`, `P2PTitleAndMultiAdapterTests.cs`, `P2PTitlePresenceAndAdTimeoutTests.cs`, `AntiSlopRegressionUiTests.cs`):**
+  - Codified mandatory live pointer-click, narrow/standard viewport clipping (`1024×720`, `1600×900`), visual screenshot inspection, and 2-node repeated P2P title-edit + Presence E2E verification rules.
+
+### Changed
+- **Unified «Nearby & Network» Panel (`ShareDialog.cs`, `MainWindow.xaml/.cs`, `SettingsView.xaml/.cs`):**
+  - Removed the duplicate `RailP2PFlyout` and duplicate Direct IP card in Settings, consolidating own node status, on/off toggle, current-page share controls, invites, pending requests, nearby devices, active sessions, QR code, Windows Nearby Share, and collapsible IP connect into a single Concept A panel (`UnifiedNetworkPanel`).
+- **Total Concept A UI Audit (`App.xaml`, `MainWindow.xaml/.cs`, `PageView.xaml`, `DialogService.cs`, `SaveRemoteCopyDialog.cs`, `Strings/*.json`):**
+  - Replaced the acid-yellow WinUI `InfoBar` toast with a Concept A floating toast card (`>= 12:1` text contrast + 3 DIP semantic accent stripe) and themed all `ContentDialog`, `InfoBar`, `Expander`, and flyout brushes to Concept A Light/Dark palettes.
+  - Redesigned `RemotePageBanner` into an adaptive 2-row Concept A card and clamped `IncomingInviteCard` width so `Save copy`, `Disconnect`, `Accept`, and `Decline` never clip at `>= 900 px` (verified at `1024×720`).
+  - Added all 39 new cover & network panel strings across all 12 supported languages (`Strings/*.json`).
+
+### Fixed
+- **`LeftActivityRail` Unresponsive Clicks & Windows 10 Sidebar Collapse Smearing (`MainWindow.xaml/.cs`, `MainWindow.Sidebar.cs`, `MainWindow.TitleBar.cs`, `MainWindow.Appearance.cs`, `MainWindow.Surface.cs`):**
+  - Fixed rail Z-order (`SidebarRoot` ZIndex=4, `LeftActivityRail` ZIndex=10), clipped `WorkspaceTreePane` inside `WorkspaceTreeClipHost` with hit-testing disabled when collapsed, and forced full-height `LeftActivityRail` non-client `Passthrough` refreshes on resize, activation, tab changes, and sidebar toggle.
+  - Replaced frame-by-frame `SidebarColumn.Width` layout animation with a layout-free GPU Composition `Translation.X` + `Opacity` (`140–155 ms`, QuinticEase) transition so Windows 10 never re-wraps or smears sidebar text, and routed Windows 10 non-Mica solid fallback directly to opaque Concept A Matte surfaces.
+- **P2P Repeated Title Sync Failure (`PageTabViewModel.cs`, `MainViewModel.cs`, `PageView.xaml.cs`):**
+  - Fixed the bug where editing a shared page title a second time (after editing a block) failed to sync: replaced the fragile `IsEditingTitle` gate with `HasPendingTitleEdit` + live `TitleBox_TextChanged` debounce (`250 ms` P2P / `350 ms` local) calling `CommitTitleLive()`, while allowing remote title updates even when `TitleBox` holds focus.
+- **Multi-Adapter / VPN Connection Errors & 20-Second AD Startup Hang (`P2PNetwork.cs`, `MdnsPeerDiscovery.cs`, `P2PTransport.cs`, `WindowsIdentityServices.cs`, `IdentityViewModel.cs`):**
+  - Deprioritized/excluded WireGuard, AmneziaWG, sing-box, Wintun (`IF_TYPE_PROP_VIRTUAL`), TAP/TUN, Hyper-V, WSL, and VirtualBox adapters in favor of physical Wi-Fi/Ethernet LAN IPv4s, advertising all active LAN candidates and racing them in `P2PPeerClient.ConnectToAnyHostAsync`.
+  - Replaced network-blocking `Domain.GetComputerDomain()` with instant local Win32 `GetComputerNameEx(ComputerNameDnsDomain)` and enforced a `2500 ms` background `StartupDomainTimeout` logging at `INFO`.
+
 ## [0.4.0-beta.6] - 2026-12-25
 
 *Public Beta — Developed with AI assistance.*

@@ -7,16 +7,18 @@ using Skalda.Core.Localization;
 using Skalda.Core.P2P;
 using Skalda.Core.Theming;
 using Skalda.UI.WinUI.Helpers;
+using Skalda.ViewModels;
 using Skalda.ViewModels.Collaboration;
+using Skalda.ViewModels.Settings;
 
 namespace Skalda.UI.WinUI.Views;
 
 /// <summary>
-/// Human-first 2-click LAN sharing &amp; nearby collaboration dialog ported from Skalda Android:
-/// Auto-Ready node + mDNS, Firewall UAC 1-click, VPN hint, Step 1 (page + scope + Edit together / View only),
-/// Step 2 (live nearby devices &amp; shared pages — 1 click to invite or join), QR code &amp; Windows Nearby Share,
-/// and a collapsed-by-default IP fallback accordion (no mandatory Section Page ID).
-/// Conforms to DESIGN_SYSTEM.md (AdaptiveContrastEngine, theme-resolved brushes, 4/8/12 DIP spacing, 32 DIP controls).
+/// Unified Concept A "Nearby / Network" panel opened from BOTH <c>LeftActivityRail</c> (<c>RailP2PButton</c>),
+/// the page/tree "Share" action, and Settings → Local Network P2P:
+/// own node status (name, IP:port, on/off), current-page share controls (page/branch, edit/read-only),
+/// incoming invitations, pending requests, live nearby devices &amp; active sessions, QR code,
+/// Windows Nearby Share, and collapsible IP/QR direct connect — zero duplicate panels.
 /// </summary>
 public sealed class ShareDialog : ContentDialog
 {
@@ -25,29 +27,49 @@ public sealed class ShareDialog : ContentDialog
     private bool _showQr;
     private string _statusMessage = "";
     private bool _statusIsError;
+    private bool _closed;
+    private bool _ipExpanded;
+    private bool _ipBoxFocused;
+    private bool _pendingRebuildAfterIpBlur;
+    private Action? _rebuildDelegate;
 
     public bool SignInClicked { get; private set; }
+    public bool OpenSettingsClicked { get; private set; }
 
-    public ShareDialog(P2PViewModel p2p, string sectionPageId, string sectionTitle, XamlRoot xamlRoot, ElementTheme theme)
+    public ShareDialog(
+        P2PViewModel p2p,
+        string? sectionPageId,
+        string? sectionTitle,
+        XamlRoot xamlRoot,
+        ElementTheme theme,
+        MainViewModel? main = null)
     {
         XamlRoot = xamlRoot;
         RequestedTheme = theme;
-        Title = L.T("p2p.shareTitle", sectionTitle);
+        var hasPage = !string.IsNullOrWhiteSpace(sectionPageId);
+        Title = hasPage ? L.T("p2p.panelTitleWithPage", sectionTitle ?? L.T("common.untitled")) : L.T("p2p.panelTitle");
         CloseButtonText = L.T("common.close");
         DefaultButton = ContentDialogButton.Close;
+        AutomationProperties.SetAutomationId(this, "UnifiedNetworkPanel");
 
-        var existing = p2p.Coordinator.GetSharedSections().FirstOrDefault(s => s.SectionPageId == sectionPageId);
-        if (existing is not null)
+        ApplyDialogConceptASurface(EffectiveDark(theme));
+
+        if (hasPage)
         {
-            _selectedAccess = existing.DefaultAccess;
-            _shareEntireBranch = existing.IncludeSubpages;
+            var existing = p2p.Coordinator.GetSharedSections().FirstOrDefault(s => s.SectionPageId == sectionPageId);
+            if (existing is not null)
+            {
+                _selectedAccess = existing.DefaultAccess;
+                _shareEntireBranch = existing.IncludeSubpages;
+            }
         }
 
-        // Auto-Ready: start P2P node & mDNS automatically when authenticated
         if (p2p.IsAuthenticated)
             p2p.EnsureAutoReady();
+        else
+            p2p.RefreshFirewallStatus();
 
-        BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(theme));
+        BuildContent(p2p, sectionPageId, sectionTitle, main, EffectiveDark(theme));
 
         void Rebuild()
         {
@@ -60,7 +82,9 @@ public sealed class ShareDialog : ContentDialog
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (_closed || _ipBoxFocused) return;
-                BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(ActualTheme));
+                var darkNow = EffectiveDark(ActualTheme);
+                ApplyDialogConceptASurface(darkNow);
+                BuildContent(p2p, sectionPageId, sectionTitle, main, darkNow);
             });
         }
 
@@ -71,6 +95,7 @@ public sealed class ShareDialog : ContentDialog
             if (e.PropertyName is nameof(P2PViewModel.IsAuthenticated)
                 or nameof(P2PViewModel.IsAnonymousBlocked)
                 or nameof(P2PViewModel.HostRunning)
+                or nameof(P2PViewModel.LocalEndpointDisplay)
                 or nameof(P2PViewModel.IsVpnActive)
                 or nameof(P2PViewModel.FirewallActionNeeded)
                 or nameof(P2PViewModel.HasIncomingInvites)
@@ -81,7 +106,7 @@ public sealed class ShareDialog : ContentDialog
         Action<ShareInviteDeclinedEvent> onInviteDeclined = evt =>
         {
             if (_closed) return;
-            if (!string.IsNullOrEmpty(evt.SectionPageId) &&
+            if (hasPage && !string.IsNullOrEmpty(evt.SectionPageId) &&
                 !string.Equals(evt.SectionPageId, sectionPageId, StringComparison.Ordinal))
                 return;
             _statusIsError = true;
@@ -95,7 +120,13 @@ public sealed class ShareDialog : ContentDialog
         p2p.IncomingInvites.CollectionChanged += onCollectionChanged;
         p2p.PendingRequests.CollectionChanged += onCollectionChanged;
         p2p.ActiveSessions.CollectionChanged += onCollectionChanged;
-        ActualThemeChanged += (_, _) => { if (!_closed) BuildContent(p2p, sectionPageId, sectionTitle, EffectiveDark(ActualTheme)); };
+        ActualThemeChanged += (_, _) =>
+        {
+            if (_closed) return;
+            var darkNow = EffectiveDark(ActualTheme);
+            ApplyDialogConceptASurface(darkNow);
+            BuildContent(p2p, sectionPageId, sectionTitle, main, darkNow);
+        };
         Closed += (_, _) =>
         {
             _closed = true;
@@ -108,25 +139,37 @@ public sealed class ShareDialog : ContentDialog
         };
     }
 
-    private bool _closed;
-    private bool _ipExpanded;
-    private bool _ipBoxFocused;
-    private bool _pendingRebuildAfterIpBlur;
-    private Action? _rebuildDelegate;
+    private static bool EffectiveDark(ElementTheme theme) => ThemeResolver.IsEffectiveDark(theme);
 
-    private static bool EffectiveDark(ElementTheme theme) => Helpers.ThemeResolver.IsEffectiveDark(theme);
-
-    private void BuildContent(P2PViewModel p2p, string sectionPageId, string sectionTitle, bool dark)
+    private void ApplyDialogConceptASurface(bool dark)
     {
-        var primaryBrush = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
-        var secondaryBrush = ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
-        var cardBg = ThemeResolver.Brush("CardBackgroundFillColorDefaultBrush", dark);
-        var cardStroke = ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
-        var surfaceRgb = dark ? new Rgb(40, 40, 40) : new Rgb(249, 249, 249);
-        var criticalBrush = ThemeResolver.ToBrush(AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(220, 38, 38), surfaceRgb, Wcag.AaNormalText));
-        var successBrush = ThemeResolver.ToBrush(AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(22, 163, 74), surfaceRgb, Wcag.AaNormalText));
+        var ladder = ConceptATokens.ForTheme(dark);
+        Background = ThemeResolver.ToBrush(ladder.Sheet);
+        BorderBrush = ThemeResolver.ToBrush(ladder.BorderBase, ladder.BorderAlphaMatte);
+        CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius);
+        Resources["ContentDialogBackground"] = ThemeResolver.ToBrush(ladder.Sheet);
+        Resources["ContentDialogTopOverlay"] = ThemeResolver.ToBrush(ladder.Sheet);
+        Resources["ContentDialogBorderBrush"] = ThemeResolver.ToBrush(ladder.BorderBase, ladder.BorderAlphaMatte);
+        Resources["ContentDialogMaxWidth"] = 580.0;
+    }
 
-        var root = new StackPanel { Spacing = 12, MinWidth = 440, MaxWidth = 520 };
+    private void BuildContent(P2PViewModel p2p, string? sectionPageId, string? sectionTitle, MainViewModel? main, bool dark)
+    {
+        var ladder = ConceptATokens.ForTheme(dark);
+        var sem = ConceptATokens.SemanticForTheme(dark);
+        var primaryBrush = ThemeResolver.ToBrush(ladder.InkPrimary);
+        var secondaryBrush = ThemeResolver.ToBrush(ladder.InkSecondary);
+        var cardBg = ThemeResolver.ToBrush(ladder.ElevatedCard);
+        var cardStroke = ThemeResolver.ToBrush(ladder.BorderBase, ladder.BorderAlphaGlass);
+        var criticalBrush = ThemeResolver.ToBrush(sem.Error);
+        var successBrush = ThemeResolver.ToBrush(sem.Live);
+        var warnBrush = ThemeResolver.ToBrush(sem.Reconnecting);
+        var infoBrush = ThemeResolver.ToBrush(dark ? new Rgb(0x7E, 0xB2, 0xE6) : new Rgb(0x2B, 0x5F, 0x96));
+
+        var hasPage = !string.IsNullOrWhiteSpace(sectionPageId);
+        var pageTitle = string.IsNullOrWhiteSpace(sectionTitle) ? L.T("common.untitled") : sectionTitle;
+
+        var root = new StackPanel { Spacing = 10, MinWidth = 440, MaxWidth = 520 };
 
         // 0. Anonymous profile guard
         if (p2p.IsAnonymousBlocked)
@@ -161,60 +204,112 @@ public sealed class ShareDialog : ContentDialog
             return;
         }
 
-        // 1. Firewall UAC banner (1 click if rule is missing)
+        // 1. Own Node Status Card (Device name, IP:Port, Live dot, ON/OFF switch, Copy, Settings jump)
+        var nodeCard = MakeCard(cardBg, cardStroke);
+        var nodeGrid = new Grid { ColumnSpacing = 10 };
+        nodeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        nodeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        nodeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        nodeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var statusDot = new Ellipse
+        {
+            Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center,
+            Fill = ThemeResolver.ToBrush(p2p.HostRunning ? sem.Live : sem.Offline)
+        };
+        nodeGrid.Children.Add(statusDot);
+
+        var nodeInfo = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var devName = string.IsNullOrWhiteSpace(p2p.Coordinator.DeviceName) ? Environment.MachineName : p2p.Coordinator.DeviceName;
+        nodeInfo.Children.Add(new TextBlock
+        {
+            Text = $"{devName} · {p2p.NodeStatusSummary}",
+            Foreground = primaryBrush,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            FontSize = 13,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        nodeInfo.Children.Add(new TextBlock
+        {
+            Text = p2p.HostRunning && !string.IsNullOrWhiteSpace(p2p.LocalEndpointsSummary)
+                ? p2p.LocalEndpointsSummary
+                : (p2p.HostRunning ? p2p.LocalEndpointDisplay : L.T("p2p.enableDesc")),
+            Foreground = secondaryBrush,
+            FontSize = 11.5,
+            TextWrapping = TextWrapping.Wrap
+        });
+        Grid.SetColumn(nodeInfo, 1);
+        nodeGrid.Children.Add(nodeInfo);
+
+        var nodeToggle = new ToggleSwitch
+        {
+            IsOn = p2p.HostRunning,
+            OnContent = "",
+            OffContent = "",
+            MinWidth = 44,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetAutomationId(nodeToggle, "NetworkPanelNodeToggle");
+        AutomationProperties.SetName(nodeToggle, L.T("p2p.enable"));
+        nodeToggle.Toggled += async (_, _) =>
+        {
+            if (nodeToggle.IsOn == p2p.HostRunning) return;
+            if (nodeToggle.IsOn)
+                p2p.EnsureAutoReady();
+            else
+                await p2p.StopHostAsync();
+        };
+        Grid.SetColumn(nodeToggle, 2);
+        nodeGrid.Children.Add(nodeToggle);
+
+        if (main is not null)
+        {
+            var gearBtn = Toolbar.Subtle(new Button
+            {
+                Width = 32,
+                Padding = new Thickness(0),
+                Content = Icons.Create("settings", 16)
+            });
+            AutomationProperties.SetAutomationId(gearBtn, "NetworkPanelSettingsButton");
+            AutomationProperties.SetName(gearBtn, L.T("shell.p2pOpenSettings"));
+            ToolTipService.SetToolTip(gearBtn, L.T("shell.p2pOpenSettings"));
+            gearBtn.Click += (_, _) =>
+            {
+                OpenSettingsClicked = true;
+                Hide();
+                main.Settings.Open(SettingsCategoryId.Collaboration);
+            };
+            Grid.SetColumn(gearBtn, 3);
+            nodeGrid.Children.Add(gearBtn);
+        }
+        nodeCard.Child = nodeGrid;
+        root.Children.Add(nodeCard);
+
+        // 2. Concept A Firewall notice (calm accent stripe — zero acid-yellow InfoBar!)
         if (p2p.FirewallActionNeeded && !p2p.FirewallPromptDismissed)
         {
-            var fwBanner = new InfoBar
-            {
-                IsOpen = true,
-                Severity = InfoBarSeverity.Warning,
-                Title = L.T("p2p.fw.bannerTitle"),
-                Message = p2p.FirewallStatusText,
-                IsClosable = false
-            };
-            var fwActions = new StackPanel { Orientation = Orientation.Vertical, Spacing = 6, Margin = new Thickness(0, 0, 0, 12) };
-            var allowBtn = Toolbar.Accent(new Button
-            {
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Content = MakeTrimmedLabel(L.T("p2p.fw.allowButton"))
-            });
+            var fwActions = new WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 6 };
+            var allowBtn = Toolbar.Accent(new Button { Content = MakeTrimmedLabel(L.T("p2p.fw.allowButton")) });
             allowBtn.Click += async (_, _) =>
             {
                 allowBtn.IsEnabled = false;
                 await p2p.AllowFirewallAccessCommand.ExecuteAsync(null);
-                fwBanner.IsOpen = p2p.FirewallActionNeeded;
                 allowBtn.IsEnabled = true;
             };
-            var dismissBtn = Toolbar.Subtle(new Button
-            {
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Content = MakeTrimmedLabel(L.T("p2p.fw.dontAsk"))
-            });
-            dismissBtn.Click += (_, _) =>
-            {
-                p2p.DismissFirewallPromptCommand.Execute(null);
-                fwBanner.IsOpen = false;
-            };
+            var dismissBtn = Toolbar.Subtle(new Button { Content = MakeTrimmedLabel(L.T("p2p.fw.dontAsk")) });
+            dismissBtn.Click += (_, _) => p2p.DismissFirewallPromptCommand.Execute(null);
             fwActions.Children.Add(allowBtn);
             fwActions.Children.Add(dismissBtn);
-            fwBanner.Content = fwActions;
-            root.Children.Add(fwBanner);
+            root.Children.Add(MakeNoticeCard(L.T("p2p.fw.bannerTitle"), p2p.FirewallStatusText, warnBrush, cardBg, cardStroke, primaryBrush, secondaryBrush, fwActions));
         }
 
-        // 2. Human-friendly VPN hint when an active VPN tunnel is detected
+        // 3. Concept A VPN hint
         if (p2p.IsVpnActive)
         {
-            root.Children.Add(new InfoBar
-            {
-                IsOpen = true,
-                Severity = InfoBarSeverity.Informational,
-                Title = L.T("p2p.vpnHintTitle"),
-                Message = L.T("p2p.vpnHintDesc"),
-                IsClosable = false
-            });
+            root.Children.Add(MakeNoticeCard(L.T("p2p.vpnHintTitle"), L.T("p2p.vpnHintDesc"), infoBrush, cardBg, cardStroke, primaryBrush, secondaryBrush));
         }
 
-        // 3. Incoming Share Invitations (1-click Accept / Decline)
+        // 4. Incoming Share Invitations (1-click Accept / Decline)
         foreach (var inv in p2p.IncomingInvites)
         {
             var invCard = MakeCard(cardBg, cardStroke);
@@ -227,7 +322,7 @@ public sealed class ShareDialog : ContentDialog
                 TextWrapping = TextWrapping.Wrap
             });
             invStack.Children.Add(new TextBlock { Text = inv.AccessLabel, Foreground = secondaryBrush, FontSize = 12 });
-            var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var btns = new WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 6 };
             var accept = Toolbar.Accent(new Button { Content = L.T("p2p.accept") });
             accept.Click += async (_, _) =>
             {
@@ -244,7 +339,7 @@ public sealed class ShareDialog : ContentDialog
             root.Children.Add(invCard);
         }
 
-        // 4. Pending Access Requests
+        // 5. Pending Access Requests
         foreach (var req in p2p.PendingRequests)
         {
             var reqCard = MakeCard(cardBg, cardStroke);
@@ -256,91 +351,89 @@ public sealed class ShareDialog : ContentDialog
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap
             });
-            var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var allowEdit = Toolbar.Accent(new Button { Content = L.T("p2p.modeEditTogether"), Command = req.AllowEditCommand });
-            var allowRo = Toolbar.Subtle(new Button { Content = L.T("p2p.modeReadOnly"), Command = req.AllowReadOnlyCommand });
-            var decline = Toolbar.Subtle(new Button { Content = L.T("p2p.decline"), Command = req.DeclineCommand });
-            btns.Children.Add(allowEdit);
-            btns.Children.Add(allowRo);
-            btns.Children.Add(decline);
+            var btns = new WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 6 };
+            btns.Children.Add(Toolbar.Accent(new Button { Content = L.T("p2p.modeEditTogether"), Command = req.AllowEditCommand }));
+            btns.Children.Add(Toolbar.Subtle(new Button { Content = L.T("p2p.modeReadOnly"), Command = req.AllowReadOnlyCommand }));
+            btns.Children.Add(Toolbar.Subtle(new Button { Content = L.T("p2p.decline"), Command = req.DeclineCommand }));
             reqStack.Children.Add(btns);
             reqCard.Child = reqStack;
             root.Children.Add(reqCard);
         }
 
-        // STEP 1: What to share (Current page + Page/Branch scope + Edit together / Read only pills)
-        root.Children.Add(new TextBlock
+        // 6. Share Current Page section (when an editable local page is active)
+        if (hasPage)
         {
-            Text = L.T("p2p.step1What"),
-            Foreground = secondaryBrush,
-            FontSize = 12,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-        });
-        var whatCard = MakeCard(cardBg, cardStroke);
-        var whatStack = new StackPanel { Spacing = 8 };
-        whatStack.Children.Add(new TextBlock
-        {
-            Text = sectionTitle,
-            Foreground = primaryBrush,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            FontSize = 14,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
+            root.Children.Add(new TextBlock
+            {
+                Text = L.T("p2p.step1What"),
+                Foreground = secondaryBrush,
+                FontSize = 12,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+            var whatCard = MakeCard(cardBg, cardStroke);
+            var whatStack = new StackPanel { Spacing = 8 };
+            whatStack.Children.Add(new TextBlock
+            {
+                Text = pageTitle,
+                Foreground = primaryBrush,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                FontSize = 14,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
 
-        // Scope pills: Only this page / Entire branch
-        var scopeGrid = new Grid { ColumnSpacing = 8 };
-        scopeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        scopeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var pageOnlyBtn = MakePillButton(L.T("p2p.scopePage"), !_shareEntireBranch, () =>
-        {
-            _shareEntireBranch = false;
-            if (p2p.IsSectionShared(sectionPageId))
-                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: false);
-            BuildContent(p2p, sectionPageId, sectionTitle, dark);
-        });
-        var branchBtn = MakePillButton(L.T("p2p.scopeBranch"), _shareEntireBranch, () =>
-        {
-            _shareEntireBranch = true;
-            if (p2p.IsSectionShared(sectionPageId))
-                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: true);
-            BuildContent(p2p, sectionPageId, sectionTitle, dark);
-        });
-        Grid.SetColumn(pageOnlyBtn, 0);
-        Grid.SetColumn(branchBtn, 1);
-        scopeGrid.Children.Add(pageOnlyBtn);
-        scopeGrid.Children.Add(branchBtn);
-        whatStack.Children.Add(scopeGrid);
+            var scopeGrid = new Grid { ColumnSpacing = 8 };
+            scopeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            scopeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var pageOnlyBtn = MakePillButton(L.T("p2p.scopePage"), !_shareEntireBranch, () =>
+            {
+                _shareEntireBranch = false;
+                if (p2p.IsSectionShared(sectionPageId!))
+                    p2p.ShareSection(sectionPageId!, pageTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: false);
+                BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+            });
+            var branchBtn = MakePillButton(L.T("p2p.scopeBranch"), _shareEntireBranch, () =>
+            {
+                _shareEntireBranch = true;
+                if (p2p.IsSectionShared(sectionPageId!))
+                    p2p.ShareSection(sectionPageId!, pageTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: true);
+                BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+            });
+            Grid.SetColumn(pageOnlyBtn, 0);
+            Grid.SetColumn(branchBtn, 1);
+            scopeGrid.Children.Add(pageOnlyBtn);
+            scopeGrid.Children.Add(branchBtn);
+            whatStack.Children.Add(scopeGrid);
 
-        // Mode pills: Edit together / View only
-        var modeGrid = new Grid { ColumnSpacing = 8 };
-        modeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        modeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var editPill = MakePillButton(L.T("p2p.modeEditTogether"), _selectedAccess == ShareAccessLevel.Edit, () =>
-        {
-            _selectedAccess = ShareAccessLevel.Edit;
-            if (p2p.IsSectionShared(sectionPageId))
-                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
-            BuildContent(p2p, sectionPageId, sectionTitle, dark);
-        });
-        AutomationProperties.SetAutomationId(editPill, "ShareDialogEditPill");
-        var readOnlyPill = MakePillButton(L.T("p2p.modeReadOnly"), _selectedAccess == ShareAccessLevel.ReadOnly, () =>
-        {
-            _selectedAccess = ShareAccessLevel.ReadOnly;
-            if (p2p.IsSectionShared(sectionPageId))
-                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
-            BuildContent(p2p, sectionPageId, sectionTitle, dark);
-        });
-        AutomationProperties.SetAutomationId(readOnlyPill, "ShareDialogReadOnlyPill");
-        Grid.SetColumn(editPill, 0);
-        Grid.SetColumn(readOnlyPill, 1);
-        modeGrid.Children.Add(editPill);
-        modeGrid.Children.Add(readOnlyPill);
-        whatStack.Children.Add(modeGrid);
+            var modeGrid = new Grid { ColumnSpacing = 8 };
+            modeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            modeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var editPill = MakePillButton(L.T("p2p.modeEditTogether"), _selectedAccess == ShareAccessLevel.Edit, () =>
+            {
+                _selectedAccess = ShareAccessLevel.Edit;
+                if (p2p.IsSectionShared(sectionPageId!))
+                    p2p.ShareSection(sectionPageId!, pageTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
+                BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+            });
+            AutomationProperties.SetAutomationId(editPill, "ShareDialogEditPill");
+            var readOnlyPill = MakePillButton(L.T("p2p.modeReadOnly"), _selectedAccess == ShareAccessLevel.ReadOnly, () =>
+            {
+                _selectedAccess = ShareAccessLevel.ReadOnly;
+                if (p2p.IsSectionShared(sectionPageId!))
+                    p2p.ShareSection(sectionPageId!, pageTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
+                BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+            });
+            AutomationProperties.SetAutomationId(readOnlyPill, "ShareDialogReadOnlyPill");
+            Grid.SetColumn(editPill, 0);
+            Grid.SetColumn(readOnlyPill, 1);
+            modeGrid.Children.Add(editPill);
+            modeGrid.Children.Add(readOnlyPill);
+            whatStack.Children.Add(modeGrid);
 
-        whatCard.Child = whatStack;
-        root.Children.Add(whatCard);
+            whatCard.Child = whatStack;
+            root.Children.Add(whatCard);
+        }
 
-        // STEP 2: Who (Nearby devices on Wi-Fi/LAN — 1 click to send invite, plus clickable shared pages from peers)
+        // 7. Live Nearby Devices (1-click invite or join, multi-IP candidate fallback)
         root.Children.Add(new TextBlock
         {
             Text = L.T("p2p.step2Who"),
@@ -374,7 +467,7 @@ public sealed class ShareDialog : ContentDialog
                 inviteRow.Children.Add(new Ellipse
                 {
                     Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center,
-                    Fill = ThemeResolver.Brush("SystemFillColorSuccessBrush", dark)
+                    Fill = successBrush
                 });
                 var labelStack = new StackPanel { Spacing = 1 };
                 labelStack.Children.Add(new TextBlock
@@ -394,23 +487,26 @@ public sealed class ShareDialog : ContentDialog
                 Grid.SetColumn(labelStack, 1);
                 inviteRow.Children.Add(labelStack);
 
-                var sendBtn = Toolbar.Accent(new Button { Content = L.T("p2p.sendInviteAction") });
-                sendBtn.Click += async (_, _) =>
+                if (hasPage)
                 {
-                    sendBtn.IsEnabled = false;
-                    var (ok, err) = await p2p.SendShareInviteToPeerAsync(peer, sectionPageId, sectionTitle, _selectedAccess, includeSubpages: _shareEntireBranch);
-                    _statusIsError = !ok;
-                    _statusMessage = ok ? L.T("p2p.inviteSent", peer.DisplayName) : (err ?? "");
-                    BuildContent(p2p, sectionPageId, sectionTitle, dark);
-                };
-                Grid.SetColumn(sendBtn, 2);
-                inviteRow.Children.Add(sendBtn);
+                    var sendBtn = Toolbar.Accent(new Button { Content = L.T("p2p.sendInviteAction") });
+                    sendBtn.Click += async (_, _) =>
+                    {
+                        sendBtn.IsEnabled = false;
+                        var (ok, err) = await p2p.SendShareInviteToPeerAsync(peer, sectionPageId!, pageTitle, _selectedAccess, includeSubpages: _shareEntireBranch);
+                        _statusIsError = !ok;
+                        _statusMessage = ok ? L.T("p2p.inviteSent", peer.DisplayName) : (err ?? "");
+                        BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+                    };
+                    Grid.SetColumn(sendBtn, 2);
+                    inviteRow.Children.Add(sendBtn);
+                }
                 peersStack.Children.Add(inviteRow);
 
-                // If this nearby peer is sharing pages, show 1-click Join buttons right below!
                 if (peer.SharedSectionIds.Count > 0)
                 {
                     var titles = peer.SharedSectionTitles ?? [];
+                    var peerCandidates = peer.CandidateHosts is { Count: > 0 } ? peer.CandidateHosts : [peer.Host];
                     for (var i = 0; i < peer.SharedSectionIds.Count; i++)
                     {
                         var secId = peer.SharedSectionIds[i];
@@ -427,11 +523,11 @@ public sealed class ShareDialog : ContentDialog
                         joinBtn.Click += async (_, _) =>
                         {
                             joinBtn.IsEnabled = false;
-                            var (ok, err) = await p2p.ConnectToPeerSectionAsync(peer.Host, peer.Port, secId);
+                            var (ok, err) = await p2p.ConnectToPeerSectionAsync(peerCandidates, peer.Port, secId);
                             if (ok) { Hide(); return; }
                             _statusIsError = true;
                             _statusMessage = err ?? "";
-                            BuildContent(p2p, sectionPageId, sectionTitle, dark);
+                            BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
                         };
                         peersStack.Children.Add(joinBtn);
                     }
@@ -441,96 +537,148 @@ public sealed class ShareDialog : ContentDialog
         peersCard.Child = peersStack;
         root.Children.Add(peersCard);
 
-        // Inline status feedback (sent invite / error)
+        // 8. Active peer sessions (when connected)
+        if (p2p.ActiveSessions.Count > 0)
+        {
+            var activeCard = MakeCard(cardBg, cardStroke);
+            var activeStack = new StackPanel { Spacing = 6 };
+            activeStack.Children.Add(new TextBlock
+            {
+                Text = L.T("p2p.activePeersTitle"),
+                Foreground = secondaryBrush,
+                FontSize = 12,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+            foreach (var sess in p2p.ActiveSessions)
+            {
+                var row = new Grid { ColumnSpacing = 8 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center, Fill = successBrush });
+                var nameTb = new TextBlock
+                {
+                    Text = sess.DisplayName,
+                    Foreground = primaryBrush,
+                    FontSize = 13,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(nameTb, 1);
+                row.Children.Add(nameTb);
+                if (sess.IsIncoming)
+                {
+                    var accessBtn = Toolbar.Subtle(new Button { Content = sess.AccessLabel, Command = sess.ToggleAccessCommand });
+                    Grid.SetColumn(accessBtn, 2);
+                    row.Children.Add(accessBtn);
+                    var kickBtn = Toolbar.Subtle(new Button { Content = L.T("p2p.kickButton"), Command = sess.KickCommand });
+                    Grid.SetColumn(kickBtn, 3);
+                    row.Children.Add(kickBtn);
+                }
+                else
+                {
+                    var accessLabel = new TextBlock { Text = sess.AccessLabel, Foreground = secondaryBrush, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+                    Grid.SetColumn(accessLabel, 2);
+                    row.Children.Add(accessLabel);
+                }
+                activeStack.Children.Add(row);
+            }
+            activeCard.Child = activeStack;
+            root.Children.Add(activeCard);
+        }
+
+        // Inline status feedback
         if (!string.IsNullOrWhiteSpace(_statusMessage))
         {
-            root.Children.Add(new TextBlock
-            {
-                Text = _statusMessage,
-                Foreground = _statusIsError ? criticalBrush : successBrush,
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap
-            });
+            root.Children.Add(MakeNoticeCard(
+                null,
+                _statusMessage,
+                _statusIsError ? criticalBrush : successBrush,
+                cardBg, cardStroke, primaryBrush, secondaryBrush));
         }
 
-        // Quick alternatives row: QR Code & Windows Nearby Share
-        var altRow = new Grid { ColumnSpacing = 8 };
-        altRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 108 });
-        altRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // 9. Quick alternatives row: QR Code & Windows Nearby Share
+        if (hasPage)
+        {
+            var altRow = new Grid { ColumnSpacing = 8 };
+            altRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 108 });
+            altRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var qrToggleBtn = Toolbar.Subtle(new Button
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = MakeTrimmedLabel(L.T("p2p.qrButton"))
-        });
-        AutomationProperties.SetAutomationId(qrToggleBtn, "ShareDialogPublishButton");
-        qrToggleBtn.Click += (_, _) =>
-        {
-            if (!p2p.IsSectionShared(sectionPageId))
-                p2p.ShareSection(sectionPageId, sectionTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
-            _showQr = !_showQr;
-            BuildContent(p2p, sectionPageId, sectionTitle, dark);
-        };
-        Grid.SetColumn(qrToggleBtn, 0);
-        altRow.Children.Add(qrToggleBtn);
-
-        var nearbyBtn = Toolbar.Subtle(new Button
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = MakeTrimmedLabel(L.T("p2p.shareNearby"))
-        });
-        AutomationProperties.SetAutomationId(nearbyBtn, "ShareDialogNearbyButton");
-        nearbyBtn.Click += (_, _) =>
-        {
-            Hide();
-            p2p.RequestShareNearby(sectionPageId, sectionTitle);
-        };
-        Grid.SetColumn(nearbyBtn, 1);
-        altRow.Children.Add(nearbyBtn);
-        root.Children.Add(altRow);
-
-        // Expandable QR card (auto-shared so scanning from Android phone connects immediately)
-        if (_showQr && p2p.HostRunning)
-        {
-            var qrPayload = p2p.BuildQrPayload(sectionPageId, sectionTitle);
-            var qrCard = MakeCard(cardBg, cardStroke);
-            var qrGrid = new Grid { ColumnSpacing = 12 };
-            qrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            qrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            qrGrid.Children.Add(QrCodeView.Create(qrPayload, 136));
-
-            var infoStack = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            infoStack.Children.Add(new TextBlock
+            var qrToggleBtn = Toolbar.Subtle(new Button
             {
-                Text = L.T("p2p.qrTitle"),
-                Foreground = primaryBrush,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Content = MakeTrimmedLabel(L.T("p2p.qrButton"))
             });
-            infoStack.Children.Add(new TextBlock
+            AutomationProperties.SetAutomationId(qrToggleBtn, "ShareDialogPublishButton");
+            qrToggleBtn.Click += (_, _) =>
             {
-                Text = p2p.LocalEndpointsSummary,
-                Foreground = secondaryBrush,
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 12
+                if (!p2p.IsSectionShared(sectionPageId!))
+                    p2p.ShareSection(sectionPageId!, pageTitle, ShareAdmissionMode.ManualApproval, _selectedAccess, null, null, includeSubpages: _shareEntireBranch);
+                _showQr = !_showQr;
+                BuildContent(p2p, sectionPageId, sectionTitle, main, dark);
+            };
+            Grid.SetColumn(qrToggleBtn, 0);
+            altRow.Children.Add(qrToggleBtn);
+
+            var nearbyBtn = Toolbar.Subtle(new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Content = MakeTrimmedLabel(L.T("p2p.shareNearby"))
             });
-            var copyQrBtn = Toolbar.Subtle(new Button { Content = L.T("p2p.copyQrLink") });
-            AutomationProperties.SetAutomationId(copyQrBtn, "ShareDialogCopyQrButton");
-            copyQrBtn.Click += (_, _) => p2p.CopyQrLink(qrPayload);
-            infoStack.Children.Add(copyQrBtn);
-            Grid.SetColumn(infoStack, 1);
-            qrGrid.Children.Add(infoStack);
-            qrCard.Child = qrGrid;
-            root.Children.Add(qrCard);
+            AutomationProperties.SetAutomationId(nearbyBtn, "ShareDialogNearbyButton");
+            nearbyBtn.Click += (_, _) =>
+            {
+                Hide();
+                p2p.RequestShareNearby(sectionPageId!, pageTitle);
+            };
+            Grid.SetColumn(nearbyBtn, 1);
+            altRow.Children.Add(nearbyBtn);
+            root.Children.Add(altRow);
+
+            if (_showQr && p2p.HostRunning)
+            {
+                var qrPayload = p2p.BuildQrPayload(sectionPageId!, pageTitle);
+                var qrCard = MakeCard(cardBg, cardStroke);
+                var qrGrid = new Grid { ColumnSpacing = 12 };
+                qrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                qrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                qrGrid.Children.Add(QrCodeView.Create(qrPayload, 136));
+
+                var infoStack = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+                infoStack.Children.Add(new TextBlock
+                {
+                    Text = L.T("p2p.qrTitle"),
+                    Foreground = primaryBrush,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                infoStack.Children.Add(new TextBlock
+                {
+                    Text = p2p.LocalEndpointsSummary,
+                    Foreground = secondaryBrush,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 12
+                });
+                var copyQrBtn = Toolbar.Subtle(new Button { Content = L.T("p2p.copyQrLink") });
+                AutomationProperties.SetAutomationId(copyQrBtn, "ShareDialogCopyQrButton");
+                copyQrBtn.Click += (_, _) => p2p.CopyQrLink(qrPayload);
+                infoStack.Children.Add(copyQrBtn);
+                Grid.SetColumn(infoStack, 1);
+                qrGrid.Children.Add(infoStack);
+                qrCard.Child = qrGrid;
+                root.Children.Add(qrCard);
+            }
         }
 
-        // Collapsed-by-default IP fallback accordion (preserves expansion state & text across mDNS updates)
+        // 10. Collapsed-by-default Direct IP / QR connection accordion
         var ipExpander = new Expander
         {
             Header = L.T("p2p.connectByIpAccordion"),
             IsExpanded = _ipExpanded,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius)
         };
         ipExpander.Expanding += (_, _) => _ipExpanded = true;
         ipExpander.Collapsed += (_, _) => _ipExpanded = false;
@@ -541,6 +689,7 @@ public sealed class ShareDialog : ContentDialog
             Text = p2p.DirectAddressInput,
             Foreground = primaryBrush
         };
+        AutomationProperties.SetAutomationId(ipBox, "DirectAddressBox");
         ipBox.TextChanged += (_, _) => p2p.DirectAddressInput = ipBox.Text;
         ipBox.GotFocus += (_, _) => _ipBoxFocused = true;
         ipBox.LostFocus += (_, _) =>
@@ -560,6 +709,7 @@ public sealed class ShareDialog : ContentDialog
             Visibility = Visibility.Collapsed
         };
         var connectIpBtn = Toolbar.Accent(new Button { Content = L.T("p2p.connectButton") });
+        AutomationProperties.SetAutomationId(connectIpBtn, "DirectConnectButton");
         connectIpBtn.Click += async (_, _) =>
         {
             var raw = ipBox.Text.Trim();
@@ -597,12 +747,68 @@ public sealed class ShareDialog : ContentDialog
     private static Border MakeCard(Microsoft.UI.Xaml.Media.Brush bg, Microsoft.UI.Xaml.Media.Brush stroke) =>
         new()
         {
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius),
             Padding = new Thickness(12),
             Background = bg,
             BorderBrush = stroke,
             BorderThickness = new Thickness(1)
         };
+
+    private static Border MakeNoticeCard(
+        string? title,
+        string message,
+        Microsoft.UI.Xaml.Media.Brush accentBar,
+        Microsoft.UI.Xaml.Media.Brush bg,
+        Microsoft.UI.Xaml.Media.Brush stroke,
+        Microsoft.UI.Xaml.Media.Brush primaryBrush,
+        Microsoft.UI.Xaml.Media.Brush secondaryBrush,
+        UIElement? extraContent = null)
+    {
+        var grid = new Grid { ColumnSpacing = 10 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(new Border
+        {
+            Width = 3,
+            CornerRadius = new CornerRadius(1.5),
+            Background = accentBar,
+            VerticalAlignment = VerticalAlignment.Stretch
+        });
+        var stack = new StackPanel { Spacing = 4 };
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = title,
+                Foreground = primaryBrush,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                FontSize = 12.5,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = message,
+                Foreground = string.IsNullOrWhiteSpace(title) ? primaryBrush : secondaryBrush,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+        if (extraContent is not null) stack.Children.Add(extraContent);
+        Grid.SetColumn(stack, 1);
+        grid.Children.Add(stack);
+        return new Border
+        {
+            CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius),
+            Padding = new Thickness(10, 9, 12, 9),
+            Background = bg,
+            BorderBrush = stroke,
+            BorderThickness = new Thickness(1),
+            Child = grid
+        };
+    }
 
     private static TextBlock MakeTrimmedLabel(string label)
     {

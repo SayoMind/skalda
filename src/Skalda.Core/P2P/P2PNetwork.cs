@@ -6,98 +6,156 @@ namespace Skalda.Core.P2P;
 
 public sealed record NetworkEndpointInfo(string Ip, string InterfaceName, string Kind, int Priority);
 
+public sealed record NetworkAdapterCandidate(
+    string Name,
+    string Description,
+    NetworkInterfaceType InterfaceType,
+    int RawInterfaceType,
+    IReadOnlyList<string> IPv4Addresses,
+    bool HasGateway);
+
 public sealed record LanNetworkSnapshot(IReadOnlyList<NetworkEndpointInfo> Endpoints, string PrimaryIp, bool IsVpnActive);
 
 public sealed record P2PConnectUri(string Host, int Port, string? Fingerprint, string? SectionPageId, string? SectionTitle);
 
 /// <summary>
 /// Discovers active local IPv4 endpoints across Wi-Fi, Ethernet, and Windows/Android Mobile Hotspot,
-/// strictly filtering out loopback, link-local (169.254.x.x), VPN tunnels (tun/wg/tap/WireGuard/OpenVPN),
-/// and dead/virtual adapters, while reporting whether an active VPN may interfere with LAN discovery.
+/// strictly deprioritizing/excluding loopback, link-local (169.254.x.x), VPN tunnels (WireGuard, AmneziaWG,
+/// sing-box, Wintun, TAP/TUN, OpenVPN, Tailscale, etc.), and virtual adapters (Hyper-V, WSL, VirtualBox, VMware),
+/// while reporting whether an active VPN may interfere with LAN discovery.
 /// </summary>
 public static class P2PNetworkInterfaceHelper
 {
+    /// <summary>Windows IF_TYPE_PROP_VIRTUAL (53), commonly used by Wintun, WireGuard, AmneziaWG, and sing-box TUN adapters.</summary>
+    public const int IfTypePropVirtual = 53;
+
     private static readonly string[] VirtualKeywords =
     [
-        "vethernet", "hyper-v", "wsl", "virtualbox", "vmware", "loopback", "bluetooth", "npcap", "teredo", "isatap", "docker", "virbr"
+        "vethernet", "hyper-v", "wsl", "virtualbox", "vbox", "vmware", "vmnet", "loopback",
+        "bluetooth", "npcap", "teredo", "isatap", "docker", "virbr", "podman", "km-test", "microsoft wi-fi direct virtual"
     ];
 
     private static readonly string[] VpnKeywords =
     [
-        "wireguard", "wintun", "openvpn", "tap-windows", "tap-", "tun", "nordlynx", "tailscale",
-        "zerotier", "mullvad", "protonvpn", "cloudflare", "warp", "vpn", "l2tp", "pptp", "ipsec", "ppp", "wg"
+        "wireguard", "wintun", "amnezia", "amneziawg", "sing-box", "singbox", "sing-tun", "sing_tun",
+        "xray", "v2ray", "clash", "mihomo", "nekoray", "nekobox", "hiddify", "outline", "tun2socks",
+        "openvpn", "tap-windows", "tap-", "nordlynx", "tailscale", "zerotier", "mullvad", "protonvpn",
+        "proton", "cloudflare", "warp", "radmin", "hamachi", "softether", "anyconnect", "fortinet",
+        "globalprotect", "juniper", "pulse secure", "cisco", "vpn", "l2tp", "pptp", "ipsec", "ppp", "utun"
     ];
 
-    public static bool IsVpnInterface(string name, string description = "")
+    public static bool IsVpnInterface(string name, string description = "", int rawInterfaceType = 0)
     {
+        if (rawInterfaceType == IfTypePropVirtual)
+        {
+            var lower = $"{name} {description}".ToLowerInvariant();
+            if (!lower.Contains("wi-fi direct", StringComparison.Ordinal) &&
+                !lower.Contains("hotspot", StringComparison.Ordinal) &&
+                !lower.Contains("hosted network", StringComparison.Ordinal))
+                return true;
+        }
+
         var n = name.Trim().ToLowerInvariant();
         var full = $"{n} {description.Trim().ToLowerInvariant()}";
         if (n.StartsWith("tun", StringComparison.Ordinal)
             || n.StartsWith("tap", StringComparison.Ordinal)
             || n.StartsWith("wg", StringComparison.Ordinal)
-            || n.StartsWith("ppp", StringComparison.Ordinal))
+            || n.StartsWith("awg", StringComparison.Ordinal)
+            || n.StartsWith("utun", StringComparison.Ordinal)
+            || n.StartsWith("ppp", StringComparison.Ordinal)
+            || n.StartsWith("sing", StringComparison.Ordinal))
             return true;
-        return VpnKeywords.Any(k => k.Length > 3 && full.Contains(k, StringComparison.Ordinal));
+        return VpnKeywords.Any(k => full.Contains(k, StringComparison.Ordinal));
     }
 
-    public static LanNetworkSnapshot GetNetworkSnapshot()
+    public static bool IsVirtualInterface(string name, string description = "")
     {
-        var results = new List<NetworkEndpointInfo>();
-        var isVpnActive = false;
-        try
-        {
-            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != OperationalStatus.Up) continue;
-                if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+        var full = $"{name.Trim().ToLowerInvariant()} {description.Trim().ToLowerInvariant()}";
+        // Windows Mobile Hotspot uses "Microsoft Wi-Fi Direct Virtual Adapter" — allow Hotspot!
+        if (full.Contains("wi-fi direct", StringComparison.Ordinal) || full.Contains("hotspot", StringComparison.Ordinal))
+            return false;
+        return VirtualKeywords.Any(k => full.Contains(k, StringComparison.Ordinal));
+    }
 
-                var desc = $"{ni.Name} {ni.Description}".ToLowerInvariant();
-                var isVpn = ni.NetworkInterfaceType is NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp
-                            || IsVpnInterface(ni.Name, ni.Description);
-                if (isVpn)
+    /// <summary>True for RFC 6598 CGNAT (100.64.0.0/10, Tailscale/VPN) or RFC 2544 fake-IP (198.18.0.0/15, sing-box/Clash TUN).</summary>
+    public static bool IsLikelyTunnelSubnet(string ip)
+    {
+        if (!IPAddress.TryParse(ip, out var addr) || addr.AddressFamily != AddressFamily.InterNetwork) return false;
+        var b = addr.GetAddressBytes();
+        if (b[0] == 100 && (b[1] & 0xC0) == 64) return true; // 100.64.0.0/10
+        if (b[0] == 198 && (b[1] == 18 || b[1] == 19)) return true; // 198.18.0.0/15
+        return false;
+    }
+
+    /// <summary>Pure adapter classifier &amp; prioritizer (unit-testable across arbitrary mock Win10/Win11 adapter topologies).</summary>
+    public static LanNetworkSnapshot ClassifyAndOrderEndpoints(IEnumerable<NetworkAdapterCandidate> adapters)
+    {
+        var physicalResults = new List<NetworkEndpointInfo>();
+        var isVpnActive = false;
+
+        foreach (var adapter in adapters)
+        {
+            if (adapter.InterfaceType == NetworkInterfaceType.Loopback) continue;
+            var validIps = adapter.IPv4Addresses
+                .Where(ip => !string.IsNullOrWhiteSpace(ip)
+                             && ip != "127.0.0.1"
+                             && !ip.StartsWith("169.254.", StringComparison.Ordinal)
+                             && ip != "0.0.0.0")
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            var desc = $"{adapter.Name} {adapter.Description}".ToLowerInvariant();
+            var isVpn = adapter.InterfaceType is NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp
+                        || IsVpnInterface(adapter.Name, adapter.Description, adapter.RawInterfaceType)
+                        || (validIps.Count > 0 && validIps.All(IsLikelyTunnelSubnet));
+            if (isVpn)
+            {
+                if (validIps.Count > 0) isVpnActive = true;
+                continue;
+            }
+
+            if (IsVirtualInterface(adapter.Name, adapter.Description)) continue;
+            if (validIps.Count == 0) continue;
+
+            var isHotspot = desc.Contains("wi-fi direct", StringComparison.Ordinal)
+                            || desc.Contains("hosted network", StringComparison.Ordinal)
+                            || desc.Contains("hotspot", StringComparison.Ordinal);
+            var isWifi = adapter.InterfaceType == NetworkInterfaceType.Wireless80211
+                         || desc.Contains("wi-fi", StringComparison.Ordinal)
+                         || desc.Contains("wifi", StringComparison.Ordinal)
+                         || desc.Contains("wlan", StringComparison.Ordinal);
+            var isEthernet = adapter.InterfaceType == NetworkInterfaceType.Ethernet
+                             || adapter.InterfaceType == NetworkInterfaceType.GigabitEthernet
+                             || adapter.InterfaceType == NetworkInterfaceType.FastEthernetT
+                             || desc.Contains("ethernet", StringComparison.Ordinal)
+                             || desc.Contains("realtek", StringComparison.Ordinal)
+                             || desc.Contains("intel(r) ethernet", StringComparison.Ordinal);
+
+            foreach (var ip in validIps)
+            {
+                if (IsLikelyTunnelSubnet(ip))
                 {
-                    // Only flag VPN as active if it actually holds a non-loopback unicast IPv4/IPv6 address
-                    var hasAddr = ni.GetIPProperties().UnicastAddresses
-                        .Any(ua => !IPAddress.IsLoopback(ua.Address) && !ua.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal));
-                    if (hasAddr) isVpnActive = true;
+                    isVpnActive = true;
                     continue;
                 }
 
-                var isVirtual = VirtualKeywords.Any(k => desc.Contains(k, StringComparison.Ordinal));
-                if (isVirtual) continue;
+                // Physical LAN/Wi-Fi with gateway takes top priority; then Hotspot; then physical without gateway; then other
+                var priority = (isWifi || isEthernet) && adapter.HasGateway ? (isWifi ? 0 : 1)
+                    : isHotspot || ip.StartsWith("192.168.137.", StringComparison.Ordinal) ? 2
+                    : isWifi ? 3
+                    : isEthernet ? 4
+                    : 5;
 
-                var isWifi = ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
-                             || desc.Contains("wi-fi", StringComparison.Ordinal)
-                             || desc.Contains("wifi", StringComparison.Ordinal)
-                             || desc.Contains("wlan", StringComparison.Ordinal);
-                var isHotspot = desc.Contains("wi-fi direct", StringComparison.Ordinal)
-                                || desc.Contains("hosted network", StringComparison.Ordinal)
-                                || desc.Contains("hotspot", StringComparison.Ordinal);
+                var kind = isHotspot || ip.StartsWith("192.168.137.", StringComparison.Ordinal) ? "Hotspot"
+                    : isWifi ? "Wi-Fi"
+                    : isEthernet ? "Ethernet"
+                    : "LAN";
 
-                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-                {
-                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ua.Address)) continue;
-                    var ip = ua.Address.ToString();
-                    if (ip.StartsWith("169.254.", StringComparison.Ordinal)) continue;
-
-                    var priority = isHotspot || ip.StartsWith("192.168.137.", StringComparison.Ordinal) ? 0
-                        : isWifi ? 1
-                        : 2;
-
-                    var kind = isHotspot || ip.StartsWith("192.168.137.", StringComparison.Ordinal) ? "Hotspot"
-                        : isWifi ? "Wi-Fi"
-                        : "Ethernet";
-
-                    results.Add(new NetworkEndpointInfo(ip, ni.Name, kind, priority));
-                }
+                physicalResults.Add(new NetworkEndpointInfo(ip, adapter.Name, kind, priority));
             }
         }
-        catch
-        {
-            // Fallback gracefully on restricted environments
-        }
 
-        var ordered = results
+        var ordered = physicalResults
             .GroupBy(r => r.Ip, StringComparer.Ordinal)
             .Select(g => g.OrderBy(r => r.Priority).First())
             .OrderBy(r => r.Priority)
@@ -108,11 +166,116 @@ public static class P2PNetworkInterfaceHelper
         return new LanNetworkSnapshot(ordered, ordered[0].Ip, isVpnActive);
     }
 
+    public static LanNetworkSnapshot GetNetworkSnapshot()
+    {
+        var candidates = new List<NetworkAdapterCandidate>();
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                var props = ni.GetIPProperties();
+                var ips = props.UnicastAddresses
+                    .Where(ua => ua.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ua.Address))
+                    .Select(ua => ua.Address.ToString())
+                    .ToList();
+                var hasGateway = props.GatewayAddresses.Any(g =>
+                    g.Address.AddressFamily == AddressFamily.InterNetwork &&
+                    !IPAddress.IsLoopback(g.Address) &&
+                    !g.Address.Equals(IPAddress.Any));
+
+                candidates.Add(new NetworkAdapterCandidate(
+                    ni.Name,
+                    ni.Description,
+                    ni.NetworkInterfaceType,
+                    (int)ni.NetworkInterfaceType,
+                    ips,
+                    hasGateway));
+            }
+        }
+        catch
+        {
+            // Fallback gracefully on restricted environments
+        }
+
+        return ClassifyAndOrderEndpoints(candidates);
+    }
+
     public static IReadOnlyList<NetworkEndpointInfo> GetActiveLanEndpoints() => GetNetworkSnapshot().Endpoints;
+
+    public static IReadOnlyList<string> GetAllActiveLanIps() =>
+        GetActiveLanEndpoints().Select(e => e.Ip).Where(ip => ip != "127.0.0.1").Distinct(StringComparer.Ordinal).ToList();
 
     public static string GetPrimaryLanIp() => GetNetworkSnapshot().PrimaryIp;
 
     public static bool IsVpnActive() => GetNetworkSnapshot().IsVpnActive;
+
+    /// <summary>
+    /// Orders candidate remote hosts so addresses on the same /24 LAN subnet as our active physical interfaces
+    /// are tried first, followed by RFC1918 LAN addresses, leaving VPN/tunnel/other addresses last.
+    /// </summary>
+    public static IReadOnlyList<string> OrderCandidateHostsForLan(
+        IEnumerable<string?> candidateHosts,
+        IEnumerable<string>? localLanIps = null)
+    {
+        var localList = (localLanIps ?? GetAllActiveLanIps())
+            .Where(ip => !string.IsNullOrWhiteSpace(ip) && ip != "127.0.0.1")
+            .ToList();
+        var localPrefixes24 = localList.Select(Subnet24Prefix).Where(p => p is not null).ToHashSet(StringComparer.Ordinal);
+        var localPrefixes16 = localList.Select(Subnet16Prefix).Where(p => p is not null).ToHashSet(StringComparer.Ordinal);
+
+        int Score(string host)
+        {
+            if (host is "127.0.0.1" or "localhost") return 1;
+            if (!IPAddress.TryParse(host, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork) return 50;
+            if (ip.Equals(IPAddress.Any)) return 999;
+            if (IsLikelyTunnelSubnet(host)) return 80;
+            var p24 = Subnet24Prefix(host);
+            if (p24 is not null && localPrefixes24.Contains(p24)) return 0;
+            var p16 = Subnet16Prefix(host);
+            if (p16 is not null && localPrefixes16.Contains(p16)) return 10;
+            var b = ip.GetAddressBytes();
+            if (b[0] == 192 && b[1] == 168) return 20;
+            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return 25;
+            if (b[0] == 10) return 35; // 10.x.x.x could be corporate LAN or VPN (like 10.40.8.128) — try after 192.168/same-subnet!
+            return 60;
+        }
+
+        return candidateHosts
+            .Where(h => !string.IsNullOrWhiteSpace(h))
+            .Select(h => h!.Trim())
+            .Where(h => h != "0.0.0.0")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(Score)
+            .ToList();
+    }
+
+    /// <summary>Picks our best local LAN IP to advertise to <paramref name="targetHost"/> (prefers matching /24 subnet).</summary>
+    public static string PickBestLocalIpForTarget(string targetHost)
+    {
+        if (targetHost is "127.0.0.1" or "localhost") return "127.0.0.1";
+        var localIps = GetAllActiveLanIps();
+        if (localIps.Count == 0) return GetPrimaryLanIp();
+        var target24 = Subnet24Prefix(targetHost);
+        if (target24 is not null)
+        {
+            var match = localIps.FirstOrDefault(ip => Subnet24Prefix(ip) == target24);
+            if (match is not null) return match;
+        }
+        return localIps[0];
+    }
+
+    private static string? Subnet24Prefix(string ip)
+    {
+        var parts = ip.Split('.');
+        return parts.Length == 4 ? $"{parts[0]}.{parts[1]}.{parts[2]}" : null;
+    }
+
+    private static string? Subnet16Prefix(string ip)
+    {
+        var parts = ip.Split('.');
+        return parts.Length == 4 ? $"{parts[0]}.{parts[1]}" : null;
+    }
 }
 
 /// <summary>

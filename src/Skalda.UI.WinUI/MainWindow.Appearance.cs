@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private Brush? _gradientBrush;
     private WriteableBitmap? _grain;
     private bool _applyingAppearance;
+    private bool _effectiveSolidSurface;
     private AdaptiveControlPalette? _railPlatePalette, _topCenterPalette, _topRightPalette, _sidebarPalette, _navPalette;
     private Color? _railPlateColor, _railPlateBorderColor, _topRightPlateColor, _topRightPlateBorderColor;
 
@@ -67,12 +68,14 @@ public sealed partial class MainWindow
 
         if (effective == BackdropKinds.Solid)
         {
+            _effectiveSolidSurface = true;
             if (SystemBackdrop is not null) SystemBackdrop = null;
             _backdrop = null;
             RootGrid.Background = new SolidColorBrush(SolidBase(dark));
             return;
         }
 
+        _effectiveSolidSurface = false;
         RootGrid.Background = null;
         if (_backdrop is null || _backdrop.Kind != effective || SystemBackdrop is null)
         {
@@ -105,9 +108,10 @@ public sealed partial class MainWindow
             _gradientBrush = null;
             _topCenterPalette = _sidebarPalette = _navPalette = null;
             var ladder = ConceptATokens.ForTheme(dark);
-            var plateRgb = ap.DisableTransparency ? ladder.RailPlateMatte : ladder.RailPlateGlass;
-            var plateAlpha = ap.DisableTransparency ? (byte)255 : ladder.RailPlateGlassAlpha;
-            var rimAlpha = ap.DisableTransparency ? ladder.BorderAlphaMatte : ladder.BorderAlphaGlass;
+            var isMatte = ap.DisableTransparency || _effectiveSolidSurface;
+            var plateRgb = isMatte ? ladder.RailPlateMatte : ladder.RailPlateGlass;
+            var plateAlpha = isMatte ? (byte)255 : ladder.RailPlateGlassAlpha;
+            var rimAlpha = isMatte ? ladder.BorderAlphaMatte : ladder.BorderAlphaGlass;
             var effectivePlate = AdaptiveContrastEngine.ComputeEffectiveBackground(baseRgb, (plateRgb, plateAlpha / 255.0));
             var defaultPalette = Wcag.ComputeAdaptivePalette(effectivePlate) with
             {
@@ -130,7 +134,8 @@ public sealed partial class MainWindow
         var palette = GradientEngine.Generate(spec, dark);
         var (x0, y0, x1, y1) = GradientEngine.Endpoints(palette.AngleDegrees);
         var material = BackdropKinds.Normalize(ap.Backdrop);
-        var stopAlpha = ap.DisableTransparency || material == BackdropKinds.Solid
+        var matte = ap.DisableTransparency || _effectiveSolidSurface;
+        var stopAlpha = matte || material == BackdropKinds.Solid
             ? (byte)255
             : material == BackdropKinds.Acrylic ? (byte)185 : (byte)215;
         var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(x0, y0), EndPoint = new Windows.Foundation.Point(x1, y1) };
@@ -155,8 +160,8 @@ public sealed partial class MainWindow
         var sidebarTransparent = SidebarBrush() is null;
         var sidebarVeil = !sidebarTransparent && !ap.DisableTransparency ? 153.0 / 255.0 : 0.0;
 
-        (_railPlateColor, _railPlateBorderColor, _railPlatePalette) = TonalPlateForRegion(railSamples, dark, ap.DisableTransparency, baseRgb, sidebarVeil);
-        (_topRightPlateColor, _topRightPlateBorderColor, _topRightPalette) = TonalPlateForRegion(topRightSamples, dark, ap.DisableTransparency);
+        (_railPlateColor, _railPlateBorderColor, _railPlatePalette) = TonalPlateForRegion(railSamples, dark, matte, baseRgb, sidebarVeil);
+        (_topRightPlateColor, _topRightPlateBorderColor, _topRightPalette) = TonalPlateForRegion(topRightSamples, dark, matte);
         _topCenterPalette = Wcag.ComputeAdaptivePalette(SampleGradientStrip(palette, x0, y0, x1, y1, splitX + 0.01, 0.80, yStrip));
         _navPalette = Wcag.ComputeAdaptivePalette(palette.Sample(5).Select(s => s.Color).ToList());
         _sidebarPalette = sidebarTransparent ? Wcag.ComputeAdaptivePalette(treeSamples) : null;
@@ -336,27 +341,28 @@ public sealed partial class MainWindow
         var ap = ViewModel.Appearance;
         var dark = IsResolvedDark;
         var c = SolidBase(dark);
-        // without transparency the sidebar is solid; with a gradient it shows the (opaque) gradient layer behind it
-        if (ap.DisableTransparency) return ap.Gradient.Enabled ? null : new SolidColorBrush(c);
+        // On Windows 10 (non-Mica solid fallback) or DisableTransparency: keep crisp opaque Concept A surface (zero muddy gray wash)
+        if (ap.DisableTransparency || _effectiveSolidSurface) return ap.Gradient.Enabled ? null : new SolidColorBrush(c);
         if (ap.TranslucentSidebar) return null;
         return new SolidColorBrush(ap.Gradient.Enabled ? Color.FromArgb(153, c.R, c.G, c.B) : c);
     }
 
     private static Brush PopupBrush(bool translucent, bool dark)
     {
-        var solid = SolidBase(dark);
+        var ladder = ConceptATokens.ForTheme(dark);
+        var cardColor = ToColor(ladder.ElevatedCard);
         return translucent
             ? new AcrylicBrush
             {
-                TintColor = dark ? Color.FromArgb(255, 28, 30, 36) : Color.FromArgb(255, 252, 252, 254),
-                TintOpacity = 0.42, TintLuminosityOpacity = 0.74, FallbackColor = solid,
+                TintColor = dark ? Color.FromArgb(255, 0x2A, 0x24, 0x1F) : Color.FromArgb(255, 0xF3, 0xED, 0xE3),
+                TintOpacity = 0.62, TintLuminosityOpacity = 0.84, FallbackColor = cardColor,
             }
-            : new SolidColorBrush(solid);
+            : new SolidColorBrush(cardColor);
     }
 
     private void ApplyPopupMaterial(AppearanceSettings ap, bool dark)
     {
-        var translucent = ap.TranslucentPopups && !ap.DisableTransparency;
+        var translucent = ap.TranslucentPopups && !ap.DisableTransparency && !_effectiveSolidSurface;
         var popup = PopupBrush(translucent, dark);
         SearchPanelBorder.Background = popup;
         TrashPanelBorder.Background = popup;

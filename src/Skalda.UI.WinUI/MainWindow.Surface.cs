@@ -560,7 +560,7 @@ public sealed partial class MainWindow
     {
         var palette = tab.Palette;
         var covered = tab.HasCover;
-        var opaque = ViewModel.Appearance.DisableTransparency;
+        var opaque = ViewModel.Appearance.DisableTransparency || _effectiveSolidSurface;
         var dark = IsResolvedDark;
         foreach (var state in TabStates)
         {

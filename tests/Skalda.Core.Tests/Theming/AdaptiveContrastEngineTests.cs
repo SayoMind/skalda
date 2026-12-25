@@ -56,16 +56,17 @@ public class AdaptiveContrastEngineTests
     }
 
     [Fact]
-    public void ActiveNoScrimTabStyle_NeverAppliesScrim_AndMeetsAAAcrossAllCalmGradients()
+    public void ActiveNoScrimTabStyle_NeverAppliesScrim_AndMeetsAAAcrossAllConceptACovers()
     {
-        for (var i = 0; i < CoverGradients.All.Count; i++)
+        Assert.Equal(30, ConceptACovers.All.Count);
+        foreach (var cover in ConceptACovers.All)
         {
-            var band = CoverGradients.SampleTabBand(i);
-            var tone = CoverToneAnalyzer.ForValue($"gradient:{i}")!.Value;
+            var band = ConceptACovers.SampleTabBand(cover);
+            var tone = CoverToneAnalyzer.ForValue(cover.Id)!.Value;
             var style = AdaptiveContrastEngine.ComputeActiveNoScrimTabStyle(tone, band);
             Assert.Equal(0.0, style.ScrimOpacity);
             Assert.True(Wcag.MinContrast(style.Text, band) >= Wcag.AaNormalText,
-                $"gradient:{i} contrast {Wcag.MinContrast(style.Text, band):0.00}");
+                $"{cover.Id} contrast {Wcag.MinContrast(style.Text, band):0.00}");
         }
     }
 

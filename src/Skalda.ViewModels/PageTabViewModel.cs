@@ -25,18 +25,8 @@ public sealed partial class PageTabViewModel : ObservableObject
         "👋", "🙂", "😎", "🤔", "👀", "👍", "🙏", "✨", "🧩", "🔖",
     ];
 
-    /// <summary>Number of built-in cover gradients ("gradient:0" … "gradient:15").</summary>
-    public const int GradientCount = 16;
-
-    /// <summary>Solid cover colors ("color:#RRGGBB"), tuned to calm studio tones harmonious in Light and Dark.</summary>
-    public static readonly IReadOnlyList<string> CoverColors =
-    [
-        "#B65652", "#B4814C", "#9C8D4A", "#4D7868", "#4E748C", "#635B85", "#875870", "#6E5D53",
-        "#8C8B87", "#363A3F", "#EAD5D3", "#EDE0D3", "#EDE7D4", "#DAE5E0", "#DAE2E8", "#E2DFEB",
-    ];
-
-    /// <summary>Procedural pattern covers ("pattern:dots" …), drawn by the app (no third-party images).</summary>
-    public static readonly IReadOnlyList<string> CoverPatterns = ["dots", "stripes", "grid", "waves", "checks", "rings"];
+    /// <summary>30 curated Concept A built-in cover presets ("cover:&lt;slug&gt;").</summary>
+    public static IReadOnlyList<Skalda.Core.Theming.ConceptACoverDef> BuiltInCovers => Skalda.Core.Theming.ConceptACovers.All;
 
     private readonly MainViewModel _main;
     private bool _loading;
@@ -51,7 +41,7 @@ public sealed partial class PageTabViewModel : ObservableObject
         _saveSources =
         [
             main.AutoSave.Register("editor:" + pageId, () => Editor.HasPending, Editor.FlushPending),
-            main.AutoSave.Register("title:" + pageId, () => IsEditingTitle && NormalizeTitle(Title) != Meta.Title, SaveTitleWhileTyping),
+            main.AutoSave.Register("title:" + pageId, () => HasPendingTitleEdit && NormalizeTitle(Title) != Meta.Title, CommitTitleLive),
         ];
         Editor.PendingChanged += (_, _) => _main.AutoSave.MarkDirty();
         Editor.FocusedBlockChanged += (_, id) => ReportFocus(id);
@@ -60,16 +50,29 @@ public sealed partial class PageTabViewModel : ObservableObject
 
     private readonly IDisposable[] _saveSources;
 
+    /// <summary>True only while the user has typed uncommitted characters in the page title box.</summary>
+    public bool HasPendingTitleEdit { get; private set; }
+
+    /// <summary>True while <see cref="Refresh"/> is applying stored/remote state to the view model.</summary>
+    public bool IsLoadingFromStore => _loading;
+
     partial void OnTitleChanged(string value)
     {
-        if (IsEditingTitle) _main.AutoSave.MarkDirty();
+        if (_loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
+        if (NormalizeTitle(value) != Meta.Title)
+        {
+            HasPendingTitleEdit = true;
+            _main.AutoSave.MarkDirty();
+        }
     }
 
     private static string NormalizeTitle(string? title) => (title ?? "").ReplaceLineEndings(" ").Trim();
 
-    /// <summary>Writes the title being typed without touching the text box (no trimming under the caret).</summary>
-    private void SaveTitleWhileTyping()
+    /// <summary>Writes the title being typed without touching the text box (no trimming under the caret, works on 1st, 2nd, N-th edit).</summary>
+    public void CommitTitleLive()
     {
+        if (_loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
+        HasPendingTitleEdit = false;
         var title = NormalizeTitle(Title);
         SetMeta(m => m with { Title = title }, "Rename page");
     }
@@ -326,7 +329,10 @@ public sealed partial class PageTabViewModel : ObservableObject
             IsDatabase = block.Type == BlockTypes.Database;
             var coverAsset = ws.Assets.Resolve(m.Cover);
             CoverImagePath = coverAsset is null ? null : ws.Assets.GetPath(coverAsset);
-            if (!IsEditingTitle) Title = m.Title; // never clobber text the user is typing
+            // Apply remote/stored title updates even if TitleBox holds focus (unless the user has uncommitted keystrokes
+            // or the normalized text already matches what's in the store, so live typing never eats a trailing space under the caret).
+            if (!HasPendingTitleEdit && !(IsEditingTitle && string.Equals(NormalizeTitle(Title), m.Title, StringComparison.Ordinal)))
+                Title = m.Title;
             Icon = m.Icon;
             Cover = m.Cover;
             CoverOffset = m.CoverOffset;
@@ -449,6 +455,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     public void CommitTitle()
     {
         if (_detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
+        HasPendingTitleEdit = false;
         var title = (Title ?? "").ReplaceLineEndings(" ").Trim();
         if (title != Title) Title = title;
         SetMeta(m => m with { Title = title }, "Rename page");
@@ -458,16 +465,19 @@ public sealed partial class PageTabViewModel : ObservableObject
     [RelayCommand] private void RandomIcon() => SetMeta(m => m with { Icon = Emojis[Random.Shared.Next(Emojis.Count)] }, "Change icon");
     [RelayCommand] private void RemoveIcon() => SetMeta(m => m with { Icon = null }, "Remove icon");
 
-    [RelayCommand] private void AddCover() => SetMeta(m => m with { Cover = $"gradient:{Random.Shared.Next(GradientCount)}", CoverOffset = 0.5 }, "Add cover");
+    [RelayCommand] private void AddCover() => SetMeta(m => m with { Cover = Skalda.Core.Theming.ConceptACovers.All[Random.Shared.Next(Skalda.Core.Theming.ConceptACovers.All.Count)].Id, CoverOffset = 0.5 }, "Add cover");
     [RelayCommand]
     private void NextCover() => SetMeta(m =>
     {
-        var n = m.Cover is { } c && c.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(c[9..], out var i) ? i : -1;
-        return m with { Cover = $"gradient:{(n + 1) % GradientCount}" };
+        var all = Skalda.Core.Theming.ConceptACovers.All;
+        var cur = -1;
+        for (var i = 0; i < all.Count; i++)
+            if (string.Equals(all[i].Id, m.Cover, StringComparison.OrdinalIgnoreCase)) { cur = i; break; }
+        return m with { Cover = all[(cur + 1) % all.Count].Id };
     }, "Change cover");
     [RelayCommand] private void RemoveCover() => SetMeta(m => m with { Cover = null }, "Remove cover");
 
-    /// <summary>Applies a cover from the picker: "gradient:n", "color:#RRGGBB" or "pattern:name".</summary>
+    /// <summary>Applies a cover from the picker: "cover:slug" or custom "color:#RRGGBB".</summary>
     [RelayCommand]
     private void SetCover(string value)
     {

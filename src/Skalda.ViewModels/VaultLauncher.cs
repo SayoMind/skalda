@@ -66,11 +66,12 @@ public static class VaultLauncher
     private static string DefaultName(string path) =>
         Path.GetFileName(Path.TrimEndingDirectorySeparator(StoragePathHelper.Normalize(path))) is { Length: > 0 } n ? n : "Skalda";
 
-    /// <summary>Adds a "Getting started" page. Not undoable (it is not part of the user's history).</summary>
+    /// <summary>Adds a "Getting started" page with the flagship Concept A cover. Not undoable (not part of history).</summary>
     public static string SeedWelcome(Workspace ws)
     {
         var editor = ws.CreateEditor();
-        var page = Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), L.T("welcome.page"), "👋");
+        var basePage = Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), L.T("welcome.page"), "👋");
+        var page = basePage with { Meta = (basePage.Meta ?? PageMeta.Default) with { Cover = Skalda.Core.Theming.ConceptACovers.DefaultWelcomeCoverId } };
         var id = page.Block.Id;
         var keys = Skalda.Core.Ordering.FractionalIndex.Sequence(null, null, 6);
         var ops = new List<Operation>

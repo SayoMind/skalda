@@ -121,7 +121,8 @@ public sealed record ShareInvitePayload(
     int HostPort,
     string HostDisplayName,
     string HostDeviceName = "",
-    ShareAccessLevel AccessLevel = ShareAccessLevel.Edit);
+    ShareAccessLevel AccessLevel = ShareAccessLevel.Edit,
+    IReadOnlyList<string>? CandidateHosts = null);
 
 public sealed record ShareInviteAckPayload(
     string InviteId,

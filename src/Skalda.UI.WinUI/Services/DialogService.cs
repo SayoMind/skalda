@@ -70,6 +70,7 @@ internal sealed class DialogService : IDialogService
             XamlRoot = root.XamlRoot,
             RequestedTheme = theme,
             FlowDirection = L.Service.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+            CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius),
             Title = title,
             Content = content,
             PrimaryButtonText = primary,

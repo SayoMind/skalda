@@ -19,6 +19,33 @@
                     <SolidColorBrush x:Key="SkaldaInactiveTabBackgroundPointerOver" Color="#FFF6F1E9" />
                     <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FFF3EDE3" />
                     <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#FFEFE8DC" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorTertiaryBrush" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorQuarternaryBrush" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="SurfaceStrokeColorDefaultBrush" Color="#1F362A20" />
+                    <SolidColorBrush x:Key="SurfaceStrokeColorFlyoutBrush" Color="#24362A20" />
+                    <SolidColorBrush x:Key="ContentDialogBackground" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="#FFFAF7F1" />
+                    <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#24362A20" />
+                    <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#24362A20" />
+                    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="ExpanderContentBackground" Color="#FFEFE8DC" />
+                    <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#1A362A20" />
+                    <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#1A362A20" />
+                    <!-- InfoBar Concept A surfaces: never acid-yellow or illegible white-on-amber -->
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#FFF4ECDC" />
+                    <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="#FFF5E6E5" />
+                    <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="#FFEAF1EC" />
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="#FFB3434E" />
+                    <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="#FF945F00" />
+                    <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="#FFB74443" />
+                    <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="#FF2A7946" />
+                    <SolidColorBrush x:Key="InfoBarTitleForeground" Color="#FF241E1A" />
+                    <SolidColorBrush x:Key="InfoBarMessageForeground" Color="#FF241E1A" />
                     <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#FFEFE8DC" />
                     <SolidColorBrush x:Key="ControlAltFillColorSecondaryBrush" Color="#FFEFE8DC" />
                     <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#1A362A20" />
@@ -103,6 +130,33 @@
                     <SolidColorBrush x:Key="SkaldaInactiveTabBackgroundPointerOver" Color="#FF241E1A" />
                     <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FF2F2924" />
                     <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#FF25201C" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorTertiaryBrush" Color="#FF1D1815" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorQuarternaryBrush" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="SurfaceStrokeColorDefaultBrush" Color="#1FF5E7D4" />
+                    <SolidColorBrush x:Key="SurfaceStrokeColorFlyoutBrush" Color="#24F5E7D4" />
+                    <SolidColorBrush x:Key="ContentDialogBackground" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="#FF25201C" />
+                    <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#24F5E7D4" />
+                    <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#24F5E7D4" />
+                    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="ExpanderContentBackground" Color="#FF25201C" />
+                    <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#1AF5E7D4" />
+                    <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#1AF5E7D4" />
+                    <!-- InfoBar Concept A surfaces: calm walnut card with readable parchment ink -->
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#FF362D22" />
+                    <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="#FF382726" />
+                    <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="#FF243129" />
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="#FFDB7177" />
+                    <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="#FFC58A35" />
+                    <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="#FFE9716C" />
+                    <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="#FF58A56F" />
+                    <SolidColorBrush x:Key="InfoBarTitleForeground" Color="#FFEDE6DC" />
+                    <SolidColorBrush x:Key="InfoBarMessageForeground" Color="#FFEDE6DC" />
                     <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#FF1D1815" />
                     <SolidColorBrush x:Key="ControlAltFillColorSecondaryBrush" Color="#FF1B1714" />
                     <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#1AF5E7D4" />

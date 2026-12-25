@@ -11,75 +11,29 @@ public readonly record struct CoverTone(double Mean, double Low, double High)
     public static CoverTone Uniform(double luminance) => new(luminance, luminance, luminance);
 }
 
-/// <summary>The 16 curated calm cover gradients ("gradient:0" … "gradient:15"), top-left → bottom-right.</summary>
-public static class CoverGradients
-{
-    public static readonly IReadOnlyList<(Rgb A, Rgb B)> All =
-    [
-        // Calm warm & airy studio washes (natural dark ink >= 4.5:1 without dark scrims)
-        (new(236, 214, 206), new(226, 193, 184)), // 0: Soft Terracotta Mist
-        (new(210, 232, 222), new(194, 218, 226)), // 1: Sage & Seafoam
-        (new(222, 214, 235), new(235, 216, 226)), // 2: Dusty Lavender Rose
-        (new(241, 225, 198), new(236, 206, 186)), // 3: Warm Linen Dune
-        (new(198, 216, 236), new(212, 210, 232)), // 4: Nordic Morning Sky
-        (new(215, 229, 211), new(196, 218, 206)), // 5: Meadow Dew
-        (new(226, 222, 214), new(209, 214, 219)), // 6: Warm Pebble
-        (new(236, 220, 228), new(216, 222, 238)), // 7: Porcelain Petal
-        (new(242, 232, 216), new(235, 214, 199)), // 8: Oat & Peach Clay
-        (new(206, 228, 228), new(229, 221, 230)), // 9: Misty Lagoon
-        (new(225, 218, 208), new(240, 235, 222)), // 10: Limestone Cream
-        (new(204, 221, 236), new(191, 209, 230)), // 11: Harbor Fog
-        // Calm deep studio twilight washes (natural light ink >= 4.5:1 without dark scrims)
-        (new(54, 68, 86), new(68, 60, 88)),       // 12: Deep Slate Twilight
-        (new(46, 72, 68), new(56, 78, 92)),       // 13: Pine & Deep Tide
-        (new(84, 58, 64), new(66, 54, 72)),       // 14: Muted Burgundy Dusk
-        (new(50, 56, 66), new(70, 68, 78)),       // 15: Graphite Velvet
-    ];
-
-    public static (Rgb A, Rgb B) Get(int n) => All[((n % All.Count) + All.Count) % All.Count];
-
-    /// <summary>Samples points along the tab band of gradient <paramref name="n"/> over a page of width <paramref name="pageWidth"/>.</summary>
-    public static IReadOnlyList<Rgb> SampleTabBand(int n, double pageWidth = 1000, double coverHeight = 272)
-    {
-        var (a, b) = Get(n);
-        var line = CoverGeometry.GradientLine(Math.Max(200, pageWidth), coverHeight, CoverGeometry.TabReach);
-        var samples = new List<Rgb>(10);
-        foreach (var y in new[] { -CoverGeometry.TabReach + 4, -CoverGeometry.TabReach * 0.5, -4.0 })
-            for (var i = 0; i < 4; i++)
-                samples.Add(CoverGeometry.GradientAt(a, b, line, pageWidth * (i / 6.0), y));
-        return samples;
-    }
-}
-
 /// <summary>
-/// Measures covers: gradients and colours from their value, procedural patterns from a small rendering, uploaded images from
-/// their decoded pixels (the UI decodes; this class only reads BGRA bytes). Image results are cached by the asset's SHA-256, so a
-/// photo is measured once per run however many tabs show it.
+/// Measures covers: Concept A curated procedural art covers (<c>cover:&lt;slug&gt;</c>), custom hex colors
+/// (<c>color:#RRGGBB</c>), and uploaded images from their decoded pixels (cached by SHA-256).
 /// </summary>
 public static class CoverToneAnalyzer
 {
     private static readonly ConcurrentDictionary<string, CoverTone> ByHash = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, CoverTone> ByPattern = new(StringComparer.Ordinal);
 
-    /// <summary>The tone of a "gradient:n", "color:#RRGGBB" or "pattern:name" cover; null for an image or an unknown value.</summary>
+    /// <summary>The tone of a "cover:slug" or "color:#RRGGBB" cover (with graceful legacy fallback); null for an image or unknown value.</summary>
     public static CoverTone? ForValue(string? cover)
     {
-        if (cover is null) return null;
-        if (cover.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cover[9..], out var n))
+        if (string.IsNullOrWhiteSpace(cover)) return null;
+        if (cover.StartsWith(ConceptACovers.Prefix, StringComparison.Ordinal))
         {
-            var (a, b) = CoverGradients.Get(n);
-            double la = Wcag.RelativeLuminance(a), lb = Wcag.RelativeLuminance(b);
-            // the visible mean of a two-stop gradient is the mean in sRGB (that is how it is interpolated), converted back
-            var mid = new Rgb((byte)((a.R + b.R) / 2), (byte)((a.G + b.G) / 2), (byte)((a.B + b.B) / 2));
-            var lm = Wcag.RelativeLuminance(mid);
-            return new CoverTone(lm, Math.Min(lm, Math.Min(la, lb)), Math.Max(lm, Math.Max(la, lb)));
+            var def = ConceptACovers.TryGet(cover);
+            return def is null ? null : ConceptACovers.MeasureTopBandTone(def.Slug);
         }
         if (cover.StartsWith("color:", StringComparison.Ordinal) && Rgb.TryParse(cover[6..], out var c))
             return CoverTone.Uniform(Wcag.RelativeLuminance(c));
-        if (cover.StartsWith("pattern:", StringComparison.Ordinal) && CoverPattern.IsKnown(cover[8..]))
+        if (cover.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cover[9..], out _))
         {
-            var name = cover[8..];
-            return ByPattern.GetOrAdd(name, p => FromBgra(CoverPattern.Render(p, 320, 80), 320, 80));
+            var fallback = ConceptACovers.ResolveOrFallback(cover);
+            return fallback is null ? null : ConceptACovers.MeasureTopBandTone(fallback.Slug);
         }
         return null;
     }
@@ -124,26 +78,21 @@ public static class CoverToneAnalyzer
 }
 
 /// <summary>What the tab draws over a cover so its title and close button read at WCAG AA (4.5:1) or better.</summary>
-/// <param name="LightText">White text (on a dark cover) or near-black text (on a light one).</param>
-/// <param name="Text">The text and close-button colour.</param>
-/// <param name="Scrim">The colour of the protective layer under the text (the opposite of the text).</param>
-/// <param name="ScrimOpacity">0..1 at the text band (the layer fades a little towards the tab's top and bottom).</param>
-/// <param name="Contrast">The contrast of the text against the worst part of the cover once veil and scrim are applied.</param>
 public sealed record TabCoverStyle(bool LightText, Rgb Text, Rgb Scrim, double ScrimOpacity, double Contrast);
 
 public static class TabCoverStyles
 {
-    public static readonly Rgb LightTextColor = new(255, 255, 255);
-    public static readonly Rgb DarkTextColor = new(0x1B, 0x1B, 0x1B);
+    public static readonly Rgb LightTextColor = new(250, 247, 241);
+    public static readonly Rgb DarkTextColor = new(0x24, 0x1E, 0x1A);
 
     /// <summary>The veil over a cover on an inactive tab (in the chrome's tone), and the lighter one under the pointer.</summary>
     public const double InactiveVeil = 0.30, InactiveVeilHover = 0.18;
 
-    /// <summary>The scrim never goes below this on photos and patterns: a busy picture always gets a hint of calm under the text.</summary>
+    /// <summary>The scrim never goes below this on photos and art covers: a busy picture always gets a hint of calm under the text.</summary>
     public const double MinTexturedScrim = 0.12;
 
-    /// <summary>The veil colour: the chrome's tone (dark theme: near-black; light theme: white).</summary>
-    public static Rgb VeilColor(bool darkTheme) => darkTheme ? new Rgb(0x20, 0x20, 0x20) : new Rgb(0xF3, 0xF3, 0xF3);
+    /// <summary>The veil colour: Concept A chrome tone (warm espresso in dark theme, warm linen in light theme).</summary>
+    public static Rgb VeilColor(bool darkTheme) => darkTheme ? ConceptATokens.Dark.InactiveTabSpine : ConceptATokens.Light.InactiveTabSpine;
 
     /// <summary>
     /// Picks the text colour with the better contrast against the cover's mean (after the veil), then the smallest scrim that lifts
@@ -160,7 +109,7 @@ public static class TabCoverStyles
 
         var light = Contrast(Wcag.RelativeLuminance(LightTextColor), mean) >= Contrast(Wcag.RelativeLuminance(DarkTextColor), mean);
         var text = light ? LightTextColor : DarkTextColor;
-        var scrim = light ? new Rgb(0, 0, 0) : new Rgb(255, 255, 255);
+        var scrim = light ? new Rgb(0x14, 0x11, 0x0F) : new Rgb(0xFA, 0xF7, 0xF1);
         var textL = Wcag.RelativeLuminance(text);
         var scrimL = Wcag.RelativeLuminance(scrim);
         var worst = light ? high : low; // light text suffers on the brightest part, dark text on the darkest

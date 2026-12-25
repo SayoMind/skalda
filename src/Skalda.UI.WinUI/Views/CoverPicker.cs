@@ -1,19 +1,19 @@
 using Skalda.Core.Localization;
+using Skalda.Core.Theming;
 using Skalda.UI.WinUI.Helpers;
 using Skalda.UI.WinUI.Views.Database;
 using Skalda.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
-using Windows.UI;
 
 namespace Skalda.UI.WinUI.Views;
 
 /// <summary>
-/// Cover section inside the unified Page Appearance menu: tabs for gradients, solid colors, patterns and uploaded images, plus
-/// contextual reposition slider and remove button when a cover is active.
+/// Concept A Cover Picker inside the unified Page Appearance menu:
+/// 30 curated atmospheric covers grouped across 4 categories (Landscapes &amp; North, Warm Paper &amp; Linen,
+/// Forest &amp; Berry Tones, Calm Geometry), plus Upload &amp; Custom solid color, contextual reposition slider, and remove.
 /// </summary>
 internal static class CoverPicker
 {
@@ -21,42 +21,65 @@ internal static class CoverPicker
     {
         var dark = tab.Main.IsDarkTheme;
         var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 128 };
-        var bar = new SelectorBar();
+        var bar = new WrapPanel { HorizontalSpacing = 4, VerticalSpacing = 4 };
         AutomationProperties.SetAutomationId(bar, "CoverPickerTabs");
-        var pages = new (string Key, Func<UIElement> Build)[]
+
+        var pages = new List<(string TitleKey, string AutoSuffix, Func<UIElement> Build)>();
+        foreach (var (category, titleKey, suffix) in ConceptACovers.Categories)
         {
-            ("cover.colors", () => BuildColorsPage(tab, closeFlyout, dark)),
-            ("cover.gradients", () => Grid(Enumerable.Range(0, PageTabViewModel.GradientCount).Select(i =>
+            var cat = category;
+            pages.Add((titleKey, suffix, () => Grid(ConceptACovers.ByCategory(cat).Select(def =>
             {
-                var key = $"gradient:{i}";
-                return Swatch(Bind.CoverBrush(key), $"{L.T("cover.gradients")} {i + 1}", "CoverGradient",
-                    string.Equals(tab.Cover, key, StringComparison.OrdinalIgnoreCase), dark, () => Apply(tab, closeFlyout, key));
-            }))),
-            ("cover.patterns", () => Grid(PageTabViewModel.CoverPatterns.Select(p =>
-            {
-                var key = "pattern:" + p;
-                return Swatch(Bind.PatternBrush(p), L.T("cover.pattern." + p), "CoverPattern",
-                    string.Equals(tab.Cover, key, StringComparison.OrdinalIgnoreCase), dark, () => Apply(tab, closeFlyout, key));
-            }))),
-            ("cover.upload", () => UploadPage(tab, closeFlyout, dark)),
-        };
-        foreach (var (key, _) in pages)
-        {
-            var item = new SelectorBarItem { Text = L.T(key) };
-            AutomationProperties.SetName(item, L.T(key));
-            AutomationProperties.SetAutomationId(item, "CoverTab_" + key[6..]);
-            bar.Items.Add(item);
+                var name = L.T(def.TitleKey);
+                var selected = string.Equals(tab.Cover, def.Id, StringComparison.OrdinalIgnoreCase);
+                return Swatch(Bind.ConceptACoverBrush(def.Id, thumbnail: true), name, "CoverPreset_" + def.Slug,
+                    selected, dark, () => Apply(tab, closeFlyout, def.Id));
+            }))));
         }
-        bar.SelectionChanged += (_, _) =>
+        pages.Add(("cover.upload", "upload", () => UploadAndCustomPage(tab, closeFlyout, dark)));
+
+        var tabButtons = new List<Button>(pages.Count);
+        void SelectTab(int index)
         {
-            var i = bar.Items.IndexOf(bar.SelectedItem);
-            host.Content = i >= 0 ? pages[i].Build() : null;
-        };
-        var initialTab = tab.HasImageCover ? 3
-            : tab.Cover is { } c && c.StartsWith("gradient:", StringComparison.Ordinal) ? 1
-            : tab.Cover is { } cp && cp.StartsWith("pattern:", StringComparison.Ordinal) ? 2
-            : 0;
-        bar.SelectedItem = bar.Items[initialTab];
+            if (index < 0 || index >= pages.Count) return;
+            for (var i = 0; i < tabButtons.Count; i++)
+            {
+                var isSelected = i == index;
+                Toolbar.SetKind(tabButtons[i], isSelected ? "Accent" : "Subtle");
+                Toolbar.RefreshTheme(tabButtons[i], dark);
+                AutomationProperties.SetItemStatus(tabButtons[i], isSelected ? "selected" : "");
+            }
+            host.Content = pages[index].Build();
+        }
+
+        for (var idx = 0; idx < pages.Count; idx++)
+        {
+            var i = idx;
+            var (titleKey, suffix, _) = pages[idx];
+            var label = L.T(titleKey);
+            var btn = Toolbar.Subtle(new Button
+            {
+                Content = new TextBlock { Text = label, FontSize = 12 },
+                Height = 32,
+                Padding = new Thickness(10, 0, 10, 0),
+                CornerRadius = new CornerRadius(CoverGeometry.ShellInnerCornerRadius),
+            });
+            AutomationProperties.SetName(btn, label);
+            AutomationProperties.SetAutomationId(btn, "CoverTab_" + suffix);
+            btn.Click += (_, _) => SelectTab(i);
+            tabButtons.Add(btn);
+            bar.Children.Add(btn);
+        }
+
+        var initialTab = 0;
+        if (tab.HasImageCover || (tab.Cover is { } cc && cc.StartsWith("color:", StringComparison.Ordinal)))
+            initialTab = pages.Count - 1;
+        else if (ConceptACovers.TryGet(tab.Cover) is { } currentDef)
+        {
+            var catIdx = ConceptACovers.Categories.ToList().FindIndex(c => c.Category == currentDef.Category);
+            if (catIdx >= 0) initialTab = catIdx;
+        }
+        SelectTab(initialTab);
 
         var section = new StackPanel { Spacing = 8 };
         AutomationProperties.SetAutomationId(section, "CoverPicker");
@@ -84,7 +107,7 @@ internal static class CoverPicker
                     {
                         Orientation = Orientation.Horizontal,
                         Spacing = 6,
-                        Children = { Skalda.UI.WinUI.Helpers.Icons.FromGlyph("", 14), new TextBlock { Text = L.T("cover.repositionAction") } },
+                        Children = { Icons.Create("arrows-vertical", 14), new TextBlock { Text = L.T("cover.repositionAction") } },
                     },
                 });
                 AutomationProperties.SetAutomationId(repoBtn, "RepositionCoverButton");
@@ -98,7 +121,7 @@ internal static class CoverPicker
                 {
                     Orientation = Orientation.Horizontal,
                     Spacing = 6,
-                    Children = { Skalda.UI.WinUI.Helpers.Icons.FromGlyph("", 14), new TextBlock { Text = L.T("cover.removeAction") } },
+                    Children = { Icons.Create("trash", 14), new TextBlock { Text = L.T("cover.removeAction") } },
                 },
             });
             AutomationProperties.SetAutomationId(removeBtn, "RemoveCoverButton");
@@ -112,35 +135,6 @@ internal static class CoverPicker
         return section;
     }
 
-    private static StackPanel BuildColorsPage(PageTabViewModel tab, Action closeFlyout, bool dark)
-    {
-        var swatches = Grid(PageTabViewModel.CoverColors.Select(hex =>
-        {
-            var key = "color:" + hex;
-            return Swatch(Bind.CoverBrush(key), hex, "CoverColor",
-                string.Equals(tab.Cover, key, StringComparison.OrdinalIgnoreCase), dark, () => Apply(tab, closeFlyout, key));
-        }));
-        var initial = tab.Cover is { } c && c.StartsWith("color:", StringComparison.Ordinal)
-            && Skalda.Core.Theming.Rgb.TryParse(c[6..], out var parsed)
-            ? parsed
-            : Skalda.Core.Theming.Rgb.Parse(PageTabViewModel.CoverColors[0]);
-        var customExpander = new Expander
-        {
-            Header = L.T("cover.custom"),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = CustomColorPicker.Create(
-                initial,
-                rgb => Apply(tab, closeFlyout, "color:" + rgb.Hex),
-                hexAutomationId: "CoverHexInput",
-                applyAutomationId: "CoverCustomApply"),
-            IsExpanded = tab.Cover is { } cov && cov.StartsWith("color:", StringComparison.Ordinal)
-                && !PageTabViewModel.CoverColors.Any(p => string.Equals("color:" + p, cov, StringComparison.OrdinalIgnoreCase)),
-        };
-        AutomationProperties.SetAutomationId(customExpander, "CoverColorCustom");
-        return new StackPanel { Spacing = 8, Children = { swatches, customExpander } };
-    }
-
     private static void Apply(PageTabViewModel tab, Action closeFlyout, string value)
     {
         tab.SetCoverCommand.Execute(value);
@@ -149,7 +143,7 @@ internal static class CoverPicker
 
     private static VariableSizedWrapGrid Grid(IEnumerable<UIElement> items)
     {
-        var g = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, ItemWidth = 88, ItemHeight = 54 };
+        var g = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, ItemWidth = 88, ItemHeight = 56 };
         foreach (var i in items) g.Children.Add(i);
         return g;
     }
@@ -157,12 +151,18 @@ internal static class CoverPicker
     private static Button Swatch(Brush brush, string name, string id, bool selected, bool dark, Action click)
     {
         var inner = new Grid { Width = 80, Height = 46 };
-        inner.Children.Add(new Border { Background = brush, CornerRadius = new CornerRadius(5), Width = 80, Height = 46 });
+        inner.Children.Add(new Border
+        {
+            Background = brush,
+            CornerRadius = new CornerRadius(CoverGeometry.ConcentricInnerRadius(6, 1)),
+            Width = 80,
+            Height = 46,
+        });
         if (selected)
         {
             var badgeBg = ThemeResolver.Brush("AccentFillColorDefaultBrush", dark);
             var badgeFg = ThemeResolver.Brush("TextOnAccentFillColorPrimaryBrush", dark);
-            var check = Skalda.UI.WinUI.Helpers.Icons.FromGlyph("", 10);
+            var check = Icons.Create("check", 10);
             check.Foreground = badgeFg;
             inner.Children.Add(new Border
             {
@@ -178,7 +178,8 @@ internal static class CoverPicker
         }
         var b = new Button
         {
-            Width = 82, Height = 52, Padding = new Thickness(0), CornerRadius = new CornerRadius(6),
+            Width = 82, Height = 50, Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(CoverGeometry.ShellInnerCornerRadius),
             Content = inner,
             BorderThickness = new Thickness(selected ? 2 : 1),
             BorderBrush = PageSurface.ThemeBrush(selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush", dark),
@@ -191,10 +192,31 @@ internal static class CoverPicker
         return b;
     }
 
-    private static UIElement UploadPage(PageTabViewModel tab, Action closeFlyout, bool dark)
+    private static UIElement UploadAndCustomPage(PageTabViewModel tab, Action closeFlyout, bool dark)
     {
         var upload = DbUi.Button(L.T("cover.uploadImage"), (_, _) => { closeFlyout(); tab.UploadCoverCommand.Execute(null); }, id: "CoverUploadButton", subtle: false);
         upload.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+
+        var initial = tab.Cover is { } c && c.StartsWith("color:", StringComparison.Ordinal)
+            && Rgb.TryParse(c[6..], out var parsed)
+            ? parsed
+            : ConceptATokens.Accents[0].LightFill;
+
+        var customExpander = new Expander
+        {
+            Header = L.T("cover.custom"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius),
+            Content = CustomColorPicker.Create(
+                initial,
+                rgb => Apply(tab, closeFlyout, "color:" + rgb.Hex),
+                hexAutomationId: "CoverHexInput",
+                applyAutomationId: "CoverCustomApply"),
+            IsExpanded = tab.Cover is { } cov && cov.StartsWith("color:", StringComparison.Ordinal),
+        };
+        AutomationProperties.SetAutomationId(customExpander, "CoverColorCustom");
+
         return new StackPanel
         {
             Spacing = 8,
@@ -208,6 +230,7 @@ internal static class CoverPicker
                     Foreground = PageSurface.ThemeBrush("TextFillColorSecondaryBrush", dark),
                     FontSize = 12,
                 },
+                customExpander,
             },
         };
     }

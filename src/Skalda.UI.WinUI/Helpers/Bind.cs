@@ -105,12 +105,6 @@ public static class Bind
     /// <summary>The chevron of a fold-out list: down when open, right when folded.</summary>
     public static string ChevronName(bool expanded) => expanded ? "chevron-down" : "chevron-right";
 
-    private static readonly (Color A, Color B)[] Gradients =
-        [.. Skalda.Core.Theming.CoverGradients.All.Select(g => (Color.FromArgb(255, g.A.R, g.A.G, g.A.B), Color.FromArgb(255, g.B.R, g.B.G, g.B.B)))];
-
-    /// <summary>The two colors of cover gradient <paramref name="n"/> (for the picker swatches).</summary>
-    public static (Color A, Color B) CoverGradientColors(int n) => Gradients[((n % Gradients.Length) + Gradients.Length) % Gradients.Length];
-
     /// <summary>The page icon overlaps the lower edge of the cover by half its height (Notion layout).</summary>
     /// <summary>The page surface: the page colour adapted to the theme, or the theme's own page colour.</summary>
     public static Brush PageBackground(Skalda.Core.Theming.PagePalette? palette) =>
@@ -198,20 +192,24 @@ public static class Bind
     public static Brush CoverBackground(string? cover, string? imagePath) =>
         imagePath is not null && File.Exists(imagePath) ? new SolidColorBrush(Colors.Transparent) : CoverBrush(cover);
 
-    private static readonly Dictionary<string, Brush> PatternBrushes = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Brush> ConceptACoverFullBrushes = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, Brush> ConceptACoverThumbBrushes = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>A procedural pattern cover, rendered once (1600 × 400) and reused.</summary>
-    public static Brush PatternBrush(string name)
+    /// <summary>Renders and caches a Concept A procedural art cover (full 1280×320 for headers/tabs, or 200×92 for picker swatches).</summary>
+    public static Brush ConceptACoverBrush(string idOrSlug, bool thumbnail = false)
     {
-        if (PatternBrushes.TryGetValue(name, out var cached)) return cached;
-        const int w = 1600, h = 400;
+        var def = Skalda.Core.Theming.ConceptACovers.ResolveOrFallback(idOrSlug)
+            ?? Skalda.Core.Theming.ConceptACovers.All[0];
+        var cache = thumbnail ? ConceptACoverThumbBrushes : ConceptACoverFullBrushes;
+        if (cache.TryGetValue(def.Slug, out var cached)) return cached;
+        var (w, h) = thumbnail ? (200, 92) : (1280, 320);
         var bmp = new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(w, h);
-        var pixels = Skalda.Core.Theming.CoverPattern.Render(name, w, h);
+        var pixels = Skalda.Core.Theming.ConceptACovers.Render(def, w, h);
         using (var stream = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsStream(bmp.PixelBuffer))
             stream.Write(pixels, 0, pixels.Length);
         bmp.Invalidate();
         var brush = new ImageBrush { ImageSource = bmp, Stretch = Stretch.UniformToFill };
-        PatternBrushes[name] = brush;
+        cache[def.Slug] = brush;
         return brush;
     }
 
@@ -271,16 +269,8 @@ public static class Bind
 
     public static Brush CoverBrush(string? cover)
     {
-        if (cover is not null && cover.StartsWith("gradient:", StringComparison.Ordinal) && int.TryParse(cover[9..], out var n))
-        {
-            var (a, b) = Gradients[((n % Gradients.Length) + Gradients.Length) % Gradients.Length];
-            var brush = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1) };
-            brush.GradientStops.Add(new GradientStop { Color = a, Offset = 0 });
-            brush.GradientStops.Add(new GradientStop { Color = b, Offset = 1 });
-            return brush;
-        }
-        if (cover is not null && cover.StartsWith("pattern:", StringComparison.Ordinal) && Skalda.Core.Theming.CoverPattern.IsKnown(cover[8..]))
-            return PatternBrush(cover[8..]);
+        if (cover is not null && Skalda.Core.Theming.ConceptACovers.ResolveOrFallback(cover) is { } def)
+            return ConceptACoverBrush(def.Id, thumbnail: false);
         if (cover is not null && cover.StartsWith("color:#", StringComparison.Ordinal) && cover.Length == 13
             && uint.TryParse(cover[7..], System.Globalization.NumberStyles.HexNumber, null, out var rgb))
             return new SolidColorBrush(Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));

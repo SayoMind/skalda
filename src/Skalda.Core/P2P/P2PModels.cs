@@ -2,6 +2,12 @@ using System.Text.Json.Serialization;
 
 namespace Skalda.Core.P2P;
 
+public static class P2PConstants
+{
+    /// <summary>Special Presence BlockId emitted while a peer is focusing or editing a page's title.</summary>
+    public const string TitlePresenceBlockId = "__title__";
+}
+
 public enum ShareAccessLevel
 {
     ReadOnly = 0,
@@ -66,7 +72,8 @@ public sealed record DiscoveredPeer(
     IReadOnlyList<string> SharedSectionIds,
     DateTimeOffset LastSeenUtc,
     string DeviceName = "",
-    IReadOnlyList<string>? SharedSectionTitles = null);
+    IReadOnlyList<string>? SharedSectionTitles = null,
+    IReadOnlyList<string>? CandidateHosts = null);
 
 public sealed record IncomingShareInvite(
     string InviteId,
@@ -77,7 +84,8 @@ public sealed record IncomingShareInvite(
     int HostPort,
     string HostDeviceName,
     ShareAccessLevel AccessLevel,
-    DateTimeOffset ReceivedAtUtc);
+    DateTimeOffset ReceivedAtUtc,
+    IReadOnlyList<string>? CandidateHosts = null);
 
 public sealed record ShareInviteDeclinedEvent(
     string InviteId,

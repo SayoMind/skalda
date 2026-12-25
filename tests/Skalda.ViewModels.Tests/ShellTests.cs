@@ -126,7 +126,7 @@ public class ShellTests
         Assert.False(tab.HasIcon);
 
         tab.AddCoverCommand.Execute(null);
-        Assert.StartsWith("gradient:", tab.Cover);
+        Assert.StartsWith("cover:", tab.Cover);
         var before = tab.Cover;
         tab.NextCoverCommand.Execute(null);
         Assert.NotEqual(before, tab.Cover);

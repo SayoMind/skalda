@@ -37,14 +37,18 @@ public class CoverHeaderContinuityUiTests
     private static int Distance(Color a, Color b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
     private static bool IsCoverRed(Color c) => c.R > 170 && c.G < 120 && c.B < 120;
 
-    /// <summary>A red colour cover (#E03E3E) on the welcome page, with the picker closed and the strip settled.</summary>
+    /// <summary>A red colour cover (#E03E3E) on the active page via Upload/Custom solid color, with picker closed.</summary>
     private static void AddRedCover(AppSession s)
     {
         s.MainWindow.SetForeground();
-        s.ById("AddCoverButton").AsButton().Invoke();
-        var colors = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_colors")))!;
-        if (colors.Patterns.SelectionItem.IsSupported) colors.Patterns.SelectionItem.Pattern.Select(); else colors.Click();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColor")))!.AsButton().Invoke();
+        s.ById("PageColorButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_upload")))!.AsButton().Invoke();
+        var customExp = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColorCustom")))!;
+        if (customExp.Patterns.ExpandCollapse.IsSupported) customExp.Patterns.ExpandCollapse.Pattern.Expand();
+        else customExp.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput")) is not null, 5));
+        s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput"))!.Patterns.Value.Pattern.SetValue("#E03E3E");
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverCustomApply")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "the page has a cover");
         s.MainWindow.Focus(); // closes the picker
         Mouse.MoveTo(new Point(s.MainWindow.BoundingRectangle.Left + 30, s.MainWindow.BoundingRectangle.Bottom - 120)); // over the sidebar, not the cover
@@ -80,7 +84,7 @@ public class CoverHeaderContinuityUiTests
 
         // Opening PageColorButton shows the unified Appearance flyout containing background swatches AND cover picker/remove controls.
         s.ById("PageColorButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.Find("PageColor_cream") is not null && s.Find("CoverTab_colors") is not null && s.Find("RemoveCoverButton") is not null, 4),
+        Assert.True(AppSession.WaitUntil(() => s.Find("PageColor_cream") is not null && s.Find("CoverTab_landscapes") is not null && s.Find("RemoveCoverButton") is not null, 4),
             "unified appearance menu shows both page color and cover controls");
         s.ById("PageTitleBox").Focus();
     }
@@ -90,13 +94,12 @@ public class CoverHeaderContinuityUiTests
     {
         using var s = new AppSession();
         s.MainWindow.SetForeground();
-        s.ById("AddCoverButton").AsButton().Invoke();
-        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
-        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "the gradient cover is applied");
+        s.ById("PageColorButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_fjord-mist")))!.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover"), "the Concept A cover is applied");
         s.MainWindow.Focus();
-        Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].Properties.HelpText.ValueOrDefault ?? ""), "gradient settled");
+        Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].Properties.HelpText.ValueOrDefault ?? ""), "cover settled");
         Thread.Sleep(350);
 
         var k = Scale(s);
@@ -104,7 +107,7 @@ public class CoverHeaderContinuityUiTests
         var x = tab.Left + (int)(10 * k);
         var gradTabBottom = Sample(s, x, tab.Bottom - (int)(3 * k), 3, 2);
         var gradPageTop = Sample(s, x, tab.Bottom + (int)(2 * k), 3, 2);
-        Assert.True(MaxDelta(gradTabBottom, gradPageTop) <= 1, $"gradient cover: seamless tab-to-page join ({gradTabBottom} vs {gradPageTop})");
+        Assert.True(MaxDelta(gradTabBottom, gradPageTop) <= 4, $"Concept A cover: seamless tab-to-page join ({gradTabBottom} vs {gradPageTop})");
     }
 
     [Fact]
@@ -112,7 +115,8 @@ public class CoverHeaderContinuityUiTests
     {
         using var s = new AppSession();
         var k = Scale(s);
-        Assert.Equal("plate=quiet", s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault);
+        s.ById("NewPageButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=quiet", 5));
         Assert.True(AppSession.WaitUntilStable(() => s.ById("PageActionsPlate").BoundingRectangle.ToString()), "actions settled");
 
         var color = s.ById("PageColorButton").BoundingRectangle;

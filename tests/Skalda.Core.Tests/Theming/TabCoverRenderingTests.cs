@@ -31,9 +31,8 @@ public class TabCoverRenderingTests
     public static TheoryData<string> CoverValues()
     {
         var d = new TheoryData<string>();
-        for (var i = 0; i < CoverGradients.All.Count; i++) d.Add($"gradient:{i}");
+        foreach (var cover in ConceptACovers.All) d.Add(cover.Id);
         foreach (var c in new[] { "#E03E3E", "#FBF3DB", "#2F3437", "#FFFFFF", "#000000", "#0B6E99", "#DFAB01" }) d.Add("color:" + c);
-        foreach (var p in CoverPattern.Names) d.Add("pattern:" + p);
         return d;
     }
 

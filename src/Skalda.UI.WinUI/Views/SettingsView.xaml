@@ -721,6 +721,14 @@
                                             Command="{x:Bind Vm.P2P.OpenAccountSwitcherCommand}" Style="{StaticResource AccentButtonStyle}" Height="32" />
                                 </views:SettingsCard>
 
+                                <!-- Quick jump to the unified Nearby / Network panel (eliminates duplicate network dialogs) -->
+                                <views:SettingsCard AutomationProperties.AutomationId="OpenNearbyPanelCard" Icon="network"
+                                                    TitleKey="p2p.openNearbyTitle" DescriptionKey="p2p.openNearbyDesc"
+                                                    Visibility="{x:Bind h:Bind.Visible(Vm.P2P.IsAuthenticated), Mode=OneWay}">
+                                    <Button AutomationProperties.AutomationId="OpenNearbyPanelButton" h:Loc.Content="p2p.openNearbyAction"
+                                            Click="OpenNearbyPanel_Click" Style="{StaticResource AccentButtonStyle}" Height="32" />
+                                </views:SettingsCard>
+
                                 <views:SettingsCard Icon="network" TitleKey="p2p.enable" DescriptionKey="p2p.enableDesc">
                                     <ToggleSwitch AutomationProperties.AutomationId="CollabSwitch" h:Loc.AutomationName="p2p.enable"
                                                   IsOn="{x:Bind Vm.CollabEnabled, Mode=TwoWay}"
@@ -801,38 +809,6 @@
                                                 <NumberBox AutomationProperties.AutomationId="PortBox" h:Loc.AutomationName="p2p.port"
                                                            Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline"
                                                            Value="{x:Bind Vm.Port, Mode=TwoWay}" Width="148" VerticalAlignment="Center" />
-                                            </views:SettingsCard>
-
-                                            <views:SettingsCard Icon="link" TitleKey="p2p.directConnectTitle" DescriptionKey="p2p.directConnectDesc">
-                                                <views:SettingsCard.BottomContent>
-                                                    <StackPanel Spacing="8">
-                                                        <Grid ColumnSpacing="8">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="150" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBox AutomationProperties.AutomationId="DirectAddressBox"
-                                                                     h:Loc.Placeholder="p2p.directAddressPlaceholder"
-                                                                     Text="{x:Bind Vm.P2P.DirectAddressInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                                            <TextBox Grid.Column="1" AutomationProperties.AutomationId="DirectSectionBox"
-                                                                     h:Loc.Placeholder="p2p.directSectionPlaceholder"
-                                                                     Text="{x:Bind Vm.P2P.DirectSectionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                                            <Button Grid.Column="2" AutomationProperties.AutomationId="DirectConnectButton"
-                                                                    Command="{x:Bind Vm.P2P.ConnectDirectCommand}" Style="{StaticResource AccentButtonStyle}" Height="32">
-                                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                    <PathIcon h:Icons.Name="network" Width="16" Height="16" />
-                                                                    <TextBlock h:Loc.Text="p2p.connectButton" />
-                                                                </StackPanel>
-                                                            </Button>
-                                                        </Grid>
-                                                        <TextBlock x:Name="DirectConnectErrorText" AutomationProperties.AutomationId="DirectConnectErrorText"
-                                                                   Text="{x:Bind Vm.P2P.DirectConnectError, Mode=OneWay}"
-                                                                   Visibility="{x:Bind h:Bind.VisibleIfText(Vm.P2P.DirectConnectError), Mode=OneWay}"
-                                                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                                                   FontSize="12" TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                </views:SettingsCard.BottomContent>
                                             </views:SettingsCard>
                                         </StackPanel>
                                     </Expander>

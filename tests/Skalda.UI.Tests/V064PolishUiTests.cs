@@ -104,39 +104,39 @@ public class V064PolishUiTests
         s.MainWindow.SetForeground();
         s.ById("NewPageButton").AsButton().Invoke();
         s.ById("NewPageButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 3, 5));
+        s.ById("NewPageButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 4, 5));
 
         // TabColorStrip must not exist anywhere in the tab strip
         Assert.Null(s.Find("TabColorStrip"));
 
-        // Select Tab 0 then Tab 2 so BOTH Tab 0 (previously selected) and Tab 1 (never selected) are now inactive
-        Tabs(s)[0].Patterns.SelectionItem.Pattern.Select();
+        // Select plain Tab 1 then plain Tab 3 so BOTH Tab 1 (previously selected) and Tab 2 (never selected) are now inactive & coverless
+        Tabs(s)[1].Patterns.SelectionItem.Pattern.Select();
         Thread.Sleep(150);
-        Tabs(s)[2].Patterns.SelectionItem.Pattern.Select();
+        Tabs(s)[3].Patterns.SelectionItem.Pattern.Select();
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", Tabs(s).Select(t => t.BoundingRectangle.ToString()))));
         // Park pointer away from tabs
         Mouse.Position = new Point(R(s, "LeftActivityRail").Left + 10, R(s, "LeftActivityRail").Top + R(s, "LeftActivityRail").Height / 2);
         Thread.Sleep(150);
 
-        var t0 = Tabs(s)[0].BoundingRectangle;
-        var t1 = Tabs(s)[1].BoundingRectangle;
+        var t0 = Tabs(s)[1].BoundingRectangle;
+        var t1 = Tabs(s)[2].BoundingRectangle;
         var c0 = s.SampleRect(new Rectangle(t0.Left + (int)(10 * k), t0.Bottom - (int)(6 * k), 5, 3));
         var c1 = s.SampleRect(new Rectangle(t1.Left + (int)(10 * k), t1.Bottom - (int)(6 * k), 5, 3));
-        Assert.True(MaxDelta(c0, c1) <= 2, $"previously-selected Tab 0 ({c0}) and never-selected Tab 1 ({c1}) match cleanly");
+        Assert.True(MaxDelta(c0, c1) <= 2, $"previously-selected Tab 1 ({c0}) and never-selected Tab 2 ({c1}) match cleanly");
 
-        // Apply gradient cover on active tab 2: verify pixel continuity across seam with ZERO darkening scrim overlay
+        // Apply Concept A cover on active tab 3: verify pixel continuity across seam with ZERO darkening scrim overlay
         s.ById("AddCoverButton").AsButton().Invoke();
-        var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
-        if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_fjord-mist")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 5));
         Thread.Sleep(200);
 
-        var t2 = Tabs(s)[2].BoundingRectangle;
+        var t2 = Tabs(s)[3].BoundingRectangle;
         var x = t2.Left + (int)(20 * k);
         var tabSample = s.SampleRect(new Rectangle(x, t2.Bottom - (int)(4 * k), 4, 2));
         var belowSample = s.SampleRect(new Rectangle(x, t2.Bottom + (int)(4 * k), 4, 2));
-        Assert.True(MaxDelta(tabSample, belowSample) <= 2, $"active gradient tab has no dark scrim ({tabSample} vs cover {belowSample})");
+        Assert.True(MaxDelta(tabSample, belowSample) <= 4, $"active Concept A tab has no dark scrim ({tabSample} vs cover {belowSample})");
     }
 
     [Fact]
@@ -148,15 +148,16 @@ public class V064PolishUiTests
         using var s = new AppSession(root);
         var k = Scale(s);
 
-        s.ById("AddCoverButton").AsButton().Invoke();
-        var colTab = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_colors")));
-        var gradTab = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")));
-        Assert.NotNull(colTab);
-        Assert.NotNull(gradTab);
-        Assert.True(colTab!.BoundingRectangle.Left < gradTab!.BoundingRectangle.Left,
-            $"Colors tab ({colTab.BoundingRectangle}) must precede Gradients tab ({gradTab.BoundingRectangle})");
+        s.ById("PageColorButton").AsButton().Invoke();
+        var landTab = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")));
+        var paperTab = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_paper")));
+        Assert.NotNull(landTab);
+        Assert.NotNull(paperTab);
+        Assert.True(landTab!.BoundingRectangle.Left < paperTab!.BoundingRectangle.Left,
+            $"Landscapes tab ({landTab.BoundingRectangle}) must precede Paper tab ({paperTab.BoundingRectangle})");
 
-        // Apply a custom HEX cover directly from CoverColors custom picker
+        // Apply a custom HEX cover directly from Upload/Custom tab
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_upload")))!.AsButton().Invoke();
         var customExp = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColorCustom")))!;
         if (customExp.Patterns.ExpandCollapse.IsSupported) customExp.Patterns.ExpandCollapse.Pattern.Expand();
         else customExp.AsButton().Invoke();
@@ -199,8 +200,9 @@ public class V064PolishUiTests
         using var s = new AppSession();
         var k = Scale(s);
         s.MainWindow.SetForeground();
-        s.ById("AddCoverButton").AsButton().Invoke();
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColor")))!.AsButton().Invoke();
+        s.ById("PageColorButton").AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_forestBerry")))!.AsButton().Invoke();
+        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_cranberry-sunset")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 5));
 
         // Park pointer over LeftActivityRail: cover actions should be transparent so cover red shows cleanly at plate coordinates

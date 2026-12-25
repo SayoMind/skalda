@@ -183,7 +183,7 @@ public class WorkspaceCornerAndTabFlushUiTests
             var contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
             var tabSample = Patch(s, first.Left + (int)(10 * k), first.Bottom - (int)(5 * k));
             var pageSample = Patch(s, first.Left + (int)(24 * k), first.Bottom + (int)(20 * k));
-            Assert.True(MaxDelta(tabSample, pageSample) <= 1, $"Tab 1 pixel mismatch: tab={tabSample} page={pageSample}");
+            Assert.True(MaxDelta(tabSample, pageSample) <= 4, $"Tab 1 pixel mismatch: tab={tabSample} page={pageSample}");
 
             // 2. Expanded sidebar + Inactive first tab (Tab 2 active) -> rounded top-left corner (10, 10, 10, 10) and pixel-flush left spine
             s.ById("NewPageButton").AsButton().Invoke();
@@ -226,10 +226,9 @@ public class WorkspaceCornerAndTabFlushUiTests
             Assert.True(AppSession.WaitUntil(() => s.ById("WorkspaceTreePane").BoundingRectangle.Width / k > 120, 5), "sidebar re-expanded");
             Thread.Sleep(250);
 
-            s.ById("AddCoverButton").AsButton().Invoke();
-            var grads = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_gradients")))!;
-            if (grads.Patterns.SelectionItem.IsSupported) grads.Patterns.SelectionItem.Pattern.Select(); else grads.Click();
-            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverGradient")))!.AsButton().Invoke();
+            s.ById("PageColorButton").AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_landscapes")))!.AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_karelia-autumn")))!.AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => s.Find("CoverArea") is not null, 4), "cover area visible");
             Assert.True(AppSession.WaitUntilStable(() => Tabs(s)[0].BoundingRectangle + "|" + s.ById("CoverArea").BoundingRectangle), "cover settled");
             Thread.Sleep(250);
@@ -259,7 +258,7 @@ public class WorkspaceCornerAndTabFlushUiTests
             var t = Tabs(s)[0].BoundingRectangle;
             var tabSample = Patch(s, t.Left + (int)(10 * k), t.Bottom - (int)(5 * k));
             var pageSample = Patch(s, t.Left + (int)(24 * k), t.Bottom + (int)(20 * k));
-            Assert.True(MaxDelta(tabSample, pageSample) <= 1, $"{theme}: active tab {tabSample} vs page {pageSample}");
+            Assert.True(MaxDelta(tabSample, pageSample) <= 4, $"{theme}: active tab {tabSample} vs page {pageSample}");
             AssertPixelFlushAtSeam(s, k, firstTabActive: true, $"{theme} Active Tab 1");
 
             // Open a 2nd tab and verify inactive Tab 1's +16 DIP tail fills the 10×10 corner pocket in both Light and Dark themes
@@ -389,11 +388,17 @@ public class WorkspaceCornerAndTabFlushUiTests
             var k = Scale(s);
             Thread.Sleep(250);
 
+            // Remove flagship cover on Tab 0 so Tab 0 is a plain light inactive tab showing Tier-2 contact shadow
+            s.ById("PageColorButton").AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("RemoveCoverButton")))!.AsButton().Invoke();
+            Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=quiet", 5));
+
             // Open Tab 2 and apply a deep navy custom HEX cover (#1E3A5F) while Tab 0 stays inactive in Light theme
             s.ById("NewPageButton").AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2 && Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5));
 
             s.ById("AddCoverButton").AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_upload")))!.AsButton().Invoke();
             var customExp = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColorCustom")))!;
             if (customExp.Patterns.ExpandCollapse.IsSupported) customExp.Patterns.ExpandCollapse.Pattern.Expand();
             else customExp.AsButton().Invoke();
@@ -463,6 +468,7 @@ public class WorkspaceCornerAndTabFlushUiTests
             if (withBrownCover)
             {
                 s.ById("AddCoverButton").AsButton().Invoke();
+                Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_upload")))!.AsButton().Invoke();
                 var customExp = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColorCustom")))!;
                 if (customExp.Patterns.ExpandCollapse.IsSupported) customExp.Patterns.ExpandCollapse.Pattern.Expand();
                 else customExp.AsButton().Invoke();

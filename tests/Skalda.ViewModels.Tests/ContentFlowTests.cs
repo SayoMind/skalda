@@ -130,12 +130,13 @@ public class ContentFlowTests
     {
         using var h = new Harness();
         var tab = h.Main.SelectedTab!;
-        tab.SetCoverCommand.Execute("pattern:waves");
-        Assert.Equal("pattern:waves", tab.Cover);
+        var lastCover = Skalda.Core.Theming.ConceptACovers.All[^1].Id;
+        tab.SetCoverCommand.Execute("cover:karelia-autumn");
+        Assert.Equal("cover:karelia-autumn", tab.Cover);
         tab.SetCoverCommand.Execute("color:#0B6E99");
         Assert.Equal("color:#0B6E99", tab.Cover);
-        tab.SetCoverCommand.Execute($"gradient:{PageTabViewModel.GradientCount - 1}");
-        Assert.Equal("gradient:15", tab.Cover);
+        tab.SetCoverCommand.Execute(lastCover);
+        Assert.Equal(lastCover, tab.Cover);
 
         tab.SetCoverOffset(0.1, commit: false); // dragging: preview only
         Assert.Equal(0.1, tab.CoverOffset);
@@ -144,7 +145,6 @@ public class ContentFlowTests
         Assert.Equal(0.2, h.Main.Workspace.Blocks.GetPageMeta(tab.PageId)!.CoverOffset);
         h.Main.UndoCommand.Execute(null);
         Assert.Equal(0.5, h.Main.Workspace.Blocks.GetPageMeta(tab.PageId)!.CoverOffset);
-        Assert.Equal(16, PageTabViewModel.CoverColors.Count);
-        Assert.Equal(6, PageTabViewModel.CoverPatterns.Count);
+        Assert.Equal(30, PageTabViewModel.BuiltInCovers.Count);
     }
 }

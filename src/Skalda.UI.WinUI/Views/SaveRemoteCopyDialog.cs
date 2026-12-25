@@ -26,6 +26,8 @@ public sealed class SaveRemoteCopyDialog : ContentDialog
     {
         XamlRoot = xamlRoot;
         RequestedTheme = theme;
+        FlowDirection = L.Service.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius);
         Title = L.T("p2p.saveCopyTitle");
         CloseButtonText = L.T("common.cancel");
         PrimaryButtonText = L.T("p2p.saveCopyAction");
@@ -33,10 +35,11 @@ public sealed class SaveRemoteCopyDialog : ContentDialog
         Closed += (_, _) => _closed = true;
 
         var dark = theme == ElementTheme.Default ? ThemeResolver.IsDark : theme == ElementTheme.Dark;
-        var primaryBrush = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
-        var surfaceRgb = dark ? new Rgb(40, 40, 40) : new Rgb(249, 249, 249);
+        var ladder = ConceptATokens.ForTheme(dark);
+        var sem = ConceptATokens.SemanticForTheme(dark);
+        var primaryBrush = ThemeResolver.ToBrush(ladder.InkPrimary);
         var criticalBrush = ThemeResolver.ToBrush(
-            AdaptiveContrastEngine.AdaptAccentForContrast(new Rgb(220, 38, 38), surfaceRgb, Wcag.AaNormalText));
+            AdaptiveContrastEngine.AdaptAccentForContrast(sem.Error, ladder.ElevatedCard, Wcag.AaNormalText));
 
         var root = new StackPanel { Spacing = 12, MinWidth = 400 };
 

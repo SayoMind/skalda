@@ -364,7 +364,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
                 sectionTitle,
                 accessLevel,
                 includeSubpages: includeSubpages,
-                expectedPeerFingerprint: peer.KeyFingerprint).ConfigureAwait(false);
+                expectedPeerFingerprint: peer.KeyFingerprint,
+                targetCandidateHosts: peer.CandidateHosts).ConfigureAwait(false);
             RunUi(RefreshFromCoordinator);
             return (true, null);
         }
@@ -375,17 +376,21 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// <summary>1-click connect to a nearby peer's shared page (or active shared section when sectionPageId is empty).</summary>
-    public async Task<(bool Success, string? Error)> ConnectToPeerSectionAsync(string host, int port, string sectionPageId = "")
+    public Task<(bool Success, string? Error)> ConnectToPeerSectionAsync(string host, int port, string sectionPageId = "") =>
+        ConnectToPeerSectionAsync([host], port, sectionPageId);
+
+    public async Task<(bool Success, string? Error)> ConnectToPeerSectionAsync(IReadOnlyList<string> candidateHosts, int port, string sectionPageId = "")
     {
         if (IsAnonymousBlocked)
             return (false, L.T("p2p.err.signInRequired"));
+        var primaryHost = candidateHosts.FirstOrDefault(h => !string.IsNullOrWhiteSpace(h)) ?? "";
         if (!string.IsNullOrWhiteSpace(sectionPageId))
         {
             lock (_autoOpenGate) _pendingAutoOpenSections.Add(sectionPageId);
         }
         try
         {
-            var session = await _coordinator.ConnectToPeerAsync(host, port, sectionPageId).ConfigureAwait(false);
+            var session = await _coordinator.ConnectToPeerAsync(candidateHosts, port, sectionPageId).ConfigureAwait(false);
             lock (_autoOpenGate) _pendingAutoOpenSections.Add(session.SectionPageId);
             RunUi(() =>
             {
@@ -400,7 +405,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
             {
                 lock (_autoOpenGate) _pendingAutoOpenSections.Remove(sectionPageId);
             }
-            var err = FormatHumanConnectError(ex, host, port);
+            var err = FormatHumanConnectError(ex, primaryHost, port);
             RunUi(() => DirectConnectError = err);
             return (false, err);
         }
@@ -443,19 +448,23 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     public string FormatHumanConnectError(Exception ex, string host, int port)
     {
         var vpn = P2PNetworkInterfaceHelper.IsVpnActive();
+        var fwHint = FirewallStatus is FirewallStatus.Blocked or FirewallStatus.NotConfigured
+            ? $" ({L.T("p2p.fw.title")}: TCP {port})"
+            : "";
+
         if (ex is System.Security.Authentication.AuthenticationException authEx)
             return L.T("p2p.err.handshakeFailed", string.IsNullOrWhiteSpace(host) ? "peer" : $"{host}:{port}", authEx.Message);
 
         if (ex is TimeoutException or OperationCanceledException)
-            return vpn
+            return (vpn
                 ? L.T("p2p.err.unreachableVpn", host, port)
-                : L.T("p2p.err.unreachableLan", host, port);
+                : L.T("p2p.err.unreachableLan", host, port)) + fwHint;
 
         var sockEx = ex as SocketException ?? ex.InnerException as SocketException;
         if (sockEx is not null)
         {
             if (sockEx.SocketErrorCode == SocketError.ConnectionRefused)
-                return L.T("p2p.err.connectionRefused", host, port);
+                return L.T("p2p.err.connectionRefused", host, port) + fwHint;
 
             if (sockEx.SocketErrorCode is SocketError.TimedOut
                 or SocketError.HostUnreachable
@@ -464,9 +473,9 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
                 or SocketError.ConnectionAborted
                 or SocketError.ConnectionReset)
             {
-                return vpn
+                return (vpn
                     ? L.T("p2p.err.unreachableVpn", host, port)
-                    : L.T("p2p.err.unreachableLan", host, port);
+                    : L.T("p2p.err.unreachableLan", host, port)) + fwHint;
             }
         }
 
@@ -638,6 +647,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>
     /// Builds WCAG AA (>= 4.5:1) contrast-safe Presence badges for a page using <see cref="AdaptiveContrastEngine"/>.
+    /// Guarantees rich, legible pill colors (never washed-out pale lilac) with >= 3.0:1 pill-vs-sheet and >= 4.8:1 text-vs-pill.
     /// </summary>
     public IReadOnlyList<PresenceBadgeItem> GetPresenceBadges(string pageId, Rgb surfaceBackground)
     {
@@ -645,9 +655,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         var result = new List<PresenceBadgeItem>(list.Count);
         foreach (var p in list)
         {
-            var rawAccent = Rgb.TryParse(p.BaseColorHex, out var rgb) ? rgb : new Rgb(37, 99, 235);
-            var adaptedBg = AdaptiveContrastEngine.AdaptAccentForContrast(rawAccent, surfaceBackground, AdaptiveContrastEngine.UiRatio);
-            var fg = AdaptiveContrastEngine.SelectBestInk([adaptedBg], AdaptiveContrastEngine.TextRatio);
+            var rawAccent = Rgb.TryParse(p.BaseColorHex, out var rgb) ? rgb : new Rgb(179, 67, 78);
+            var (adaptedBg, fg) = ComputeReadableBadgeColors(rawAccent, surfaceBackground);
             var initials = string.IsNullOrWhiteSpace(p.DisplayName) ? "?" : p.DisplayName.Trim()[..1].ToUpperInvariant();
             var accessLabel = p.AccessLevel == ShareAccessLevel.Edit ? L.T("p2p.access.edit") : L.T("p2p.access.readOnly");
             var devName = p.DeviceName ?? "";
@@ -668,6 +677,47 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
                 badgeLabel));
         }
         return result;
+    }
+
+    public static (Rgb Background, Rgb Foreground) ComputeReadableBadgeColors(Rgb seed, Rgb surfaceBackground)
+    {
+        var lch = ColorSpace.ToOklch(seed);
+        var sheetDark = Wcag.RelativeLuminance(surfaceBackground) < 0.25;
+        // Pick a rich, readable pill lightness: deep saturated pill with crisp warm-white ink on Light sheets,
+        // or vivid medium-deep pill with high-contrast ink on Dark sheets (strictly >= 4.8:1 text & >= 3.0:1 pill vs sheet).
+        var lightInk = new Rgb(0xFA, 0xF7, 0xF1);
+        var darkInk = new Rgb(0x1A, 0x14, 0x12);
+        var startL = sheetDark ? Math.Clamp(lch.L, 0.56, 0.68) : Math.Clamp(lch.L, 0.42, 0.52);
+        var chroma = Math.Clamp(lch.C, 0.085, 0.145);
+
+        Rgb bestBg = AdaptiveContrastEngine.AdaptAccentForContrast(seed, surfaceBackground, AdaptiveContrastEngine.UiRatio);
+        Rgb bestFg = AdaptiveContrastEngine.SelectBestInk([bestBg], 4.8);
+        double bestScore = Math.Min(Wcag.Contrast(bestFg, bestBg), Wcag.Contrast(bestBg, surfaceBackground) * 1.5);
+
+        for (var step = 0; step <= 24; step++)
+        {
+            foreach (var dir in new[] { -1.0, 1.0 })
+            {
+                var candL = Math.Clamp(startL + dir * step * 0.02, 0.22, 0.82);
+                var candBg = ColorSpace.ToRgb(new Oklch(candL, chroma, lch.H));
+                var vsSheet = Wcag.Contrast(candBg, surfaceBackground);
+                if (vsSheet < 3.0) continue;
+                var cLight = Wcag.Contrast(lightInk, candBg);
+                var cDark = Wcag.Contrast(darkInk, candBg);
+                var candFg = cLight >= cDark ? lightInk : darkInk;
+                var vsInk = Math.Max(cLight, cDark);
+                if (vsInk >= 4.8)
+                    return (candBg, candFg);
+                var score = Math.Min(vsInk, vsSheet * 1.5);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestBg = candBg;
+                    bestFg = candFg;
+                }
+            }
+        }
+        return (bestBg, bestFg);
     }
 
     public void JumpToPeerBlock(PresenceBadgeItem badge) =>

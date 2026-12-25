@@ -49,7 +49,8 @@ public class CoverGeometryTests
     [Fact]
     public void TheGradient_IsContinuousAcrossTheSeam()
     {
-        var (a, b) = CoverGradients.Get(3);
+        var cover = ConceptACovers.All[3];
+        var (a, b) = (cover.Top, cover.Bottom);
         var line = CoverGeometry.GradientLine(1200, 252, 40);
         // just above and just below the seam (y = 0) at several x: the colours differ by at most one step per channel
         foreach (var x in new[] { 0.0, 150, 600, 1199 })

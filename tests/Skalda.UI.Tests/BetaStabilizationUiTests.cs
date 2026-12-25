@@ -245,6 +245,7 @@ public sealed class BetaStabilizationUiTests
             Assert.True(AppSession.WaitUntil(() =>
                 s.ById("PageTabs").FindAllDescendants(cf => cf.ByControlType(ControlType.TabItem)).Length >= 2, 6));
             s.ById("AddCoverButton").AsButton().Invoke();
+            Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverTab_upload")))!.AsButton().Invoke();
             var customExp = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverColorCustom")))!;
             if (customExp.Patterns.ExpandCollapse.IsSupported) customExp.Patterns.ExpandCollapse.Pattern.Expand();
             else customExp.AsButton().Invoke();

@@ -163,6 +163,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public Collaboration.P2PViewModel P2P { get; }
 
     public event Action<string, string>? ShareDialogRequested;
+    public event Action? NetworkPanelRequested;
+
+    [RelayCommand]
+    public void RequestOpenNetworkPanel() => NetworkPanelRequested?.Invoke();
 
     [RelayCommand]
     public void RequestShareSection(string? pageId = null)
@@ -1309,11 +1313,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed || !Workspace.IsOpen) return;
         foreach (var t in Tabs.ToList())
         {
-            if (t.IsEditingTitle)
-            {
-                t.IsEditingTitle = false;
+            if (t.HasPendingTitleEdit)
+                t.CommitTitleLive();
+            else if (t.IsEditingTitle)
                 t.CommitTitle();
-            }
             t.Editor.FlushPending();
         }
     }
