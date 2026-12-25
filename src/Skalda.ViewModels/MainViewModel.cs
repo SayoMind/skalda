@@ -863,7 +863,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Sidebar.Refresh();
             if (result.RootIds.Count > 0) OpenPage(result.RootIds[0]);
             var summary = L.T("import.summary", L.Plural("count.pages", result.Pages), L.Plural("count.databases", result.Databases), L.Plural("count.rows", result.Rows), L.Plural("count.files", result.Files));
-            if (result.Warnings.Count > 0) summary += $" {result.Warnings.Count} warning(s): {string.Join("; ", result.Warnings.Take(3))}";
+            if (result.Warnings.Count > 0) summary += " " + L.T("import.warnings", result.Warnings.Count, string.Join("; ", result.Warnings.Take(3)));
             ShowInfo(summary);
             return result;
         }

@@ -8,6 +8,7 @@ using Skalda.ViewModels.Identity;
 
 namespace Skalda.ViewModels.Tests;
 
+[Collection("P2PViewModelsSerial")]
 public sealed class P2PTitlePresenceAndAdTimeoutTests
 {
     private sealed class SlowHangingDomainProvider : IDomainProvider
@@ -124,6 +125,7 @@ public sealed class P2PTitlePresenceAndAdTimeoutTests
 
         // Block edit on Guest + FlushAllEditors (previously broke subsequent title sync!)
         guest.Main.FlushAllEditors();
+        await WaitUntilAsync(() => guestTab.Editor.Blocks.Count > 0, 2500, "Guest blocks synced");
         var block = guestTab.Editor.Blocks.First();
         guestTab.Editor.TextChanged(block, Skalda.Core.Model.RichText.Plain("Edited paragraph"), 16);
         guestTab.Editor.FlushPending();

@@ -61,6 +61,15 @@ public sealed partial class BlockView : UserControl
         {
             _host = FindHost();
             _host?.Register(this);
+            if (Block is { } blk)
+            {
+                blk.PropertyChanged -= Block_PropertyChanged;
+                blk.PropertyChanged += Block_PropertyChanged;
+                blk.Children.CollectionChanged -= Children_CollectionChanged;
+                blk.Children.CollectionChanged += Children_CollectionChanged;
+                Bindings.Update();
+                ReloadAll();
+            }
             ApplyColor();
             if (Editor is { } ed)
             {
@@ -115,7 +124,13 @@ public sealed partial class BlockView : UserControl
         if (Block is null)
         {
             _host?.Unregister(this);
-            if (TextEditor is not null) { _loading = true; TextEditor.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, ""); _loading = false; }
+            if (TextEditor is not null)
+            {
+                _loading = true;
+                try { TextEditor.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, ""); }
+                catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Failed clearing RichEditBox document", ex); }
+                finally { _loading = false; }
+            }
             return;
         }
         Block.PropertyChanged += Block_PropertyChanged;
@@ -172,12 +187,29 @@ public sealed partial class BlockView : UserControl
         Foreground = primaryBrush;
         if (Bullet is not null) Bullet.Foreground = primaryBrush;
         if (NumberText is not null) NumberText.Foreground = primaryBrush;
+        var rawAccent = ThemeResolver.ActiveAccentFill(dark);
+        double? pageHue = palette is not null ? Skalda.Core.Theming.ColorSpace.ToOklch(palette.Background).H : null;
+        var harmonizedAccent = Skalda.Core.Theming.AdaptiveContrastEngine.HarmonizePageAccent(rawAccent, effectiveBg, pageHue, dark);
         if (QuoteBar is not null)
         {
-            var rawAccent = dark ? Skalda.Core.Theming.ConceptATokens.DefaultAccent.DarkFill : Skalda.Core.Theming.ConceptATokens.DefaultAccent.LightFill;
-            double? pageHue = palette is not null ? Skalda.Core.Theming.ColorSpace.ToOklch(palette.Background).H : null;
-            var harmonizedAccent = Skalda.Core.Theming.AdaptiveContrastEngine.HarmonizePageAccent(rawAccent, effectiveBg, pageHue, dark);
             QuoteBar.Fill = ThemeResolver.ToBrush(harmonizedAccent);
+        }
+        if (TodoBox is not null)
+        {
+            var checkFill = ThemeResolver.ToBrush(harmonizedAccent);
+            var checkHover = ThemeResolver.ToBrush(dark
+                ? Skalda.Core.Theming.ColorSpace.Mix(harmonizedAccent, new Skalda.Core.Theming.Rgb(255, 255, 255), 0.10)
+                : Skalda.Core.Theming.ColorSpace.Mix(harmonizedAccent, new Skalda.Core.Theming.Rgb(0, 0, 0), 0.11));
+            var checkInk = ThemeResolver.ToBrush(Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([harmonizedAccent], Skalda.Core.Theming.Wcag.AaNormalText));
+            TodoBox.Resources["CheckBoxCheckBackgroundFillChecked"] = checkFill;
+            TodoBox.Resources["CheckBoxCheckBackgroundFillCheckedPointerOver"] = checkHover;
+            TodoBox.Resources["CheckBoxCheckBackgroundFillCheckedPressed"] = checkHover;
+            TodoBox.Resources["CheckBoxCheckBackgroundStrokeChecked"] = ThemeResolver.CloneBrush(checkFill);
+            TodoBox.Resources["CheckBoxCheckBackgroundStrokeCheckedPointerOver"] = ThemeResolver.CloneBrush(checkHover);
+            TodoBox.Resources["CheckBoxCheckBackgroundStrokeCheckedPressed"] = ThemeResolver.CloneBrush(checkHover);
+            TodoBox.Resources["CheckBoxCheckGlyphForegroundChecked"] = checkInk;
+            TodoBox.Resources["CheckBoxCheckGlyphForegroundCheckedPointerOver"] = ThemeResolver.CloneBrush(checkInk);
+            TodoBox.Resources["CheckBoxCheckGlyphForegroundCheckedPressed"] = ThemeResolver.CloneBrush(checkInk);
         }
         if (CodePanel is not null)
         {
@@ -776,8 +808,9 @@ public sealed partial class BlockView : UserControl
             if (raw.Length > 0) // always empty the hidden editor so nothing is forwarded twice
             {
                 _loading = true;
-                TextEditor.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "");
-                _loading = false;
+                try { TextEditor.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, ""); }
+                catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Failed clearing forwarded code text", ex); }
+                finally { _loading = false; }
             }
             if (typed.Length == 0) { FocusAt(-1); return; }
             Editor?.TextChanged(block, RichText.Plain(block.Content.PlainText + typed), -1);
@@ -826,8 +859,8 @@ public sealed partial class BlockView : UserControl
             return;
         }
         _codeLoading = true;
-        CodeBox.Text = text;
-        _codeLoading = false;
+        try { CodeBox.Text = text; }
+        finally { _codeLoading = false; }
         _lastCodeSent = text;
     }
 

@@ -105,7 +105,11 @@ public static class P2PNetworkInterfaceHelper
                 .ToList();
 
             var desc = $"{adapter.Name} {adapter.Description}".ToLowerInvariant();
-            var isVpn = adapter.InterfaceType is NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp
+            var isExplicitVpn = IsVpnInterface(adapter.Name, adapter.Description, rawInterfaceType: 0);
+            if (!isExplicitVpn && IsVirtualInterface(adapter.Name, adapter.Description)) continue;
+
+            var isVpn = isExplicitVpn
+                        || adapter.InterfaceType is NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp
                         || IsVpnInterface(adapter.Name, adapter.Description, adapter.RawInterfaceType)
                         || (validIps.Count > 0 && validIps.All(IsLikelyTunnelSubnet));
             if (isVpn)
@@ -114,7 +118,6 @@ public static class P2PNetworkInterfaceHelper
                 continue;
             }
 
-            if (IsVirtualInterface(adapter.Name, adapter.Description)) continue;
             if (validIps.Count == 0) continue;
 
             var isHotspot = desc.Contains("wi-fi direct", StringComparison.Ordinal)

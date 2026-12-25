@@ -123,7 +123,7 @@ public class TabCoverRenderingTests
     {
         Assert.Null(CoverToneAnalyzer.ForValue("asset:" + new string('c', 64)));
         Assert.Null(CoverToneAnalyzer.ForValue(null));
-        Assert.Null(CoverToneAnalyzer.ForValue("pattern:unknown"));
+        Assert.Null(CoverToneAnalyzer.ForValue("unknown:value"));
         Assert.Throws<ArgumentException>(() => CoverToneAnalyzer.FromBgra(new byte[3], 1, 1));
     }
 }

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 
 namespace Skalda.Setup;
 
@@ -22,8 +24,24 @@ internal static class SetupFirewallHelper
     internal const string TcpRuleName = "Skalda P2P (TCP-In)";
     internal const string UdpRuleName = "Skalda P2P Discovery (UDP-In)";
 
+    public static bool IsProcessElevated()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static bool TryConfigureRules(string executablePath, int tcpPort = DefaultP2PTcpPort)
     {
+        if (!IsProcessElevated())
+            return TryConfigureRulesElevatedViaApp(executablePath, tcpPort);
+
         try
         {
             var policyType = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
@@ -47,6 +65,47 @@ internal static class SetupFirewallHelper
         }
     }
 
+    private static bool TryConfigureRulesElevatedViaApp(string executablePath, int tcpPort)
+    {
+        try
+        {
+            var normalizedExe = Path.GetFullPath(executablePath);
+            if (!File.Exists(normalizedExe)) return false;
+            var psi = new ProcessStartInfo(normalizedExe)
+            {
+                Arguments = $"--configure-firewall --port {tcpPort}",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            using var proc = Process.Start(psi);
+            if (proc is null) return false;
+            if (!proc.WaitForExit(15_000)) return false;
+            return proc.ExitCode == 0;
+        }
+        catch
+        {
+            // UAC cancelled by user (ERROR_CANCELLED = 1223) or restricted environment
+            return false;
+        }
+    }
+
+    internal static bool MatchesExecutablePath(string? ruleApplicationName, string normalizedExe)
+    {
+        if (string.IsNullOrWhiteSpace(ruleApplicationName)) return false;
+        // System/UWP rules often use ms-appx://, %SystemRoot%\..., or non-path tokens that throw in Path.GetFullPath
+        if (ruleApplicationName.Contains("://", StringComparison.Ordinal)) return false;
+        try
+        {
+            var expanded = Environment.ExpandEnvironmentVariables(ruleApplicationName.Trim());
+            return string.Equals(Path.GetFullPath(expanded), normalizedExe, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
     public static bool TryRemoveRules(string executablePath)
     {
         try
@@ -61,17 +120,24 @@ internal static class SetupFirewallHelper
             var toRemove = new List<string>();
             foreach (dynamic existing in rules)
             {
-                string name = existing.Name ?? "";
-                string? app = existing.ApplicationName;
-                if (name.Equals(TcpRuleName, StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals(UdpRuleName, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(app) && string.Equals(Path.GetFullPath(app), normalizedExe, StringComparison.OrdinalIgnoreCase)))
+                try
                 {
-                    toRemove.Add(name);
+                    string name = existing.Name ?? "";
+                    string? app = existing.ApplicationName;
+                    if (name.Equals(TcpRuleName, StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals(UdpRuleName, StringComparison.OrdinalIgnoreCase) ||
+                        MatchesExecutablePath(app, normalizedExe))
+                    {
+                        toRemove.Add(name);
+                    }
+                }
+                catch
+                {
+                    // Skip malformed or system-protected rules (e.g. ms-appx://)
                 }
             }
             foreach (var name in toRemove.Distinct(StringComparer.OrdinalIgnoreCase))
-                rules.Remove(name);
+                TryRemoveByName(rules, name);
 
             return true;
         }

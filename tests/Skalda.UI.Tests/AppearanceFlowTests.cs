@@ -44,7 +44,9 @@ public class AppearanceFlowTests
         OpenAppearance(s);
         s.ById("HarmonyCombo").AsComboBox().Select("Custom");
 
-        var preset = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Rowan")));
+        var preset = Flaui.Retry(() => s.MainWindow
+            .FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button).And(cf.ByName("Rowan")))
+            .FirstOrDefault(e => !(e.Properties.AutomationId.ValueOrDefault ?? "").StartsWith("AccentTile_", StringComparison.Ordinal)));
         Assert.NotNull(preset);
         preset!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("gradient").GetProperty("enabled").GetBoolean()), "a preset enables the gradient");

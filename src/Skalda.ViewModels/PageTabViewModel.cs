@@ -175,7 +175,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     [ObservableProperty] public partial string RemoteSectionId { get; set; } = "";
     [ObservableProperty] public partial string RemoteHostDisplay { get; set; } = "";
     [ObservableProperty] public partial string RemoteAccessLabel { get; set; } = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsReadOnlyEffective))] public partial bool IsRemoteReadOnly { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsReadOnlyEffective), nameof(IsEmptyPage))] public partial bool IsRemoteReadOnly { get; set; }
     [ObservableProperty] public partial string RemoteBannerText { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsRemoteOnline), nameof(IsRemoteReconnecting), nameof(IsRemoteOffline))]
     public partial Skalda.Core.P2P.RemoteSectionStatus RemoteStatus { get; set; } = Skalda.Core.P2P.RemoteSectionStatus.Online;
@@ -503,12 +503,13 @@ public sealed partial class PageTabViewModel : ObservableObject
 
     // ---- an empty page offers to become a database or a template (like a new Notion page)
 
-    public bool IsEmptyPage => IsEmpty && !IsDatabase && !IsRow && !Locked;
+    public bool IsEmptyPage => IsEmpty && !IsDatabase && !IsRow && !IsReadOnlyEffective;
 
     /// <summary>Turns this empty page into a full-page database showing <paramref name="viewType"/>.</summary>
     [RelayCommand]
     private void MakeDatabase(string viewType)
     {
+        if (IsReadOnlyEffective) return;
         try { Skalda.Core.Content.DatabaseKit.Convert(_main.Workspace, _main.Editor, PageId, viewType); }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { _main.ShowError(ex.Message); }
         _main.Sidebar.Refresh();
@@ -522,6 +523,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     [RelayCommand]
     private async Task UseTemplate()
     {
+        if (IsReadOnlyEffective) return;
         var id = await _main.Dialogs.ChooseTemplateAsync(Skalda.Core.Content.StarterTemplates.All);
         if (id is null) return;
         var parent = _main.Workspace.Blocks.Get(PageId)?.ParentId;

@@ -26,9 +26,9 @@
         <Button x:Name="SelectionSink" h:Loc.AutomationName="editor.blockSelection" Width="1" Height="1" Opacity="0" IsTabStop="True" HorizontalAlignment="Left" VerticalAlignment="Top"
                 AutomationProperties.AutomationId="SelectionSink" PreviewKeyDown="SelectionSink_PreviewKeyDown" />
 
-        <!-- Slash menu / mention picker (concentric 10 DIP outer / 4 DIP padding -> 6 DIP inner rows & icons) -->
-        <Popup x:Name="PickerPopup" IsLightDismissEnabled="True" ShouldConstrainToRootBounds="False" Closed="PickerPopup_Closed">
-            <Border x:Name="PickerBorder" Width="320" MaxHeight="340" CornerRadius="{StaticResource ShellCornerRadius}" Padding="4" BorderThickness="1"
+        <!-- Slash menu / mention picker (concentric 10 DIP outer / 4 DIP padding -> 6 DIP inner rows & icons; outside clicks dismiss via DismissPickerIfPointerOutside without stealing editor focus) -->
+        <Popup x:Name="PickerPopup" IsLightDismissEnabled="False" ShouldConstrainToRootBounds="False" Closed="PickerPopup_Closed">
+            <Border x:Name="PickerBorder" Width="320" MaxHeight="340" SizeChanged="PickerBorder_SizeChanged" CornerRadius="{StaticResource ShellCornerRadius}" Padding="4" BorderThickness="1"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                 <ListView x:Name="PickerList" AutomationProperties.AutomationId="BlockPicker" SelectionMode="Single" IsItemClickEnabled="True"
                           ItemClick="PickerList_ItemClick">

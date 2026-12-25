@@ -35,6 +35,11 @@ public static class CoverToneAnalyzer
             var fallback = ConceptACovers.ResolveOrFallback(cover);
             return fallback is null ? null : ConceptACovers.MeasureTopBandTone(fallback.Slug);
         }
+        if (cover.StartsWith("pattern:", StringComparison.Ordinal))
+        {
+            var fallback = ConceptACovers.ResolveOrFallback(cover);
+            return fallback is null ? null : ConceptACovers.MeasureTopBandTone(fallback.Slug);
+        }
         return null;
     }
 

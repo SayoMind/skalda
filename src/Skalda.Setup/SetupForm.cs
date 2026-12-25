@@ -39,7 +39,11 @@ internal sealed class SetupForm : Form
         var logoBox = new PictureBox { Size = new Size(36, 36), SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 0, 10, 0) };
         using (var iconStream = typeof(SetupForm).Assembly.GetManifestResourceStream("Skalda.Setup.skalda-icon-64.png"))
         {
-            if (iconStream is not null) logoBox.Image = Image.FromStream(iconStream);
+            if (iconStream is not null)
+            {
+                using var loaded = Image.FromStream(iconStream);
+                logoBox.Image = new Bitmap(loaded);
+            }
         }
         var title = new Label { AutoSize = true, Font = new Font("Segoe UI Semibold", 16f), Margin = new Padding(0, 2, 0, 0) };
         headerRow.Controls.Add(logoBox);
@@ -70,7 +74,9 @@ internal sealed class SetupForm : Form
             _browse.Text = Strings.T("browse");
             _desktop.Text = Strings.T("desktop");
             _startMenu.Text = Strings.T("startMenu");
-            _firewall.Text = Strings.T("firewall");
+            _firewall.Text = SetupFirewallHelper.IsProcessElevated()
+                ? Strings.T("firewall")
+                : Strings.T("firewallUac");
             _launch.Text = Strings.T("launch");
             _install.Text = Strings.T("install");
             _cancel.Text = Strings.T("cancel");
@@ -108,7 +114,9 @@ internal sealed class SetupForm : Form
         try
         {
             await _engine.InstallAsync(_options, progress, _cts.Token);
-            _status.Text = Strings.T("done");
+            _status.Text = _options.AddFirewallException && !_engine.LastFirewallConfigured
+                ? Strings.T("doneFirewallSkipped")
+                : Strings.T("done");
             _finished = true;
             _install.Text = Strings.T("close");
             _install.Enabled = true;
@@ -122,7 +130,7 @@ internal sealed class SetupForm : Form
         {
             Fail(Strings.Describe(ex));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception ex)
         {
             Fail(ex.Message);
         }
@@ -132,7 +140,7 @@ internal sealed class SetupForm : Form
     {
         _status.ForeColor = Color.Firebrick;
         _status.Text = Strings.T("failed") + ": " + message;
-        foreach (Control c in new Control[] { _folder, _browse, _desktop, _startMenu, _launch, _install }) c.Enabled = true;
+        foreach (Control c in new Control[] { _folder, _browse, _desktop, _startMenu, _firewall, _launch, _install }) c.Enabled = true;
         _bar.Visible = false;
         _cts = null;
     }

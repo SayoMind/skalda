@@ -288,17 +288,23 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
 
         var pill = new Border
         {
-            Height = 3, Width = v.Selected ? 18 : 0, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1), IsHitTestVisible = false,
+            Height = 2.5,
+            HorizontalAlignment = v.Selected ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
+            Width = v.Selected ? double.NaN : 0,
+            CornerRadius = new CornerRadius(1.5),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = v.Selected ? new Thickness(10, 0, 10, 1) : new Thickness(0, 0, 0, 1),
+            IsHitTestVisible = false,
             Background = v.Selected ? DbUi.Res("AccentFillColorDefaultBrush") : DbUi.Res("ControlStrongStrokeColorDefaultBrush"),
         };
         if (v.Selected) _selectedPill = pill;
         if (!v.Selected)
         {
-            b.PointerEntered += (_, _) => pill.Width = 8;
+            b.PointerEntered += (_, _) => pill.Width = 14;
             b.PointerExited += (_, _) => pill.Width = 0;
         }
         var naturalWidth = MeasureNaturalWidth(b);
+        b.HorizontalAlignment = HorizontalAlignment.Stretch;
         var cell = new Grid { MinWidth = 36, Height = Toolbar.Height };
         cell.Children.Add(b);
         cell.Children.Add(pill);

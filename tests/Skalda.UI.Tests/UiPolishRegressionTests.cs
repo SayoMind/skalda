@@ -282,19 +282,18 @@ public class UiPolishRegressionTests
         var activeRect = active.BoundingRectangle;
         var allWidths = string.Join(",", visible.Select(v => Math.Round(v.BoundingRectangle.Width / k)));
         foreach (var interior in visible.Skip(1).Take(visible.Length - 2))
-            Assert.True(interior.BoundingRectangle.Width / k is >= 66.5 and <= 70.0,
+            Assert.True(interior.BoundingRectangle.Width / k is >= 110.0 and <= 124.0,
                 $"interior compact tab width {interior.BoundingRectangle.Width / k:0.#} DIP (all visible widths=[{allWidths}])");
-        Assert.True(activeRect.Width / k is >= 66.5 and <= 77.5, $"active tab width {activeRect.Width / k:0.#} DIP (all visible widths=[{allWidths}])");
+        Assert.True(activeRect.Width / k is >= 110.0 and <= 128.0, $"active tab width {activeRect.Width / k:0.#} DIP (all visible widths=[{allWidths}])");
         Assert.False(string.IsNullOrWhiteSpace(active.Name)); // ToolTip / Automation Name preserves full page title
 
-        // Title hidden when compact, and close button does not overlap left emoji area or clip on the right.
-        Assert.DoesNotContain(active.FindAllDescendants(cf => cf.ByAutomationId("TabTitleText")), e => !e.IsOffscreen && e.BoundingRectangle.Width > 0);
+        // Readable title remains visible at 116 DIP min width, and close button does not overlap left emoji area or clip on the right.
         var closeBtn = active.FindFirstDescendant(cf => cf.ByAutomationId("CloseButton"));
         Assert.NotNull(closeBtn);
         var closeRect = closeBtn!.BoundingRectangle;
         var activeLayoutWidthDip = (closeRect.Right - prevRect.Right) / k;
-        Assert.True(activeLayoutWidthDip is >= 58.0 and <= 68.0 && closeRect.Left >= prevRect.Right + (int)(26 * k) && closeRect.Right <= activeRect.Right - (int)(3 * k),
-            $"CloseButton ({closeRect}) sits cleanly inside 68 DIP tab starting at prev.Right={prevRect.Right} (active={activeRect}, span={activeLayoutWidthDip:0.#} DIP)");
+        Assert.True(activeLayoutWidthDip is >= 96.0 and <= 124.0 && closeRect.Left >= prevRect.Right + (int)(26 * k) && closeRect.Right <= activeRect.Right - (int)(3 * k),
+            $"CloseButton ({closeRect}) sits cleanly inside 116 DIP tab starting at prev.Right={prevRect.Right} (active={activeRect}, span={activeLayoutWidthDip:0.#} DIP)");
 
         Assert.Null(s.Find("TabScrollLeftButton"));
         Assert.Null(s.Find("TabScrollRightButton"));

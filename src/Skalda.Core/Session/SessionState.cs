@@ -189,7 +189,9 @@ public sealed class Debouncer(ISaveScheduler scheduler, TimeSpan delay, Action a
 
     private void Fire()
     {
+        var pending = _pending;
         _pending = null;
+        pending?.Dispose();
         if (!_disposed) action();
     }
 

@@ -106,6 +106,8 @@ public sealed class AppearanceSettings
     [JsonPropertyName("animationSpeed")] public double AnimationSpeed { get; set; } = 1.0;
     /// <summary>Application icon color skin (<see cref="AppIconThemes"/>: paper, walnut, cranberry, ochre, moss, slate). Default: paper.</summary>
     [JsonPropertyName("appIconTheme")] public string AppIconTheme { get; set; } = AppIconThemes.Paper;
+    /// <summary>Concept A accent preset id (cranberry, rowan, ochre, moss, ladoga, slate, plum, espresso) or <c>custom:#RRGGBB</c>.</summary>
+    [JsonPropertyName("accentTheme")] public string AccentTheme { get; set; } = ConceptATokens.DefaultAccent.Id;
 }
 
 /// <summary>The window materials of Windows 11 that Skalda can use.</summary>
@@ -218,6 +220,7 @@ public sealed class SettingsStore(string path)
         s.Appearance.Gradient ??= new ThemeSpec { Name = "Aurora" }.Normalize();
         s.Appearance.MyThemes ??= [];
         s.Appearance.AppIconTheme ??= AppIconThemes.Paper;
+        s.Appearance.AccentTheme = ConceptATokens.NormalizeAccentId(s.Appearance.AccentTheme);
         s.Account ??= new AccountSettings();
         s.Backup ??= new BackupSettings();
         s.Collaboration ??= new CollaborationSettings();

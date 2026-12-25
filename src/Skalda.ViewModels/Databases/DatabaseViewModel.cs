@@ -249,14 +249,18 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
         var result = Db.Query(DatabaseId, _config, options);
         var layout = _config.Layout(AllProperties, type);
-        Columns = layout.Where(l => l.Visible).Select(l => new ColumnViewModel(l.Property, l.Width ?? (l.Property.Type == PropertyTypes.Title ? 260 : 180),
-            _config.Calcs.GetValueOrDefault(l.Property.Id) ?? "", CalcText(result.Calculations, l.Property))).ToList();
+        Columns = layout.Where(l => l.Visible).Select(l =>
+        {
+            var calcFn = _config.Calcs.GetValueOrDefault(l.Property.Id) ?? "";
+            return new ColumnViewModel(l.Property, l.Width ?? (l.Property.Type == PropertyTypes.Title ? 260 : 180),
+                calcFn, CalcText(result.Calculations, l.Property, calcFn));
+        }).ToList();
 
         var map = result.Rows.ToDictionary(r => r.PageId, r => MakeRow(r));
         _rowIds = new HashSet<string>(map.Keys, StringComparer.Ordinal);
         Rows = result.Rows.Select(r => map[r.PageId]).ToList();
         Groups = result.Groups?.Select(g => new GroupViewModel(g.Key, g.Label, g.Color ?? "default", g.Rows.Select(r => map[r.PageId]).ToList(),
-            AllProperties.Where(p => g.Calculations.ContainsKey(p.Id)).ToDictionary(p => p.Id, p => CalcText(g.Calculations, p)))).ToList() ?? [];
+            AllProperties.Where(p => g.Calculations.ContainsKey(p.Id)).ToDictionary(p => p.Id, p => CalcText(g.Calculations, p, _config.Calcs.GetValueOrDefault(p.Id))))).ToList() ?? [];
         BuildFilterRules();
         if (type == ViewTypes.Calendar) BuildCalendar();
         if (type == ViewTypes.Timeline) BuildTimeline();
@@ -303,14 +307,23 @@ public sealed partial class DatabaseViewModel : ObservableObject
         _selectedViewId = keep;
     }
 
-    private static string CalcText(IReadOnlyDictionary<string, Value> calcs, DbProperty p)
+    internal static string CalcText(IReadOnlyDictionary<string, Value> calcs, DbProperty p, string? calcFn)
     {
         if (!calcs.TryGetValue(p.Id, out var v)) return "";
-        return v switch
+        if (v is NumberValue n)
         {
-            NumberValue n => DisplayFormat.Number(n.Number, p.Type == PropertyTypes.Number ? p.NumberFormat : "number"),
-            _ => DisplayFormat.Text(v, p),
-        };
+            var fmt = calcFn switch
+            {
+                Aggregates.CountAll or Aggregates.CountValues or Aggregates.CountUnique
+                    or Aggregates.CountEmpty or Aggregates.CountNotEmpty
+                    or Aggregates.Checked or Aggregates.Unchecked or Aggregates.DateRange => "number",
+                Aggregates.PercentEmpty or Aggregates.PercentNotEmpty
+                    or Aggregates.PercentChecked or Aggregates.PercentUnchecked => "percent",
+                _ => p.Type == PropertyTypes.Number ? p.NumberFormat : "number",
+            };
+            return DisplayFormat.Number(n.Number, fmt);
+        }
+        return DisplayFormat.Text(v, p);
     }
 
     // ================================================================== views
@@ -319,7 +332,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
     public void AddView(string type)
     {
         if (IsReadOnly) return;
-        var name = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(type);
+        var name = L.T("db.view." + type);
         string? id = null;
         if (Run(() => id = Db.AddView(Editor, DatabaseId, name, type, ownerBlock: OwnerBlock)))
         {
@@ -579,7 +592,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
             if (type == PropertyTypes.Rollup)
             {
                 var rel = AllProperties.FirstOrDefault(p => p.Type == PropertyTypes.Relation)
-                    ?? throw new InvalidOperationException("Add a relation property first; a rollup summarizes related pages.");
+                    ?? throw new InvalidOperationException(L.T("db.error.rollupNeedsRelation"));
                 var targetTitle = Db.GetTitleProperty(rel.Relation!.DatabaseId);
                 config = PropertyConfig.Rollup(rel.Id, targetTitle.Id, Aggregates.CountAll);
             }
@@ -615,7 +628,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
         Run(() =>
         {
             JsonObject? config = type == PropertyTypes.Relation ? PropertyConfig.Relation(DatabaseId) : null;
-            if (type == PropertyTypes.Rollup) throw new InvalidOperationException("Add a new rollup property instead of converting.");
+            if (type == PropertyTypes.Rollup) throw new InvalidOperationException(L.T("db.error.rollupCannotConvert"));
             Db.ChangePropertyType(Editor, propertyId, type, config);
         });
     }
@@ -785,7 +798,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     private void BuildCalendar()
     {
-        var (first, _) = CalendarRange();
+        var (first, last) = CalendarRange();
         var today = Db.ToLocalNow().Date;
         var byDay = new Dictionary<DateTime, List<RowViewModel>>();
         if (_config.DateProperty is { } dp)
@@ -793,12 +806,17 @@ public sealed partial class DatabaseViewModel : ObservableObject
             foreach (var r in Rows)
             {
                 if (r.Cells.GetValueOrDefault(dp)?.Value is not DateValue d) continue;
+                var start = d.Start.Date;
                 var end = (d.End ?? d.Start).Date;
-                for (var day = d.Start.Date; day <= end && day <= first.AddDays(41); day = day.AddDays(1))
+                if (end < start) (start, end) = (end, start);
+                if (end < first || start > last) continue;
+                var cur = start < first ? first : start;
+                var stop = end > last ? last : end;
+                for (var day = cur; ; day = day.AddDays(1))
                 {
-                    if (day < first) continue;
                     if (!byDay.TryGetValue(day, out var list)) byDay[day] = list = [];
                     list.Add(r);
+                    if (day >= stop) break;
                 }
             }
         }

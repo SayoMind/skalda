@@ -36,6 +36,7 @@ public sealed partial class MainWindow
             var ap = ViewModel.Appearance;
             var dark = IsResolvedDark;
             Helpers.PageSurface.SetTheme(dark);
+            Helpers.ThemeResolver.ApplyAccent(ap.AccentTheme);
             ViewModel.Settings.ReportEffectiveTheme(dark);
             ApplyBackdrop(ap, dark);
             ApplyGradient(ap, dark);

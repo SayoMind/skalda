@@ -153,6 +153,18 @@ public sealed partial class PageView : UserControl
 
     private bool _colorFlyoutOpen, _pageMenuFlyoutOpen, _actionsShown, _actionsFocus;
     private Windows.Foundation.Point? _lastPointerInPageRoot;
+    private Skalda.Core.Theming.AdaptiveControlPalette? _pageActionPalette;
+
+    private void SyncPageActionButtonsForeground()
+    {
+        if (_pageActionPalette is not { } p) return;
+        var brush = Helpers.ThemeResolver.ToBrush(p.Icon);
+        foreach (var btn in new Button[] { PageColorButton, PageCommentsButton, PageHistoryButton, SaveButton, PageMenuButton })
+        {
+            btn.Foreground = Helpers.ThemeResolver.CloneBrush(brush);
+            Helpers.ThemeResolver.PropagateIconForeground(btn, brush);
+        }
+    }
 
     private void HookPageActionsHover()
     {
@@ -226,6 +238,7 @@ public sealed partial class PageView : UserControl
         }
         if (_actionsShown == show) return;
         _actionsShown = show;
+        if (show) SyncPageActionButtonsForeground();
         Helpers.Motion.HoverReveal(PageActionsGrid, show, System.Numerics.Vector2.Zero);
     }
 
@@ -867,6 +880,7 @@ public sealed partial class PageView : UserControl
         if (RequestedTheme != targetTheme) RequestedTheme = targetTheme;
 
         var actionButtons = new Button[] { PageColorButton, PageCommentsButton, PageHistoryButton, SaveButton, PageMenuButton };
+        Skalda.Core.Theming.AdaptiveControlPalette activeActionPalette;
         if (Tab?.HasCover == true)
         {
             var c = Skalda.Core.Theming.HeaderPlates.ScrimColor(dark);
@@ -878,8 +892,12 @@ public sealed partial class PageView : UserControl
             // Compute guaranteed WCAG AA ink against the semi-opaque scrim composited over black/white covers
             var overDark = Skalda.Core.Theming.Wcag.CompositeOver(c, alpha, new Skalda.Core.Theming.Rgb(0, 0, 0));
             var overLight = Skalda.Core.Theming.Wcag.CompositeOver(c, alpha, new Skalda.Core.Theming.Rgb(255, 255, 255));
-            var scrimPalette = Skalda.Core.Theming.Wcag.ComputeAdaptivePalette([overDark, overLight]);
-            foreach (var b in actionButtons) Helpers.Toolbar.SetCustomSurface(b, scrimPalette);
+            var bestInk = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([overDark, overLight], Skalda.Core.Theming.Wcag.AaNormalText);
+            activeActionPalette = Skalda.Core.Theming.Wcag.ComputeAdaptivePalette([overDark, overLight]) with
+            {
+                PrimaryText = bestInk,
+                Icon = bestInk,
+            };
         }
         else
         {
@@ -890,8 +908,12 @@ public sealed partial class PageView : UserControl
             PageActionsPlate.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(plateAlpha, plateRgb.R, plateRgb.G, plateRgb.B));
             PageActionsPlate.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(rimAlpha, rimRgb.R, rimRgb.G, rimRgb.B));
             PageActionsPlate.BorderThickness = new Thickness(1);
-            foreach (var b in actionButtons) Helpers.Toolbar.SetCustomSurface(b, platePalette);
+            activeActionPalette = platePalette;
         }
+        _pageActionPalette = activeActionPalette;
+        PageActionsGrid.RequestedTheme = activeActionPalette.IsDarkSurface ? ElementTheme.Dark : ElementTheme.Light;
+        foreach (var b in actionButtons) Helpers.Toolbar.SetCustomSurface(b, activeActionPalette);
+        SyncPageActionButtonsForeground();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PageActionsPlate, Tab?.HasCover == true ? "plate=cover" : "plate=quiet");
 
         ApplyPageContentContrast(dark);

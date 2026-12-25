@@ -100,21 +100,21 @@ public class SidebarCollapsedAlignmentUiTests
         var activeRect = active.BoundingRectangle;
         var allWidths = string.Join(",", visible.Select(v => Math.Round(v.BoundingRectangle.Width / k)));
         foreach (var interior in visible.Skip(1).Take(visible.Length - 2))
-            Assert.True(interior.BoundingRectangle.Width / k is >= 66.5 and <= 70.0,
+            Assert.True(interior.BoundingRectangle.Width / k is >= 110.0 and <= 124.0,
                 $"interior compact tab width {interior.BoundingRectangle.Width / k:0.#} DIP (all=[{allWidths}])");
         var minTabWidthDip = activeRect.Width / k;
         var closeBtn = active.FindFirstDescendant(cf => cf.ByAutomationId("CloseButton"));
         Assert.NotNull(closeBtn);
         var closeSpanDip = (closeBtn!.BoundingRectangle.Right - prev.BoundingRectangle.Right) / k;
-        Assert.True(minTabWidthDip is >= 66.5 and <= 77.5 && closeSpanDip is >= 58.0 and <= 68.0,
+        Assert.True(minTabWidthDip is >= 110.0 and <= 128.0 && closeSpanDip is >= 96.0 and <= 124.0,
             $"compact tab width {minTabWidthDip:0.#} DIP, closeSpan={closeSpanDip:0.#} DIP (all=[{allWidths}])");
 
         // Mouse wheel over tabs scrolls horizontally without arrows (scroll up shifts right-scrolled strip back left -> tab moves right)
-        var target = visible[Math.Max(0, visible.Length - 2)];
+        var target = visible[Math.Min(1, visible.Length - 1)];
         var targetBefore = target.BoundingRectangle.Left;
         var rect = target.BoundingRectangle;
         FlaUI.Core.Input.Mouse.Position = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
-        FlaUI.Core.Input.Mouse.Scroll(4);
+        FlaUI.Core.Input.Mouse.Scroll(2);
         Assert.True(AppSession.WaitUntil(() => target.BoundingRectangle.Left > targetBefore + 10, 4),
             "mouse wheel scrolls the tab strip horizontally");
     }

@@ -194,8 +194,14 @@ public static class ConceptACovers
             return All[((gn % All.Count) + All.Count) % All.Count];
         if (cover.StartsWith("pattern:", StringComparison.Ordinal))
         {
-            var idx = Math.Abs(cover.GetHashCode(StringComparison.Ordinal)) % All.Count;
-            return All[idx];
+            // Deterministic FNV-1a 32-bit hash (stable across processes & platforms, immune to int.MinValue overflow)
+            uint hash = 2166136261u;
+            foreach (var ch in cover)
+            {
+                hash ^= ch;
+                hash *= 16777619u;
+            }
+            return All[(int)(hash % (uint)All.Count)];
         }
         return null;
     }

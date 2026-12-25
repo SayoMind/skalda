@@ -60,10 +60,13 @@ public static class Filters
         if (v is ListValue list)
         {
             bool any = list.Items.Any(i => ItemEquals(i, arg));
+            bool textContains = TextOp(list.ToPlainString(), FilterOps.Contains, arg);
             return op switch
             {
-                FilterOps.Contains or FilterOps.Equals_ => any || (op == FilterOps.Contains && TextOp(list.ToPlainString(), FilterOps.Contains, arg)),
-                FilterOps.DoesNotContain or FilterOps.DoesNotEqual => !any,
+                FilterOps.Equals_ => any,
+                FilterOps.DoesNotEqual => !any,
+                FilterOps.Contains => any || textContains,
+                FilterOps.DoesNotContain => !any && !textContains,
                 FilterOps.StartsWith or FilterOps.EndsWith => TextOp(list.ToPlainString(), op, arg),
                 _ => list.Items.Any(i => Test(i, op, arg, now)),
             };
@@ -173,31 +176,43 @@ public static class Filters
     };
 
     // A JsonValue built in code (e.g. from an int) only yields its exact CLR type, so read every argument
-    // through its JSON element form.
-    private static System.Text.Json.JsonElement? Element(JsonNode? arg) =>
-        arg is JsonValue v ? System.Text.Json.JsonDocument.Parse(v.ToJsonString()).RootElement : null;
-
-    private static string? ArgString(JsonNode? arg) => Element(arg) switch
+    // through a properly disposed JsonDocument (no ArrayPool buffer leaks).
+    private static string? ArgString(JsonNode? arg)
     {
-        { ValueKind: System.Text.Json.JsonValueKind.String } e => e.GetString(),
-        { ValueKind: System.Text.Json.JsonValueKind.Number } e => e.GetDouble().ToString(CultureInfo.InvariantCulture),
-        { ValueKind: System.Text.Json.JsonValueKind.True } => "true",
-        { ValueKind: System.Text.Json.JsonValueKind.False } => "false",
-        _ => null,
-    };
+        if (arg is not JsonValue v) return null;
+        using var doc = System.Text.Json.JsonDocument.Parse(v.ToJsonString());
+        return doc.RootElement.ValueKind switch
+        {
+            System.Text.Json.JsonValueKind.String => doc.RootElement.GetString(),
+            System.Text.Json.JsonValueKind.Number => doc.RootElement.GetDouble().ToString(CultureInfo.InvariantCulture),
+            System.Text.Json.JsonValueKind.True => "true",
+            System.Text.Json.JsonValueKind.False => "false",
+            _ => null,
+        };
+    }
 
-    private static double? ArgNumber(JsonNode? arg) => Element(arg) switch
+    private static double? ArgNumber(JsonNode? arg)
     {
-        { ValueKind: System.Text.Json.JsonValueKind.Number } e => e.GetDouble(),
-        { ValueKind: System.Text.Json.JsonValueKind.String } e when double.TryParse(e.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var p) => p,
-        _ => null,
-    };
+        if (arg is not JsonValue v) return null;
+        using var doc = System.Text.Json.JsonDocument.Parse(v.ToJsonString());
+        return doc.RootElement.ValueKind switch
+        {
+            System.Text.Json.JsonValueKind.Number => doc.RootElement.GetDouble(),
+            System.Text.Json.JsonValueKind.String when double.TryParse(doc.RootElement.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var p) => p,
+            _ => null,
+        };
+    }
 
-    private static bool? BoolArg(JsonNode? arg) => Element(arg) switch
+    private static bool? BoolArg(JsonNode? arg)
     {
-        { ValueKind: System.Text.Json.JsonValueKind.True } => true,
-        { ValueKind: System.Text.Json.JsonValueKind.False } => false,
-        { ValueKind: System.Text.Json.JsonValueKind.String } e when bool.TryParse(e.GetString(), out var p) => p,
-        _ => null,
-    };
+        if (arg is not JsonValue v) return null;
+        using var doc = System.Text.Json.JsonDocument.Parse(v.ToJsonString());
+        return doc.RootElement.ValueKind switch
+        {
+            System.Text.Json.JsonValueKind.True => true,
+            System.Text.Json.JsonValueKind.False => false,
+            System.Text.Json.JsonValueKind.String when bool.TryParse(doc.RootElement.GetString(), out var p) => p,
+            _ => null,
+        };
+    }
 }

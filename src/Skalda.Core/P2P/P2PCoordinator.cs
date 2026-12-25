@@ -1496,16 +1496,36 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         return result;
     }
 
+    private readonly ConcurrentDictionary<string, (HashSet<string> Hashes, long LoadedUtcMs)> _authorizedAssetCache = new(StringComparer.Ordinal);
+    private const long AssetAuthCacheTtlMs = 5_000;
+
+    /// <summary>Invalidates cached authorized asset hashes for a section (or all sections when null).</summary>
+    public void InvalidateAuthorizedAssetCache(string? sectionPageId = null)
+    {
+        if (string.IsNullOrEmpty(sectionPageId)) _authorizedAssetCache.Clear();
+        else _authorizedAssetCache.TryRemove(sectionPageId, out _);
+    }
+
     private bool IsAssetAuthorizedForSession(string sectionPageId, string assetHash)
     {
         if (!P2PChunkSyncService.IsValidSha256Hex(assetHash)) return false;
         var normalized = assetHash.ToLowerInvariant();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        if (_authorizedAssetCache.TryGetValue(sectionPageId, out var cached) &&
+            now - cached.LoadedUtcMs <= AssetAuthCacheTtlMs &&
+            cached.Hashes.Contains(normalized))
+        {
+            return true;
+        }
+
+        var refreshed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (LocalSectionAssetHashesProvider is not null)
         {
             try
             {
-                if (LocalSectionAssetHashesProvider(sectionPageId).Contains(normalized))
-                    return true;
+                foreach (var h in LocalSectionAssetHashesProvider(sectionPageId))
+                    refreshed.Add(h);
             }
             catch { }
         }
@@ -1515,14 +1535,20 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             {
                 var includeSub = !_sharedSections.TryGetValue(sectionPageId, out var pol) || pol.IncludeSubpages;
                 var fork = LocalSectionForkProvider(sectionPageId, includeSub);
-                if (fork.Found && fork.AssetHashes.Contains(normalized, StringComparer.OrdinalIgnoreCase))
-                    return true;
+                if (fork.Found)
+                {
+                    foreach (var h in fork.AssetHashes)
+                        refreshed.Add(h);
+                }
             }
             catch { }
         }
         var ops = Crdt.OperationLog.Where(o => o.SectionPageId == sectionPageId).ToList();
-        var referenced = CollectReferencedAssetHashes(ops, sectionPageId);
-        return referenced.Contains(normalized, StringComparer.OrdinalIgnoreCase);
+        foreach (var h in CollectReferencedAssetHashes(ops, sectionPageId))
+            refreshed.Add(h);
+
+        _authorizedAssetCache[sectionPageId] = (refreshed, now);
+        return refreshed.Contains(normalized);
     }
 
     private void ApplyIncomingCrdtBatch(IReadOnlyList<CrdtOperation> operations)
@@ -1992,11 +2018,12 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         _remoteSectionStatuses[target.SectionPageId] = RemoteSectionStatus.Reconnecting;
         StateChanged?.Invoke();
 
-        target.LoopTask = Task.Run(() => RunReconnectLoopAsync(target, immediateFirstAttempt, loopCts.Token));
+        target.LoopTask = Task.Run(() => RunReconnectLoopAsync(target, immediateFirstAttempt, loopCts));
     }
 
-    private async Task RunReconnectLoopAsync(ReconnectTarget target, bool immediateFirstAttempt, CancellationToken ct)
+    private async Task RunReconnectLoopAsync(ReconnectTarget target, bool immediateFirstAttempt, CancellationTokenSource loopCts)
     {
+        var ct = loopCts.Token;
         try
         {
             // Ask LAN peers to re-announce via mDNS in case the host's IP changed after VPN/Wi-Fi transition
@@ -2054,6 +2081,12 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                 _remoteSectionStatuses[target.SectionPageId] = RemoteSectionStatus.Offline;
                 StateChanged?.Invoke();
             }
+        }
+        finally
+        {
+            if (ReferenceEquals(target.LoopCts, loopCts))
+                target.LoopCts = null;
+            try { loopCts.Dispose(); } catch { }
         }
     }
 

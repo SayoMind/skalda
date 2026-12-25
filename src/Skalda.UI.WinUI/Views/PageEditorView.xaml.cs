@@ -257,9 +257,75 @@ public sealed partial class PageEditorView : UserControl
     {
         if (!PickerPopup.IsOpen && Editor is not { Slash.IsOpen: true } and not { Mention.IsOpen: true }) return;
         var p = view.CaretPosition(Root);
-        var maxX = Root.ActualWidth > 328 ? Root.ActualWidth - 328 : 0;
+        var popupW = PickerBorder.ActualWidth > 0 ? PickerBorder.ActualWidth : 320.0;
+        var estimatedItemsH = PickerList.Items.Count > 0 ? Math.Min(340.0, Math.Max(64.0, PickerList.Items.Count * 46.0 + 12.0)) : 260.0;
+        var popupH = PickerBorder.ActualHeight > 0 ? PickerBorder.ActualHeight : estimatedItemsH;
+
+        if (Root.XamlRoot is { Content: UIElement windowRoot } xamlRoot && xamlRoot.Size.Width > 0 && xamlRoot.Size.Height > 0)
+        {
+            try
+            {
+                var toWindow = Root.TransformToVisual(windowRoot);
+                var caretInWin = toWindow.TransformPoint(p);
+                var rootOriginInWin = toWindow.TransformPoint(new Windows.Foundation.Point(0, 0));
+                var placement = ComputePopupPlacement(caretInWin.X, caretInWin.Y, popupW, popupH, xamlRoot.Size.Width, xamlRoot.Size.Height);
+                PickerBorder.MaxHeight = placement.MaxHeight;
+                PickerPopup.HorizontalOffset = placement.WinX - rootOriginInWin.X;
+                PickerPopup.VerticalOffset = placement.WinY - rootOriginInWin.Y;
+                return;
+            }
+            catch (ArgumentException) { }
+        }
+
+        var maxX = Root.ActualWidth > popupW + 8 ? Root.ActualWidth - popupW - 8 : 0;
         PickerPopup.HorizontalOffset = Math.Clamp(p.X, 0, Math.Max(0, maxX));
         PickerPopup.VerticalOffset = p.Y;
+    }
+
+    internal readonly record struct PopupPlacement(double WinX, double WinY, double MaxHeight, bool FlippedAbove);
+
+    internal static PopupPlacement ComputePopupPlacement(
+        double caretWinX,
+        double caretWinY,
+        double popupWidth,
+        double popupHeight,
+        double viewportWidth,
+        double viewportHeight,
+        double lineHeight = 28.0,
+        double margin = 12.0,
+        double defaultMaxHeight = 340.0)
+    {
+        var clampedX = Math.Clamp(caretWinX, margin, Math.Max(margin, viewportWidth - margin - popupWidth));
+        var spaceBelow = Math.Max(0, viewportHeight - margin - caretWinY);
+        var spaceAbove = Math.Max(0, caretWinY - lineHeight - margin);
+        var desiredH = Math.Min(Math.Max(64.0, popupHeight), defaultMaxHeight);
+
+        if (spaceBelow >= desiredH)
+        {
+            var maxH = Math.Min(defaultMaxHeight, Math.Max(120.0, spaceBelow));
+            return new PopupPlacement(clampedX, Math.Clamp(caretWinY, margin, Math.Max(margin, viewportHeight - margin - desiredH)), maxH, FlippedAbove: false);
+        }
+
+        if (spaceAbove >= desiredH || spaceAbove > spaceBelow)
+        {
+            var maxH = Math.Min(defaultMaxHeight, Math.Max(120.0, spaceAbove));
+            var effH = Math.Min(desiredH, maxH);
+            var yAbove = Math.Clamp(caretWinY - lineHeight - effH, margin, Math.Max(margin, viewportHeight - margin - effH));
+            return new PopupPlacement(clampedX, yAbove, maxH, FlippedAbove: true);
+        }
+
+        var belowMaxH = Math.Min(defaultMaxHeight, Math.Max(120.0, spaceBelow));
+        var belowEffH = Math.Min(desiredH, belowMaxH);
+        var yBelow = Math.Clamp(caretWinY, margin, Math.Max(margin, viewportHeight - margin - belowEffH));
+        return new PopupPlacement(clampedX, yBelow, belowMaxH, FlippedAbove: false);
+    }
+
+    private void PickerBorder_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!PickerPopup.IsOpen || Editor is null) return;
+        var activePicker = Editor.Slash.IsOpen ? Editor.Slash : (Editor.Mention.IsOpen ? Editor.Mention : null);
+        var anchorView = activePicker?.Block is { } pb ? (FindBlock(pb.Id) ?? _active) : _active;
+        if (anchorView is not null) UpdatePickerPosition(anchorView);
     }
 
     private void PickerList_ItemClick(object sender, ItemClickEventArgs e)

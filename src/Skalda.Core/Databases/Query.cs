@@ -115,7 +115,7 @@ internal static class QueryEngine
         if (PropertyHasOptionOrder(p))
             foreach (var o in p.Options) defs.Add((o.Id, o.Name, o.Color));
         else if (p.Type == PropertyTypes.Checkbox)
-            defs.AddRange([("false", "Unchecked", null), ("true", "Checked", null)]);
+            defs.AddRange([("false", Skalda.Core.Localization.L.T("db.group.unchecked"), null), ("true", Skalda.Core.Localization.L.T("db.group.checked"), null)]);
 
         var dynamicDefs = new List<(string Key, string Label, Value Sort)>();
         foreach (var row in rows)
@@ -132,11 +132,12 @@ internal static class QueryEngine
         }
         dynamicDefs.Sort((a, b) => ValueComparer.Instance.Compare(a.Sort, b.Sort));
         defs.AddRange(dynamicDefs.Select(d => (d.Key, d.Label, (string?)null)));
-        if (members.ContainsKey("")) defs.Insert(0, ("", $"No {p.Name}", null));
+        if (members.ContainsKey("")) defs.Insert(0, ("", Skalda.Core.Localization.L.T("db.group.empty", p.Name), null));
 
         if (spec.Order is { Count: > 0 } order)
         {
-            var rank = order.Select((k, i) => (k, i)).ToDictionary(t => t.k, t => t.i);
+            var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i < order.Count; i++) rank.TryAdd(order[i], i);
             defs = defs.Select((d, i) => (d, i)).OrderBy(t => rank.GetValueOrDefault(t.d.Key, order.Count + t.i)).Select(t => t.d).ToList();
         }
 
@@ -164,11 +165,18 @@ internal static class QueryEngine
             case PropertyTypes.Select:
             case PropertyTypes.Status:
             case PropertyTypes.MultiSelect:
+                var matchedOption = false;
                 foreach (var item in v is ListValue l ? l.Items.AsEnumerable() : [v])
                 {
                     var opt = p.FindOption(item.ToPlainString());
-                    if (opt is not null) yield return (opt.Id, opt.Name, item);
+                    if (opt is not null)
+                    {
+                        matchedOption = true;
+                        yield return (opt.Id, opt.Name, item);
+                    }
                 }
+                if (!matchedOption)
+                    yield return ("", "", Value.Null);
                 yield break;
             case PropertyTypes.Checkbox:
                 yield return (v is BoolValue { Bool: true } ? "true" : "false", "", v);
@@ -199,16 +207,17 @@ internal static class QueryEngine
     internal static (string Key, string Label, DateTime Bucket) DateBucket(DateTime d, string granularity)
     {
         var inv = CultureInfo.InvariantCulture;
+        var ui = Skalda.Core.Localization.L.Service.Culture;
         switch (granularity)
         {
-            case "day": return (d.ToString("yyyy-MM-dd", inv), d.ToString("MMM d, yyyy", inv), d.Date);
+            case "day": return (d.ToString("yyyy-MM-dd", inv), d.ToString("MMM d, yyyy", ui), d.Date);
             case "week":
             {
                 var monday = d.Date.AddDays(-(((int)d.DayOfWeek + 6) % 7));
-                return ("w" + monday.ToString("yyyy-MM-dd", inv), "Week of " + monday.ToString("MMM d, yyyy", inv), monday);
+                return ("w" + monday.ToString("yyyy-MM-dd", inv), Skalda.Core.Localization.L.T("db.group.weekOf", monday.ToString("MMM d, yyyy", ui)), monday);
             }
-            case "year": return (d.ToString("yyyy", inv), d.ToString("yyyy", inv), new DateTime(d.Year, 1, 1));
-            default: return (d.ToString("yyyy-MM", inv), d.ToString("MMMM yyyy", inv), new DateTime(d.Year, d.Month, 1));
+            case "year": return (d.ToString("yyyy", inv), d.ToString("yyyy", ui), new DateTime(d.Year, 1, 1));
+            default: return (d.ToString("yyyy-MM", inv), d.ToString("MMMM yyyy", ui), new DateTime(d.Year, d.Month, 1));
         }
     }
 

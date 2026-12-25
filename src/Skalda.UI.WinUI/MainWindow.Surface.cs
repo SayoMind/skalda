@@ -308,7 +308,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<TabViewItem, PropertyChangedEventHandler> _tabHandlers = [];
     private readonly Dictionary<TabViewItem, (Microsoft.UI.Composition.SpriteVisual Visual, Microsoft.UI.Composition.CompositionColorGradientStop TopStop, Microsoft.UI.Composition.CompositionColorGradientStop BottomStop)> _tabTails = [];
     private readonly Dictionary<TabViewItem, Color> _tabTailCoverOverride = [];
-    private readonly HashSet<TabViewItem> _hookedTabContainers = [];
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<TabViewItem, object> _hookedTabContainers = new();
     private static readonly SolidColorBrush ClearBrush = new(Microsoft.UI.Colors.Transparent);
 
     private void UnhookTabContainer(TabViewItem item)
@@ -317,6 +317,7 @@ public sealed partial class MainWindow
             oldTab.PropertyChanged -= handler;
         _tabTailCoverOverride.Remove(item);
         _tabTails.Remove(item);
+        _hoveredTabs.Remove(item);
         RemoveTabCover(item);
     }
 
@@ -331,7 +332,6 @@ public sealed partial class MainWindow
         _tabHandlers.Clear();
         _tabTails.Clear();
         _tabTailCoverOverride.Clear();
-        _hookedTabContainers.Clear();
         _hoveredTabs.Clear();
         _coverPages.Clear();
     }
@@ -343,8 +343,9 @@ public sealed partial class MainWindow
     private void HookTabColour(TabViewItem item)
     {
         item.ApplyTemplate();
-        if (_hookedTabContainers.Add(item))
+        if (!_hookedTabContainers.TryGetValue(item, out _))
         {
+            _hookedTabContainers.Add(item, new object());
             item.UseLayoutRounding = true;
             item.UseSystemFocusVisuals = false;
             item.Background = ClearBrush;
@@ -390,6 +391,11 @@ public sealed partial class MainWindow
                     UpdateTabCloseButtonReveal(item);
                 });
             }
+        }
+        else if (!_tabTails.ContainsKey(item) && TabTailHostOf(item) is { } recycledTailHost)
+        {
+            // Container was recycled or re-attached after Unloaded (e.g. drag-reorder): recreate the tail visual cleanly.
+            EnsureTabTailVisual(item, recycledTailHost);
         }
 
         if (item.DataContext is not PageTabViewModel tab)

@@ -31,6 +31,7 @@ public sealed class ShareDialog : ContentDialog
     private bool _ipExpanded;
     private bool _ipBoxFocused;
     private bool _pendingRebuildAfterIpBlur;
+    private string _directConnectError = "";
     private Action? _rebuildDelegate;
 
     public bool SignInClicked { get; private set; }
@@ -743,7 +744,11 @@ public sealed class ShareDialog : ContentDialog
             Foreground = primaryBrush
         };
         AutomationProperties.SetAutomationId(ipBox, "DirectAddressBox");
-        ipBox.TextChanged += (_, _) => p2p.DirectAddressInput = ipBox.Text;
+        ipBox.TextChanged += (_, _) =>
+        {
+            p2p.DirectAddressInput = ipBox.Text;
+            if (!string.IsNullOrEmpty(_directConnectError)) _directConnectError = "";
+        };
         ipBox.GotFocus += (_, _) => _ipBoxFocused = true;
         ipBox.LostFocus += (_, _) =>
         {
@@ -756,10 +761,11 @@ public sealed class ShareDialog : ContentDialog
         };
         var ipError = new TextBlock
         {
+            Text = _directConnectError,
             Foreground = criticalBrush,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
-            Visibility = Visibility.Collapsed
+            Visibility = string.IsNullOrWhiteSpace(_directConnectError) ? Visibility.Collapsed : Visibility.Visible
         };
         var connectIpBtn = Toolbar.Accent(new Button { Content = L.T("p2p.connectButton") });
         AutomationProperties.SetAutomationId(connectIpBtn, "DirectConnectButton");
@@ -770,6 +776,7 @@ public sealed class ShareDialog : ContentDialog
                 raw = $"{raw}:47820";
             p2p.DirectAddressInput = raw;
             p2p.DirectSectionInput = "";
+            _directConnectError = "";
             connectIpBtn.IsEnabled = false;
             try
             {
@@ -778,11 +785,14 @@ public sealed class ShareDialog : ContentDialog
                 connectIpBtn.IsEnabled = true;
                 if (!string.IsNullOrWhiteSpace(p2p.DirectConnectError))
                 {
-                    ipError.Text = p2p.DirectConnectError;
+                    _directConnectError = p2p.DirectConnectError;
+                    ipError.Text = _directConnectError;
                     ipError.Visibility = Visibility.Visible;
+                    _rebuildDelegate?.Invoke();
                 }
                 else
                 {
+                    _directConnectError = "";
                     Hide();
                 }
             }
@@ -792,8 +802,10 @@ public sealed class ShareDialog : ContentDialog
                 if (!_closed)
                 {
                     connectIpBtn.IsEnabled = true;
-                    ipError.Text = ex.Message;
+                    _directConnectError = ex.Message;
+                    ipError.Text = _directConnectError;
                     ipError.Visibility = Visibility.Visible;
+                    _rebuildDelegate?.Invoke();
                 }
             }
         };

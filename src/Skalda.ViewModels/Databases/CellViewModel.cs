@@ -117,7 +117,7 @@ public static class DisplayFormat
         return names.Select(n => new Chip(n, p.FindOption(n)?.Color ?? "default")).ToList();
     }
 
-    public static IReadOnlyList<(string Id, string Label)> NumberFormats { get; } =
+    public static IReadOnlyList<(string Id, string Label)> NumberFormats =>
         new[] { "number", "number_with_commas", "percent", "dollar", "euro", "pound", "yen", "ruble", "rupee", "won", "yuan" }
             .Select(id => (id, L.T("numfmt." + id))).ToList();
 

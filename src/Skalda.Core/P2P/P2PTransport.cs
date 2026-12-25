@@ -383,7 +383,8 @@ public sealed class P2PTransportHost : IAsyncDisposable
             try
             {
                 var tcp = await _listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
-                _ = Task.Run(() => HandleIncomingClientAsync(tcp, ct), ct);
+                // Do not pass ct as Task.Run's 2nd argument: if cancelled before start, HandleIncomingClientAsync's finally { tcp.Dispose(); } would be skipped.
+                _ = Task.Run(() => HandleIncomingClientAsync(tcp, ct));
             }
             catch (OperationCanceledException)
             {

@@ -193,7 +193,7 @@ public sealed partial class BlockView
         };
         dialog.Opened += (_, _) => { if (dialog.Content is FrameworkElement fe) Motion.Pop(fe); };
         ContentDialogResult answer;
-        try { answer = await dialog.ShowAsync(); }
+        try { answer = await Services.DialogService.ShowExclusiveAsync(dialog); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { return false; } // another dialog is open
         if (answer != ContentDialogResult.Primary) return false;
         if (remember.IsChecked == true) Consent.Approve(pageId);

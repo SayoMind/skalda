@@ -187,6 +187,107 @@
                                     </ComboBox>
                                 </views:SettingsCard>
 
+                                <views:SettingsCard Icon="palette" TitleKey="app.accentColor" DescriptionKey="app.accentColorDesc">
+                                    <views:SettingsCard.BottomContent>
+                                        <StackPanel Spacing="10">
+                                            <Grid x:Name="AccentThemeGrid" AutomationProperties.AutomationId="AccentThemeGrid" ColumnSpacing="8" RowSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+
+                                                <Button x:Name="AccentTileCranberry" Grid.Row="0" Grid.Column="0" AutomationProperties.AutomationId="AccentTile_cranberry"
+                                                        h:Loc.AutomationName="app.accent.cranberry" Tag="cranberry" Click="AccentTile_Click"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,8" CornerRadius="6" MinHeight="40">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <Border x:Name="AccentSwatchCranberry" Width="16" Height="16" CornerRadius="8" Background="#FFB3434E" />
+                                                        <TextBlock h:Loc.Text="app.accent.cranberry" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AccentTileRowan" Grid.Row="0" Grid.Column="1" AutomationProperties.AutomationId="AccentTile_rowan"
+                                                        h:Loc.AutomationName="app.accent.rowan" Tag="rowan" Click="AccentTile_Click"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,8" CornerRadius="6" MinHeight="40">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <Border x:Name="AccentSwatchRowan" Width="16" Height="16" CornerRadius="8" Background="#FFAE4B2B" />
+                                                        <TextBlock h:Loc.Text="app.accent.rowan" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AccentTileOchre" Grid.Row="0" Grid.Column="2" AutomationProperties.AutomationId="AccentTile_ochre"
+                                                        h:Loc.AutomationName="app.accent.ochre" Tag="ochre" Click="AccentTile_Click"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,8" CornerRadius="6" MinHeight="40">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <Border x:Name="AccentSwatchOchre" Width="16" Height="16" CornerRadius="8" Background="#FF915F00" />
+                                                        <TextBlock h:Loc.Text="app.accent.ochre" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AccentTileMoss" Grid.Row="0" Grid.Column="3" AutomationProperties.AutomationId="AccentTile_moss"
+                                                        h:Loc.AutomationName="app.accent.moss" Tag="moss" Click="AccentTile_Click"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,8" CornerRadius="6" MinHeight="40">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <Border x:Name="AccentSwatchMoss" Width="16" Height="16" CornerRadius="8" Background="#FF2E7747" />
+                                                        <TextBlock h:Loc.Text="app.accent.moss" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AccentTileLadoga" Grid.Row="1" Grid.Column="0" AutomationProperties.AutomationId="AccentTile_ladoga"
+                                                        h:Loc.AutomationName="app.accent.ladoga" Tag="ladoga" Click="AccentTile_Click"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,8" CornerRadius="6" MinHeight="40">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <Border x:Name="AccentSwatchLadoga" Width="16" Height="16" CornerRadius="8" Background="#FF007577" />
+                                                        <TextBlock h:Loc.Text="app.accent.ladoga" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AccentTileSlate" Grid.Row="1" Grid.Column="1" AutomationProperties.AutomationId="AccentTile_slate"
+                                                        h:Loc.AutomationName="app.accent.slate" Tag="slate" Click="AccentTile_Click"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,8" CornerRadius="6" MinHeight="40">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <Border x:Name="AccentSwatchSlate" Width="16" Height="16" CornerRadius="8" Background="#FF356CA6" />
+                                                        <TextBlock h:Loc.Text="app.accent.slate" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AccentTilePlum" Grid.Row="1" Grid.Column="2" AutomationProperties.AutomationId="AccentTile_plum"
+                                                        h:Loc.AutomationName="app.accent.plum" Tag="plum" Click="AccentTile_Click"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,8" CornerRadius="6" MinHeight="40">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <Border x:Name="AccentSwatchPlum" Width="16" Height="16" CornerRadius="8" Background="#FF8D5496" />
+                                                        <TextBlock h:Loc.Text="app.accent.plum" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AccentTileEspresso" Grid.Row="1" Grid.Column="3" AutomationProperties.AutomationId="AccentTile_espresso"
+                                                        h:Loc.AutomationName="app.accent.espresso" Tag="espresso" Click="AccentTile_Click"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,8" CornerRadius="6" MinHeight="40">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <Border x:Name="AccentSwatchEspresso" Width="16" Height="16" CornerRadius="8" Background="#FF75665D" />
+                                                        <TextBlock h:Loc.Text="app.accent.espresso" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Border x:Name="CustomAccentSwatch" Width="20" Height="20" CornerRadius="10" BorderThickness="1"
+                                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" VerticalAlignment="Center" />
+                                                <TextBox x:Name="CustomAccentHexBox" AutomationProperties.AutomationId="CustomAccentHexBox"
+                                                         h:Loc.Placeholder="app.accentCustomPlaceholder" Width="148" Height="32"
+                                                         KeyDown="CustomAccentHexBox_KeyDown" />
+                                                <Button x:Name="CustomAccentApplyButton" AutomationProperties.AutomationId="CustomAccentApplyButton"
+                                                        h:Loc.Content="app.accentApply" Click="CustomAccentApply_Click" Height="32" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
+
                                 <views:SettingsCard Icon="sparkle" TitleKey="app.iconColor" DescriptionKey="app.iconColorDesc">
                                     <views:SettingsCard.BottomContent>
                                         <StackPanel Spacing="10">
@@ -833,8 +934,10 @@
                                                                 <TextBlock Text="{x:Bind DisplayName}" FontWeight="SemiBold" />
                                                                 <TextBlock Text="{x:Bind DomainAccount}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                             </StackPanel>
-                                                            <Button Grid.Column="1" Content="{x:Bind AccessLabel, Mode=OneWay}" Command="{x:Bind ToggleAccessCommand}" Height="32" />
-                                                            <Button Grid.Column="2" h:Loc.Content="p2p.kickButton" Command="{x:Bind KickCommand}" Height="32" />
+                                                            <Button Grid.Column="1" Content="{x:Bind AccessLabel, Mode=OneWay}" Command="{x:Bind ToggleAccessCommand}"
+                                                                    Visibility="{x:Bind h:Bind.Visible(IsIncoming)}" Height="32" />
+                                                            <Button Grid.Column="2" h:Loc.Content="p2p.kickButton" Command="{x:Bind KickCommand}"
+                                                                    Visibility="{x:Bind h:Bind.Visible(IsIncoming)}" Height="32" />
                                                         </Grid>
                                                     </h:CardGrid>
                                                 </DataTemplate>

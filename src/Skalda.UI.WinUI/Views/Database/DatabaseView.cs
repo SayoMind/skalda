@@ -293,9 +293,28 @@ public sealed partial class DatabaseView : UserControl
             AutomationProperties.SetAutomationId(value, "FilterValue");
             if (prop?.Type == PropertyTypes.Checkbox) value.PlaceholderText = L.T("db.valueBool");
             if (prop?.Type is PropertyTypes.Date or PropertyTypes.CreatedTime or PropertyTypes.LastEditedTime) value.PlaceholderText = L.T("db.valueDate");
-            void Save() => Vm.UpdateFilter(index, new FilterRule(props[Math.Max(0, propBox.SelectedIndex)].Id, ops[Math.Max(0, opBox.SelectedIndex)].Op, value.Text));
-            propBox.SelectionChanged += (_, _) => { if (props[propBox.SelectedIndex].Id != rule.PropertyId) Save(); };
-            opBox.SelectionChanged += (_, _) => { if (ops[opBox.SelectedIndex].Op != rule.Op) Save(); };
+            void Save()
+            {
+                if (propBox.SelectedIndex < 0 || propBox.SelectedIndex >= props.Count) return;
+                var targetProp = props[propBox.SelectedIndex];
+                var targetOps = DatabaseViewModel.OperatorsFor(targetProp.Type);
+                var opIndex = opBox.SelectedIndex;
+                var selectedOp = (opIndex >= 0 && opIndex < ops.Count && targetOps.Any(o => o.Op == ops[opIndex].Op))
+                    ? ops[opIndex].Op
+                    : targetOps[0].Op;
+                var nextVal = targetProp.Type == prop?.Type ? value.Text : "";
+                Vm.UpdateFilter(index, new FilterRule(targetProp.Id, selectedOp, nextVal));
+            }
+            propBox.SelectionChanged += (_, _) =>
+            {
+                if (propBox.SelectedIndex < 0 || propBox.SelectedIndex >= props.Count) return;
+                if (props[propBox.SelectedIndex].Id != rule.PropertyId) Save();
+            };
+            opBox.SelectionChanged += (_, _) =>
+            {
+                if (opBox.SelectedIndex < 0 || opBox.SelectedIndex >= ops.Count) return;
+                if (ops[opBox.SelectedIndex].Op != rule.Op) Save();
+            };
             value.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Save(); } };
             value.LostFocus += (_, _) => { if (value.Text != rule.Value) Save(); };
             row.Children.Add(DbUi.Text(i == 0 ? L.T("db.where") : Vm.FilterMatchAny ? L.T("db.or") : L.T("db.and"), 13, DbUi.Secondary));
@@ -874,17 +893,18 @@ public sealed partial class DatabaseView : UserControl
 
     private UIElement Board()
     {
-        var lanes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        const double laneWidth = 206;
+        var lanes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Padding = new Thickness(0, 0, 24, 16) };
         AutomationProperties.SetAutomationId(lanes, "DatabaseBoard");
         IReadOnlyList<GroupViewModel> groups = Vm.HasGroups ? Vm.Groups : [new GroupViewModel("", L.T("common.all"), "default", Vm.Rows, new Dictionary<string, string>())];
         if (!Vm.HasGroups && Vm.Group is null)
             lanes.Children.Add(DbUi.Text(L.T("db.boardHint"), 13, DbUi.Secondary));
         foreach (var g in groups)
         {
-            var lane = new StackPanel { Width = 260, Spacing = 6, Padding = new Thickness(6), Background = DbUi.Res("LayerOnAcrylicFillColorDefaultBrush") };
+            var lane = new StackPanel { Width = laneWidth, Spacing = 6, Padding = new Thickness(6), CornerRadius = new CornerRadius(8), Background = DbUi.Res("LayerOnAcrylicFillColorDefaultBrush") };
             AutomationProperties.SetName(lane, g.Label.Length == 0 ? L.T("common.noValue") : g.Label);
             lane.Children.Add(DbUi.Row(8, DbUi.Chip(g.Label.Length == 0 ? L.T("common.noValue") : g.Label, g.Color, 13), DbUi.Text(g.Count.ToString(CultureInfo.InvariantCulture), 13, DbUi.Tertiary)));
-            foreach (var row in Vm.Visible(g.Rows)) lane.Children.Add(CardFor(row, g.Key, 260 - 12, showCover: false));
+            foreach (var row in Vm.Visible(g.Rows)) lane.Children.Add(CardFor(row, g.Key, laneWidth - 12, showCover: false));
             if (Vm.HiddenCount(g.Rows) is > 0 and var laneHidden) lane.Children.Add(LoadMoreButton(laneHidden));
             if (!ReadOnly)
             {
@@ -918,7 +938,16 @@ public sealed partial class DatabaseView : UserControl
             }
             lanes.Children.Add(lane);
         }
-        return new ScrollViewer { Content = lanes, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled };
+        var boardScroller = new ScrollViewer
+        {
+            Content = lanes,
+            HorizontalScrollBarVisibility = groups.Count > 2 ? ScrollBarVisibility.Visible : ScrollBarVisibility.Auto,
+            HorizontalScrollMode = ScrollMode.Enabled,
+            VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            IsHorizontalRailEnabled = true,
+        };
+        return boardScroller;
     }
 
     /// <summary>A card (board and gallery): optional cover, title, visible property values; click opens the row.</summary>

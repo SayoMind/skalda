@@ -140,6 +140,7 @@ public sealed partial class SettingsView : UserControl
 
         ApplyNavPalette(dark);
         ApplyLanguageListPalette(dark);
+        RefreshAccentTiles(dark);
         RefreshAppIconTiles(dark);
         AccountsHost.RefreshTheme();
     }
@@ -354,6 +355,105 @@ public sealed partial class SettingsView : UserControl
         if (sender is FrameworkElement { Tag: Skalda.Core.Theming.ThemeSpec spec }) Vm.DeleteMyThemeCommand.Execute(spec);
     }
 
+    private void AccentTile_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id } && Vm is not null)
+        {
+            Vm.SelectAccentThemeCommand.Execute(id);
+            RefreshTheme();
+        }
+    }
+
+    private void CustomAccentApply_Click(object sender, RoutedEventArgs e) => ApplyCustomAccentFromBox();
+
+    private void CustomAccentHexBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            ApplyCustomAccentFromBox();
+            e.Handled = true;
+        }
+    }
+
+    private void ApplyCustomAccentFromBox()
+    {
+        if (Vm is null || CustomAccentHexBox is null) return;
+        if (Vm.TryApplyCustomAccentHex(CustomAccentHexBox.Text))
+            RefreshTheme();
+    }
+
+    private (Button Tile, Border Swatch, string Id)[] AccentTiles() =>
+    [
+        (AccentTileCranberry, AccentSwatchCranberry, "cranberry"),
+        (AccentTileRowan, AccentSwatchRowan, "rowan"),
+        (AccentTileOchre, AccentSwatchOchre, "ochre"),
+        (AccentTileMoss, AccentSwatchMoss, "moss"),
+        (AccentTileLadoga, AccentSwatchLadoga, "ladoga"),
+        (AccentTileSlate, AccentSwatchSlate, "slate"),
+        (AccentTilePlum, AccentSwatchPlum, "plum"),
+        (AccentTileEspresso, AccentSwatchEspresso, "espresso"),
+    ];
+
+    private void RefreshAccentTiles(bool? darkOverride = null)
+    {
+        if (AccentTileCranberry is null) return;
+        var dark = darkOverride ?? _zenPalette?.IsDark ?? Helpers.ThemeResolver.IsEffectiveDark(this);
+        var activeId = Skalda.Core.Theming.ConceptATokens.NormalizeAccentId(Vm?.AccentTheme);
+        var tokens = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
+        var cardSurface = _zenPalette is { } zp
+            ? Skalda.Core.Theming.ColorSpace.Mix(zp.Surface, dark ? new Skalda.Core.Theming.Rgb(0x20, 0x20, 0x20) : new Skalda.Core.Theming.Rgb(0xF9, 0xF9, 0xF9), 0.20)
+            : tokens.ElevatedCard;
+        var idleBgRgb = _zenPalette is not null
+            ? Skalda.Core.Theming.ColorSpace.Mix(cardSurface, Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([cardSurface]), dark ? 0.04 : 0.03)
+            : tokens.RecessedWell;
+        var idleBorderRgb = Skalda.Core.Theming.ColorSpace.Mix(cardSurface, Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([cardSurface]), 0.16);
+        var idleTextRgb = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([idleBgRgb], Skalda.Core.Theming.Wcag.AaNormalText);
+        var idleBg = Helpers.ThemeResolver.ToBrush(idleBgRgb);
+        var idleHoverBg = Helpers.ThemeResolver.ToBrush(Skalda.Core.Theming.ColorSpace.Mix(idleBgRgb, idleTextRgb, 0.06));
+        var idleBorder = Helpers.ThemeResolver.ToBrush(idleBorderRgb);
+        var idleFg = Helpers.ThemeResolver.ToBrush(idleTextRgb);
+
+        foreach (var (tile, swatch, id) in AccentTiles())
+        {
+            if (tile is null) continue;
+            var stops = Skalda.Core.Theming.ConceptATokens.ResolveAccentStops(id, dark);
+            if (swatch is not null) swatch.Background = Helpers.ThemeResolver.ToBrush(stops.Fill);
+
+            var isActive = string.Equals(activeId, id, StringComparison.OrdinalIgnoreCase);
+            var accentRgb = Skalda.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(stops.Fill, cardSurface, Skalda.Core.Theming.Wcag.AaUiComponent);
+            var activeBgRgb = Skalda.Core.Theming.ColorSpace.Mix(cardSurface, accentRgb, dark ? 0.18 : 0.12);
+            var activeTextRgb = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([activeBgRgb], Skalda.Core.Theming.Wcag.AaNormalText);
+            var bg = isActive ? Helpers.ThemeResolver.ToBrush(activeBgRgb) : idleBg;
+            var hoverBg = isActive ? Helpers.ThemeResolver.ToBrush(Skalda.Core.Theming.ColorSpace.Mix(activeBgRgb, accentRgb, 0.08)) : idleHoverBg;
+            var border = isActive ? Helpers.ThemeResolver.ToBrush(accentRgb) : idleBorder;
+            var hoverBorder = isActive ? Helpers.ThemeResolver.ToBrush(accentRgb) : Helpers.ThemeResolver.ToBrush(Skalda.Core.Theming.ColorSpace.Mix(idleBorderRgb, accentRgb, 0.45));
+            var fg = isActive ? Helpers.ThemeResolver.ToBrush(activeTextRgb) : idleFg;
+
+            tile.Background = bg;
+            tile.BorderBrush = border;
+            tile.BorderThickness = new Thickness(isActive ? 2 : 1);
+            tile.Foreground = fg;
+            tile.Resources["ButtonBackground"] = Helpers.ThemeResolver.CloneBrush(bg);
+            tile.Resources["ButtonBackgroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(hoverBg);
+            tile.Resources["ButtonBackgroundPressed"] = Helpers.ThemeResolver.CloneBrush(hoverBg);
+            tile.Resources["ButtonBorderBrush"] = Helpers.ThemeResolver.CloneBrush(border);
+            tile.Resources["ButtonBorderBrushPointerOver"] = Helpers.ThemeResolver.CloneBrush(hoverBorder);
+            tile.Resources["ButtonBorderBrushPressed"] = Helpers.ThemeResolver.CloneBrush(border);
+            tile.Resources["ButtonForeground"] = Helpers.ThemeResolver.CloneBrush(fg);
+            tile.Resources["ButtonForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(fg);
+            tile.Resources["ButtonForegroundPressed"] = Helpers.ThemeResolver.CloneBrush(fg);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(tile, isActive ? "selected" : "");
+            foreach (var d in Descendants(tile))
+                if (d is TextBlock tb) tb.Foreground = fg;
+        }
+
+        var currentStops = Skalda.Core.Theming.ConceptATokens.ResolveAccentStops(activeId, dark);
+        if (CustomAccentSwatch is not null)
+            CustomAccentSwatch.Background = Helpers.ThemeResolver.ToBrush(currentStops.Fill);
+        if (CustomAccentHexBox is not null && CustomAccentHexBox.FocusState == FocusState.Unfocused)
+            CustomAccentHexBox.Text = Vm?.CustomAccentHex ?? "";
+    }
+
     private void AppIconTile_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string id } && Vm is not null)
@@ -383,7 +483,7 @@ public sealed partial class SettingsView : UserControl
         var cardSurface = _zenPalette is { } zp
             ? Skalda.Core.Theming.ColorSpace.Mix(zp.Surface, dark ? new Skalda.Core.Theming.Rgb(0x20, 0x20, 0x20) : new Skalda.Core.Theming.Rgb(0xF9, 0xF9, 0xF9), 0.20)
             : tokens.ElevatedCard;
-        var defaultAccent = dark ? Skalda.Core.Theming.ConceptATokens.DefaultAccent.DarkFill : Skalda.Core.Theming.ConceptATokens.DefaultAccent.LightFill;
+        var defaultAccent = Helpers.ThemeResolver.ActiveAccentFill(dark);
         var accentBase = _zenPalette is { } zp2 ? zp2.Accent : defaultAccent;
         var accentRgb = Skalda.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(accentBase, cardSurface, Skalda.Core.Theming.Wcag.AaUiComponent);
         var activeBgRgb = Skalda.Core.Theming.ColorSpace.Mix(cardSurface, accentRgb, dark ? 0.16 : 0.11);
@@ -450,6 +550,7 @@ public sealed partial class SettingsView : UserControl
         {
             if (e.PropertyName is nameof(SettingsViewModel.SelectedTitle) or nameof(SettingsViewModel.SelectedCategory) or "") SyncSelection();
             if (e.PropertyName is nameof(SettingsViewModel.AppIconTheme) or "") RefreshAppIconTiles();
+            if (e.PropertyName is nameof(SettingsViewModel.AccentTheme) or "") RefreshAccentTiles();
             if (e.PropertyName == nameof(SettingsViewModel.SelectedCategory))
             {
                 Helpers.Motion.ResetToRest(CategoryContent);
@@ -459,6 +560,7 @@ public sealed partial class SettingsView : UserControl
         };
 
         SyncSelection();
+        RefreshAccentTiles();
         RefreshAppIconTiles();
     }
 

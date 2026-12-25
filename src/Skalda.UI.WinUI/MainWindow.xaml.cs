@@ -334,6 +334,7 @@ public sealed partial class MainWindow : Window
             _prewarmTimer?.Stop();
             PrepareForClose("close");
             StopSidebarWidthAnimation();
+            CleanupTabScrollSubscriptions();
             DisposePageHost();
             CleanupSurfaceCaches();
             if (_onAnimationConfigChanged is not null) Services.AnimationConfigService.Changed -= _onAnimationConfigChanged;
@@ -510,7 +511,17 @@ public sealed partial class MainWindow : Window
         var hostW = ZoomHost.ActualWidth > 0 ? ZoomHost.ActualWidth : 1024;
         var maxCardW = Math.Max(260, Math.Min(396, hostW - 32));
         if (IncomingInviteCard is not null)
+        {
             IncomingInviteCard.MaxWidth = maxCardW;
+            // On narrow windows (< 1240 DIP) or when viewing a remote shared page (which renders RemotePageBanner at top),
+            // dock IncomingInviteCard to Bottom-Right so it never overlaps RemotePageBanner or page top chrome.
+            var dockBottom = hostW < 1240 || ViewModel.SelectedTab?.IsRemote == true;
+            IncomingInviteCard.VerticalAlignment = dockBottom ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+            var bottomOffset = ViewModel.HasError ? 78 : 20;
+            IncomingInviteCard.Margin = dockBottom
+                ? new Thickness(16, 0, 16, bottomOffset)
+                : new Thickness(16, 68, 16, 0);
+        }
         if (ErrorBar is not null)
             ErrorBar.MaxWidth = Math.Max(280, Math.Min(540, hostW - 32));
     }
@@ -1155,6 +1166,7 @@ public sealed partial class MainWindow : Window
         {
             case nameof(MainViewModel.SelectedTab):
                 SyncSelectedTab();
+                UpdateFloatingOverlayBounds();
                 if (ViewModel.Metrics.SidebarOverlay && ViewModel.IsSidebarOpen) ViewModel.IsSidebarOpen = false; // a choice closes the floating sidebar
                 break;
             case nameof(MainViewModel.Theme): ApplyTheme(); break;

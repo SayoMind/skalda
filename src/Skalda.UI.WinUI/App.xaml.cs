@@ -94,6 +94,7 @@ public partial class App : Application
         Log.Directory = Path.Combine(Path.GetFullPath(settingsDir), "logs");
         _store = SettingsStore.InDirectory(settingsDir);
         _settings = _store.Load();
+        Helpers.ThemeResolver.ApplyAccent(_settings.Appearance.AccentTheme);
         // First start: the saved language is "auto", so the system language is detected. --language overrides it for one run.
         _loc = L.Service = new LocalizationService(options.Language ?? _settings.Language);
         ApplyWinUiLanguage(_loc.LanguageTag);

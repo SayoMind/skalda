@@ -127,6 +127,60 @@ public static class ConceptATokens
 
     public static ConceptAAccentPreset DefaultAccent => Accents[0];
 
+    public const string CustomAccentPrefix = "custom:";
+
+    /// <summary>Normalizes a persisted accent setting (one of the 8 preset ids or <c>custom:#RRGGBB</c>).</summary>
+    public static string NormalizeAccentId(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return DefaultAccent.Id;
+        var trimmed = value.Trim();
+        foreach (var preset in Accents)
+        {
+            if (string.Equals(preset.Id, trimmed, StringComparison.OrdinalIgnoreCase))
+                return preset.Id;
+        }
+        if (trimmed.StartsWith(CustomAccentPrefix, StringComparison.OrdinalIgnoreCase) &&
+            Rgb.TryParse(trimmed[CustomAccentPrefix.Length..], out var rgb))
+        {
+            return CustomAccentPrefix + rgb.Hex;
+        }
+        if (Rgb.TryParse(trimmed, out var rawRgb))
+            return CustomAccentPrefix + rawRgb.Hex;
+        return DefaultAccent.Id;
+    }
+
+    /// <summary>
+    /// Resolves a normalized accent setting into WCAG AA calibrated Light or Dark stops (fill, hover, pressed,
+    /// on-accent ink, and primary accent text on the default sheet).
+    /// </summary>
+    public static (Rgb Fill, Rgb Hover, Rgb Pressed, Rgb OnAccent, Rgb TextOnSheet) ResolveAccentStops(string? accentSetting, bool dark)
+    {
+        var normalized = NormalizeAccentId(accentSetting);
+        var sheet = ForTheme(dark).Sheet;
+        Rgb fill;
+        Rgb onAccent;
+        if (normalized.StartsWith(CustomAccentPrefix, StringComparison.Ordinal) &&
+            Rgb.TryParse(normalized[CustomAccentPrefix.Length..], out var seed))
+        {
+            (fill, onAccent) = AdaptCustomAccent(seed, sheet, dark, minRatio: 5.0);
+        }
+        else
+        {
+            var preset = Accents.FirstOrDefault(a => string.Equals(a.Id, normalized, StringComparison.OrdinalIgnoreCase)) ?? DefaultAccent;
+            fill = dark ? preset.DarkFill : preset.LightFill;
+            onAccent = dark ? preset.DarkOnAccent : preset.LightOnAccent;
+        }
+
+        var hover = dark
+            ? ColorSpace.Mix(fill, new Rgb(255, 255, 255), 0.10)
+            : ColorSpace.Mix(fill, new Rgb(0, 0, 0), 0.11);
+        var pressed = dark
+            ? ColorSpace.Mix(fill, new Rgb(0, 0, 0), 0.12)
+            : ColorSpace.Mix(fill, new Rgb(0, 0, 0), 0.22);
+        var textOnSheet = AdaptiveContrastEngine.AdaptAccentForContrast(fill, sheet, Wcag.AaNormalText);
+        return (fill, hover, pressed, onAccent, textOnSheet);
+    }
+
     /// <summary>Six-color warm OKLCH Presence peer palette (adapted per sheet via AdaptiveContrastEngine).</summary>
     public static IReadOnlyList<string> PresencePaletteHex { get; } =
     [

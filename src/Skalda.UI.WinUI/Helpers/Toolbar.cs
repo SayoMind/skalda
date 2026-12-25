@@ -36,6 +36,12 @@ public static class Toolbar
     private static readonly DependencyProperty ThemeHookedProperty = DependencyProperty.RegisterAttached(
         "ThemeHooked", typeof(bool), typeof(Toolbar), new PropertyMetadata(false));
 
+    private static readonly DependencyProperty AccentHookedProperty = DependencyProperty.RegisterAttached(
+        "AccentHooked", typeof(bool), typeof(Toolbar), new PropertyMetadata(false));
+
+    private static readonly DependencyProperty HoverHookedProperty = DependencyProperty.RegisterAttached(
+        "HoverHooked", typeof(bool), typeof(Toolbar), new PropertyMetadata(false));
+
     private static readonly DependencyProperty HasCustomSurfaceProperty = DependencyProperty.RegisterAttached(
         "HasCustomSurface", typeof(bool), typeof(Toolbar), new PropertyMetadata(false));
 
@@ -107,6 +113,15 @@ public static class Toolbar
     /// <summary>A flat toolbar button: transparent at rest, rounded subtle fill on hover and press.</summary>
     public static T Subtle<T>(T c) where T : Control
     {
+        if (c is Button b && b.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue)
+            b.ClearValue(FrameworkElement.StyleProperty);
+        foreach (var k in AccentResourceKeys)
+            c.Resources.Remove(k);
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            if (c.Resources.ThemeDictionaries.TryGetValue(theme, out var existing) && existing is ResourceDictionary rd)
+                foreach (var k in AccentResourceKeys) rd.Remove(k);
+        }
         FixHeight(c);
         c.MinWidth = Height;
         c.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -296,6 +311,12 @@ public static class Toolbar
         c.Background = ThemeResolver.Brush("SkaldaPlateFill", dark);
     }
 
+    private static readonly string[] AccentResourceKeys =
+    [
+        "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed",
+        "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed",
+    ];
+
     /// <summary>The primary action: accent fill, same height and radius as everything around it, with WCAG AA foreground contrast.</summary>
     public static T Accent<T>(T c) where T : Control
     {
@@ -304,12 +325,17 @@ public static class Toolbar
         c.MinWidth = Height;
         c.Padding = new Thickness(12, 0, 12, 0);
         ApplyAccentContrast(c);
-        c.Loaded += (_, _) => ApplyAccentContrast(c);
-        c.ActualThemeChanged += (_, _) =>
+        if (!(bool)c.GetValue(AccentHookedProperty))
         {
-            ApplyAccentContrast(c);
-            c.DispatcherQueue?.TryEnqueue(() => ApplyAccentContrast(c));
-        };
+            c.SetValue(AccentHookedProperty, true);
+            c.Loaded += (_, _) => { if (GetKind(c) is null or "Accent") ApplyAccentContrast(c); };
+            c.ActualThemeChanged += (_, _) =>
+            {
+                if (GetKind(c) is not (null or "Accent")) return;
+                ApplyAccentContrast(c);
+                c.DispatcherQueue?.TryEnqueue(() => { if (GetKind(c) is null or "Accent") ApplyAccentContrast(c); });
+            };
+        }
         HoverTransition(c);
         return c;
     }
@@ -361,6 +387,8 @@ public static class Toolbar
     /// <summary>The hover/press fill fades in (120 ms × the animation speed) instead of switching.</summary>
     private static void HoverTransition(Control c)
     {
+        if ((bool)c.GetValue(HoverHookedProperty)) return;
+        c.SetValue(HoverHookedProperty, true);
         c.Loaded += (_, _) =>
         {
             if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(c) == 0) return;

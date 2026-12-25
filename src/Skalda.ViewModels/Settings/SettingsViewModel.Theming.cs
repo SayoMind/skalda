@@ -106,6 +106,47 @@ public sealed partial class SettingsViewModel
         AppIconTheme = id;
     }
 
+    // ------------------------------------------------------------------ Concept A accent theme
+
+    /// <summary>Active Concept A accent id (one of 8 presets or <c>custom:#RRGGBB</c>).</summary>
+    public string AccentTheme
+    {
+        get => ConceptATokens.NormalizeAccentId(Ap.AccentTheme);
+        set
+        {
+            var normalized = ConceptATokens.NormalizeAccentId(value);
+            if (string.Equals(ConceptATokens.NormalizeAccentId(Ap.AccentTheme), normalized, StringComparison.Ordinal))
+            {
+                if (Ap.AccentTheme != normalized) Ap.AccentTheme = normalized;
+                return;
+            }
+            Ap.AccentTheme = normalized;
+            Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CustomAccentHex));
+            _main.NotifyAppearanceChanged();
+        }
+    }
+
+    public string CustomAccentHex =>
+        AccentTheme.StartsWith(ConceptATokens.CustomAccentPrefix, StringComparison.Ordinal)
+            ? AccentTheme[ConceptATokens.CustomAccentPrefix.Length..]
+            : "";
+
+    [RelayCommand]
+    private void SelectAccentTheme(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return;
+        AccentTheme = id;
+    }
+
+    public bool TryApplyCustomAccentHex(string? hex)
+    {
+        if (!Rgb.TryParse(hex, out var rgb)) return false;
+        AccentTheme = ConceptATokens.CustomAccentPrefix + rgb.Hex;
+        return true;
+    }
+
     // ------------------------------------------------------------------ animations (Experimental)
 
     public static readonly IReadOnlyList<double> AnimationSpeeds = [0, 0.5, 1.0, 1.5, 2.0];
@@ -342,6 +383,7 @@ public sealed partial class SettingsViewModel
         var iconChanged = !string.Equals(AppIconThemes.Normalize(Ap.AppIconTheme), d.AppIconTheme, StringComparison.Ordinal);
         Ap.AnimationSpeed = d.AnimationSpeed;
         Ap.AppIconTheme = d.AppIconTheme;
+        Ap.AccentTheme = d.AccentTheme;
         _main.Theme = AppSettings.ThemeSystem; // saves
         ApplyAppearance();
         Save();

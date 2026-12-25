@@ -150,6 +150,129 @@ internal static class ThemeResolver
         ["SkaldaBlockHoverBrush"] = Color.FromArgb(0x0F, 0xF5, 0xE7, 0xD4),
     };
 
+    private static string _activeAccentId = ConceptATokens.DefaultAccent.Id;
+    private static Rgb _activeAccentLightFill = ConceptATokens.DefaultAccent.LightFill;
+    private static Rgb _activeAccentDarkFill = ConceptATokens.DefaultAccent.DarkFill;
+
+    public static string ActiveAccentId => _activeAccentId;
+    public static Rgb ActiveAccentFill(bool dark) => dark ? _activeAccentDarkFill : _activeAccentLightFill;
+
+    /// <summary>
+    /// Applies one of the 8 Concept A OKLCH accents or an adapted <c>custom:#RRGGBB</c> accent live across
+    /// both Light and Dark theme dictionaries (updating existing <see cref="SolidColorBrush"/> instances in-place).
+    /// </summary>
+    public static void ApplyAccent(string? accentSetting)
+    {
+        var normalized = ConceptATokens.NormalizeAccentId(accentSetting);
+        _activeAccentId = normalized;
+        var light = ConceptATokens.ResolveAccentStops(normalized, dark: false);
+        var dark = ConceptATokens.ResolveAccentStops(normalized, dark: true);
+        _activeAccentLightFill = light.Fill;
+        _activeAccentDarkFill = dark.Fill;
+
+        UpdateAccentDictionary(LightColors, light);
+        UpdateAccentDictionary(DarkColors, dark);
+
+        if (Application.Current?.Resources is not { } root) return;
+        ApplyAccentToResourceDictionary(root, dark: false, light);
+        ApplyAccentToResourceDictionary(root, dark: true, dark);
+
+        // Also update WinUI SystemAccentColor* tokens for controls reading Color resources directly.
+        var active = IsDark ? dark : light;
+        root["SystemAccentColor"] = ToColor(active.Fill);
+        root["SystemAccentColorLight1"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(255, 255, 255), 0.14));
+        root["SystemAccentColorLight2"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(255, 255, 255), 0.28));
+        root["SystemAccentColorLight3"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(255, 255, 255), 0.44));
+        root["SystemAccentColorDark1"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(0, 0, 0), 0.14));
+        root["SystemAccentColorDark2"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(0, 0, 0), 0.28));
+        root["SystemAccentColorDark3"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(0, 0, 0), 0.44));
+    }
+
+    private static void UpdateAccentDictionary(
+        Dictionary<string, Color> dict,
+        (Rgb Fill, Rgb Hover, Rgb Pressed, Rgb OnAccent, Rgb TextOnSheet) stops)
+    {
+        dict["AccentFillColorDefaultBrush"] = ToColor(stops.Fill);
+        dict["AccentFillColorSecondaryBrush"] = ToColor(stops.Hover);
+        dict["AccentFillColorTertiaryBrush"] = ToColor(stops.Pressed);
+        dict["AccentFillColorSelectedTextBackgroundBrush"] = ToColor(stops.Fill);
+        dict["AccentTextFillColorPrimaryBrush"] = ToColor(stops.TextOnSheet);
+        dict["TextOnAccentFillColorPrimaryBrush"] = ToColor(stops.OnAccent);
+    }
+
+    private static void ApplyAccentToResourceDictionary(
+        ResourceDictionary root,
+        bool dark,
+        (Rgb Fill, Rgb Hover, Rgb Pressed, Rgb OnAccent, Rgb TextOnSheet) stops)
+    {
+        var themeKey = dark ? "Dark" : "Light";
+        if (!root.ThemeDictionaries.TryGetValue(themeKey, out var obj) || obj is not ResourceDictionary td)
+            return;
+
+        var fill = ToColor(stops.Fill);
+        var hover = ToColor(stops.Hover);
+        var pressed = ToColor(stops.Pressed);
+        var onAccent = ToColor(stops.OnAccent);
+        var textPrimary = ToColor(stops.TextOnSheet);
+        var textHover = ToColor(dark
+            ? ColorSpace.Mix(stops.TextOnSheet, new Rgb(255, 255, 255), 0.12)
+            : ColorSpace.Mix(stops.TextOnSheet, new Rgb(0, 0, 0), 0.14));
+        var textPressed = ToColor(dark
+            ? ColorSpace.Mix(stops.TextOnSheet, new Rgb(0, 0, 0), 0.12)
+            : ColorSpace.Mix(stops.TextOnSheet, new Rgb(0, 0, 0), 0.26));
+
+        static void SetColor(ResourceDictionary d, string key, Color color)
+        {
+            if (d.TryGetValue(key, out var existing) && existing is SolidColorBrush scb)
+                scb.Color = color;
+            else
+                d[key] = new SolidColorBrush(color);
+        }
+
+        foreach (var k in new[]
+        {
+            "AccentFillColorDefaultBrush", "AccentFillColorSelectedTextBackgroundBrush",
+            "ToggleSwitchFillOn", "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundStrokeChecked",
+            "SliderTrackValueFill", "SliderThumbBackground", "ListViewItemSelectionIndicatorBrush",
+            "TreeViewItemSelectionIndicatorBrush", "RadioButtonOuterEllipseCheckedFill",
+            "RadioButtonOuterEllipseCheckedStroke", "TextControlBorderBrushFocused",
+            "SystemControlFocusVisualPrimaryBrush", "InfoBarInformationalSeverityIconBackground",
+        }) SetColor(td, k, fill);
+
+        foreach (var k in new[]
+        {
+            "AccentFillColorSecondaryBrush", "ToggleSwitchFillOnPointerOver",
+            "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPointerOver",
+            "SliderTrackValueFillPointerOver", "SliderThumbBackgroundPointerOver",
+            "ListViewItemSelectionIndicatorPointerOverBrush",
+            "RadioButtonOuterEllipseCheckedFillPointerOver", "RadioButtonOuterEllipseCheckedStrokePointerOver",
+        }) SetColor(td, k, hover);
+
+        foreach (var k in new[]
+        {
+            "AccentFillColorTertiaryBrush", "ToggleSwitchFillOnPressed",
+            "CheckBoxCheckBackgroundFillCheckedPressed", "CheckBoxCheckBackgroundStrokeCheckedPressed",
+            "SliderTrackValueFillPressed", "SliderThumbBackgroundPressed",
+            "ListViewItemSelectionIndicatorPressedBrush",
+            "RadioButtonOuterEllipseCheckedFillPressed", "RadioButtonOuterEllipseCheckedStrokePressed",
+        }) SetColor(td, k, pressed);
+
+        foreach (var k in new[]
+        {
+            "TextOnAccentFillColorPrimaryBrush",
+            "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed",
+            "CheckBoxCheckGlyphForegroundChecked", "CheckBoxCheckGlyphForegroundCheckedPointerOver", "CheckBoxCheckGlyphForegroundCheckedPressed",
+            "RadioButtonCheckGlyphFill",
+        }) SetColor(td, k, onAccent);
+
+        SetColor(td, "AccentTextFillColorPrimaryBrush", textPrimary);
+        SetColor(td, "AccentTextFillColorSecondaryBrush", textHover);
+        SetColor(td, "AccentTextFillColorTertiaryBrush", textPrimary);
+        SetColor(td, "HyperlinkForeground", textPrimary);
+        SetColor(td, "HyperlinkForegroundPointerOver", textHover);
+        SetColor(td, "HyperlinkForegroundPressed", textPressed);
+    }
+
     public static Brush CloneBrush(Brush brush) =>
         brush is SolidColorBrush scb ? new SolidColorBrush(scb.Color) : brush;
 
@@ -212,7 +335,49 @@ internal static class ThemeResolver
         foreach (var dict in ThemeTargets(c))
             Populate(dict, palette, hoverAlpha, pressedAlpha, applyDisabled, useSecondaryRest);
         Populate(c.Resources, palette, hoverAlpha, pressedAlpha, applyDisabled, useSecondaryRest);
-        c.Foreground = ToBrush(useSecondaryRest ? palette.SecondaryText : palette.Icon);
+        var restBrush = ToBrush(useSecondaryRest ? palette.SecondaryText : palette.Icon);
+        c.Foreground = restBrush;
+        PropagateIconForeground(c, restBrush);
+    }
+
+    /// <summary>
+    /// Directly refreshes realized <see cref="PathIcon"/> and <see cref="ContentPresenter"/> foregrounds inside a button
+    /// so WinUI 3 never retains stale cached VisualState foregrounds on unhovered or previously hidden controls.
+    /// </summary>
+    internal static void PropagateIconForeground(DependencyObject root, Brush brush)
+    {
+        if (root is ContentControl cc && cc.Content is DependencyObject contentObj)
+            PropagateIconForegroundInner(contentObj, brush);
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Border { Name: "CommentCountBadge" }) continue;
+            if (child is ContentPresenter cp)
+                cp.Foreground = CloneBrush(brush);
+            else if (child is PathIcon pi)
+                pi.Foreground = CloneBrush(brush);
+            PropagateIconForeground(child, brush);
+        }
+    }
+
+    private static void PropagateIconForegroundInner(DependencyObject node, Brush brush)
+    {
+        if (node is Border { Name: "CommentCountBadge" }) return;
+        if (node is PathIcon pi)
+        {
+            pi.Foreground = CloneBrush(brush);
+            return;
+        }
+        if (node is Panel panel)
+        {
+            foreach (var child in panel.Children)
+                PropagateIconForegroundInner(child, brush);
+        }
+        else if (node is Border { Child: DependencyObject child })
+        {
+            PropagateIconForegroundInner(child, brush);
+        }
     }
 
     /// <summary>Restores standard Light/Dark theme brushes on a subtle/shell button after removing a colored surface override.</summary>

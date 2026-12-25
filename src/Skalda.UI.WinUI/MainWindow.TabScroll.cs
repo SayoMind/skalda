@@ -14,10 +14,13 @@ public sealed partial class MainWindow
 {
     private ScrollViewer? _tabScroller;
     private ScrollContentPresenter? _tabScrollContent;
-    private const double MinTabWidth = 68;
-    private const double ComfortableMinTabWidth = 86;
+    private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _tabsCollectionChangedHandler;
+    private ulong _lastTabWheelTimestamp;
+    // Readable minimum tab width so 12+ open tabs keep recognizable title prefixes and engage horizontal scroll instead of collapsing into identical icons
+    private const double MinTabWidth = 116;
+    private const double ComfortableMinTabWidth = 128;
     private const double MaxTabWidth = 210;
-    private const double CompactTabTitleCutoff = 78;
+    private const double CompactTabTitleCutoff = 92;
     private bool _isTabStripCompact;
 
     /// <summary>Hooks the tab list's ScrollViewer for seamless wheel scrolling and compact width adaptation.</summary>
@@ -61,9 +64,9 @@ public sealed partial class MainWindow
             c.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollElement(c));
         }
 
+        // Hook wheel scrolling on _tabList only (bubbles from every TabViewItem and _tabScroller exactly once; attaching to both doubled every wheel step)
         var wheelHandler = new PointerEventHandler(TabStrip_PointerWheelChanged);
         _tabList.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
-        _tabScroller.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
 
         PageTabs.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
         TabStripActions.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
@@ -74,8 +77,18 @@ public sealed partial class MainWindow
         if (Descendants(_tabScroller).OfType<ItemsPresenter>().FirstOrDefault() is { } presenter)
             presenter.SizeChanged += (_, _) => QueueEnsureActiveTabInView();
         _tabList.SizeChanged += (_, _) => { UpdateTabAdaptiveBounds(); QueueTabGeometry(); QueueEnsureActiveTabInView(); QueueTitleBarRegions(force: true); };
-        ViewModel.Tabs.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { UpdateTabAdaptiveBounds(); QueueTitleBarRegions(force: true); });
+        _tabsCollectionChangedHandler = (_, _) => DispatcherQueue.TryEnqueue(() => { UpdateTabAdaptiveBounds(); QueueTitleBarRegions(force: true); });
+        ViewModel.Tabs.CollectionChanged += _tabsCollectionChangedHandler;
         UpdateTabAdaptiveBounds();
+    }
+
+    private void CleanupTabScrollSubscriptions()
+    {
+        if (_tabsCollectionChangedHandler is not null)
+        {
+            ViewModel.Tabs.CollectionChanged -= _tabsCollectionChangedHandler;
+            _tabsCollectionChangedHandler = null;
+        }
     }
 
     private static void HideTemplateScrollElement(FrameworkElement e)
@@ -86,7 +99,10 @@ public sealed partial class MainWindow
     private void TabStrip_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
         if (_tabScroller is null || _tabScroller.ScrollableWidth <= 0.5) return;
-        var props = e.GetCurrentPoint(_tabScroller).Properties;
+        var pt = e.GetCurrentPoint(_tabScroller);
+        if (pt.Timestamp != 0 && pt.Timestamp == _lastTabWheelTimestamp) return;
+        _lastTabWheelTimestamp = pt.Timestamp;
+        var props = pt.Properties;
         var delta = props.MouseWheelDelta;
         if (delta == 0) return;
         var step = (props.IsHorizontalMouseWheel ? delta : -delta) * 0.75;

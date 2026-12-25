@@ -45,14 +45,21 @@ internal sealed class InstallerEngine(
     Func<string, bool>? removeFirewall = null)
 {
     public const string AppExe = "Skalda.exe", UninstallerName = "Skalda.Setup.exe";
-    private readonly HttpClient _http = http ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
     private readonly Func<string, int, bool> _configureFirewall = configureFirewall ?? SetupFirewallHelper.TryConfigureRules;
     private readonly Func<string, bool> _removeFirewall = removeFirewall ?? SetupFirewallHelper.TryRemoveRules;
+    public bool LastFirewallConfigured { get; private set; } = true;
 
     public async Task InstallAsync(InstallOptions o, IProgress<Progress>? progress = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(o.PayloadSource)) throw new InstallException("noPayload");
-        var dir = Path.GetFullPath(o.InstallDir);
+        if (string.IsNullOrWhiteSpace(o.InstallDir)) throw new InstallException("badFolder", o.InstallDir ?? "");
+        string dir;
+        try { dir = Path.GetFullPath(o.InstallDir); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new InstallException("badFolder", o.InstallDir, ex);
+        }
         if (IsDangerous(dir)) throw new InstallException("badFolder", dir);
 
         var work = Path.Combine(Path.GetTempPath(), "SkaldaSetup", Guid.NewGuid().ToString("N"));
@@ -114,7 +121,7 @@ internal sealed class InstallerEngine(
             var exe = Path.Combine(dir, AppExe);
             if (o.DesktopShortcut) ShellLink.Create(Path.Combine(DesktopDir(o), "Skalda.lnk"), exe, dir);
             if (o.StartMenuShortcut) ShellLink.Create(Path.Combine(StartMenuDir(o), "Skalda.lnk"), exe, dir);
-            if (o.AddFirewallException) _configureFirewall(exe, SetupFirewallHelper.DefaultP2PTcpPort);
+            LastFirewallConfigured = !o.AddFirewallException || _configureFirewall(exe, SetupFirewallHelper.DefaultP2PTcpPort);
             WriteUninstallEntry(o, dir);
             progress?.Report(new Progress(1, "done"));
 
@@ -144,9 +151,27 @@ internal sealed class InstallerEngine(
         TryDelete(dir);
         if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
         {
-            // this very exe is inside the folder: let a hidden shell remove it a moment after we exit
-            Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 3 /nobreak >nul & rmdir /s /q \"{dir}\"") { CreateNoWindow = true, UseShellExecute = false });
+            // This very exe is inside the folder: schedule a stdin-safe, env-var-passed deferred delete without cmd.exe %VAR% expansion
+            Process.Start(BuildDeferredSelfDeleteStartInfo(dir));
         }
+    }
+
+    internal static ProcessStartInfo BuildDeferredSelfDeleteStartInfo(string dir)
+    {
+        var psi = new ProcessStartInfo("powershell.exe")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            WindowStyle = ProcessWindowStyle.Hidden,
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-NonInteractive");
+        psi.ArgumentList.Add("-ExecutionPolicy");
+        psi.ArgumentList.Add("Bypass");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add("Start-Sleep -Seconds 3; if ($env:SKALDA_DELETE_DIR -and (Test-Path -LiteralPath $env:SKALDA_DELETE_DIR)) { Remove-Item -LiteralPath $env:SKALDA_DELETE_DIR -Recurse -Force -ErrorAction SilentlyContinue }");
+        psi.Environment["SKALDA_DELETE_DIR"] = dir;
+        return psi;
     }
 
     // ------------------------------------------------------------------ pieces
@@ -189,12 +214,16 @@ internal sealed class InstallerEngine(
     {
         Directory.CreateDirectory(target);
         var root = Path.GetFullPath(target).TrimEnd('\\') + Path.DirectorySeparatorChar;
+        var rootNoSlash = root.TrimEnd('\\');
         using var zip = ZipFile.OpenRead(zipPath);
         var done = 0;
         foreach (var entry in zip.Entries)
         {
             ct.ThrowIfCancellationRequested();
             var dest = Path.GetFullPath(Path.Combine(target, entry.FullName));
+            var isRootDirEntry = string.Equals(dest.TrimEnd('\\', '/'), rootNoSlash, StringComparison.OrdinalIgnoreCase)
+                                 && (string.IsNullOrEmpty(entry.Name) || entry.FullName is "." or "./" or ".\\");
+            if (isRootDirEntry) continue;
             if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InstallException("badPayload", "unsafe path " + entry.FullName);
             if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(dest); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
@@ -221,11 +250,17 @@ internal sealed class InstallerEngine(
     private static string DesktopDir(InstallOptions o) => o.DesktopDir ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     private static string StartMenuDir(InstallOptions o) => o.StartMenuDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs));
 
-    /// <summary>Refuses roots, drive letters, the user profile itself and the system folders.</summary>
+    /// <summary>Refuses roots, drive letters, UNC share roots, the user profile itself and the system folders.</summary>
     internal static bool IsDangerous(string dir)
     {
-        var full = Path.GetFullPath(dir).TrimEnd('\\', '/');
+        if (string.IsNullOrWhiteSpace(dir)) return true;
+        string full;
+        try { full = Path.GetFullPath(dir).TrimEnd('\\', '/'); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return true; }
         if (full.Length <= 3) return true; // "C:" / "C:\"
+        var pathRoot = Path.GetPathRoot(full)?.TrimEnd('\\', '/');
+        if (!string.IsNullOrEmpty(pathRoot) && string.Equals(pathRoot, full, StringComparison.OrdinalIgnoreCase))
+            return true; // Drive root or UNC share root (\\server\share)
         var guarded = new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.Windows),

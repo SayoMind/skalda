@@ -16,6 +16,8 @@ internal static class Strings
         ["startMenu"] = ("Start menu shortcut", "Ярлык в меню «Пуск»"),
         ["launch"] = ("Start Skalda when done", "Запустить Skalda после установки"),
         ["firewall"] = ("Allow LAN collaboration (add Windows Firewall exception)", "Разрешить совместную работу в локальной сети (добавить исключение в Брандмауэр Windows)"),
+        ["firewallUac"] = ("Allow LAN collaboration (Windows Firewall exception — will request administrator approval)", "Разрешить совместную работу в локальной сети (исключение в Брандмауэр Windows — запросит права администратора)"),
+        ["doneFirewallSkipped"] = ("Skalda is installed. Windows Firewall rule was skipped (no administrator permission) — you can add it later in Settings.", "Skalda установлен. Правило Брандмауэра Windows пропущено (нет прав администратора) — его можно добавить позже в Настройках."),
         ["install"] = ("Install", "Установить"),
         ["cancel"] = ("Cancel", "Отмена"),
         ["close"] = ("Close", "Закрыть"),
