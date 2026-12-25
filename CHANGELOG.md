@@ -49,6 +49,20 @@ Skalda is developed with AI assistance. It is public beta software: keep regular
   - Deprioritized/excluded WireGuard, AmneziaWG, sing-box, Wintun (`IF_TYPE_PROP_VIRTUAL`), TAP/TUN, Hyper-V, WSL, and VirtualBox adapters in favor of physical Wi-Fi/Ethernet LAN IPv4s, advertising all active LAN candidates and racing them in `P2PPeerClient.ConnectToAnyHostAsync`.
   - Replaced network-blocking `Domain.GetComputerDomain()` with instant local Win32 `GetComputerNameEx(ComputerNameDnsDomain)` and enforced a `2500 ms` background `StartupDomainTimeout` logging at `INFO`.
 
+## [0.4.0-beta.7] - 2026-12-25
+
+### Added
+- 30 новых встроенных обложек в стиле Концепта A (вместо старых стоковых) и флагманская обложка для стартовой страницы.
+- 8 рабочих осенне-лесных акцентов Концепта A в Настройках с динамической гармонизацией интерфейса.
+- Поддержка рукописных блоков (`BlockType.Ink`) с Android (рендер кэшированного PNG-превью, дублирование и импорт/экспорт).
+- Единая панель локальной сети («Рядом / Сеть») и структурированное логирование P2P.
+
+### Fixed
+- P2P и CRDT: выровнен TLS SNI (`skalda.p2p.local`), исправлен обрыв сессии после 36 с простоя (прикладной heartbeat), починена многократная синхронизация заголовка, добавлен живой Presence на заголовке (`__title__`) со сбросом при потере фокуса, очистка relayed ghost-аватаров, автоперекачка битых ассетов и валидация входящего JSON.
+- Интерфейс и Windows 10: восстановлены клики по всем кнопкам левого меню, переделана анимация сайдбара на GPU без шлейфов и сжатия текста, устранён клиппинг слэш-меню `/`, `IncomingInviteCard`, `RemotePageBanner` и колонки `Done` в Канбане, выровнен контраст на светлых обложках.
+- Данные и стабильность: исправлен парсинг чисел `12,5` и процентов в `ru-RU`, перехвачены `RegexMatchTimeoutException` в формулах и необработанные `async void`, добавлена защита старта от битых конфигов и таймаут `LoadDomainInfoAsync`, сохранены обложки `cover:*` при Markdown round-trip.
+- Установщик `Skalda.Setup`, утечки таймеров/сокетов и пропуски локализации.
+
 ## [0.4.0-beta.6] - 2026-12-25
 
 *Public Beta — Developed with AI assistance.*
