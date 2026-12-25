@@ -7,15 +7,21 @@ Skalda is developed with AI assistance. It is public beta software: keep regular
 
 ## [Unreleased]
 
+## [0.4.0-beta.5] - 2026-12-25
+
+*Public Beta — Developed with AI assistance.*
+
 ### Added
-- **Concept A ("Warm Tactile Paper & Index Stack") Cross-Platform Design Code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`, `ConceptATokens.cs`):**
-  - Added machine-readable `docs/design/design-tokens.json` defining Light/Dark 6-level surface ladders, Matte `DisableTransparency` surfaces, 8 calibrated OKLCH autumn/forest accents (Cranberry default) + custom seed adaptation (`>= 4.5:1` WCAG AA), 12-paper color matrix with hue-inherited cards/code wells and dynamic accent harmony, P2P semantic colors, 6-color Presence palette, DB tag colors, concentric radius law `R_inner = max(4, R_outer - padding)`, index-card overlap/contact shadows, typography, and motion tokens.
+- **Concept A ("Warm Tactile Paper & Index Stack") Design Code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`, `ConceptATokens.cs`):**
+  - Added machine-readable `docs/design/design-tokens.json` as the single source of truth for Light/Dark 6-level surface ladders, Matte (`DisableTransparency`) surfaces, 8 calibrated OKLCH autumn/forest accents (Cranberry default) + custom seed adaptation (`>= 4.5:1` WCAG AA), 12-paper color matrix, P2P semantic states, 6-color Presence palette, database tags, concentric corner radii (`R_inner = max(4, R_outer - padding)`), index-card shadows, typography, and motion curves.
 
 ### Changed
-- **WinUI 3 Concept A Theme, Index Card Stack & Concentric Geometry (`App.xaml`, `ThemeResolver.cs`, `ShellGrid.cs`, `Toolbar.cs`, `MainWindow.Appearance.cs`, `MainWindow.Surface.cs`, `MainWindow.xaml`, `PageView.xaml.cs`, `BlockView.xaml/.cs`, `PageEditorView.xaml`, `DbUi.cs`, `PageColorPicker.cs`, `SettingsView.xaml`, `PageColors.cs`, `AdaptiveContrastEngine.cs`, `CoverGeometry.cs`, `ThemeSpec.cs`, `Wcag.cs`, `P2PCoordinator.cs`):**
-  - Applied warm cotton Light (`#E9E2D7` → `#F1EBE1` → `#FAF7F1`, `#241E1A` espresso ink) and anti-halation Dark (`#14110F` → `#1D1815` → `#25201C`, `#EDE6DC` parchment ink) themes, calibrated warm Mica tint and solid Matte `DisableTransparency` plates, and overrode the WinUI 3 `SystemAccentColor*` ramp so `CheckBox`, `ToggleSwitch`, `Slider`, `ListView` selection pills, quote bars, and primary buttons render uniformly in Concept A Cranberry.
-  - Upgraded all 11 colored page palettes to inherit paper hue in `InactiveTabHover`, `ElevatedCard`, `CodeWell`, `RemotePageBanner`, and `BorderTint` (eliminating muddy neutral gray boxes on colored sheets), paired with `HarmonizePageAccent` to prevent color clashes.
-  - Enforced all 4 visual invariants: pixel-flush `Tab 0` corner (`ΔX = 0 px`), monolithic seam-free active coverless spine, strictly isolated single-tab hover with soft warm overlap/contact shadows (`×` pill glows only over `×`), and concentric `6 DIP` inner radii inside `10 DIP` capsules, menus, and settings navigation items.
+- **Warm Tactile Light & Dark Themes, Accents & Matte Mode (`App.xaml`, `ThemeResolver.cs`, `ShellGrid.cs`, `Toolbar.cs`, `MainWindow.Appearance.cs`, `ThemeSpec.cs`, `Wcag.cs`, `P2PCoordinator.cs`):**
+  - Rolled out warm cotton Light (`#E9E2D7` → `#F1EBE1` → `#FAF7F1`, espresso ink `#241E1A`) and anti-halation Dark (`#14110F` → `#1D1815` → `#25201C`, warm parchment ink `#EDE6DC`) themes, calibrated warm Mica tint and clean Matte (`DisableTransparency`) plates.
+  - Overrode the WinUI 3 `SystemAccentColor*` ramp and control brushes so `CheckBox`, `ToggleSwitch`, `Slider`, `ListView` selection pills, quote bars, and primary buttons uniformly use Concept A Cranberry (`#B3434E` Light / `#DB7177` Dark).
+- **Index Card Stack, Colored Pages & Concentric Geometry (`MainWindow.Surface.cs`, `MainWindow.xaml`, `PageColors.cs`, `AdaptiveContrastEngine.cs`, `CoverGeometry.cs`, `PageView.xaml.cs`, `BlockView.xaml/.cs`, `PageEditorView.xaml`, `DbUi.cs`, `PageColorPicker.cs`, `SettingsView.xaml`):**
+  - Enforced pixel-flush `Tab 0` corner alignment (`ΔX = 0 px`), a monolithic seam-free active coverless tab spine, strictly isolated single-tab hover with soft overlap and bottom contact shadows (`×` close button highlights only over `×`), and concentric `6 DIP` inner corners inside `10 DIP` shell capsules, slash menu, code wells, and settings navigation.
+  - Upgraded all 11 colored page palettes so `InactiveTabHover`, `ElevatedCard`, `CodeWell`, `RemotePageBanner`, and `BorderTint` inherit the active sheet's OKLCH hue with `HarmonizePageAccent` preventing accent clashes.
 
 ## [0.4.0-beta.4] - 2026-12-24
 

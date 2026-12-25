@@ -42,7 +42,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 34. Stage 1 Windows UI/UX polish, Android `v0.2.5-pre-alpha.1` P2P/CRDT parity sync & live visual audit (pre-QA, no release) | ✅ Done (2026-12-24) |
 | 35. Full QA audit remediation (all 42 Windows P0/P1/P2 findings closed: P2P security/CRDT/chunk auth, `Motion.HoverReveal` crash fix, import path-traversal hardening, WCAG AA Accent/Link contrast, tab/cover/DB/Zen UI polish, 12-lang i18n, live visual verification + 0 Event Viewer crashes) & release **`v0.4.0-beta.3`** | ✅ Done (2026-12-24) |
 | 36. Live P2P lab bug-fix pass (`P2P-02`..`P2P-09`: Disconnect+Reconnect CRDT `ForgetSection`, `DispatcherQueueSaveScheduler` + live `Editor_PendingChanged` typing sync, RFC 6066 TLS SNI `skalda.p2p.local`, explicit `ShareInvite` decline + `ApprovedPeers` revocation, `(PeerId, SectionPageId)` Presence isolation, stale access modal guard, self-handshake block, P2P dialog/badge/tab-cover UI fixes) & release **`v0.4.0-beta.4`** | ✅ Done (2026-12-24) |
-| 37. **Concept A ("Warm Tactile Paper & Index Stack")** permanent design code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`) & production WinUI 3 rollout (6-level Light/Dark + Matte ladders, 8 OKLCH accents + custom seed + dynamic harmony, 12-paper palette with hue-inherited cards/code wells, 4 visual invariants verified on live `Skalda.exe`, no GitHub release) | ✅ Done (2026-12-24) |
+| 37. **Concept A ("Warm Tactile Paper & Index Stack")** permanent design code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`), production WinUI 3 rollout (6-level Light/Dark + Matte ladders, 8 OKLCH accents + custom seed + dynamic harmony, 12-paper palette with hue-inherited cards/code wells, 4 visual invariants verified on live `Skalda.exe`) & release **`v0.4.0-beta.5`** | ✅ Done (2026-12-25) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -84,7 +84,7 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
 
-## Stage 37 — Concept A ("Warm Tactile Paper & Index Stack") Design Code & WinUI 3 Rollout ✅ (2026-12-24)
+## Stage 37 — Concept A ("Warm Tactile Paper & Index Stack") Design Code, WinUI 3 Rollout & Release `v0.4.0-beta.5` ✅ (2026-12-25)
 
 1. **Permanent Cross-Platform Design Code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`):**
    - Added machine-readable token contract `docs/design/design-tokens.json` covering the 6-level Light/Dark + Matte (`DisableTransparency`) surface ladders, 8 calibrated autumn/forest OKLCH accents + custom seed formula (`>= 4.5:1` WCAG AA), 12-paper color matrix (default cotton/walnut + 11 colored papers with hue-inherited `InactiveTabHover`, `ElevatedCard`, `CodeWell`, and `BorderTint` plus dynamic accent harmony), P2P semantic statuses, 6-color Presence palette, callouts, markers, DB tags, code syntax, platform geometry (Windows / Android Tablet / Android Phone), concentric radius formula `R_inner = max(4, R_outer - padding)`, index-card overlap/contact shadows, typography, and motion curves.
