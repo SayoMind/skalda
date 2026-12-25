@@ -1267,5 +1267,14 @@
   "p2p.err.handshakeFailed": "Falha na verificação de segurança com {0}: {1}",
   "db.openToSeeRows": "  · abrir para ver as linhas",
   "db.thisDatabaseSuffix": " (este banco de dados)",
-  "db.moreCount": "+{0} mais"
+  "db.moreCount": "+{0} mais",
+  "app.iconColor": "Cor do ícone do aplicativo",
+  "app.iconColorDesc": "Escolha uma das seis variações de cor para o ícone do Skalda",
+  "app.iconColorHint": "O ícone da janela e da barra de tarefas muda imediatamente. Um atalho fixado no Windows pode atualizar após ser fixado novamente.",
+  "app.icon.paper": "Papel quente",
+  "app.icon.walnut": "Nogueira escura",
+  "app.icon.cranberry": "Oxicoco",
+  "app.icon.ochre": "Ocre",
+  "app.icon.moss": "Musgo de pinheiro",
+  "app.icon.slate": "Ardósia escura"
 }

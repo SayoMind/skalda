@@ -1256,5 +1256,14 @@
   "p2p.err.handshakeFailed": "与 {0} 的安全验证失败：{1}",
   "db.openToSeeRows": "  · 打开以查看行",
   "db.thisDatabaseSuffix": " (此数据库)",
-  "db.moreCount": "还有 {0} 项"
+  "db.moreCount": "还有 {0} 项",
+  "app.iconColor": "应用图标颜色",
+  "app.iconColorDesc": "为 Skalda 图标选择六种配色之一",
+  "app.iconColorHint": "窗口和任务栏图标会立即更新。固定在 Windows 任务栏上的快捷方式可能需要重新固定后刷新。",
+  "app.icon.paper": "暖纸",
+  "app.icon.walnut": "深胡桃",
+  "app.icon.cranberry": "蔓越莓",
+  "app.icon.ochre": "赭石",
+  "app.icon.moss": "松苔",
+  "app.icon.slate": "风暴板岩"
 }

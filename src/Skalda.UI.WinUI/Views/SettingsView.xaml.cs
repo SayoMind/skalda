@@ -147,6 +147,7 @@ public sealed partial class SettingsView : UserControl
 
         ApplyNavPalette(dark);
         ApplyLanguageListPalette(dark);
+        RefreshAppIconTiles(dark);
         AccountsHost.RefreshTheme();
     }
 
@@ -360,6 +361,93 @@ public sealed partial class SettingsView : UserControl
         if (sender is FrameworkElement { Tag: Skalda.Core.Theming.ThemeSpec spec }) Vm.DeleteMyThemeCommand.Execute(spec);
     }
 
+    private void AppIconTile_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id } && Vm is not null)
+        {
+            Vm.SelectAppIconThemeCommand.Execute(id);
+            RefreshAppIconTiles();
+        }
+    }
+
+    private Button[] AppIconTiles() =>
+    [
+        AppIconTilePaper,
+        AppIconTileWalnut,
+        AppIconTileCranberry,
+        AppIconTileOchre,
+        AppIconTileMoss,
+        AppIconTileSlate,
+    ];
+
+    private void RefreshAppIconTiles(bool? darkOverride = null)
+    {
+        if (AppIconTilePaper is null) return;
+        var dark = darkOverride ?? _zenPalette?.IsDark ?? Helpers.ThemeResolver.IsEffectiveDark(this);
+        var activeId = Skalda.Core.Theming.AppIconThemes.Normalize(Vm?.AppIconTheme);
+        var tokens = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
+
+        var cardSurface = _zenPalette is { } zp
+            ? Skalda.Core.Theming.ColorSpace.Mix(zp.Surface, dark ? new Skalda.Core.Theming.Rgb(0x20, 0x20, 0x20) : new Skalda.Core.Theming.Rgb(0xF9, 0xF9, 0xF9), 0.20)
+            : tokens.ElevatedCard;
+        var defaultAccent = dark ? Skalda.Core.Theming.ConceptATokens.DefaultAccent.DarkFill : Skalda.Core.Theming.ConceptATokens.DefaultAccent.LightFill;
+        var accentBase = _zenPalette is { } zp2 ? zp2.Accent : defaultAccent;
+        var accentRgb = Skalda.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(accentBase, cardSurface, Skalda.Core.Theming.Wcag.AaUiComponent);
+        var activeBgRgb = Skalda.Core.Theming.ColorSpace.Mix(cardSurface, accentRgb, dark ? 0.16 : 0.11);
+        var idleBgRgb = _zenPalette is not null
+            ? Skalda.Core.Theming.ColorSpace.Mix(cardSurface, Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([cardSurface]), dark ? 0.04 : 0.03)
+            : tokens.RecessedWell;
+        var idleBorderRgb = Skalda.Core.Theming.ColorSpace.Mix(cardSurface, Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([cardSurface]), 0.16);
+        var hoverIdleBorderRgb = Skalda.Core.Theming.ColorSpace.Mix(idleBorderRgb, accentRgb, 0.45);
+
+        var activeTextRgb = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([activeBgRgb], Skalda.Core.Theming.Wcag.AaNormalText);
+        var idleTextRgb = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([idleBgRgb], Skalda.Core.Theming.Wcag.AaNormalText);
+        var hintRgb = _zenPalette is { } zp3
+            ? Skalda.Core.Theming.AdaptiveContrastEngine.AdaptAccentForContrast(zp3.TextSecondary, cardSurface, Skalda.Core.Theming.Wcag.AaNormalText)
+            : tokens.InkSecondary;
+
+        var activeBg = Helpers.ThemeResolver.ToBrush(activeBgRgb);
+        var activeHoverBg = Helpers.ThemeResolver.ToBrush(Skalda.Core.Theming.ColorSpace.Mix(activeBgRgb, accentRgb, 0.08));
+        var activeBorder = Helpers.ThemeResolver.ToBrush(accentRgb);
+        var activeFg = Helpers.ThemeResolver.ToBrush(activeTextRgb);
+
+        var idleBg = Helpers.ThemeResolver.ToBrush(idleBgRgb);
+        var idleHoverBg = Helpers.ThemeResolver.ToBrush(Skalda.Core.Theming.ColorSpace.Mix(idleBgRgb, idleTextRgb, 0.06));
+        var idleBorder = Helpers.ThemeResolver.ToBrush(idleBorderRgb);
+        var hoverIdleBorder = Helpers.ThemeResolver.ToBrush(hoverIdleBorderRgb);
+        var idleFg = Helpers.ThemeResolver.ToBrush(idleTextRgb);
+
+        if (AppIconHintText is not null)
+            AppIconHintText.Foreground = Helpers.ThemeResolver.ToBrush(hintRgb);
+
+        foreach (var tile in AppIconTiles())
+        {
+            if (tile is null) continue;
+            var isActive = string.Equals(tile.Tag as string, activeId, StringComparison.OrdinalIgnoreCase);
+            var bg = isActive ? activeBg : idleBg;
+            var hoverBg = isActive ? activeHoverBg : idleHoverBg;
+            var border = isActive ? activeBorder : idleBorder;
+            var hoverBorder = isActive ? activeBorder : hoverIdleBorder;
+            var fg = isActive ? activeFg : idleFg;
+
+            tile.Background = bg;
+            tile.BorderBrush = border;
+            tile.BorderThickness = new Thickness(isActive ? 2 : 1);
+            tile.Foreground = fg;
+            tile.Resources["ButtonBackground"] = Helpers.ThemeResolver.CloneBrush(bg);
+            tile.Resources["ButtonBackgroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(hoverBg);
+            tile.Resources["ButtonBackgroundPressed"] = Helpers.ThemeResolver.CloneBrush(hoverBg);
+            tile.Resources["ButtonBorderBrush"] = Helpers.ThemeResolver.CloneBrush(border);
+            tile.Resources["ButtonBorderBrushPointerOver"] = Helpers.ThemeResolver.CloneBrush(hoverBorder);
+            tile.Resources["ButtonBorderBrushPressed"] = Helpers.ThemeResolver.CloneBrush(activeBorder);
+            tile.Resources["ButtonForeground"] = Helpers.ThemeResolver.CloneBrush(fg);
+            tile.Resources["ButtonForegroundPointerOver"] = Helpers.ThemeResolver.CloneBrush(fg);
+            tile.Resources["ButtonForegroundPressed"] = Helpers.ThemeResolver.CloneBrush(fg);
+            foreach (var d in Descendants(tile))
+                if (d is TextBlock tb) tb.Foreground = fg;
+        }
+    }
+
     private void OnVmChanged()
     {
         if (Vm is null) return;
@@ -368,6 +456,7 @@ public sealed partial class SettingsView : UserControl
         Vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SettingsViewModel.SelectedTitle) or nameof(SettingsViewModel.SelectedCategory) or "") SyncSelection();
+            if (e.PropertyName is nameof(SettingsViewModel.AppIconTheme) or "") RefreshAppIconTiles();
             if (e.PropertyName == nameof(SettingsViewModel.SelectedCategory))
             {
                 Helpers.Motion.ResetToRest(CategoryContent);
@@ -377,6 +466,7 @@ public sealed partial class SettingsView : UserControl
         };
 
         SyncSelection();
+        RefreshAppIconTiles();
     }
 
     private void SyncSelection()

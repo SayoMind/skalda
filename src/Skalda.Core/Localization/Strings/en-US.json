@@ -1267,5 +1267,14 @@
   "p2p.err.handshakeFailed": "Security verification with {0} failed: {1}",
   "db.openToSeeRows": "  · open to see its rows",
   "db.thisDatabaseSuffix": " (this database)",
-  "db.moreCount": "+{0} more"
+  "db.moreCount": "+{0} more",
+  "app.iconColor": "App icon color",
+  "app.iconColorDesc": "Choose one of six color skins for the Skalda icon",
+  "app.iconColorHint": "The window and taskbar icon updates immediately. A pinned Windows taskbar shortcut may refresh after re-pinning.",
+  "app.icon.paper": "Warm Paper",
+  "app.icon.walnut": "Dark Walnut",
+  "app.icon.cranberry": "Cranberry",
+  "app.icon.ochre": "Ochre",
+  "app.icon.moss": "Pine Moss",
+  "app.icon.slate": "Storm Slate"
 }

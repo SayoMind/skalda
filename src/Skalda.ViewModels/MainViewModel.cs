@@ -1270,6 +1270,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void NotifyAppearanceChanged() => AppearanceChanged?.Invoke(this, EventArgs.Empty);
 
+    /// <summary>Raised when the user selects a new application icon color skin (paper, walnut, cranberry, ochre, moss, slate).</summary>
+    public event EventHandler<string>? AppIconThemeChanged;
+
+    public void NotifyAppIconThemeChanged(string themeId) => AppIconThemeChanged?.Invoke(this, Skalda.Core.Theming.AppIconThemes.Normalize(themeId));
+
     internal void RefreshOpenDatabasesCalendar()
     {
         foreach (var tab in Tabs)

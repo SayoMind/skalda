@@ -1267,5 +1267,14 @@
   "p2p.err.handshakeFailed": "Échec de la vérification de sécurité avec {0} : {1}",
   "db.openToSeeRows": "  · ouvrir pour voir les lignes",
   "db.thisDatabaseSuffix": " (cette base de données)",
-  "db.moreCount": "+{0} de plus"
+  "db.moreCount": "+{0} de plus",
+  "app.iconColor": "Couleur de l’icône",
+  "app.iconColorDesc": "Choisissez l’une des six teintes pour l’icône de Skalda",
+  "app.iconColorHint": "L’icône de la fenêtre et de la barre des tâches change immédiatement. Un raccourci épinglé sous Windows peut s’actualiser après réépinglage.",
+  "app.icon.paper": "Papier chaud",
+  "app.icon.walnut": "Noyer foncé",
+  "app.icon.cranberry": "Canneberge",
+  "app.icon.ochre": "Ocre",
+  "app.icon.moss": "Mousse de pin",
+  "app.icon.slate": "Ardoise d’orage"
 }

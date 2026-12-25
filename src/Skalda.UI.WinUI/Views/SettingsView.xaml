@@ -187,6 +187,87 @@
                                     </ComboBox>
                                 </views:SettingsCard>
 
+                                <views:SettingsCard Icon="sparkle" TitleKey="app.iconColor" DescriptionKey="app.iconColorDesc">
+                                    <views:SettingsCard.BottomContent>
+                                        <StackPanel Spacing="10">
+                                            <Grid x:Name="AppIconThemeGrid" AutomationProperties.AutomationId="AppIconThemeGrid" ColumnSpacing="8" RowSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+
+                                                <Button x:Name="AppIconTilePaper" Grid.Row="0" Grid.Column="0" AutomationProperties.AutomationId="AppIconTile_paper"
+                                                        h:Loc.AutomationName="app.icon.paper" Tag="paper" Click="AppIconTile_Click"
+                                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                        Padding="10,10" CornerRadius="6" MinHeight="86">
+                                                    <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <views:SkaldaAppIconView IconTheme="paper" Width="44" Height="44" HorizontalAlignment="Center" />
+                                                        <TextBlock h:Loc.Text="app.icon.paper" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AppIconTileWalnut" Grid.Row="0" Grid.Column="1" AutomationProperties.AutomationId="AppIconTile_walnut"
+                                                        h:Loc.AutomationName="app.icon.walnut" Tag="walnut" Click="AppIconTile_Click"
+                                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                        Padding="10,10" CornerRadius="6" MinHeight="86">
+                                                    <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <views:SkaldaAppIconView IconTheme="walnut" Width="44" Height="44" HorizontalAlignment="Center" />
+                                                        <TextBlock h:Loc.Text="app.icon.walnut" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AppIconTileCranberry" Grid.Row="0" Grid.Column="2" AutomationProperties.AutomationId="AppIconTile_cranberry"
+                                                        h:Loc.AutomationName="app.icon.cranberry" Tag="cranberry" Click="AppIconTile_Click"
+                                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                        Padding="10,10" CornerRadius="6" MinHeight="86">
+                                                    <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <views:SkaldaAppIconView IconTheme="cranberry" Width="44" Height="44" HorizontalAlignment="Center" />
+                                                        <TextBlock h:Loc.Text="app.icon.cranberry" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AppIconTileOchre" Grid.Row="1" Grid.Column="0" AutomationProperties.AutomationId="AppIconTile_ochre"
+                                                        h:Loc.AutomationName="app.icon.ochre" Tag="ochre" Click="AppIconTile_Click"
+                                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                        Padding="10,10" CornerRadius="6" MinHeight="86">
+                                                    <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <views:SkaldaAppIconView IconTheme="ochre" Width="44" Height="44" HorizontalAlignment="Center" />
+                                                        <TextBlock h:Loc.Text="app.icon.ochre" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AppIconTileMoss" Grid.Row="1" Grid.Column="1" AutomationProperties.AutomationId="AppIconTile_moss"
+                                                        h:Loc.AutomationName="app.icon.moss" Tag="moss" Click="AppIconTile_Click"
+                                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                        Padding="10,10" CornerRadius="6" MinHeight="86">
+                                                    <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <views:SkaldaAppIconView IconTheme="moss" Width="44" Height="44" HorizontalAlignment="Center" />
+                                                        <TextBlock h:Loc.Text="app.icon.moss" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="AppIconTileSlate" Grid.Row="1" Grid.Column="2" AutomationProperties.AutomationId="AppIconTile_slate"
+                                                        h:Loc.AutomationName="app.icon.slate" Tag="slate" Click="AppIconTile_Click"
+                                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                        Padding="10,10" CornerRadius="6" MinHeight="86">
+                                                    <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <views:SkaldaAppIconView IconTheme="slate" Width="44" Height="44" HorizontalAlignment="Center" />
+                                                        <TextBlock h:Loc.Text="app.icon.slate" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+
+                                            <TextBlock x:Name="AppIconHintText" h:Loc.Text="app.iconColorHint" FontSize="12" TextWrapping="Wrap"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="2,0,2,0" />
+                                        </StackPanel>
+                                    </views:SettingsCard.BottomContent>
+                                </views:SettingsCard>
+
                                 <views:SettingsCard Icon="page" TitleKey="thm.paper" DescriptionKey="thm.paperDesc">
                                     <ToggleSwitch AutomationProperties.AutomationId="PaperTextureSwitch" h:Loc.AutomationName="thm.paper"
                                                   IsOn="{x:Bind Vm.PaperTexture, Mode=TwoWay}" />
@@ -796,42 +877,7 @@
                                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                     <StackPanel Spacing="8">
                                         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                            <Viewbox Width="42" Height="42" VerticalAlignment="Center">
-                                                <Grid Width="512" Height="512">
-                                                    <Rectangle Width="510.5" Height="510.5" RadiusX="112" RadiusY="112" StrokeThickness="1.5">
-                                                        <Rectangle.Fill>
-                                                            <LinearGradientBrush StartPoint="64,0" EndPoint="448,512" MappingMode="Absolute">
-                                                                <GradientStop Color="#10131A" Offset="0" />
-                                                                <GradientStop Color="#181D29" Offset="1" />
-                                                            </LinearGradientBrush>
-                                                        </Rectangle.Fill>
-                                                        <Rectangle.Stroke>
-                                                            <LinearGradientBrush StartPoint="256,0" EndPoint="256,512" MappingMode="Absolute">
-                                                                <GradientStop Color="#29FFFFFF" Offset="0" />
-                                                                <GradientStop Color="#08FFFFFF" Offset="1" />
-                                                            </LinearGradientBrush>
-                                                        </Rectangle.Stroke>
-                                                    </Rectangle>
-                                                    <Path Data="M 396 100 L 172 100 L 116 156 L 116 226 L 172 282 L 202 282 L 254 230 L 194 230 L 168 204 L 168 178 L 194 152 L 344 152 Z">
-                                                        <Path.Fill>
-                                                            <LinearGradientBrush StartPoint="116,100" EndPoint="396,282" MappingMode="Absolute">
-                                                                <GradientStop Color="#E2F1FF" Offset="0" />
-                                                                <GradientStop Color="#93DCFC" Offset="0.55" />
-                                                                <GradientStop Color="#60A5FA" Offset="1" />
-                                                            </LinearGradientBrush>
-                                                        </Path.Fill>
-                                                    </Path>
-                                                    <Path Data="M 116 412 L 340 412 L 396 356 L 396 286 L 340 230 L 310 230 L 258 282 L 318 282 L 344 308 L 344 334 L 318 360 L 168 360 Z">
-                                                        <Path.Fill>
-                                                            <LinearGradientBrush StartPoint="116,230" EndPoint="396,412" MappingMode="Absolute">
-                                                                <GradientStop Color="#7DD3FC" Offset="0" />
-                                                                <GradientStop Color="#6366F1" Offset="0.5" />
-                                                                <GradientStop Color="#4F46E5" Offset="1" />
-                                                            </LinearGradientBrush>
-                                                        </Path.Fill>
-                                                    </Path>
-                                                </Grid>
-                                            </Viewbox>
+                                            <views:SkaldaAppIconView x:Name="AboutAppIcon" IconTheme="{x:Bind Vm.AppIconTheme, Mode=OneWay}" Width="44" Height="44" VerticalAlignment="Center" />
                                             <StackPanel Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="Skalda" Style="{StaticResource SubtitleTextBlockStyle}" />
                                                 <TextBlock AutomationProperties.AutomationId="VersionText" Text="{x:Bind Vm.VersionText, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

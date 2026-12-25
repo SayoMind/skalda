@@ -1311,5 +1311,14 @@
   "p2p.err.handshakeFailed": "فشل التحقق الأمني مع {0}: {1}",
   "db.openToSeeRows": "  · افتح لعرض الصفوف",
   "db.thisDatabaseSuffix": " (قاعدة البيانات هذه)",
-  "db.moreCount": "+{0} إضافية"
+  "db.moreCount": "+{0} إضافية",
+  "app.iconColor": "لون أيقونة التطبيق",
+  "app.iconColorDesc": "اختر أحد الألوان الستة لأيقونة Skalda",
+  "app.iconColorHint": "تتغير أيقونة النافذة وشريط المهام فورًا. قد يحتاج الاختصار المثبّت في شريط مهام Windows إلى إعادة التثبيت للتحديث.",
+  "app.icon.paper": "ورق دافئ",
+  "app.icon.walnut": "جوز داكن",
+  "app.icon.cranberry": "توت بري",
+  "app.icon.ochre": "مغرة",
+  "app.icon.moss": "طحلب الصنوبر",
+  "app.icon.slate": "أردواز عاصف"
 }

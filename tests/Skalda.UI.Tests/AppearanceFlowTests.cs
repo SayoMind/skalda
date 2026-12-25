@@ -75,4 +75,23 @@ public class AppearanceFlowTests
         s.ById("AddColorButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("gradient").GetProperty("colors").GetArrayLength() == 3), "a point was added");
     }
+
+    [Fact]
+    public void App_icon_color_tiles_switch_and_persist_in_settings()
+    {
+        using var s = new AppSession();
+        SettingsHub.Category(s, "Appearance & Themes", "AppIconTile_paper");
+
+        s.ById("AppIconTile_cranberry").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("appIconTheme").GetString() == "cranberry"),
+            "cranberry appIconTheme is saved");
+
+        s.ById("AppIconTile_moss").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("appIconTheme").GetString() == "moss"),
+            "moss appIconTheme is saved");
+
+        s.ById("AppIconTile_paper").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("appIconTheme").GetString() == "paper"),
+            "paper appIconTheme is restored");
+    }
 }

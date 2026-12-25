@@ -1,16 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Skalda K2B Warm Paper">
   <defs>
-    <linearGradient id="upperGrad" x1="116" y1="100" x2="396" y2="282" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E2F1FF"/>
-      <stop offset="55%" stop-color="#93DCFC"/>
-      <stop offset="100%" stop-color="#60A5FA"/>
+    <linearGradient id="sk-surf" x1="12" y1="6" x2="116" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF7F1"/>
+      <stop offset="100%" stop-color="#ECE4D7"/>
     </linearGradient>
-    <linearGradient id="lowerGrad" x1="116" y1="230" x2="396" y2="412" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7DD3FC"/>
-      <stop offset="50%" stop-color="#6366F1"/>
-      <stop offset="100%" stop-color="#4F46E5"/>
-    </linearGradient>
+    <filter id="sk-sh" x="-20%" y="-18%" width="140%" height="142%">
+      <feDropShadow dx="0" dy="3.4" stdDeviation="3.4" flood-color="rgba(36, 30, 26, 0.20)" flood-opacity="1"/>
+    </filter>
   </defs>
-  <path d="M 396 100 L 172 100 L 116 156 L 116 226 L 172 282 L 202 282 L 254 230 L 194 230 L 168 204 L 168 178 L 194 152 L 344 152 Z" fill="url(#upperGrad)"/>
-  <path d="M 116 412 L 340 412 L 396 356 L 396 286 L 340 230 L 310 230 L 258 282 L 318 282 L 344 308 L 344 334 L 318 360 L 168 360 Z" fill="url(#lowerGrad)"/>
+  <g class="layer-fg" filter="url(#sk-sh)">
+    <path d="M 16 32 C 16 24.3 22.3 18 30 18 L 62 18 L 62 16 C 62 12.1 65.1 9 69 9 L 99 9 C 106.7 9 113 15.3 113 23 L 113 62 L 16 62 Z" fill="#B3434E"/>
+    <path d="M 10 38 C 10 31.4 15.4 26 22 26 L 54 26 C 60.6 26 66 31.4 66 38 L 66 42 L 100 42 C 109.9 42 118 50.1 118 60 L 118 101 C 118 110.9 109.9 119 100 119 L 28 119 C 18.1 119 10 110.9 10 101 Z" fill="url(#sk-surf)" stroke="rgba(54, 42, 32, 0.16)" stroke-width="1.5"/>
+    <circle cx="33" cy="74" r="9" fill="#B3434E"/>
+    <rect x="51" y="67.5" width="48" height="13" rx="6.5" fill="#241E1A"/>
+    <rect x="24" y="92" width="58" height="10" rx="5" fill="rgba(36, 30, 26, 0.24)"/>
+  </g>
 </svg>

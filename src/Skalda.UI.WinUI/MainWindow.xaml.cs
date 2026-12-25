@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window
         if (AdaptiveLayoutManager.TryParseViewport(_options.Viewport, out var vw, out var vh, out var vs)) _simulated = (vw, vh, vs);
 
         SetUpTitleBar();
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Skalda.ico"));
+        Services.AppIconService.ApplyToWindow(AppWindow, ViewModel.Appearance.AppIconTheme);
         SetInitialSize();
 
         // Ctrl+\ toggles the sidebar. VK_OEM_5 (220) has no VirtualKey name and KeyboardAccelerator does not
@@ -112,6 +112,7 @@ public sealed partial class MainWindow : Window
         };
         Services.SystemThemeService.SystemThemeChanged += OnSystemThemeChanged;
         ViewModel.AppearanceChanged += (_, _) => ApplyAppearance();
+        ViewModel.AppIconThemeChanged += OnAppIconThemeChanged;
         L.Service.LanguageChanged += OnLanguageChanged;
         ApplyFlowDirection();
         ApplyTheme();
@@ -323,6 +324,7 @@ public sealed partial class MainWindow : Window
             if (_onIncomingInvitesChanged is not null) ViewModel.P2P.IncomingInvites.CollectionChanged -= _onIncomingInvitesChanged;
             if (_onAccessRequested is not null) ViewModel.P2P.Coordinator.AccessRequested -= _onAccessRequested;
             Services.SystemThemeService.SystemThemeChanged -= OnSystemThemeChanged;
+            ViewModel.AppIconThemeChanged -= OnAppIconThemeChanged;
             Views.PageView.CoverLayoutChanged -= PageView_CoverLayoutChanged;
             AppWindow.Changed -= AppWindow_Changed;
             L.Service.LanguageChanged -= OnLanguageChanged;
@@ -376,6 +378,14 @@ public sealed partial class MainWindow : Window
             _prewarmTimer.Start();
             if (_options.AuditOut is not null) _ = new LayoutAuditRunner(this, ViewModel, _options.AuditOut, _simulated).RunAsync();
         };
+    }
+
+    private void OnAppIconThemeChanged(object? sender, string themeId)
+    {
+        if (_windowClosed) return;
+        Services.AppIconService.ApplyToWindow(AppWindow, themeId);
+        if (string.IsNullOrWhiteSpace(_options.SettingsDir))
+            Services.AppIconService.TryUpdateShortcutsInBackground(themeId);
     }
 
     private bool _overlaysWarm;

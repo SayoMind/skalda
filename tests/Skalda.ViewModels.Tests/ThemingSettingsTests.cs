@@ -225,7 +225,45 @@ public class ThemingSettingsTests
         var s = h.Store.Load();
         Assert.Equal("dark", s.Theme);
         Assert.Equal(BackdropKinds.Mica, s.Appearance.Backdrop);
+        Assert.Equal(AppIconThemes.Paper, s.Appearance.AppIconTheme);
         Assert.False(s.Appearance.Gradient.Enabled);
         Assert.NotEmpty(s.Appearance.Gradient.Colors);
+    }
+
+    [Fact]
+    public void AppIconTheme_Persists_AnnouncesLiveChange_AndFallsBackSafely()
+    {
+        using var h = new Harness();
+        var vm = h.Main.Settings;
+        var notified = new List<string>();
+        h.Main.AppIconThemeChanged += (_, id) => notified.Add(id);
+
+        Assert.Equal(AppIconThemes.Paper, vm.AppIconTheme);
+
+        vm.SelectAppIconThemeCommand.Execute(AppIconThemes.Cranberry);
+        Assert.Equal(AppIconThemes.Cranberry, vm.AppIconTheme);
+        Assert.Equal([AppIconThemes.Cranberry], notified);
+
+        // Selecting the same value again does not spam notifications
+        vm.SelectAppIconThemeCommand.Execute("CRANBERRY");
+        Assert.Single(notified);
+
+        // Persists across restart
+        h.Restart();
+        Assert.Equal(AppIconThemes.Cranberry, h.Main.Settings.AppIconTheme);
+
+        // Unknown value in settings.json safely falls back to paper
+        var rawPath = Path.Combine(h.SettingsDir, "bad-icon.json");
+        File.WriteAllText(rawPath, "{\"appearance\":{\"appIconTheme\":\"neon-magenta\"}}");
+        var loaded = new SettingsStore(rawPath).Load();
+        Assert.Equal(AppIconThemes.Paper, AppIconThemes.Normalize(loaded.Appearance.AppIconTheme));
+        h.Settings.Appearance.AppIconTheme = "neon-magenta";
+        Assert.Equal(AppIconThemes.Paper, h.Main.Settings.AppIconTheme);
+
+        // ResetAppearance restores paper
+        h.Main.Settings.SelectAppIconThemeCommand.Execute(AppIconThemes.Slate);
+        Assert.Equal(AppIconThemes.Slate, h.Main.Settings.AppIconTheme);
+        h.Main.Settings.ResetAppearanceCommand.Execute(null);
+        Assert.Equal(AppIconThemes.Paper, h.Main.Settings.AppIconTheme);
     }
 }

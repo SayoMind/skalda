@@ -75,6 +75,37 @@ public sealed partial class SettingsViewModel
         _main.NotifyAppearanceChanged();
     }
 
+    // ------------------------------------------------------------------ application icon theme
+
+    /// <summary>Active application icon skin id (paper, walnut, cranberry, ochre, moss, slate).</summary>
+    public string AppIconTheme
+    {
+        get => AppIconThemes.Normalize(Ap.AppIconTheme);
+        set
+        {
+            var normalized = AppIconThemes.Normalize(value);
+            if (string.Equals(AppIconThemes.Normalize(Ap.AppIconTheme), normalized, StringComparison.Ordinal))
+            {
+                if (Ap.AppIconTheme != normalized) Ap.AppIconTheme = normalized;
+                return;
+            }
+            Ap.AppIconTheme = normalized;
+            Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AppIconThemeLabel));
+            _main.NotifyAppIconThemeChanged(normalized);
+        }
+    }
+
+    public string AppIconThemeLabel => _loc[AppIconThemes.Get(AppIconTheme).LabelKey];
+
+    [RelayCommand]
+    private void SelectAppIconTheme(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return;
+        AppIconTheme = id;
+    }
+
     // ------------------------------------------------------------------ animations (Experimental)
 
     public static readonly IReadOnlyList<double> AnimationSpeeds = [0, 0.5, 1.0, 1.5, 2.0];
@@ -308,12 +339,15 @@ public sealed partial class SettingsViewModel
         Ap.Animations = d.Animations;
         Ap.PaperTexture = d.PaperTexture;
         Ap.DisableTransparency = d.DisableTransparency;
+        var iconChanged = !string.Equals(AppIconThemes.Normalize(Ap.AppIconTheme), d.AppIconTheme, StringComparison.Ordinal);
         Ap.AnimationSpeed = d.AnimationSpeed;
+        Ap.AppIconTheme = d.AppIconTheme;
         _main.Theme = AppSettings.ThemeSystem; // saves
         ApplyAppearance();
         Save();
         SpecChanged?.Invoke(this, EventArgs.Empty);
         _main.NotifyAppearanceChanged();
+        if (iconChanged) _main.NotifyAppIconThemeChanged(d.AppIconTheme);
         OnPropertyChanged(string.Empty);
         ResetNotice = _loc["thm.resetDone"];
         AnimationChanged?.Invoke(this, EventArgs.Empty);

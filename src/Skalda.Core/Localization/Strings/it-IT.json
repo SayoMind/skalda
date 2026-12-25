@@ -1267,5 +1267,14 @@
   "p2p.err.handshakeFailed": "Verifica di sicurezza con {0} non riuscita: {1}",
   "db.openToSeeRows": "  · apri per vedere le righe",
   "db.thisDatabaseSuffix": " (questo database)",
-  "db.moreCount": "+{0} altri"
+  "db.moreCount": "+{0} altri",
+  "app.iconColor": "Colore dell’icona dell’app",
+  "app.iconColorDesc": "Scegli una delle sei varianti di colore per l’icona di Skalda",
+  "app.iconColorHint": "L’icona della finestra e della barra delle applicazioni cambia subito. Un collegamento fissato in Windows potrebbe aggiornarsi dopo averlo rifissato.",
+  "app.icon.paper": "Carta calda",
+  "app.icon.walnut": "Noce scuro",
+  "app.icon.cranberry": "Mirtillo rosso",
+  "app.icon.ochre": "Ocra",
+  "app.icon.moss": "Muschio di pino",
+  "app.icon.slate": "Ardesia scura"
 }

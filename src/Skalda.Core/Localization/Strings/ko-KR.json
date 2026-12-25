@@ -1256,5 +1256,14 @@
   "p2p.err.handshakeFailed": "{0}와의 보안 검증에 실패했습니다: {1}",
   "db.openToSeeRows": "  · 열어서 행 보기",
   "db.thisDatabaseSuffix": " (이 데이터베이스)",
-  "db.moreCount": "+{0}개 더보기"
+  "db.moreCount": "+{0}개 더보기",
+  "app.iconColor": "앱 아이콘 색상",
+  "app.iconColorDesc": "Skalda 아이콘의 여섯 가지 색상 테마 중 하나를 선택합니다",
+  "app.iconColorHint": "창과 작업 표시줄 아이콘은 즉시 변경됩니다. Windows 작업 표시줄에 고정된 바로 가기는 다시 고정한 뒤 갱신될 수 있습니다.",
+  "app.icon.paper": "따뜻한 종이",
+  "app.icon.walnut": "다크 월넛",
+  "app.icon.cranberry": "크랜베리",
+  "app.icon.ochre": "황토",
+  "app.icon.moss": "솔이끼",
+  "app.icon.slate": "스톰 슬레이트"
 }

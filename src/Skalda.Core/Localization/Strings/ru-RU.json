@@ -1289,5 +1289,14 @@
   "p2p.err.handshakeFailed": "Не удалось подтвердить защиту соединения с {0}: {1}",
   "db.openToSeeRows": "  · откройте, чтобы увидеть строки",
   "db.thisDatabaseSuffix": " (эта база)",
-  "db.moreCount": "Ещё +{0}"
+  "db.moreCount": "Ещё +{0}",
+  "app.iconColor": "Цвет иконки приложения",
+  "app.iconColorDesc": "Выберите один из шести цветов иконки Skalda",
+  "app.iconColorHint": "Иконка окна и панели задач меняется сразу. Закреплённый ярлык панели задач Windows может обновиться после переприкрепления.",
+  "app.icon.paper": "Тёплая бумага",
+  "app.icon.walnut": "Тёмный орех",
+  "app.icon.cranberry": "Клюква",
+  "app.icon.ochre": "Охра",
+  "app.icon.moss": "Хвойный мох",
+  "app.icon.slate": "Грозовой сланец"
 }

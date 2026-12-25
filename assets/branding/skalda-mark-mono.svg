@@ -1,4 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
-  <path d="M 396 100 L 172 100 L 116 156 L 116 226 L 172 282 L 202 282 L 254 230 L 194 230 L 168 204 L 168 178 L 194 152 L 344 152 Z" fill="currentColor"/>
-  <path d="M 116 412 L 340 412 L 396 356 L 396 286 L 340 230 L 310 230 L 258 282 L 318 282 L 344 308 L 344 334 L 318 360 L 168 360 Z" fill="currentColor"/>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Skalda K2B Monochrome">
+  <g class="layer-fg">
+    <path d="M 66 36 C 66 33.2 68.2 31 71 31 L 87 31 C 90.3 31 93 33.7 93 37 L 93 43 L 66 43 Z" fill="#000000" opacity="0.88"/>
+    <path fill-rule="evenodd" d="M 35 42 C 35 37.6 38.6 34 43 34 L 57 34 C 60.8 34 64 37.2 64 41 L 64 47 L 83 47 C 89.1 47 94 51.9 94 58 L 94 84 C 94 90.1 89.1 95 83 95 L 46 95 C 39.9 95 35 90.1 35 84 Z M 47 64 A 5 5 0 1 0 47 74 A 5 5 0 1 0 47 64 Z M 57 65.5 A 3.5 3.5 0 0 0 57 72.5 L 82 72.5 A 3.5 3.5 0 0 0 82 65.5 Z M 45 78.5 A 3.2 3.2 0 0 0 45 84.9 L 74 84.9 A 3.2 3.2 0 0 0 74 78.5 Z" fill="#000000"/>
+  </g>
 </svg>

@@ -104,6 +104,8 @@ public sealed class AppearanceSettings
     [JsonPropertyName("animations")] public bool Animations { get; set; } = true;
     /// <summary>Duration multiplier of every animation: 0 (off), 0.5 (snappy), 1 (standard), 1.5 (smooth), 2 (slow).</summary>
     [JsonPropertyName("animationSpeed")] public double AnimationSpeed { get; set; } = 1.0;
+    /// <summary>Application icon color skin (<see cref="AppIconThemes"/>: paper, walnut, cranberry, ochre, moss, slate). Default: paper.</summary>
+    [JsonPropertyName("appIconTheme")] public string AppIconTheme { get; set; } = AppIconThemes.Paper;
 }
 
 /// <summary>The window materials of Windows 11 that Skalda can use.</summary>

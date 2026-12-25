@@ -1267,5 +1267,14 @@
   "p2p.err.handshakeFailed": "{0} ile güvenlik doğrulaması başarısız oldu: {1}",
   "db.openToSeeRows": "  · satırları görmek için açın",
   "db.thisDatabaseSuffix": " (bu veritabanı)",
-  "db.moreCount": "+{0} daha"
+  "db.moreCount": "+{0} daha",
+  "app.iconColor": "Uygulama simgesi rengi",
+  "app.iconColorDesc": "Skalda simgesi için altı renk temasından birini seçin",
+  "app.iconColorHint": "Pencere ve görev çubuğu simgesi anında değişir. Windows görev çubuğuna sabitlenen kısayol yeniden sabitlendikten sonra güncellenebilir.",
+  "app.icon.paper": "Sıcak Kağıt",
+  "app.icon.walnut": "Koyu Ceviz",
+  "app.icon.cranberry": "Kızılcık",
+  "app.icon.ochre": "Aşı Boyası",
+  "app.icon.moss": "Çam Yosunu",
+  "app.icon.slate": "Fırtına Kayrak"
 }

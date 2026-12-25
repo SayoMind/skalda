@@ -43,6 +43,7 @@ Update after every sub-stage. Newest entries at the top of each stage.
 | 35. Full QA audit remediation (all 42 Windows P0/P1/P2 findings closed: P2P security/CRDT/chunk auth, `Motion.HoverReveal` crash fix, import path-traversal hardening, WCAG AA Accent/Link contrast, tab/cover/DB/Zen UI polish, 12-lang i18n, live visual verification + 0 Event Viewer crashes) & release **`v0.4.0-beta.3`** | ✅ Done (2026-12-24) |
 | 36. Live P2P lab bug-fix pass (`P2P-02`..`P2P-09`: Disconnect+Reconnect CRDT `ForgetSection`, `DispatcherQueueSaveScheduler` + live `Editor_PendingChanged` typing sync, RFC 6066 TLS SNI `skalda.p2p.local`, explicit `ShareInvite` decline + `ApprovedPeers` revocation, `(PeerId, SectionPageId)` Presence isolation, stale access modal guard, self-handshake block, P2P dialog/badge/tab-cover UI fixes) & release **`v0.4.0-beta.4`** | ✅ Done (2026-12-24) |
 | 37. **Concept A ("Warm Tactile Paper & Index Stack")** permanent design code (`docs/design/design-tokens.json`, `DESIGN_SYSTEM.md`), production WinUI 3 rollout (6-level Light/Dark + Matte ladders, 8 OKLCH accents + custom seed + dynamic harmony, 12-paper palette with hue-inherited cards/code wells, 4 visual invariants verified on live `Skalda.exe`) & release **`v0.4.0-beta.5`** | ✅ Done (2026-12-25) |
+| 38. **New `K2B` (`V6`) App Icon & 6 Selectable Color Skins** (9-frame shaped Win11 `.ico` pack + SVGs/PNGs/mono + `Skalda.Setup`, `AppIconTheme` persistence, live `AppWindow.SetIcon` + `.lnk` sync, 3×2 Settings picker & live About vector mark, 12-language i18n, live visual audit) & release **`v0.4.0-beta.6`** | ✅ Done (2026-12-25) |
 
 ## Handoff and open items (2026-11-24, tag `v0.1.0-pre-alpha.1`)
 
@@ -83,6 +84,20 @@ that preceded the release): Core 343, ViewModels 156, Setup 21, UI 72 (of which 
 - *Release script:* needs the GitHub sign-in in a browser (`gh auth login --web`); it reuses an existing `gh` or Git Credential Manager session first.
 
 **Repository:** public GitHub repository `SayoMind/skalda` (https://github.com/SayoMind/skalda), branch `main`. Git pushes on this PC use the GitHub CLI as credential helper (set in the repository's local git config only).
+
+## Stage 38 — New `K2B` (`V6`) App Icon, 6 Selectable Color Skins & Release `v0.4.0-beta.6` ✅ (2026-12-25)
+
+1. **Production `K2B` (`V6`) Icon Pack (`tools/make-icon.ps1`, `src/Skalda.UI.WinUI/Assets/`, `assets/branding/`, `src/Skalda.Setup/skalda-icon-64.png`):**
+   - Generated 9-frame (`16, 20, 24, 32, 40, 48, 64, 128, 256 px`) transparent-background shaped Win11 `.ico` files for all 6 Concept A color skins (`skalda-icon-paper.ico`, `walnut`, `cranberry`, `ochre`, `moss`, `slate`), updated default `Skalda.ico` and `Skalda.Setup` (`ApplicationIcon` + `skalda-icon-64.png`), and regenerated branding SVGs/PNGs including the monochrome mark (`skalda-mark-mono.svg`).
+2. **Core Registry, Settings Persistence & Live Windows 11 Switching (`AppIconThemes.cs`, `AppSettings.cs`, `MainViewModel.cs`, `SettingsViewModel.Theming.cs`, `AppIconService.cs`, `MainWindow.xaml.cs`):**
+   - Added `AppIconThemes` registry (`Normalize` safe fallback to `paper`), persisted `AppearanceSettings.AppIconTheme`, wired live `AppWindow.SetIcon` on startup and on every switch (taskbar + `Alt+Tab` without restart), and added best-effort background Desktop / Start Menu `Skalda.lnk` `IShellLinkW` icon refresh with `SHChangeNotify(SHCNE_ASSOCCHANGED)`.
+3. **Settings UI, Live Vector Mark & 12-Language Localization (`SkaldaAppIconView.cs`, `SettingsView.xaml`, `SettingsView.xaml.cs`, `Strings/*.json`):**
+   - Built pure-vector `SkaldaAppIconView` (`V6` / `K2B`) used in the new 3×2 **App icon color** `SettingsCard` (concentric `6 DIP` tiles inside `10 DIP` card, WCAG AA adaptive contrast in Light/Dark/Zen modes, calm taskbar pinning hint) and the live reactive About emblem.
+   - Localized all 9 new keys (`app.iconColor`, `app.iconColorDesc`, `app.iconColorHint`, `app.icon.*`) across all 12 supported languages.
+4. **Verification Gate:**
+   - Release build (`dotnet build Skalda.sln -c Release --disable-build-servers`): **0 errors, 0 warnings**.
+   - Tests: `Skalda.Core.Tests` (**861/861**, including `AppIconThemesTests` ICO header/9-frame validation & `LocalizationCompletenessTests`), `Skalda.ViewModels.Tests` (**286/286**, including `ThemingSettingsTests`, `UiHygieneTests`, `LocalizationCoverageTests`, `EveryButtonActionAuditTests`), `Skalda.Setup.Tests` (**23/23**), and live `Skalda.UI.Tests` (**12/12** across `SettingsFlowTests`, `AppearanceFlowTests` including `App_icon_color_tiles_switch_and_persist_in_settings`, and `AccessibilityTests`).
+   - Visually verified 5 live Release `Skalda.exe` screenshots (Dark/Light Appearance 3×2 picker + About live Cranberry & Pine Moss emblems), removed `.verify-shots/`, and confirmed **0** Event Viewer errors.
 
 ## Stage 37 — Concept A ("Warm Tactile Paper & Index Stack") Design Code, WinUI 3 Rollout & Release `v0.4.0-beta.5` ✅ (2026-12-25)
 

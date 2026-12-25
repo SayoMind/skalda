@@ -1267,5 +1267,14 @@
   "p2p.err.handshakeFailed": "Sicherheitsüberprüfung mit {0} fehlgeschlagen: {1}",
   "db.openToSeeRows": "  · öffnen, um Zeilen anzuzeigen",
   "db.thisDatabaseSuffix": " (diese Datenbank)",
-  "db.moreCount": "+{0} weitere"
+  "db.moreCount": "+{0} weitere",
+  "app.iconColor": "Farbe des App-Symbols",
+  "app.iconColorDesc": "Wähle eine von sechs Farbvarianten für das Skalda-Symbol",
+  "app.iconColorHint": "Das Fenster- und Taskleistensymbol ändert sich sofort. Eine angeheftete Windows-Taskleistenverknüpfung wird ggf. erst nach erneutem Anheften aktualisiert.",
+  "app.icon.paper": "Warmes Papier",
+  "app.icon.walnut": "Dunkle Walnuss",
+  "app.icon.cranberry": "Preiselbeere",
+  "app.icon.ochre": "Ocker",
+  "app.icon.moss": "Kiefermoos",
+  "app.icon.slate": "Sturmschiefer"
 }

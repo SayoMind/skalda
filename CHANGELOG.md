@@ -7,6 +7,21 @@ Skalda is developed with AI assistance. It is public beta software: keep regular
 
 ## [Unreleased]
 
+## [0.4.0-beta.6] - 2026-12-25
+
+*Public Beta — Developed with AI assistance.*
+
+### Added
+- **New Skalda `K2B` (Two-Tier Deck) App Icon & 6 Selectable Color Skins (`AppIconThemes.cs`, `AppIconService.cs`, `SkaldaAppIconView.cs`, `tools/make-icon.ps1`):**
+  - Generated crisp multi-layer Windows 11 shaped-silhouette `.ico` assets (each containing all 9 frames: `16, 20, 24, 32, 40, 48, 64, 128, 256 px` with smooth anti-aliasing and transparent backgrounds) for all 6 Concept A skins (`paper`, `walnut`, `cranberry`, `ochre`, `moss`, `slate`), plus SVG, PNG, and monochrome brand marks.
+  - Added the **App icon color** (`app.iconColor`) 3×2 selector card in **Settings → Appearance & Themes** with pure vector `K2B` previews, WCAG AA contrast in Light/Dark/Zen modes, and a calm Windows taskbar pinning hint across all 12 languages.
+  - Added instant live icon switching via `AppWindow.SetIcon` (updating the window, taskbar, `Alt+Tab`, and About logo without restarting) alongside best-effort Desktop / Start Menu `.lnk` icon synchronization (`IShellLinkW` + `SHChangeNotify`).
+  - Added `AppIconTheme` persistence in `AppearanceSettings` (default `paper`, backward-compatible with older `settings.json` files and safe fallback on unknown values) with unit and UI tests (`AppIconThemesTests`, `ThemingSettingsTests`, `AppearanceFlowTests`).
+
+### Changed
+- **Default Application & Installer Icon (`Skalda.UI.WinUI.csproj`, `Skalda.Setup.csproj`, `SettingsView.xaml`):**
+  - Replaced the legacy application icon, installer executable/header icon (`skalda-icon-64.png`), and About dialog emblem with the new `K2B` Warm Paper (`paper`) icon and live reactive `SkaldaAppIconView`.
+
 ## [0.4.0-beta.5] - 2026-12-25
 
 *Public Beta — Developed with AI assistance.*
