@@ -26,9 +26,9 @@
         <Button x:Name="SelectionSink" h:Loc.AutomationName="editor.blockSelection" Width="1" Height="1" Opacity="0" IsTabStop="True" HorizontalAlignment="Left" VerticalAlignment="Top"
                 AutomationProperties.AutomationId="SelectionSink" PreviewKeyDown="SelectionSink_PreviewKeyDown" />
 
-        <!-- Slash menu / mention picker (concentric 10 DIP outer / 4 DIP padding -> 6 DIP inner rows & icons; outside clicks dismiss via DismissPickerIfPointerOutside without stealing editor focus) -->
+        <!-- Slash menu / mention picker (concentric 10 DIP outer / 4 DIP padding -> 6 DIP inner rows & icons; generous 340 DIP width prevents Russian block title wrapping) -->
         <Popup x:Name="PickerPopup" IsLightDismissEnabled="False" ShouldConstrainToRootBounds="False" Closed="PickerPopup_Closed">
-            <Border x:Name="PickerBorder" Width="320" MaxHeight="340" SizeChanged="PickerBorder_SizeChanged" CornerRadius="{StaticResource ShellCornerRadius}" Padding="4" BorderThickness="1"
+            <Border x:Name="PickerBorder" Width="340" MinWidth="300" MaxHeight="360" SizeChanged="PickerBorder_SizeChanged" CornerRadius="{StaticResource ShellCornerRadius}" Padding="4" BorderThickness="1"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                 <ListView x:Name="PickerList" AutomationProperties.AutomationId="BlockPicker" SelectionMode="Single" IsItemClickEnabled="True"
                           ItemClick="PickerList_ItemClick">
@@ -46,9 +46,9 @@
                                 <Border Width="32" Height="32" CornerRadius="{StaticResource ShellInnerCornerRadius}" Background="{ThemeResource SkaldaPageBackground}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                                     <TextBlock Text="{x:Bind Icon}" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe UI, Segoe UI Emoji" />
                                 </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Label}" />
-                                    <TextBlock Text="{x:Bind Description}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                    <TextBlock Text="{x:Bind Label}" FontWeight="Medium" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Description}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>

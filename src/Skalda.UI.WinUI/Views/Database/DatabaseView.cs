@@ -28,10 +28,22 @@ public sealed partial class DatabaseView : UserControl
 
     private const string RowDragPrefix = "skalda-row:";
     private readonly StackPanel _root = new() { Spacing = 6 };
+    private readonly Border _titleHost = new() { Visibility = Visibility.Collapsed };
+    private readonly Border _headerHost = new() { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 4) };
+    private readonly Border _filterHost = new() { Visibility = Visibility.Collapsed };
+    private readonly Border _selectionHost = new() { Visibility = Visibility.Collapsed };
+    private readonly Border _bodyHost = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private bool _rebuildQueued;
+    private string? _lastRenderedViewId;
+    private string? _lastRenderedViewType;
 
     public DatabaseView()
     {
+        _root.Children.Add(_titleHost);
+        _root.Children.Add(_headerHost);
+        _root.Children.Add(_filterHost);
+        _root.Children.Add(_selectionHost);
+        _root.Children.Add(_bodyHost);
         Content = _root;
         AutomationProperties.SetAutomationId(this, "DatabaseView");
         ActualThemeChanged += (_, _) => QueueRebuild();
@@ -78,6 +90,8 @@ public sealed partial class DatabaseView : UserControl
     private void OnDatabaseChanged(DatabaseViewModel? old)
     {
         DetachDatabaseEvents(old);
+        _lastRenderedViewId = null;
+        _lastRenderedViewType = null;
         if (Database is not null)
         {
             AttachDatabaseEvents(Database);
@@ -119,18 +133,63 @@ public sealed partial class DatabaseView : UserControl
 
     private void Rebuild()
     {
-        _root.Children.Clear();
-        if (Database is null) return;
-        if (!Vm.IsAvailable)
+        if (Database is null)
         {
-            _root.Children.Add(DbUi.Text(L.T("db.gone"), 14, DbUi.Secondary));
+            _titleHost.Visibility = Visibility.Collapsed;
+            _titleHost.Child = null;
+            _headerHost.Visibility = Visibility.Collapsed;
+            _headerHost.Child = null;
+            _filterHost.Visibility = Visibility.Collapsed;
+            _filterHost.Child = null;
+            _selectionHost.Visibility = Visibility.Collapsed;
+            _selectionHost.Child = null;
+            _bodyHost.Child = null;
             return;
         }
-        if (ShowTitle) _root.Children.Add(TitleBox());
-        _root.Children.Add(Header());
-        _root.Children.Add(FilterBar());
-        if (SelectionBar() is { } selection) _root.Children.Add(selection);
-        _root.Children.Add(Vm.ViewType switch
+        if (!Vm.IsAvailable)
+        {
+            _titleHost.Visibility = Visibility.Collapsed;
+            _headerHost.Visibility = Visibility.Collapsed;
+            _filterHost.Visibility = Visibility.Collapsed;
+            _selectionHost.Visibility = Visibility.Collapsed;
+            _bodyHost.Child = DbUi.Text(L.T("db.gone"), 14, DbUi.Secondary);
+            return;
+        }
+
+        var nextViewId = Vm.SelectedView?.Id;
+        var nextViewType = Vm.ViewType;
+        var viewSwitched = _lastRenderedViewId is not null
+            && (!string.Equals(_lastRenderedViewId, nextViewId, StringComparison.Ordinal)
+                || !string.Equals(_lastRenderedViewType, nextViewType, StringComparison.Ordinal));
+
+        if (ShowTitle)
+        {
+            _titleHost.Visibility = Visibility.Visible;
+            if (_titleHost.Child is TextBox existingTitle && existingTitle.FocusState == FocusState.Unfocused)
+                existingTitle.Text = Vm.Title;
+            else if (_titleHost.Child is not TextBox)
+                _titleHost.Child = TitleBox();
+        }
+        else
+        {
+            _titleHost.Visibility = Visibility.Collapsed;
+            _titleHost.Child = null;
+        }
+
+        _headerHost.BorderBrush = DbUi.Divider;
+        _headerHost.Visibility = Visibility.Visible;
+        _headerHost.Child = HeaderBar();
+
+        var filterBar = FilterBar();
+        _filterHost.Child = filterBar;
+        _filterHost.Visibility = filterBar.Visibility;
+
+        var selection = SelectionBar();
+        _selectionHost.Child = selection;
+        _selectionHost.Visibility = selection is not null ? Visibility.Visible : Visibility.Collapsed;
+
+        // Swap body atomically in place without clearing _root so scroll position never jumps and view transitions never flicker
+        var nextBody = nextViewType switch
         {
             ViewTypes.Board => Board(),
             ViewTypes.Gallery => Gallery(),
@@ -138,7 +197,13 @@ public sealed partial class DatabaseView : UserControl
             ViewTypes.Calendar => Calendar(),
             ViewTypes.Timeline => Timeline(),
             _ => Table(),
-        });
+        };
+        _bodyHost.Child = nextBody;
+        if (viewSwitched)
+            Helpers.Motion.FadeSwitch(_bodyHost, 100);
+
+        _lastRenderedViewId = nextViewId;
+        _lastRenderedViewType = nextViewType;
     }
 
     private UIElement TitleBox()
@@ -158,18 +223,19 @@ public sealed partial class DatabaseView : UserControl
 
     /// <summary>
     /// The header: view tabs, search, tools and "New" in one 32 DIP row that adapts to the width without ever overlapping
-    /// or scrolling (see <see cref="ResponsiveDatabaseToolbar"/>), with a divider underneath.
+    /// or scrolling (see <see cref="ResponsiveDatabaseToolbar"/>).
     /// </summary>
-    private UIElement Header()
+    private UIElement HeaderBar()
     {
         var views = Vm.Views.Select(v => new ViewSpec(v.Name, v.Glyph, v.Id == Vm.SelectedView?.Id, () => Vm.SelectedView = v, ReadOnly ? null : ViewMenu(v))).ToList();
         Button? add = null;
         if (!ReadOnly)
         {
             add = DbUi.Button(DbUi.Glyph(""), (_, _) => { }, L.T("db.addView"), "AddViewButton");
-            var menu = new MenuFlyout();
+            var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
             foreach (var (type, label) in new[] { (ViewTypes.Table, L.T("db.view.table")), (ViewTypes.Board, L.T("db.view.board")), (ViewTypes.Gallery, L.T("db.view.gallery")), (ViewTypes.List, L.T("db.view.list")), (ViewTypes.Calendar, L.T("db.view.calendar")), (ViewTypes.Timeline, L.T("db.view.timeline")) })
                 menu.Items.Add(DbUi.Item(label, () => Vm.AddView(type), new ViewTab("", "", type).Glyph));
+            menu.Opening += (_, _) => Helpers.ThemeResolver.SyncFlyoutTheme(menu, add);
             add.Flyout = menu;
         }
         var tools = new List<ToolSpec>
@@ -189,7 +255,7 @@ public sealed partial class DatabaseView : UserControl
         }
         var search = new SearchSpec(Vm.Search, () => _searchOpen, open => _searchOpen = open, q => { if (q != Vm.Search) Vm.Search = q; });
         _toolbar = new ResponsiveDatabaseToolbar(views, add, search, tools, newRow, motionKey: Vm);
-        var moreMenu = new MenuFlyout();
+        var moreMenu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var exportItem = new MenuFlyoutItem
         {
             Text = L.T("dbx.exportMenu"),
@@ -236,7 +302,7 @@ public sealed partial class DatabaseView : UserControl
         Grid.SetColumn(moreBtn, 1);
         barRow.Children.Add(moreBtn);
 
-        return new Border { BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 4), Child = barRow };
+        return barRow;
     }
 
     private bool _searchOpen;
@@ -250,7 +316,8 @@ public sealed partial class DatabaseView : UserControl
 
     private MenuFlyout ViewMenu(ViewTab v)
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        menu.Opening += (_, _) => Helpers.ThemeResolver.SyncFlyoutTheme(menu, this);
         if (ReadOnly) return menu;
         menu.Items.Add(DbUi.Item(L.T("common.rename"), async () =>
         {
@@ -336,7 +403,8 @@ public sealed partial class DatabaseView : UserControl
             panel.Children.Add(any);
         }
         var add = DbUi.Button(DbUi.Row(6, DbUi.Glyph(""), DbUi.Text(L.T("db.addFilter"), 13)), (_, _) => { }, L.T("db.addFilter"), "AddFilterButton");
-        var addMenu = new MenuFlyout();
+        var addMenu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        addMenu.Opening += (_, _) => Helpers.ThemeResolver.SyncFlyoutTheme(addMenu, add);
         foreach (var p in props) addMenu.Items.Add(DbUi.Item(p.Name, () => Vm.AddFilter(p.Id), DisplayFormat.TypeGlyph(p.Type)));
         add.Flyout = addMenu;
         panel.Children.Add(add);
@@ -345,7 +413,8 @@ public sealed partial class DatabaseView : UserControl
 
     private MenuFlyout SortMenu()
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        menu.Opening += (_, _) => Helpers.ThemeResolver.SyncFlyoutTheme(menu, this);
         for (var i = 0; i < Vm.Sorts.Count; i++)
         {
             var index = i;
@@ -372,7 +441,8 @@ public sealed partial class DatabaseView : UserControl
 
     private MenuFlyout GroupMenu()
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        menu.Opening += (_, _) => Helpers.ThemeResolver.SyncFlyoutTheme(menu, this);
         menu.Items.Add(DbUi.Toggle(L.T("common.none"), Vm.Group is null, _ => Vm.SetGroupBy(null)));
         foreach (var p in Vm.AllProperties.Where(p => p.Type is not (PropertyTypes.Title or PropertyTypes.Files)))
             menu.Items.Add(DbUi.Toggle(p.Name, Vm.Group?.Property == p.Id, _ => Vm.SetGroupBy(p.Id)));
@@ -392,7 +462,8 @@ public sealed partial class DatabaseView : UserControl
 
     private MenuFlyout PropertiesMenu()
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        menu.Opening += (_, _) => Helpers.ThemeResolver.SyncFlyoutTheme(menu, this);
         foreach (var (p, visible) in Vm.PropertyLayout())
         {
             if (p.Type == PropertyTypes.Title && Vm.ViewType == ViewTypes.Table) continue;
@@ -460,7 +531,8 @@ public sealed partial class DatabaseView : UserControl
     /// <summary>The column header menu: rename, type, format, formula, sort, filter, hide, delete.</summary>
     private MenuFlyout PropertyMenu(DbProperty p)
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        menu.Opening += (_, _) => Helpers.ThemeResolver.SyncFlyoutTheme(menu, this);
         if (!ReadOnly)
         {
             menu.Items.Add(DbUi.Item(L.T("common.rename"), async () =>

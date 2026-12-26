@@ -54,65 +54,49 @@ public sealed partial class PageView : UserControl
         HookPageActionsHover();
     }
 
-    // ------------------------------------------------------------------ the right-hand grid
-
-    private const double VerticalActionsWidth = 44;
+    // ------------------------------------------------------------------ the horizontal top-right page actions capsule
 
     private void ShellGrid_Changed(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(AlignToShellGrid);
     private void PageTopBar_SizeChanged(object sender, SizeChangedEventArgs e) => AlignToShellGrid();
     private void SheetHost_SizeChanged(object sender, SizeChangedEventArgs e) => AlignToShellGrid();
 
     /// <summary>
-    /// Places the vertical 5-action plate in PageRoot aligned horizontally under WindowMaximizeButton (□),
-    /// centered strictly by vertical midpoint over the visible cover height (272 DIP -> y=34..238),
-    /// or positioned at the upper header band when no cover is set, and synced with vertical scroll.
+    /// Anchors the strictly horizontal 5-action <c>PageActionsPlate</c> capsule in the top-right corner of the
+    /// cover / page (<c>PageTopBar</c> band, 44 DIP tall) so it never collapses into a vertical column and never
+    /// overlaps page headers, database toolbars, or remote banners.
     /// </summary>
     private void AlignToShellGrid()
     {
         if (XamlRoot is null || PageRoot.ActualWidth <= 0) return;
         var slot = Helpers.ShellGrid.Slot;
         var spacing = Helpers.ShellGrid.ColumnSpacing;
-        if (Math.Abs(PageActionsButtons.RowSpacing - spacing) > 0.25)
-            PageActionsButtons.RowSpacing = spacing;
-        foreach (var row in PageActionsButtons.RowDefinitions)
+        if (Math.Abs(PageActionsButtons.ColumnSpacing - spacing) > 0.25)
+            PageActionsButtons.ColumnSpacing = spacing;
+        foreach (var col in PageActionsButtons.ColumnDefinitions)
         {
-            if (Math.Abs(row.Height.Value - slot) > 0.25)
-                row.Height = new GridLength(slot);
+            if (Math.Abs(col.Width.Value - slot) > 0.25)
+                col.Width = new GridLength(slot);
         }
-        var plateWidth = slot + 8;
-        var plateHeight = 8 + 5 * slot + 4 * spacing;
+        var plateWidth = 8 + 5 * slot + 4 * spacing;
+        var plateHeight = slot + 8;
         if (Math.Abs(PageActionsGrid.Width - plateWidth) > 0.25)
             PageActionsGrid.Width = plateWidth;
+        if (Math.Abs(PageActionsGrid.Height - plateHeight) > 0.25)
+            PageActionsGrid.Height = plateHeight;
 
         if (SidePanelHost.Visibility == Visibility.Visible && PageRoot.ActualWidth > 0)
         {
             var targetSideW = Math.Clamp(Math.Floor(PageRoot.ActualWidth * 0.38), 260, 380);
             if (Math.Abs(SidePanelHost.Width - targetSideW) > 0.5) SidePanelHost.Width = targetSideW;
         }
-        double rightMargin = 8;
-        var col0Width = SidePanelHost.Visibility == Visibility.Visible ? Math.Max(1, PageRoot.ActualWidth - SidePanelHost.ActualWidth) : PageRoot.ActualWidth;
-        try
-        {
-            if (FindRootGrid(this) is { ActualWidth: > 0 } root)
-            {
-                var contentTrailing = PageRoot.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(col0Width, 0)).X;
-                var gap = root.ActualWidth - contentTrailing;
-                if (gap <= 80)
-                    rightMargin = Math.Max(8, Helpers.ShellGrid.MaximizeCenterFromTrailing - gap - plateWidth / 2);
-            }
-        }
-        catch (ArgumentException) { }
 
-        var hasCover = Tab is { HasCover: true };
-        var visibleCoverHeight = PageTopBar.Height + CoverSpacer.Height; // 52 + 220 = 272 DIP
-        var topOffset = hasCover
-            ? Math.Max(0, (visibleCoverHeight - plateHeight) / 2.0) // exact center on visible cover: 34 DIP top & 34 DIP bottom
-            : PageTopBar.Height + 8;
+        const double rightMargin = 12;
+        var topOffset = Math.Max(4, (PageTopBar.Height - plateHeight) / 2.0); // vertically centered inside 52 DIP top bar -> 4 DIP
         var targetMargin = new Thickness(0, topOffset, rightMargin, 0);
         if (PageActionsScrollAnchor.Margin != targetMargin) PageActionsScrollAnchor.Margin = targetMargin;
         if (PageActionsGrid.Margin != default) PageActionsGrid.Margin = new Thickness(0);
 
-        // Keep Presence avatars + SMB badge strictly clear to the left of PageActionsPlate (under □) so they never overlap
+        // Keep Presence avatars + SMB badge strictly clear to the left of horizontal PageActionsPlate so they never collide
         var topBarRightClearance = Math.Max(0, rightMargin + plateWidth + 8 - PageTopBar.Padding.Right);
         var wantRightHostMargin = new Thickness(0, 0, topBarRightClearance, 0);
         if (PageTopBarRightHost.Margin != wantRightHostMargin)
@@ -120,33 +104,20 @@ public sealed partial class PageView : UserControl
 
         SyncActionsScrollTransform();
 
-        if (hasCover)
-        {
-            if (PageHeader.Margin != default) PageHeader.Margin = new Thickness(0);
-            if (DatabaseHost.Margin != default) DatabaseHost.Margin = new Thickness(0);
-            var bannerMargin = new Thickness(0, 0, 0, 12);
-            if (RemotePageBanner.Margin != bannerMargin) RemotePageBanner.Margin = bannerMargin;
-        }
-        else
-        {
-            var stackRightGap = ContentStack.ActualWidth > 0 ? Math.Max(0, (col0Width - ContentStack.ActualWidth) / 2) : 0;
-            var clearance = col0Width >= 640
-                ? Math.Max(0, (rightMargin + plateWidth + 12) - (stackRightGap + ContentStack.Padding.Right))
-                : 0;
-            var headerMargin = new Thickness(0, 0, clearance, 0);
-            if (PageHeader.Margin != headerMargin) PageHeader.Margin = headerMargin;
-            if (DatabaseHost.Margin != headerMargin) DatabaseHost.Margin = headerMargin;
-            var bannerMargin = new Thickness(0, 0, clearance, 12);
-            if (RemotePageBanner.Margin != bannerMargin) RemotePageBanner.Margin = bannerMargin;
-        }
+        // Horizontal top-bar capsule never protrudes into ContentStack, so header/database/banner keep clean full alignment
+        if (PageHeader.Margin != default) PageHeader.Margin = new Thickness(0);
+        var dbMargin = new Thickness(0, 6, 0, 0);
+        if (DatabaseHost.Margin != dbMargin) DatabaseHost.Margin = dbMargin;
+        var bannerMargin = new Thickness(0, 0, 0, 12);
+        if (RemotePageBanner.Margin != bannerMargin) RemotePageBanner.Margin = bannerMargin;
         UpdateActionsVisibility();
     }
 
     private void SyncActionsScrollTransform()
     {
-        if (PageActionsScrollAnchor.RenderTransform is not Microsoft.UI.Xaml.Media.TranslateTransform tt)
-            PageActionsScrollAnchor.RenderTransform = tt = new Microsoft.UI.Xaml.Media.TranslateTransform();
-        tt.Y = -Scroller.VerticalOffset;
+        // Anchored cleanly in the fixed top-right PageTopBar band: never drifts over scrolled content or database toolbars
+        if (PageActionsScrollAnchor.RenderTransform is Microsoft.UI.Xaml.Media.TranslateTransform tt && Math.Abs(tt.Y) > 0.01)
+            tt.Y = 0;
     }
 
     // ------------------------------------------------------------------ hover reveal of action bar (strict cursor bounds, zero timers)

@@ -56,6 +56,11 @@
                 Background="{x:Bind h:Bind.HexBrush(Block.PresenceBackgroundHex), Mode=OneWay}"
                 Visibility="{x:Bind h:Bind.Visible(Block.HasPresence), Mode=OneWay}" IsHitTestVisible="False" />
 
+        <!-- Tactile Concept A card backing for Callout and Toggle blocks (soft warm fill, concentric 8 DIP radius, quiet rim; never a bare full-width wireframe) -->
+        <Border x:Name="BlockCardBacking" Grid.Column="1" Grid.Row="1" Grid.RowSpan="2"
+                CornerRadius="8" BorderThickness="1" Margin="-4,2,0,2"
+                Visibility="Collapsed" IsHitTestVisible="False" />
+
         <!-- Gutter (column 0, fixed width): + and drag handle, shown strictly on single-row cursor bounds hover.
              Full-row continuous padding avoids top/bottom/inter-column dead zones between +, ⋮⋮, and text. -->
         <Grid x:Name="Gutter" Grid.Row="1" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Margin="0" Padding="0,2,8,2"
@@ -101,10 +106,14 @@
             <TextBlock x:Name="NumberText" x:Load="{x:Bind Block.IsNumbered, Mode=OneWay}" Text="{x:Bind Block.Number, Mode=OneWay}" Margin="0,5,8,0" VerticalAlignment="Top" />
             <CheckBox x:Name="TodoBox" x:Load="{x:Bind Block.IsTodo, Mode=OneWay}" IsChecked="{x:Bind Block.Checked, Mode=OneWay}" Click="Todo_Click"
                       AutomationProperties.AutomationId="TodoCheck" MinWidth="32" Width="32" Padding="0" Margin="0,0,6,0" VerticalAlignment="Top" h:Loc.AutomationName="block.done" />
-            <Button x:Name="ToggleButton" x:Load="{x:Bind Block.IsToggle, Mode=OneWay}" Content="{x:Bind Block.ToggleGlyph, Mode=OneWay}" Click="Toggle_Click"
-                    Background="Transparent" BorderThickness="0" Padding="4,0" Margin="0,2,2,0" VerticalAlignment="Top" h:Loc.AutomationName="block.expandCollapse" />
-            <Button x:Name="CalloutIcon" x:Load="{x:Bind Block.IsCallout, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="2" Margin="6,4,6,0" VerticalAlignment="Top">
-                <TextBlock Text="{x:Bind Block.Icon, Mode=OneWay}" FontFamily="{StaticResource SkaldaEmojiFont}" FontSize="18" />
+            <Button x:Name="ToggleButton" x:Load="{x:Bind Block.IsToggle, Mode=OneWay}" Click="Toggle_Click"
+                    h:Toolbar.Kind="Subtle" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="0,0,6,0"
+                    CornerRadius="6" VerticalAlignment="Top" h:Loc.AutomationName="block.expandCollapse">
+                <PathIcon Data="{x:Bind h:Bind.ChevronIcon(Block.IsOpen), Mode=OneWay}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Button>
+            <Button x:Name="CalloutIcon" x:Load="{x:Bind Block.IsCallout, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="4" Margin="2,2,8,0"
+                    CornerRadius="6" VerticalAlignment="Top">
+                <TextBlock Text="{x:Bind Block.Icon, Mode=OneWay}" FontFamily="{StaticResource SkaldaEmojiFont}" FontSize="19" />
                 <Button.Flyout>
                     <Flyout x:Name="CalloutFlyout" Opening="CalloutFlyout_Opening">
                         <Border x:Name="CalloutPickerHost" />

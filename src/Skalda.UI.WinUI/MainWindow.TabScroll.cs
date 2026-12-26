@@ -16,10 +16,10 @@ public sealed partial class MainWindow
     private ScrollContentPresenter? _tabScrollContent;
     private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _tabsCollectionChangedHandler;
     private ulong _lastTabWheelTimestamp;
-    // Readable minimum tab width so 12+ open tabs keep recognizable title prefixes and engage horizontal scroll instead of collapsing into identical icons
-    private const double MinTabWidth = 116;
-    private const double ComfortableMinTabWidth = 128;
-    private const double MaxTabWidth = 210;
+    // Readable adaptive widths: up to 260 DIP on wide monitors so titles stay readable, collapsing smoothly to horizontal scroll at 10+ tabs
+    private const double MinTabWidth = 112;
+    private const double ComfortableMinTabWidth = 140;
+    private const double MaxTabWidth = 260;
     private const double CompactTabTitleCutoff = 92;
     private bool _isTabStripCompact;
 

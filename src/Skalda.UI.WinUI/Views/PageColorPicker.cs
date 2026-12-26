@@ -45,7 +45,7 @@ internal static class PageColorPicker
     private static FrameworkElement Build(PageTabViewModel tab, Flyout flyout, out ScrollViewer scroller, out FrameworkElement coverSection)
     {
         var dark = tab.Main.IsDarkTheme;
-        var root = new StackPanel { Spacing = 10, Width = 368, Padding = new Thickness(0, 0, 10, 16), RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light };
+        var root = new StackPanel { Spacing = 10, Width = 444, Padding = new Thickness(0, 0, 10, 16), RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light };
         AutomationProperties.SetAutomationId(root, "PageColorPicker");
         root.Children.Add(new TextBlock
         {

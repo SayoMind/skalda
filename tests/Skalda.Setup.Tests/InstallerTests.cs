@@ -47,7 +47,7 @@ public sealed class InstallerTests : IDisposable
 
     private InstallOptions Options(string payload, string? sha = null, string install = "app") => new()
     {
-        InstallDir = Dir(install), PayloadSource = payload, Sha256 = sha ?? "", Launch = false, Version = "9.9.9-test",
+        InstallDir = Dir(install), PayloadSource = payload, Sha256 = sha ?? "", Launch = false, AddFirewallException = false, Version = "9.9.9-test",
         DesktopDir = Dir("desktop"), StartMenuDir = Dir("startmenu"), UninstallKey = _key, SetupExePath = Dir("fake-setup.exe"),
     };
 
@@ -294,7 +294,7 @@ public sealed class InstallerTests : IDisposable
         var zip = MakeZip();
         var exe = typeof(InstallerEngine).Assembly.Location.Replace(".dll", ".exe");
         Assert.True(File.Exists(exe), exe);
-        var args = new[] { "--silent", "--payload", zip, "--sha256", Sha(zip), "--dir", Dir("cli-app"), "--no-launch", "--desktop-dir", Dir("d"), "--start-menu-dir", Dir("s"), "--uninstall-key", _key };
+        var args = new[] { "--silent", "--no-firewall", "--payload", zip, "--sha256", Sha(zip), "--dir", Dir("cli-app"), "--no-launch", "--desktop-dir", Dir("d"), "--start-menu-dir", Dir("s"), "--uninstall-key", _key };
 
         Assert.Equal(0, Run(exe, args));
         Assert.True(File.Exists(Path.Combine(Dir("cli-app"), "Skalda.exe")));

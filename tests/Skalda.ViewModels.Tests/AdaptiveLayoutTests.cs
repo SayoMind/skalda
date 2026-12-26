@@ -62,13 +62,13 @@ public class AdaptiveLayoutTests
     [Fact]
     public void TextColumn_IsLimitedOnBigScreens_UnlessTurnedOff()
     {
-        Assert.Equal(900, At("1920x1080@100").MaxTextWidth);
-        Assert.Equal(1000, At("2560x1440@100").MaxTextWidth);
-        Assert.Equal(1100, At("3840x2160@100").MaxTextWidth);
+        Assert.Equal(800, At("1920x1080@100").MaxTextWidth);
+        Assert.Equal(820, At("2560x1440@100").MaxTextWidth);
+        Assert.Equal(820, At("3840x2160@100").MaxTextWidth);
         Assert.All(new[] { "1280x720@100", "1920x1080@100", "3840x2160@100", "7680x4320@100", "15360x8640@100" },
             v => Assert.True(double.IsPositiveInfinity(At(v, limit: false).MaxTextWidth), v));
         Assert.All(new[] { "1280x720@100", "1920x1080@100", "3840x2160@100", "7680x4320@100", "15360x8640@100" },
-            v => Assert.True(At(v).MaxTextWidth <= 1100, v));
+            v => Assert.True(At(v).MaxTextWidth <= 820, v));
     }
 
     [Theory]

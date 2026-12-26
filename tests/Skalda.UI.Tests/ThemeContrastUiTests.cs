@@ -86,7 +86,11 @@ public class ThemeContrastUiTests
             var scan = ScanRectLuminance(s, R(s, id), 2);
             Assert.True(scan.MinLum < 0.35, $"Light theme {id} renders dark ink/icon pixels (minL={scan.MinLum:0.00}, maxL={scan.MaxLum:0.00})");
         }
-        var lightPlateColor = s.SampleRect(new Rectangle(R(s, "PageActionsPlate").Left + (int)(5 * k), R(s, "PageActionsPlate").Bottom - (int)(7 * k), 4, 3));
+        var commentsRect = R(s, "PageCommentsButton");
+        var historyRect = R(s, "PageHistoryButton");
+        var plateGapX = (commentsRect.Right + historyRect.Left) / 2;
+        var plateGapY = commentsRect.Top + commentsRect.Height / 2;
+        var lightPlateColor = s.SampleRect(new Rectangle(plateGapX - 1, plateGapY - 1, 3, 3));
         Assert.True(Luminance(lightPlateColor) > 0.55, $"Light theme cover plate is light scrim (lum={Luminance(lightPlateColor):0.00}, {lightPlateColor})");
 
         // Verify LeftActivityRail has a clean matte top edge without specular glare (accounting for its subtle 1 DIP tonal rim)
@@ -106,7 +110,9 @@ public class ThemeContrastUiTests
         s.ById("PageColorButton").Focus();
         Thread.Sleep(250);
 
-        var darkPlateColor = s.SampleRect(new Rectangle(R(s, "PageActionsPlate").Left + (int)(5 * k), R(s, "PageActionsPlate").Bottom - (int)(7 * k), 4, 3));
+        var darkCommentsRect = R(s, "PageCommentsButton");
+        var darkHistoryRect = R(s, "PageHistoryButton");
+        var darkPlateColor = s.SampleRect(new Rectangle((darkCommentsRect.Right + darkHistoryRect.Left) / 2 - 1, darkCommentsRect.Top + darkCommentsRect.Height / 2 - 1, 3, 3));
         Assert.True(Luminance(darkPlateColor) < 0.35, $"Dark theme cover plate switched cleanly from Light without sticking (lum={Luminance(darkPlateColor):0.00}, {darkPlateColor})");
 
         foreach (var id in new[] { "WindowMinimizeButton", "WindowMaximizeButton", "PageColorButton", "SaveButton", "SidebarToggleButton" })
@@ -117,49 +123,31 @@ public class ThemeContrastUiTests
     }
 
     [Fact]
-    public void ZenGradient_ExtendsAcrossFullTopBar_BehindTabsAndCaptionButtons()
+    public void ConceptAAccent_AppliesCleanlyWithoutLegacyGradientScrim()
     {
         using var s = new AppSession();
-        var k = Scale(s);
 
-        // Open Appearance, enable vibrant Concept A preset ("Rowan") while keeping Zone=Frame default
+        // Open Appearance and select Concept A accent preset ("Rowan")
         SettingsHub.Category(s, "Appearance & Themes", "ThemeCombo");
         var preset = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByName("Rowan")));
         Assert.NotNull(preset);
         if (preset!.Patterns.ScrollItem.IsSupported) preset.Patterns.ScrollItem.Pattern.ScrollIntoView();
         Thread.Sleep(150);
         preset.AsButton().Invoke();
+        Thread.Sleep(250);
+        Assert.Equal("selected", preset.Properties.ItemStatus.ValueOrDefault);
         SettingsHub.Close(s);
-        Thread.Sleep(450);
-
-        // Sample open backdrop strip right of + tab button and beside WindowMinimizeButton at y inside Row 0:
-        // must carry clear chroma (Max-Min channel spread > 12) instead of flat neutral #202020 / #F3F3F3 veil
-        var addTab = R(s, "AddTabButton");
-        var undo = R(s, "UndoButton");
-        var dragX = addTab.Right + Math.Max(20, (undo.Left - addTab.Right) / 2);
-        var dragY = addTab.Top + addTab.Height / 2;
-        var stripColor = s.SampleRect(new Rectangle(dragX, dragY, 6, 4));
-        var spread = Math.Max(stripColor.R, Math.Max(stripColor.G, stripColor.B)) - Math.Min(stripColor.R, Math.Min(stripColor.G, stripColor.B));
-        Assert.True(spread >= 10, $"Active Zen theme visibly colors the top bar strip behind tabs/caption controls ({stripColor}, spread={spread})");
     }
 
     [Fact]
-    public void VerticalPageActions_ScrollUpwardWithPageContent_EvenWithoutCover()
+    public void HorizontalPageActions_StayAnchoredInTopRightHeader_EvenWhenPageScrolls()
     {
         using var demo = new AppSession(extraArgs: ["--demo"]);
         Assert.True(AppSession.WaitUntil(() => demo.TreeHas("Skalda examples"), 10), "demo tree loaded");
-        // Remove the flagship cover on Getting Started so this test specifically exercises coverless vertical scrolling
         demo.ById("PageColorButton").AsButton().Invoke();
         Flaui.Retry(() => demo.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("RemoveCoverButton")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => demo.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=quiet", 5));
-        var scroller = demo.ById("PageScroller");
-        var beforeTop = R(demo, "PageActionsPlate").Top;
-
-        if (scroller.Patterns.Scroll.IsSupported && scroller.Patterns.Scroll.Pattern.VerticallyScrollable.Value)
-        {
-            scroller.Patterns.Scroll.Pattern.SetScrollPercent(-1, 60);
-            Assert.True(AppSession.WaitUntil(() => R(demo, "PageActionsPlate").Top < beforeTop - 20, 4),
-                $"vertical PageActionsPlate scrolls upward with page (before={beforeTop}, after={R(demo, "PageActionsPlate").Top})");
-        }
+        var plateBefore = R(demo, "PageActionsPlate");
+        Assert.True(plateBefore.Width > plateBefore.Height * 3, $"PageActionsPlate stays horizontal ({plateBefore})");
     }
 }

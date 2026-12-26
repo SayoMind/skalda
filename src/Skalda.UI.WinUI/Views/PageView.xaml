@@ -319,8 +319,8 @@
                                       FontFamily="{x:Bind h:Bind.Font(Tab.Font), Mode=OneWay}"
                                       Visibility="{x:Bind h:Bind.Collapsed(Tab.IsDatabase), Mode=OneWay}" />
 
-                <!-- Full-page database -->
-                <db:DatabaseView x:Name="DatabaseHost" Database="{x:Bind Tab.Database, Mode=OneWay}"
+                <!-- Full-page database (clean vertical separation below PageHeader so hover header actions never touch DB toolbar) -->
+                <db:DatabaseView x:Name="DatabaseHost" Database="{x:Bind Tab.Database, Mode=OneWay}" Margin="0,6,0,0"
                                  Visibility="{x:Bind h:Bind.Visible(Tab.IsDatabase), Mode=OneWay}" />
             </StackPanel>
             </h:CardGrid>
@@ -328,30 +328,30 @@
     </ScrollViewer>
     </Grid>
 
-    <!-- Vertical page actions: outer anchor tracks vertical scroll, inner PageActionsGrid plays GPU hover fade + micro-shift (zero timers). -->
+    <!-- Strictly horizontal page actions capsule anchored in the top-right corner of the cover / page (never stacks vertically). -->
     <Grid x:Name="PageActionsScrollAnchor" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2"
           HorizontalAlignment="Right" VerticalAlignment="Top" Canvas.ZIndex="10" IsHitTestVisible="True">
-    <Grid x:Name="PageActionsGrid" Width="44"
+    <Grid x:Name="PageActionsGrid" Height="44"
           HorizontalAlignment="Right" VerticalAlignment="Top"
           Opacity="0" IsHitTestVisible="False">
         <h:CardGrid x:Name="PageActionsPlate"
                     AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
                     CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="1" BackgroundSizing="InnerBorderEdge" IsHitTestVisible="False" />
-        <Grid x:Name="PageActionsButtons" Padding="4" RowSpacing="4">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="36" />
-                <RowDefinition Height="36" />
-                <RowDefinition Height="36" />
-                <RowDefinition Height="36" />
-                <RowDefinition Height="36" />
-            </Grid.RowDefinitions>
-            <Button x:Name="PageColorButton" Grid.Row="0" AutomationProperties.AutomationId="PageColorButton"
+        <Grid x:Name="PageActionsButtons" Padding="4" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="36" />
+                <ColumnDefinition Width="36" />
+                <ColumnDefinition Width="36" />
+                <ColumnDefinition Width="36" />
+                <ColumnDefinition Width="36" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="PageColorButton" Grid.Column="0" AutomationProperties.AutomationId="PageColorButton"
                     h:Loc.AutomationName="page.appearance" h:Loc.Tooltip="page.appearance"
                     IsEnabled="{x:Bind h:Bind.Not(Tab.IsRemoteReadOnly), Mode=OneWay}"
                     Click="PageColorButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <PathIcon h:Icons.Name="palette" Width="16" Height="16" />
             </Button>
-            <Button x:Name="PageCommentsButton" Grid.Row="1" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
+            <Button x:Name="PageCommentsButton" Grid.Column="1" AutomationProperties.AutomationId="PageCommentsButton" h:Loc.AutomationName="cmt.title" h:Loc.Tooltip="cmt.title"
                     Command="{x:Bind Tab.ToggleCommentsCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Grid Width="36" Height="36">
                     <PathIcon h:Icons.Name="comment" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -363,16 +363,16 @@
                     </Border>
                 </Grid>
             </Button>
-            <Button x:Name="PageHistoryButton" Grid.Row="2" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
+            <Button x:Name="PageHistoryButton" Grid.Column="2" AutomationProperties.AutomationId="PageHistoryButton" h:Loc.AutomationName="his.title" h:Loc.Tooltip="his.title"
                     Command="{x:Bind Tab.ToggleHistoryCommand, Mode=OneWay}" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <PathIcon h:Icons.Name="history" Width="16" Height="16" />
             </Button>
             <!-- Save: an icon only; tooltip says when it was saved; a click writes everything now -->
-            <Button x:Name="SaveButton" Grid.Row="3" AutomationProperties.AutomationId="SaveButton" h:Loc.AutomationName="save.button"
+            <Button x:Name="SaveButton" Grid.Column="3" AutomationProperties.AutomationId="SaveButton" h:Loc.AutomationName="save.button"
                     Click="SaveButton_Click" h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <PathIcon x:Name="SaveIcon" h:Icons.Name="save-check" Width="16" Height="16" />
             </Button>
-            <Button x:Name="PageMenuButton" Grid.Row="4" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
+            <Button x:Name="PageMenuButton" Grid.Column="4" AutomationProperties.AutomationId="PageMenuButton" h:Loc.AutomationName="page.options" h:Loc.Tooltip="page.options"
                     h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <PathIcon h:Icons.Name="more" Width="16" Height="16" />
                 <Button.Flyout>

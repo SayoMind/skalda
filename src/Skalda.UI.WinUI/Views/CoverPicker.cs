@@ -20,8 +20,8 @@ internal static class CoverPicker
     public static StackPanel BuildSection(PageTabViewModel tab, Action closeFlyout)
     {
         var dark = tab.Main.IsDarkTheme;
-        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 128 };
-        var bar = new WrapPanel { HorizontalSpacing = 4, VerticalSpacing = 4 };
+        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 152 };
+        var bar = new WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 6 };
         AutomationProperties.SetAutomationId(bar, "CoverPickerTabs");
 
         var pages = new List<(string TitleKey, string AutoSuffix, Func<UIElement> Build)>();
@@ -143,20 +143,20 @@ internal static class CoverPicker
 
     private static VariableSizedWrapGrid Grid(IEnumerable<UIElement> items)
     {
-        var g = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, ItemWidth = 88, ItemHeight = 56 };
+        var g = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, ItemWidth = 108, ItemHeight = 68 };
         foreach (var i in items) g.Children.Add(i);
         return g;
     }
 
     private static Button Swatch(Brush brush, string name, string id, bool selected, bool dark, Action click)
     {
-        var inner = new Grid { Width = 80, Height = 46 };
+        var inner = new Grid { Width = 100, Height = 58 };
         inner.Children.Add(new Border
         {
             Background = brush,
             CornerRadius = new CornerRadius(CoverGeometry.ConcentricInnerRadius(6, 1)),
-            Width = 80,
-            Height = 46,
+            Width = 100,
+            Height = 58,
         });
         if (selected)
         {
@@ -178,7 +178,7 @@ internal static class CoverPicker
         }
         var b = new Button
         {
-            Width = 82, Height = 50, Padding = new Thickness(0),
+            Width = 102, Height = 62, Padding = new Thickness(0),
             CornerRadius = new CornerRadius(CoverGeometry.ShellInnerCornerRadius),
             Content = inner,
             BorderThickness = new Thickness(selected ? 2 : 1),

@@ -257,8 +257,8 @@ public sealed partial class PageEditorView : UserControl
     {
         if (!PickerPopup.IsOpen && Editor is not { Slash.IsOpen: true } and not { Mention.IsOpen: true }) return;
         var p = view.CaretPosition(Root);
-        var popupW = PickerBorder.ActualWidth > 0 ? PickerBorder.ActualWidth : 320.0;
-        var estimatedItemsH = PickerList.Items.Count > 0 ? Math.Min(340.0, Math.Max(64.0, PickerList.Items.Count * 46.0 + 12.0)) : 260.0;
+        var popupW = PickerBorder.ActualWidth > 0 ? PickerBorder.ActualWidth : 340.0;
+        var estimatedItemsH = PickerList.Items.Count > 0 ? Math.Min(360.0, Math.Max(64.0, PickerList.Items.Count * 46.0 + 12.0)) : 260.0;
         var popupH = PickerBorder.ActualHeight > 0 ? PickerBorder.ActualHeight : estimatedItemsH;
 
         if (Root.XamlRoot is { Content: UIElement windowRoot } xamlRoot && xamlRoot.Size.Width > 0 && xamlRoot.Size.Height > 0)

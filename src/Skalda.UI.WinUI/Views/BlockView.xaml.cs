@@ -225,6 +225,32 @@ public sealed partial class BlockView : UserControl
             CodePanel.BorderBrush = ThemeResolver.ToBrush(codeBorder, 28);
             CodePanel.BorderThickness = new Thickness(1);
         }
+        if (BlockCardBacking is not null)
+        {
+            var cardRgb = palette is not null ? palette.ElevatedCard : ladder.ElevatedCard;
+            var rimRgb = palette is not null ? palette.BorderTint : ladder.BorderBase;
+            if (Block.IsCallout)
+            {
+                BlockCardBacking.Visibility = Visibility.Visible;
+                BlockCardBacking.Background = ThemeResolver.ToBrush(cardRgb, dark ? (byte)238 : (byte)242);
+                BlockCardBacking.BorderBrush = ThemeResolver.ToBrush(rimRgb, dark ? (byte)26 : (byte)24);
+                ContentGrid.Padding = new Thickness(10, 8, 12, 8);
+            }
+            else if (Block.IsToggle)
+            {
+                BlockCardBacking.Visibility = Visibility.Visible;
+                BlockCardBacking.Background = ThemeResolver.ToBrush(cardRgb, dark ? (byte)165 : (byte)175);
+                BlockCardBacking.BorderBrush = ThemeResolver.ToBrush(rimRgb, dark ? (byte)20 : (byte)18);
+                ContentGrid.Padding = new Thickness(6, 5, 12, 5);
+                if (ToggleButton is not null)
+                    ToggleButton.Foreground = secondaryBrush;
+            }
+            else
+            {
+                BlockCardBacking.Visibility = Visibility.Collapsed;
+                if (ContentGrid.Padding != default) ContentGrid.Padding = new Thickness(0);
+            }
+        }
         if (DividerLine is not null) DividerLine.Fill = dividerBrush;
         if (CodeBox is not null) CodeBox.Foreground = primaryBrush;
         if (EquationBox is not null) EquationBox.Foreground = primaryBrush;

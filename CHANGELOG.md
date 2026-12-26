@@ -7,6 +7,23 @@ Skalda is developed with AI assistance. It is public beta software: keep regular
 
 ## [Unreleased]
 
+### Added
+- **Stage 2 Concept A Visual Craft Polish — Collapsed Page Emoji Rail & Tab Concave Fillets (`MainWindow.xaml/.cs`, `MainWindow.Sidebar.cs`, `MainWindow.Surface.cs`, `MainWindow.TabScroll.cs`, `SidebarViewModel.cs`, `Bind.cs`):**
+  - Added `CollapsedPagesRail` inside `LeftActivityRail` when the sidebar tree collapses (`140–155 ms` pure GPU Composition transition, respecting system animation settings): renders root pages (plus any active descendant) as scrollable `36×34 DIP` concentric `6 DIP` tiles with emojis or vector `page`/`table` fallbacks, active tactile backing + `3 px` left accent indicator, instant full-title tooltips, and a dedicated `+` new-page button.
+  - Restored vector `9 DIP` concave base fillets (`ActiveTabFilletsHost`) at the junction between the active tab spine and `ContentSheet` / `CoverArea` (flush `ΔX = 0 px` left wall + right fillet on `Tab 0`, left & right fillets on `Tab 1+`), pixel-matched to sheet or cover surfaces across 100/125/150% DPI, and expanded adaptive tab widths to `112–260 DIP` for wide monitors.
+
+### Changed
+- **Clean Page Tree Without False Folder Cards (`MainWindow.xaml`, `MainWindow.Sidebar.cs`, `SidebarViewModel.cs`, `Bind.cs`, `VaultLauncher.cs`):**
+  - Removed the enclosing card background/border around expanded folders in `PagesTree`, replacing it with a quiet `1 px` vertical nesting guide line (`Depth > 0`) and reserving the tactile elevated backing + `3 px` left accent strip strictly for the active page.
+  - Made `VaultLauncher.SeedWelcome` idempotent so root welcome pages can never duplicate.
+- **Smooth Database View Switching & Downward Popups (`DatabaseView.cs`, `ResponsiveDatabaseToolbar.cs`, `Motion.cs`):**
+  - Replaced full visual-tree teardown on view switch with persistent layout slots, atomic in-place body swapping, a `100 ms` `CubicEaseOut` opacity cross-fade (`Motion.FadeSwitch`), and a `110 ms` `CubicEaseOut` active-view underline slide (`Motion.SlideFastX`) with zero scroll jump or flicker.
+  - Forced `FlyoutPlacementMode.Bottom*` with live Concept A theme synchronization on the database `+` (Add view) menu and toolbar flyouts so they never open upward over `PageTabs`.
+- **Wide-Screen Covers, Horizontal `PageActionsPlate`, Toggle/Callout Cards, Slash Menu & Template Gallery (`ConceptACovers.cs`, `CoverPicker.cs`, `PageColorPicker.cs`, `PageView.xaml/.cs`, `BlockView.xaml/.cs`, `AdaptiveLayoutManager.cs`, `PageEditorView.xaml/.cs`, `DialogService.cs`):**
+  - Upgraded all 30 Concept A procedural covers to high-resolution `2560×440` rendering with fine tactile micro-grain, layered horizon/rim depth, and soft lateral/bottom vignette, and widened `CoverPicker` to a spacious 4-column gallery (`100×58` swatches inside `444 DIP` flyout).
+  - Anchored `PageActionsPlate` as a strictly horizontal `44 DIP` top-right capsule inside the cover/`PageTopBar` band (`>= 4.5:1` WCAG AA contrast, zero overlap with page headers or database toolbars).
+  - Styled Toggle and Callout blocks with soft Concept A tactile cards (`8 DIP` radius, delicate rim, vector chevron), calibrated reading `MaxTextWidth` to `800–820 DIP` (with Full Width toggle), widened `/` slash menu to `340 DIP` with single-line Russian block titles, and aligned all 6 Template Gallery cards to uniform `208×172 DIP` unclipped cards.
+
 ### Fixed
 - **Stage 1 Windows Cleanup — Overlay Sticking, Unified Concept A Theming, Firewall UAC & Settings/Network Polish:**
   - **Settings & Search Rail Sticking (`Motion.cs`, `MainWindow.xaml.cs`, `MainWindow.TitleBar.cs`):** Moved `CenterPoint` assignment outside `CompositionScopedBatch`, subscribed `batch.Completed` before `batch.End()`, added a deterministic generation counter + failsafe collapse timer, restored `LeftActivityRail` non-client `Passthrough` at `Normal` priority immediately on close and on collapse completion, and added mutual exclusion + defensive resync on `Settings_Click` / `Search_Click` (verified across 3 consecutive real-click cycles of Settings, Search, Templates, and Trash via `×`, `Esc`, and scrim outside clicks).

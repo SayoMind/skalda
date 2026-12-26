@@ -152,7 +152,12 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             ToolTipService.SetToolTip(b, t.Label);
             AutomationProperties.SetItemStatus(b, t.Active ? "active" : "");
             var spec = t;
-            b.Click += (_, _) => spec.Flyout().ShowAt(b);
+            b.Click += (_, _) =>
+            {
+                var f = spec.Flyout();
+                ThemeResolver.SyncFlyoutTheme(f, b);
+                f.ShowAt(b, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
+            };
             _tools.Add((t, b, label, MeasureNaturalWidth(b)));
         }
 
@@ -164,10 +169,16 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         AutomationProperties.SetName(_actions, L.T("db.viewActions"));
         ToolTipService.SetToolTip(_actions, L.T("db.viewActions"));
         var actionsMenu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        actionsMenu.Opening += (_, _) => ThemeResolver.SyncFlyoutTheme(actionsMenu, _actions);
         foreach (var t in tools)
         {
             var spec = t;
-            var item = DbUi.Item(t.Active ? $"{t.Label} •" : t.Label, () => spec.Flyout().ShowAt(_actions), t.Glyph);
+            var item = DbUi.Item(t.Active ? $"{t.Label} •" : t.Label, () =>
+            {
+                var f = spec.Flyout();
+                ThemeResolver.SyncFlyoutTheme(f, _actions);
+                f.ShowAt(_actions, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
+            }, t.Glyph);
             AutomationProperties.SetAutomationId(item, t.Id + "Item");
             actionsMenu.Items.Add(item);
         }
@@ -202,7 +213,7 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         LayoutUpdated -= SlidePillOnce;
         var x = _selectedPill.TransformToVisual(this).TransformPoint(new Point(0, 0)).X;
         var box = PillPositions.GetValue(_motionKey, _ => new System.Runtime.CompilerServices.StrongBox<double>(double.NaN));
-        if (!double.IsNaN(box.Value)) Motion.SlideFromX(_selectedPill, (float)(box.Value - x));
+        if (!double.IsNaN(box.Value)) Motion.SlideFastX(_selectedPill, (float)(box.Value - x), 110);
         box.Value = x;
     }
 

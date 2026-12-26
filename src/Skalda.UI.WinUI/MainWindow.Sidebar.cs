@@ -67,6 +67,14 @@ public sealed partial class MainWindow
         WorkspaceTreePane.IsHitTestVisible = !rail;
         WorkspaceTreeClipHost.IsHitTestVisible = !rail;
 
+        if (!_animatingSidebar)
+        {
+            CollapsedPagesRail.Visibility = rail ? Visibility.Visible : Visibility.Collapsed;
+            CollapsedPagesRail.IsHitTestVisible = rail;
+            CollapsedPagesRail.Opacity = 1;
+            Helpers.Motion.ResetToRest(CollapsedPagesRail);
+        }
+
         ToolTipService.SetToolTip(SidebarSearchButton, Skalda.Core.Localization.L.T("shell.searchTip"));
         ToolTipService.SetToolTip(RailP2PButton, Skalda.Core.Localization.L.T("shell.p2pTip"));
         ToolTipService.SetToolTip(TemplatesButton, Skalda.Core.Localization.L.T("tpl.gallery") + " (Ctrl+Shift+N)");
@@ -111,29 +119,47 @@ public sealed partial class MainWindow
         catch (ArgumentException) { return null; }
     }
 
-    /// <summary>Refreshes realized tree plates, labels, and row action buttons when theme or Zen sidebar palette switches.</summary>
+    /// <summary>Refreshes realized tree rows, active tactile pills, guide lines, and collapsed emoji rail tiles on theme/accent changes.</summary>
     private void RefreshTreePlates()
     {
         var dark = IsResolvedDark;
         var fg = _sidebarPalette is { } sp
             ? Helpers.ThemeResolver.ToBrush(sp.PrimaryText)
             : Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
+        var accent = Helpers.ThemeResolver.Brush("AccentFillColorDefaultBrush", dark);
+        var divider = Helpers.ThemeResolver.Brush("DividerStrokeColorDefaultBrush", dark);
+
         foreach (var tvi in Descendants(PagesTree).OfType<TreeViewItem>())
         {
             EnsureTreeContainerVisible(tvi, animateEntrance: false);
-            if (tvi.DataContext is Skalda.ViewModels.PageNodeViewModel node)
-            {
-                tvi.Background = Helpers.Bind.GroupBrush(node.GroupPosition);
-                tvi.BorderBrush = Helpers.Bind.GroupStroke(node.GroupPosition);
-            }
+            tvi.Background = ClearBrush;
+            tvi.BorderBrush = ClearBrush;
             tvi.Foreground = fg;
+            var node = tvi.DataContext as Skalda.ViewModels.PageNodeViewModel;
             foreach (var d in Descendants(tvi))
             {
-                if (d is TextBlock tb) tb.Foreground = fg;
-                else if (d is Button b && Helpers.Toolbar.GetKind(b) is not null)
+                if (d is Border b)
                 {
-                    if (_sidebarPalette is not null) Helpers.Toolbar.SetCustomSurface(b, _sidebarPalette);
-                    else Helpers.Toolbar.ClearCustomSurface(b, dark);
+                    if (b.Name == "ActiveRowPill" && node is not null)
+                    {
+                        b.Background = Helpers.Bind.ActiveTreeRowBackground(node.IsActive);
+                        b.BorderBrush = Helpers.Bind.ActiveTreeRowBorder(node.IsActive);
+                        b.BorderThickness = Helpers.Bind.ActiveTreeRowBorderThickness(node.IsActive);
+                    }
+                    else if (b.Name == "ActiveRowAccentBar")
+                    {
+                        b.Background = accent;
+                    }
+                    else if (b.Name == "TreeGuideLine")
+                    {
+                        b.Background = divider;
+                    }
+                }
+                else if (d is TextBlock tb) tb.Foreground = fg;
+                else if (d is Button btn && Helpers.Toolbar.GetKind(btn) is not null)
+                {
+                    if (_sidebarPalette is not null) Helpers.Toolbar.SetCustomSurface(btn, _sidebarPalette);
+                    else Helpers.Toolbar.ClearCustomSurface(btn, dark);
                 }
             }
         }
@@ -141,6 +167,45 @@ public sealed partial class MainWindow
         {
             lvi.Foreground = fg;
             foreach (var tb in Descendants(lvi).OfType<TextBlock>()) tb.Foreground = fg;
+        }
+        RefreshCollapsedPagesRail(dark, fg, accent, divider);
+    }
+
+    private void RefreshCollapsedPagesRail(bool dark, Brush fg, Brush accent, Brush divider)
+    {
+        CollapsedRailTopDivider.Background = divider;
+        CollapsedRailBottomDivider.Background = divider;
+        if (_sidebarPalette is not null) Helpers.Toolbar.SetCustomSurface(CollapsedRailNewPageButton, _sidebarPalette);
+        else Helpers.Toolbar.ClearCustomSurface(CollapsedRailNewPageButton, dark);
+
+        foreach (var btn in Descendants(CollapsedPagesList).OfType<Button>())
+        {
+            if (_sidebarPalette is not null) Helpers.Toolbar.SetCustomSurface(btn, _sidebarPalette);
+            else Helpers.Toolbar.ClearCustomSurface(btn, dark);
+            var node = btn.DataContext as Skalda.ViewModels.PageNodeViewModel;
+            foreach (var d in Descendants(btn))
+            {
+                if (d is Border b)
+                {
+                    if (b.Name == "RailTileBacking" && node is not null)
+                    {
+                        b.Background = Helpers.Bind.CollapsedRailTileBackground(node.IsActive, node.HasActiveDescendant);
+                        b.BorderBrush = Helpers.Bind.CollapsedRailTileBorder(node.IsActive, node.HasActiveDescendant);
+                    }
+                    else if (b.Name == "RailTileAccentBar")
+                    {
+                        b.Background = accent;
+                    }
+                }
+                else if (d is Microsoft.UI.Xaml.Shapes.Ellipse ell && ell.Name == "RailTileDescendantDot")
+                {
+                    ell.Fill = accent;
+                }
+                else if (d is PathIcon pi && pi.Name == "RailTileFallbackIcon")
+                {
+                    pi.Foreground = fg;
+                }
+            }
         }
     }
 

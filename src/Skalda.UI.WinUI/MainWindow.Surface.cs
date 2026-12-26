@@ -227,6 +227,7 @@ public sealed partial class MainWindow
                 }
             }
             PlaceTabPaper(tabInWorkArea, sheetInWorkArea);
+            UpdateActiveTabFillets(tabInWorkArea, sheetInWorkArea);
             if (_shadowRoot is not null && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && corners == _lastShadowCorners) return;
             _lastSheetRect = sheet; _lastTabRect = tab; _lastShadowDark = dark; _lastShadowCorners = corners;
 
@@ -934,6 +935,110 @@ public sealed partial class MainWindow
     {
         if (PageHost.XamlRoot is null || ViewModel.Tabs.FirstOrDefault() is not { } first || PageTabs.ContainerFromItem(first) is not TabViewItem item) return null;
         return (PageHost.CornerRadius, item.TransformToVisual(PageHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X);
+    }
+
+    // ------------------------------------------------------------------ active tab concave fillets (reverse scoops)
+
+    private const double ActiveTabFilletRadius = 9.0;
+
+    /// <summary>
+    /// Positions and colors the vector concave fillets at the base of the active tab spine where it fuses into
+    /// <c>ContentSheet</c> / <c>CoverArea</c>. For Tab 0 at scroll start, the left fillet stays hidden so the left wall
+    /// remains pixel-flush (<c>ΔX = 0 px</c>) while the right fillet curves cleanly into the sheet top edge.
+    /// </summary>
+    private void UpdateActiveTabFillets(Windows.Foundation.Rect tabInWorkArea, Windows.Foundation.Rect sheetInWorkArea)
+    {
+        if (ActiveTabFilletsHost is null) return;
+        if (ViewModel.SelectedTab is not { } selected || tabInWorkArea.IsEmpty || tabInWorkArea.Width < 4 || sheetInWorkArea.Width < 4)
+        {
+            ActiveTabLeftFillet.Visibility = Visibility.Collapsed;
+            ActiveTabRightFillet.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        // Clip strictly to the visible tab strip width so a scrolled tab's fillet never leaks over the '+' button or right plate
+        var stripMaxRight = WorkArea.ActualWidth;
+        UIElement? clipHost = (UIElement?)_tabScrollContent ?? (UIElement?)_tabScroller ?? _tabList;
+        if (clipHost is FrameworkElement { ActualWidth: > 0 } fe)
+        {
+            try
+            {
+                var r = fe.TransformToVisual(WorkArea).TransformBounds(new Windows.Foundation.Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
+                stripMaxRight = Math.Min(WorkArea.ActualWidth, r.Right + ActiveTabFilletRadius + 1);
+            }
+            catch (ArgumentException) { }
+        }
+        ActiveTabFilletsHost.Clip = new RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, stripMaxRight), 62)
+        };
+
+        var filletTop = sheetInWorkArea.Top - ActiveTabFilletRadius;
+        var showLeft = !IsFirstTabActiveAtStart() && tabInWorkArea.Left >= WorkAreaRadius;
+        var showRight = tabInWorkArea.Right <= WorkArea.ActualWidth - WorkAreaRadius && tabInWorkArea.Right < stripMaxRight - 0.5;
+
+        Brush MakeFilletBrush(double filletX, double filletY)
+        {
+            if (selected.HasCover)
+            {
+                var imagePath = IsReadableNonEmptyFile(selected.CoverImagePath) && !_failedCoverPaths.Contains(selected.CoverImagePath!)
+                    ? selected.CoverImagePath
+                    : null;
+                var kind = Helpers.CoverPaint.KindOf(selected.Cover, imagePath);
+                if (kind == Helpers.CoverPaint.Kind.Color)
+                    return Helpers.Bind.CoverBrush(selected.Cover);
+                if (kind == Helpers.CoverPaint.Kind.Picture)
+                {
+                    var src = Helpers.CoverPaint.PictureSource(selected.Cover, imagePath, decodeWidth: 960);
+                    var px = Helpers.CoverPaint.PixelSize(src);
+                    if (src is not null && px.W > 0 && px.H > 0)
+                    {
+                        var pageW = Math.Max(1, PageHost.ActualWidth);
+                        var pageH = Views.PageView.CoverHeight;
+                        var offset = selected.HasImageCover ? selected.CoverOffset : 0;
+                        // Fillet coordinates relative to PageRoot origin (0, sheetInWorkArea.Top)
+                        var originX = filletX - sheetInWorkArea.Left;
+                        var originY = filletY - sheetInWorkArea.Top;
+                        var imgBrush = new ImageBrush { ImageSource = src, Stretch = Stretch.Fill };
+                        Helpers.CoverPaint.PlacePicture(
+                            imgBrush,
+                            Helpers.CoverPaint.PictureRect(pageW, pageH, px, offset, (originX, originY)),
+                            ActiveTabFilletRadius + 1,
+                            ActiveTabFilletRadius + 1);
+                        return imgBrush;
+                    }
+                    // Still decoding photo cover: match cover backing tone cleanly
+                    return new SolidColorBrush(ResolveTopSheetBackingColor(IsResolvedDark));
+                }
+            }
+            return PageSurface.Active;
+        }
+
+        if (showLeft)
+        {
+            var leftX = tabInWorkArea.Left - ActiveTabFilletRadius;
+            Canvas.SetLeft(ActiveTabLeftFillet, leftX);
+            Canvas.SetTop(ActiveTabLeftFillet, filletTop);
+            ActiveTabLeftFillet.Fill = MakeFilletBrush(leftX, filletTop);
+            ActiveTabLeftFillet.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ActiveTabLeftFillet.Visibility = Visibility.Collapsed;
+        }
+
+        if (showRight)
+        {
+            var rightX = tabInWorkArea.Right - 1.0;
+            Canvas.SetLeft(ActiveTabRightFillet, rightX);
+            Canvas.SetTop(ActiveTabRightFillet, filletTop);
+            ActiveTabRightFillet.Fill = MakeFilletBrush(rightX, filletTop);
+            ActiveTabRightFillet.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ActiveTabRightFillet.Visibility = Visibility.Collapsed;
+        }
     }
 
     // ------------------------------------------------------------------ paper over the active tab

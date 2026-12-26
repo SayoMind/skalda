@@ -114,4 +114,46 @@ public class VisualPolishTests
         Assert.Equal(TreeGroupPosition.None, nA.GroupPosition);
         Assert.Equal(TreeGroupPosition.None, nA1.GroupPosition);
     }
+
+    [Fact]
+    public void CompactRailPages_TracksRootPages_Depth_AndActiveDescendant()
+    {
+        using var h = new Harness();
+        var ws = h.Main.Workspace;
+        var ed = h.Main.Editor;
+        var folder = Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), "Folder", "📁");
+        ed.Commit([folder]);
+        var child = Ops.CreatePage(folder.Block.Id, "a", "Child", "📝");
+        ed.Commit([child]);
+        h.Main.Sidebar.Refresh();
+
+        var nFolder = h.Main.Sidebar.Find(folder.Block.Id)!;
+        var nChild = h.Main.Sidebar.Find(child.Block.Id)!;
+        Assert.Equal(0, nFolder.Depth);
+        Assert.Equal(1, nChild.Depth);
+        Assert.True(nFolder.HasEmojiIcon);
+        Assert.Contains(nFolder, h.Main.Sidebar.CompactRailPages);
+        Assert.DoesNotContain(nChild, h.Main.Sidebar.CompactRailPages);
+
+        // Selecting a nested child shows it right beneath its root parent in CompactRailPages and marks HasActiveDescendant
+        h.Main.OpenPage(child.Block.Id);
+        Assert.True(nChild.IsActive);
+        Assert.True(nFolder.HasActiveDescendant);
+        var folderIdx = h.Main.Sidebar.CompactRailPages.IndexOf(nFolder);
+        var childIdx = h.Main.Sidebar.CompactRailPages.IndexOf(nChild);
+        Assert.Equal(folderIdx + 1, childIdx);
+    }
+
+    [Fact]
+    public void SeedWelcome_IsIdempotent_NeverCreatesDuplicateRootWelcomePages()
+    {
+        using var h = new Harness();
+        var first = VaultLauncher.SeedWelcome(h.Main.Workspace);
+        var second = VaultLauncher.SeedWelcome(h.Main.Workspace);
+        Assert.Equal(first, second);
+        var rootWelcomes = h.Main.Workspace.Blocks.GetPageTree()
+            .Where(p => p.ParentPageId is null && p.Title == Skalda.Core.Localization.L.T("welcome.page"))
+            .ToList();
+        Assert.Single(rootWelcomes);
+    }
 }

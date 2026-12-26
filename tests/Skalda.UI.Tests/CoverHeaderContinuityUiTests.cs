@@ -124,15 +124,12 @@ public class CoverHeaderContinuityUiTests
         var history = s.ById("PageHistoryButton").BoundingRectangle;
         var save = s.ById("SaveButton").BoundingRectangle;
         var more = s.ById("PageMenuButton").BoundingRectangle;
-        Assert.True(color.Bottom <= comments.Top && comments.Bottom <= history.Top && history.Bottom <= save.Top && save.Bottom <= more.Top,
-            $"vertical order: Color {color} · History {history} · Save {save} · ⋯ {more}");
+        Assert.True(color.Right <= comments.Left && comments.Right <= history.Left && history.Right <= save.Left && save.Right <= more.Left,
+            $"horizontal order: Color {color} · History {history} · Save {save} · ⋯ {more}");
         Assert.Equal("Save", s.ById("SaveButton").Name);
 
-        var maxBtn = s.ById("WindowMaximizeButton").BoundingRectangle;
-        var maxCenter = maxBtn.Left + maxBtn.Width / 2.0;
         var plate = s.ById("PageActionsPlate").BoundingRectangle;
-        var plateCenterX = plate.Left + plate.Width / 2.0;
-        Assert.True(Math.Abs(plateCenterX - maxCenter) <= 2.0 * k, $"plate X center {plateCenterX:0.#} aligns under WindowMaximizeButton {maxCenter:0.#}");
+        Assert.True(plate.Width > plate.Height * 3, $"PageActionsPlate stays strictly horizontal ({plate})");
         foreach (var id in new[] { "PageColorButton", "PageCommentsButton", "PageHistoryButton", "SaveButton", "PageMenuButton" })
         {
             var r = s.ById(id).BoundingRectangle;
@@ -150,13 +147,13 @@ public class CoverHeaderContinuityUiTests
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 3), "over a cover the plates are the dense scrim");
 
         Assert.True(AppSession.WaitUntilStable(() => s.ById("PageActionsPlate").BoundingRectangle + "|" + s.ById("CoverArea").BoundingRectangle), "cover plate settled");
-        var coverAreaRect = s.ById("CoverArea").BoundingRectangle;
+        var pageScroller = s.ById("PageScroller").BoundingRectangle;
+        var sheetVisualTop = pageScroller.Top - 52.0 * k;
         var coverPlate = s.ById("PageActionsPlate").BoundingRectangle;
-        var coverPlateCenterX = coverPlate.Left + coverPlate.Width / 2.0;
-        var visibleCoverBottom = coverAreaRect.Top + 272.0 * k; // 52 top bar + 220 visible cover spacer
-        var topDist = coverPlate.Top - coverAreaRect.Top;
-        var bottomDist = visibleCoverBottom - coverPlate.Bottom;
-        Assert.True(Math.Abs(coverPlateCenterX - maxCenter) <= 2.0 * k, $"cover plate aligns under □ ({coverPlateCenterX:0.#} vs {maxCenter:0.#})");
-        Assert.True(Math.Abs(topDist - bottomDist) <= 2.0 * k, $"cover plate centers strictly on visible cover ({topDist / k:0.#} DIP top vs {bottomDist / k:0.#} DIP bottom)");
+        var topDist = (coverPlate.Top - sheetVisualTop) / k;
+        var rightDist = (pageScroller.Right - coverPlate.Right) / k;
+        Assert.True(coverPlate.Width > coverPlate.Height * 3, $"cover plate stays horizontal ({coverPlate})");
+        Assert.True(topDist >= 2 && topDist <= 14, $"cover plate anchored at top of cover ({topDist:0.#} DIP)");
+        Assert.True(rightDist >= 6 && rightDist <= 20, $"cover plate anchored at top-right of cover ({rightDist:0.#} DIP)");
     }
 }

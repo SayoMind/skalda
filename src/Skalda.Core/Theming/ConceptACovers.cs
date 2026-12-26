@@ -295,116 +295,161 @@ public static class ConceptACovers
                 var gx = (nx - def.GlowX) * (aspect * 0.45);
                 var gy = ny - def.GlowY;
                 var d2 = gx * gx + gy * gy;
-                var glowStrength = Math.Exp(-d2 * glowInvR2) * 0.22 * (0.35 + 0.65 * topBandFade);
+                var glowStrength = Math.Exp(-d2 * glowInvR2) * 0.25 * (0.32 + 0.68 * topBandFade);
                 Blend(ref r, ref g, ref b, glowR, glowG, glowB, glowStrength);
+
+                // Subtle lateral atmospheric depth (gentle side shading so 3440px ultra-wide banners never read as flat rectangles)
+                var edgeDist = Math.Abs(nx - 0.5) * 2.0;
+                var sideDepth = edgeDist * edgeDist * 0.085 * topBandFade;
+                Blend(ref r, ref g, ref b, botR * 0.82, botG * 0.82, botB * 0.82, sideDepth);
 
                 switch (def.Style)
                 {
                     case ConceptACoverStyle.LandscapeRidge:
                     {
-                        // Soft circular sun/moon disc (aspect-corrected so it is never stretched into an oval)
+                        // Soft circular sun/moon disc + halo (aspect-corrected so it is never stretched into an oval)
                         var discR = Math.Sqrt(discR2);
-                        var disc = SmoothStep(0.22, 0.165, discR) * 0.21 * topBandFade;
-                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, disc);
+                        var halo = Math.Exp(-discR * 5.2) * 0.16 * topBandFade;
+                        var disc = SmoothStep(0.21, 0.155, discR) * 0.26 * topBandFade;
+                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, disc + halo);
 
-                        // Distant ridge 1
-                        var r1 = 0.62 - 0.14 * Math.Sin(nx * 4.4 + phase1) - 0.06 * Math.Sin(nx * 9.1 + phase2);
-                        var m1 = SmoothStep(r1 - 0.012, r1 + 0.012, ny);
+                        // Far haze ridge 0
+                        var r0 = 0.52 - 0.11 * Math.Sin(nx * 3.1 + phase3 + 0.7) - 0.045 * Math.Cos(nx * 7.3 + phase1);
+                        var m0 = SmoothStep(r0 - 0.014, r0 + 0.014, ny);
+                        if (m0 > 0.001)
+                            Blend(ref r, ref g, ref b, accAR, accAG, accAB, m0 * 0.14);
+
+                        // Distant ridge 1 with illuminated mist rim
+                        var r1 = 0.63 - 0.13 * Math.Sin(nx * 4.4 + phase1) - 0.055 * Math.Sin(nx * 9.1 + phase2);
+                        var m1 = SmoothStep(r1 - 0.010, r1 + 0.010, ny);
                         if (m1 > 0.001)
                         {
-                            var crestMist = Math.Exp(-Math.Pow((ny - r1) * 10.0, 2)) * 0.08;
-                            Blend(ref r, ref g, ref b, accAR, accAG, accAB, m1 * 0.24 + crestMist);
+                            var crestMist = Math.Exp(-Math.Pow((ny - r1) * 14.0, 2)) * 0.13;
+                            Blend(ref r, ref g, ref b, accAR, accAG, accAB, m1 * 0.28);
+                            Blend(ref r, ref g, ref b, glowR, glowG, glowB, crestMist);
                         }
 
-                        // Mid ridge 2
-                        var r2 = 0.76 - 0.10 * Math.Sin(nx * 5.6 + phase2 + 1.4) - 0.04 * Math.Cos(nx * 11.2 + phase3);
-                        var m2 = SmoothStep(r2 - 0.010, r2 + 0.010, ny);
+                        // Mid ridge 2 with valley mist
+                        var r2 = 0.76 - 0.095 * Math.Sin(nx * 5.6 + phase2 + 1.4) - 0.04 * Math.Cos(nx * 11.2 + phase3);
+                        var m2 = SmoothStep(r2 - 0.008, r2 + 0.008, ny);
                         if (m2 > 0.001)
-                            Blend(ref r, ref g, ref b, accBR, accBG, accBB, m2 * 0.36);
+                        {
+                            var rim2 = Math.Exp(-Math.Pow((ny - r2) * 18.0, 2)) * 0.09;
+                            Blend(ref r, ref g, ref b, accBR, accBG, accBB, m2 * 0.40);
+                            Blend(ref r, ref g, ref b, accAR, accAG, accAB, rim2);
+                        }
 
                         // Foreground silhouette 3
                         var r3 = 0.87 - 0.065 * Math.Sin(nx * 3.8 + phase3 + 2.6) - 0.025 * Math.Sin(nx * 14.0 + phase1);
-                        var m3 = SmoothStep(r3 - 0.008, r3 + 0.008, ny);
+                        var m3 = SmoothStep(r3 - 0.006, r3 + 0.006, ny);
                         if (m3 > 0.001)
-                            Blend(ref r, ref g, ref b, accBR, accBG, accBB, m3 * 0.52);
+                            Blend(ref r, ref g, ref b, accBR, accBG, accBB, m3 * 0.56);
                         break;
                     }
                     case ConceptACoverStyle.AuroraSky:
                     {
-                        // Two soft muted OKLCH aurora ribbons
+                        // Two soft muted OKLCH aurora curtains with delicate vertical ray shimmer
+                        var rayShimmer = 0.5 + 0.5 * Math.Sin(nx * 42.0 + phase1) * Math.Cos(nx * 19.0 + phase2);
                         var ribbon1Y = 0.44 + 0.12 * Math.Sin(nx * 5.2 + phase1) + 0.05 * Math.Cos(nx * 9.5);
-                        var a1 = Math.Exp(-Math.Pow((ny - ribbon1Y) * 6.2, 2)) * (0.28 + 0.14 * Math.Sin(nx * 12.0 + 0.5));
-                        Blend(ref r, ref g, ref b, accAR, accAG, accAB, Math.Clamp(a1, 0, 0.42));
+                        var a1 = Math.Exp(-Math.Pow((ny - ribbon1Y) * 5.8, 2)) * (0.28 + 0.16 * rayShimmer) * topBandFade;
+                        Blend(ref r, ref g, ref b, accAR, accAG, accAB, Math.Clamp(a1, 0, 0.46));
 
                         var ribbon2Y = 0.56 + 0.10 * Math.Cos(nx * 4.1 + phase2);
-                        var a2 = Math.Exp(-Math.Pow((ny - ribbon2Y) * 7.5, 2)) * 0.24;
+                        var a2 = Math.Exp(-Math.Pow((ny - ribbon2Y) * 7.2, 2)) * (0.22 + 0.10 * rayShimmer) * topBandFade;
                         Blend(ref r, ref g, ref b, accBR, accBG, accBB, a2);
 
-                        // Calm dark pine horizon
-                        var hLine = 0.82 - 0.08 * Math.Sin(nx * 4.8 + phase3) - 0.03 * Math.Sin(nx * 13.0);
-                        var hm = SmoothStep(hLine - 0.01, hLine + 0.01, ny);
-                        Blend(ref r, ref g, ref b, botR * 0.65, botG * 0.65, botB * 0.65, hm * 0.72);
+                        // Calm dark pine horizon + distant ridge
+                        var hBack = 0.75 - 0.09 * Math.Sin(nx * 3.7 + phase1 + 1.2);
+                        var hbm = SmoothStep(hBack - 0.010, hBack + 0.010, ny);
+                        Blend(ref r, ref g, ref b, botR * 0.78, botG * 0.78, botB * 0.78, hbm * 0.42);
+
+                        var hLine = 0.83 - 0.075 * Math.Sin(nx * 4.8 + phase3) - 0.028 * Math.Sin(nx * 13.0);
+                        var hm = SmoothStep(hLine - 0.008, hLine + 0.008, ny);
+                        Blend(ref r, ref g, ref b, botR * 0.62, botG * 0.62, botB * 0.62, hm * 0.76);
                         break;
                     }
                     case ConceptACoverStyle.PaperDunes:
                     {
-                        // Soft sun disc + rolling tactile paper dunes
-                        var discR = Math.Sqrt(gx * gx + gy * gy);
-                        var disc = SmoothStep(0.11, 0.09, discR) * 0.28;
+                        // Aspect-corrected sun disc + rolling tactile layered paper dunes with crisp sunlit crests
+                        var discR = Math.Sqrt(discR2);
+                        var disc = SmoothStep(0.22, 0.17, discR) * 0.28 * topBandFade;
                         Blend(ref r, ref g, ref b, glowR, glowG, glowB, disc);
 
-                        var dA = 0.63 + 0.11 * Math.Sin(nx * 4.2 + phase1) + 0.04 * Math.Cos(nx * 7.8 + phase2);
-                        var mA = SmoothStep(dA - 0.012, dA + 0.012, ny);
-                        Blend(ref r, ref g, ref b, accAR, accAG, accAB, mA * 0.22);
+                        var d0 = 0.54 + 0.08 * Math.Sin(nx * 3.1 + phase3 + 0.8);
+                        var m0 = SmoothStep(d0 - 0.014, d0 + 0.014, ny);
+                        Blend(ref r, ref g, ref b, accAR, accAG, accAB, m0 * 0.13);
 
-                        var dB = 0.80 + 0.08 * Math.Sin(nx * 3.4 + phase2 + 2.1);
-                        var mB = SmoothStep(dB - 0.012, dB + 0.012, ny);
-                        Blend(ref r, ref g, ref b, accBR, accBG, accBB, mB * 0.22);
+                        var dA = 0.65 + 0.10 * Math.Sin(nx * 4.2 + phase1) + 0.038 * Math.Cos(nx * 7.8 + phase2);
+                        var mA = SmoothStep(dA - 0.010, dA + 0.010, ny);
+                        var crestA = Math.Exp(-Math.Pow((ny - dA) * 22.0, 2)) * 0.16;
+                        Blend(ref r, ref g, ref b, accAR, accAG, accAB, mA * 0.24);
+                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, crestA);
+
+                        var dB = 0.81 + 0.075 * Math.Sin(nx * 3.4 + phase2 + 2.1);
+                        var mB = SmoothStep(dB - 0.009, dB + 0.009, ny);
+                        var crestB = Math.Exp(-Math.Pow((ny - dB) * 24.0, 2)) * 0.14;
+                        Blend(ref r, ref g, ref b, accBR, accBG, accBB, mB * 0.25);
+                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, crestB);
                         break;
                     }
                     case ConceptACoverStyle.LinenWeave:
                     {
-                        // Warm diagonal sunlight + ultra-subtle woven stationery texture
-                        var beam = Math.Exp(-Math.Pow((nx * 0.65 + ny * 0.55 - 0.58) * 3.8, 2)) * 0.16;
-                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, beam);
+                        // Warm diagonal window sunlight + subtle organic stationery weave & soft paper fold
+                        var beam1 = Math.Exp(-Math.Pow((nx * 0.62 + ny * 0.55 - 0.56) * 3.6, 2)) * 0.19 * topBandFade;
+                        var beam2 = Math.Exp(-Math.Pow((nx * 0.62 + ny * 0.55 - 0.82) * 5.2, 2)) * 0.10 * topBandFade;
+                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, beam1 + beam2);
 
-                        var warp = Math.Sin(x * 0.52) * 0.5 + 0.5;
-                        var weft = Math.Sin(y * 0.52) * 0.5 + 0.5;
-                        var weave = ((warp + weft) * 0.5 - 0.5) * 0.065 * Math.Clamp(ny * 2.2, 0.2, 1.0);
+                        var foldLine = 0.70 + 0.06 * Math.Sin(nx * 2.6 + phase1);
+                        var foldM = SmoothStep(foldLine - 0.025, foldLine + 0.025, ny);
+                        Blend(ref r, ref g, ref b, accAR, accAG, accAB, foldM * 0.10);
+
+                        var freq = width > 800 ? 0.36 : 0.52;
+                        var warp = Math.Sin(x * freq) * 0.5 + 0.5;
+                        var weft = Math.Sin(y * freq) * 0.5 + 0.5;
+                        var weave = ((warp + weft) * 0.5 - 0.5) * 0.075 * Math.Clamp(ny * 2.2, 0.25, 1.0);
                         if (weave > 0) Blend(ref r, ref g, ref b, accAR, accAG, accAB, weave);
-                        else Blend(ref r, ref g, ref b, glowR, glowG, glowB, -weave * 0.7);
+                        else Blend(ref r, ref g, ref b, glowR, glowG, glowB, -weave * 0.75);
                         break;
                     }
                     case ConceptACoverStyle.OrganicStrata:
                     {
-                        // Calm geological / watercolor horizontal strata
-                        for (var band = 0; band < 3; band++)
+                        // Calm layered watercolor / geological strata with delicate sunlit edge highlights
+                        for (var band = 0; band < 4; band++)
                         {
-                            var baseY = 0.48 + band * 0.16;
-                            var wave = baseY + 0.06 * Math.Sin(nx * (3.2 + band * 1.1) + phase1 + band * 1.7);
-                            var m = SmoothStep(wave - 0.018, wave + 0.018, ny);
-                            var alpha = band == 2 ? 0.20 : 0.13;
-                            Blend(ref r, ref g, ref b, band == 2 ? accBR : accAR, band == 2 ? accBG : accAG, band == 2 ? accBB : accAB, m * alpha);
+                            var baseY = 0.42 + band * 0.14;
+                            var wave = baseY + 0.055 * Math.Sin(nx * (3.0 + band * 1.05) + phase1 + band * 1.55)
+                                             + 0.020 * Math.Cos(nx * (6.2 + band * 0.8) + phase2);
+                            var m = SmoothStep(wave - 0.015, wave + 0.015, ny);
+                            var edgeGlow = Math.Exp(-Math.Pow((ny - wave) * 26.0, 2)) * 0.09 * topBandFade;
+                            var alpha = band >= 2 ? 0.19 : 0.13;
+                            Blend(ref r, ref g, ref b, band >= 2 ? accBR : accAR, band >= 2 ? accBG : accAG, band >= 2 ? accBB : accAB, m * alpha);
+                            Blend(ref r, ref g, ref b, glowR, glowG, glowB, edgeGlow);
                         }
                         break;
                     }
                     case ConceptACoverStyle.Arches:
                     {
-                        // Soft paper-cut overlapping semicircles anchored at the bottom
-                        var ax1 = (nx - 0.30) * aspect * 0.55;
-                        var ay1 = ny - 1.02;
-                        var m1 = SmoothStep(0.64, 0.62, Math.Sqrt(ax1 * ax1 + ay1 * ay1));
-                        Blend(ref r, ref g, ref b, accAR, accAG, accAB, m1 * 0.20);
+                        // Crisp paper-cut overlapping arches with subtle rim highlights
+                        var ax1 = (nx - 0.28) * aspect * 0.42;
+                        var ay1 = ny - 1.04;
+                        var d1 = Math.Sqrt(ax1 * ax1 + ay1 * ay1);
+                        var m1 = SmoothStep(0.72, 0.70, d1);
+                        var rim1 = SmoothStep(0.018, 0.004, Math.Abs(d1 - 0.71)) * 0.14 * topBandFade;
+                        Blend(ref r, ref g, ref b, accAR, accAG, accAB, m1 * 0.22);
+                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, rim1);
 
-                        var ax2 = (nx - 0.68) * aspect * 0.55;
-                        var ay2 = ny - 1.05;
-                        var m2 = SmoothStep(0.76, 0.74, Math.Sqrt(ax2 * ax2 + ay2 * ay2));
-                        Blend(ref r, ref g, ref b, accBR, accBG, accBB, m2 * 0.16);
+                        var ax2 = (nx - 0.62) * aspect * 0.42;
+                        var ay2 = ny - 1.06;
+                        var d2a = Math.Sqrt(ax2 * ax2 + ay2 * ay2);
+                        var m2 = SmoothStep(0.84, 0.82, d2a);
+                        var rim2 = SmoothStep(0.016, 0.004, Math.Abs(d2a - 0.83)) * 0.12 * topBandFade;
+                        Blend(ref r, ref g, ref b, accBR, accBG, accBB, m2 * 0.18);
+                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, rim2);
 
-                        var ax3 = (nx - 0.84) * aspect * 0.55;
-                        var ay3 = ny - 0.98;
-                        var m3 = SmoothStep(0.46, 0.44, Math.Sqrt(ax3 * ax3 + ay3 * ay3));
-                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, m3 * 0.22);
+                        var ax3 = (nx - 0.84) * aspect * 0.42;
+                        var ay3 = ny - 1.00;
+                        var m3 = SmoothStep(0.56, 0.54, Math.Sqrt(ax3 * ax3 + ay3 * ay3));
+                        Blend(ref r, ref g, ref b, glowR, glowG, glowB, m3 * 0.24);
                         break;
                     }
                     case ConceptACoverStyle.SunRings:
@@ -463,7 +508,18 @@ public static class ConceptACovers
                 if (ny > 0.72)
                 {
                     var vig = (ny - 0.72) / 0.28;
-                    Blend(ref r, ref g, ref b, botR * 0.78, botG * 0.78, botB * 0.78, vig * 0.14);
+                    Blend(ref r, ref g, ref b, botR * 0.76, botG * 0.76, botB * 0.76, vig * 0.16);
+                }
+
+                // Micro-dither / fine tactile stationery grain (+/- 1.8 sRGB) eliminates 8-bit gradient banding on 3440px monitors
+                unchecked
+                {
+                    uint h = (uint)(x * 374761393 + y * 668265263 + def.Seed * 1442695041);
+                    h = (h ^ (h >> 13)) * 1274126177u;
+                    var grain = (((h ^ (h >> 16)) & 255u) / 255.0 - 0.5) * 3.6;
+                    r += grain;
+                    g += grain;
+                    b += grain;
                 }
 
                 var i = (y * width + x) * 4;

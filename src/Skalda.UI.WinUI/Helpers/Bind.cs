@@ -104,6 +104,8 @@ public static class Bind
     public static Thickness TopGap(double gap) => new(0, gap, 0, 0);
     /// <summary>The chevron of a fold-out list: down when open, right when folded.</summary>
     public static string ChevronName(bool expanded) => expanded ? "chevron-down" : "chevron-right";
+    /// <summary>Vector geometry of a fold-out chevron for single-step x:Bind.</summary>
+    public static Geometry ChevronIcon(bool expanded) => Icons.Geometry(expanded ? "chevron-down" : "chevron-right");
 
     /// <summary>The page icon overlaps the lower edge of the cover by half its height (Notion layout).</summary>
     /// <summary>The page surface: the page colour adapted to the theme, or the theme's own page colour.</summary>
@@ -120,7 +122,41 @@ public static class Bind
 
     public static Visibility VisibleIfPalette(Skalda.Core.Theming.PagePalette? palette) => palette is null ? Visibility.Collapsed : Visibility.Visible;
 
-    // ---- sidebar: one plate per expanded branch (TreeGroupPosition: None, Top, Middle, Bottom)
+    // ---- sidebar: clean active-only tactile pill & quiet nested guide line (no false folder cards)
+
+    public static Visibility VisibleIfNested(int depth) => depth > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Brush ActiveTreeRowBackground(bool isActive)
+    {
+        if (!isActive) return new SolidColorBrush(Colors.Transparent);
+        var dark = PageSurface.IsDark;
+        var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
+        var bg = dark ? ladder.ElevatedCard : ladder.ElevatedCard;
+        return new SolidColorBrush(Color.FromArgb(dark ? (byte)238 : (byte)242, bg.R, bg.G, bg.B));
+    }
+
+    public static Brush ActiveTreeRowBorder(bool isActive) =>
+        isActive ? PageSurface.ThemeBrush("SkaldaPlateStroke", PageSurface.IsDark) : new SolidColorBrush(Colors.Transparent);
+
+    public static Thickness ActiveTreeRowBorderThickness(bool isActive) =>
+        isActive ? new Thickness(1) : new Thickness(0);
+
+    public static Brush CollapsedRailTileBackground(bool isActive, bool hasActiveDescendant)
+    {
+        var dark = PageSurface.IsDark;
+        var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
+        if (isActive)
+            return new SolidColorBrush(Color.FromArgb(dark ? (byte)242 : (byte)246, ladder.ElevatedCard.R, ladder.ElevatedCard.G, ladder.ElevatedCard.B));
+        if (hasActiveDescendant)
+            return new SolidColorBrush(Color.FromArgb(dark ? (byte)135 : (byte)145, ladder.ElevatedCard.R, ladder.ElevatedCard.G, ladder.ElevatedCard.B));
+        return new SolidColorBrush(Colors.Transparent);
+    }
+
+    public static Brush CollapsedRailTileBorder(bool isActive, bool hasActiveDescendant) =>
+        (isActive || hasActiveDescendant) ? PageSurface.ThemeBrush("SkaldaPlateStroke", PageSurface.IsDark) : new SolidColorBrush(Colors.Transparent);
+
+    public static Visibility VisibleIfAnyActive(bool isActive, bool hasActiveDescendant) =>
+        (isActive || hasActiveDescendant) ? Visibility.Visible : Visibility.Collapsed;
 
     public static Brush GroupBrush(TreeGroupPosition p) =>
         p == TreeGroupPosition.None ? PageSurface.ThemeBrush("TreeViewItemBackground", PageSurface.IsDark) : PageSurface.ThemeBrush("SkaldaPlateFill", PageSurface.IsDark);
@@ -195,14 +231,14 @@ public static class Bind
     private static readonly Dictionary<string, Brush> ConceptACoverFullBrushes = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Brush> ConceptACoverThumbBrushes = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Renders and caches a Concept A procedural art cover (full 1280×320 for headers/tabs, or 200×92 for picker swatches).</summary>
+    /// <summary>Renders and caches a Concept A procedural art cover (crisp 2560×440 for wide 3440px banners/tabs, or 240×124 for spacious picker swatches).</summary>
     public static Brush ConceptACoverBrush(string idOrSlug, bool thumbnail = false)
     {
         var def = Skalda.Core.Theming.ConceptACovers.ResolveOrFallback(idOrSlug)
             ?? Skalda.Core.Theming.ConceptACovers.All[0];
         var cache = thumbnail ? ConceptACoverThumbBrushes : ConceptACoverFullBrushes;
         if (cache.TryGetValue(def.Slug, out var cached)) return cached;
-        var (w, h) = thumbnail ? (200, 92) : (1280, 320);
+        var (w, h) = thumbnail ? (240, 124) : (2560, 440);
         var bmp = new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(w, h);
         var pixels = Skalda.Core.Theming.ConceptACovers.Render(def, w, h);
         using (var stream = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsStream(bmp.PixelBuffer))

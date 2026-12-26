@@ -22,11 +22,19 @@ public sealed partial class PageNodeViewModel : ObservableObject
     internal ObservableCollection<PageNodeViewModel>? Owner { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayTitle))] public partial string Title { get; set; } = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayIcon))] public partial string? Icon { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayIcon))] public partial bool IsDatabase { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayIcon)), NotifyPropertyChangedFor(nameof(HasEmojiIcon))] public partial string? Icon { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayIcon)), NotifyPropertyChangedFor(nameof(FallbackIconName))] public partial bool IsDatabase { get; set; }
     [ObservableProperty] public partial bool IsFavorite { get; set; }
     [ObservableProperty] public partial bool IsExpanded { get; set; }
     [ObservableProperty] public partial bool IsActive { get; set; }
+    [ObservableProperty] public partial int Depth { get; set; }
+    [ObservableProperty] public partial bool HasActiveDescendant { get; set; }
+    /// <summary>
+    /// True when the page has an explicit non-asset emoji icon; false when falling back to a vector document/database icon.
+    /// </summary>
+    public bool HasEmojiIcon => Icon is { Length: > 0 } i && !i.StartsWith("asset:", StringComparison.Ordinal);
+    /// <summary>Vector fallback icon name for the collapsed emoji rail when no custom emoji is set.</summary>
+    public string FallbackIconName => IsDatabase ? "table" : "page";
     /// <summary>
     /// Where this row sits on the shared backdrop of an expanded top-level branch: the parent and all its visible descendants
     /// share one rounded plate (top row, middle rows, last row). <see cref="TreeGroupPosition.None"/> outside a group.
@@ -81,6 +89,8 @@ public sealed partial class SidebarViewModel : ObservableObject
     internal MainViewModel Main { get; }
     public ObservableCollection<PageNodeViewModel> Pages { get; } = [];
     public ObservableCollection<PageNodeViewModel> Favorites { get; } = [];
+    /// <summary>Root pages plus the active descendant (if any) for the collapsed vertical emoji rail.</summary>
+    public ObservableCollection<PageNodeViewModel> CompactRailPages { get; } = [];
 
     [ObservableProperty] public partial bool HasFavorites { get; set; }
 
@@ -123,13 +133,13 @@ public sealed partial class SidebarViewModel : ObservableObject
             _entries = entries.ToDictionary(e => e.Id);
             var byParent = entries.ToLookup(e => e.ParentPageId is { } p && _entries.ContainsKey(p) ? p : "");
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            Reconcile(Pages, byParent[""].ToList(), byParent, seen, _nodes, recurse: true);
+            Reconcile(Pages, byParent[""].ToList(), byParent, seen, _nodes, recurse: true, depth: 0);
             foreach (var gone in _nodes.Keys.Where(k => !seen.Contains(k)).ToList()) _nodes.Remove(gone);
             _expanded.IntersectWith(_entries.Keys);
 
             var favorites = entries.Where(e => e.FavoriteKey is not null).OrderBy(e => e.FavoriteKey, StringComparer.Ordinal).ToList();
             var favSeen = new HashSet<string>(StringComparer.Ordinal);
-            Reconcile(Favorites, favorites, null, favSeen, _favoriteNodes, recurse: false);
+            Reconcile(Favorites, favorites, null, favSeen, _favoriteNodes, recurse: false, depth: 0);
             foreach (var gone in _favoriteNodes.Keys.Where(k => !favSeen.Contains(k)).ToList()) _favoriteNodes.Remove(gone);
             HasFavorites = Favorites.Count > 0;
             UpdateActive();
@@ -139,6 +149,7 @@ public sealed partial class SidebarViewModel : ObservableObject
             _refreshing = false;
         }
         UpdateGroups();
+        SyncCompactRailPages();
     }
 
     /// <summary>
@@ -209,10 +220,45 @@ public sealed partial class SidebarViewModel : ObservableObject
             if (_favoriteNodes.TryGetValue(active, out var nextFav)) nextFav.IsActive = true;
         }
         _lastActiveId = active;
+        UpdateActiveDescendants(active);
+        SyncCompactRailPages();
+    }
+
+    private void UpdateActiveDescendants(string? activeId)
+    {
+        var activeAncestors = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(activeId))
+        {
+            for (var p = _entries.GetValueOrDefault(activeId)?.ParentPageId; p is not null; p = _entries.GetValueOrDefault(p)?.ParentPageId)
+                activeAncestors.Add(p);
+        }
+        foreach (var node in _nodes.Values)
+            node.HasActiveDescendant = activeAncestors.Contains(node.Id);
+    }
+
+    internal void SyncCompactRailPages()
+    {
+        var desired = new List<PageNodeViewModel>(Pages.Count + 1);
+        PageNodeViewModel? activeChild = _lastActiveId is not null && _nodes.TryGetValue(_lastActiveId, out var a) && a.Depth > 0 ? a : null;
+        foreach (var root in Pages)
+        {
+            desired.Add(root);
+            if (activeChild is not null && root.HasActiveDescendant)
+                desired.Add(activeChild);
+        }
+        for (var i = 0; i < desired.Count; i++)
+        {
+            var node = desired[i];
+            var cur = CompactRailPages.IndexOf(node);
+            if (cur < 0) CompactRailPages.Insert(i, node);
+            else if (cur != i) CompactRailPages.Move(cur, i);
+        }
+        while (CompactRailPages.Count > desired.Count)
+            CompactRailPages.RemoveAt(CompactRailPages.Count - 1);
     }
 
     private void Reconcile(ObservableCollection<PageNodeViewModel> target, List<PageTreeEntry> source,
-        ILookup<string, PageTreeEntry>? byParent, HashSet<string> seen, Dictionary<string, PageNodeViewModel> pool, bool recurse)
+        ILookup<string, PageTreeEntry>? byParent, HashSet<string> seen, Dictionary<string, PageNodeViewModel> pool, bool recurse, int depth = 0)
     {
         for (var i = 0; i < source.Count; i++)
         {
@@ -223,6 +269,7 @@ public sealed partial class SidebarViewModel : ObservableObject
             node.Icon = e.Icon;
             node.IsDatabase = e.IsDatabase;
             node.IsFavorite = e.FavoriteKey is not null;
+            node.Depth = depth;
 
             // A node lives in exactly one collection: detach it from its old parent before re-attaching.
             if (node.Owner is { } owner && !ReferenceEquals(owner, target)) owner.Remove(node);
@@ -235,7 +282,7 @@ public sealed partial class SidebarViewModel : ObservableObject
             if (recurse && byParent is not null)
             {
                 var kids = e.IsDatabase ? [] : byParent[e.Id].ToList();
-                Reconcile(node.Children, kids, byParent, seen, pool, recurse);
+                Reconcile(node.Children, kids, byParent, seen, pool, recurse, depth + 1);
                 node.IsExpanded = kids.Count > 0 && _expanded.Contains(e.Id);
             }
         }

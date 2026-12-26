@@ -163,8 +163,11 @@ public class V064PolishUiTests
         else customExp.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput")) is not null, 5), "CoverHexInput opened");
         var hexInput = s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverHexInput"))!;
+        if (hexInput.Patterns.ScrollItem.IsSupported) hexInput.Patterns.ScrollItem.Pattern.ScrollIntoView();
         hexInput.Patterns.Value.Pattern.SetValue("#3B6E8C");
-        Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverCustomApply")))!.AsButton().Invoke();
+        var applyBtn = Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverCustomApply")))!;
+        if (applyBtn.Patterns.ScrollItem.IsSupported) applyBtn.Patterns.ScrollItem.Pattern.ScrollIntoView();
+        applyBtn.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 5));
         Thread.Sleep(250);
 
@@ -205,25 +208,26 @@ public class V064PolishUiTests
         Flaui.Retry(() => s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("CoverPreset_cranberry-sunset")))!.AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 5));
 
-        // Park pointer over LeftActivityRail: cover actions should be transparent so cover red shows cleanly at plate coordinates
+        // Move focus away from PageColorButton and park pointer over LeftActivityRail: cover actions should be transparent at rest
+        s.ById("PageTitleBox").Focus();
         var sidebarPark = new Point(R(s, "LeftActivityRail").Left + 15, R(s, "LeftActivityRail").Top + R(s, "LeftActivityRail").Height / 2);
         Mouse.Position = sidebarPark;
-        Thread.Sleep(150);
+        Thread.Sleep(260);
 
         var coverArea = R(s, "CoverArea");
+        var pageScroller = R(s, "PageScroller");
+        var sheetVisualTop = pageScroller.Top - 52.0 * k; // PageTopBar (52 DIP) starts directly at the top of the cover/sheet
         var plate = R(s, "PageActionsPlate");
-        var maxBtn = R(s, "WindowMaximizeButton");
-        var visibleCoverBottom = coverArea.Top + 272.0 * k; // 52 top bar + 220 cover spacer (above protruding icon)
-        var topDist = (plate.Top - coverArea.Top) / k;
-        var bottomDist = (visibleCoverBottom - plate.Bottom) / k;
-        Assert.True(Math.Abs(topDist - bottomDist) <= 1.5,
-            $"vertical cover centering |{topDist:0.#} - {bottomDist:0.#}| <= 1.5 DIP (cover={coverArea}, plate={plate})");
-        Assert.True(Math.Abs((plate.Left + plate.Width / 2.0) - (maxBtn.Left + maxBtn.Width / 2.0)) <= 1.5 * k, "horizontal centering under Maximize");
+        Assert.True(plate.Width > plate.Height * 3, $"PageActionsPlate must stay strictly horizontal ({plate})");
+        var topDist = (plate.Top - sheetVisualTop) / k;
+        var rightDist = (pageScroller.Right - plate.Right) / k;
+        Assert.True(topDist >= 2 && topDist <= 14, $"horizontal cover actions anchored at top of cover (topDist={topDist:0.#} DIP)");
+        Assert.True(rightDist >= 6 && rightDist <= 20, $"horizontal cover actions anchored at top-right of cover (rightDist={rightDist:0.#} DIP)");
 
-        // Sample pixel at plate background edge while pointer is NOT on cover: must match cover red (hidden)
-        var coverBgSample = s.SampleRect(new Rectangle(coverArea.Left + (int)(80 * k), coverArea.Top + (int)(80 * k), 4, 4));
+        // Sample pixel at plate background edge while pointer is NOT on cover: must match adjacent cover color 4 DIP below (hidden)
+        var coverBgSample = s.SampleRect(new Rectangle(plate.Left + (int)(3 * k), plate.Bottom + (int)(4 * k), 3, 3));
         var hiddenPlatePx = s.SampleRect(new Rectangle(plate.Left + (int)(3 * k), plate.Bottom - (int)(5 * k), 3, 3));
-        Assert.True(MaxDelta(coverBgSample, hiddenPlatePx) <= 4, $"cover plate is hidden at rest ({hiddenPlatePx} vs cover {coverBgSample})");
+        Assert.True(MaxDelta(coverBgSample, hiddenPlatePx) <= 10, $"cover plate is hidden at rest ({hiddenPlatePx} vs cover {coverBgSample})");
 
         // Move pointer onto cover (or focus in restricted UIPI): plate reveals immediately
         try

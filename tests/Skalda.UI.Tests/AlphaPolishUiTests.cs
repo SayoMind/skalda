@@ -111,18 +111,19 @@ public class AlphaPolishUiTests
             Assert.True(Math.Abs(r.Width / k - 36) <= 1.5 && Math.Abs(r.Height / k - 36) <= 1.5, $"{id} is 36×36 DIP ({r.Width / k:0.#}×{r.Height / k:0.#})");
         }
 
-        // Below: Page actions form a vertical bar inside the scrollable page, centered horizontally under WindowMaximizeButton (□).
+        // Below: Page actions form a strictly horizontal top-right capsule inside the page header band (never stacking vertically).
         var plate = R(s, "PageActionsPlate");
         var palette = R(s, "PageColorButton");
         var comments = R(s, "PageCommentsButton");
         var history = R(s, "PageHistoryButton");
         var save = R(s, "SaveButton");
         var more = R(s, "PageMenuButton");
-        Assert.True(Math.Abs(CentreX(plate) - max) <= 2 * k, $"PageActionsPlate center {CentreX(plate):0.#} aligns under Maximize {max:0.#}");
-        Assert.True(palette.Bottom <= comments.Top && comments.Bottom <= history.Top && history.Bottom <= save.Top && save.Bottom <= more.Top,
-            "Page action buttons stack vertically from Palette to More");
+        Assert.True(plate.Width > plate.Height * 3, $"PageActionsPlate stays strictly horizontal ({plate})");
+        Assert.True(palette.Right <= comments.Left && comments.Right <= history.Left && history.Right <= save.Left && save.Right <= more.Left,
+            "Page action buttons align horizontally from Palette to More");
+        var plateMidY = plate.Top + plate.Height / 2.0;
         foreach (var (name, r) in new[] { ("Palette", palette), ("Comments", comments), ("History", history), ("Save", save), ("More", more) })
-            Assert.True(Math.Abs(CentreX(r) - max) <= 2 * k, $"{name} {CentreX(r):0.#} aligns on WindowMaximizeButton axis {max:0.#}");
+            Assert.True(Math.Abs((r.Top + r.Height / 2.0) - plateMidY) <= 2 * k, $"{name} vertically centered inside horizontal PageActionsPlate");
     }
 
     [Fact]

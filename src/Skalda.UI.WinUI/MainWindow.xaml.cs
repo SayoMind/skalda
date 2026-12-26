@@ -707,13 +707,20 @@ public sealed partial class MainWindow : Window
     {
         StopSidebarWidthAnimation();
         SidebarColumn.Width = new GridLength(TargetSidebarColumnWidth());
+        var open = ViewModel.IsSidebarOpen;
         WorkspaceTreePane.ClearValue(FrameworkElement.WidthProperty);
         WorkspaceTreePane.HorizontalAlignment = HorizontalAlignment.Stretch;
         WorkspaceTreePane.Opacity = 1;
-        WorkspaceTreePane.IsHitTestVisible = ViewModel.IsSidebarOpen;
-        WorkspaceTreeClipHost.IsHitTestVisible = ViewModel.IsSidebarOpen;
+        WorkspaceTreePane.IsHitTestVisible = open;
+        WorkspaceTreeClipHost.IsHitTestVisible = open;
         if (WorkspaceTreePane.RenderTransform is Microsoft.UI.Xaml.Media.TranslateTransform tt) tt.X = 0;
         Helpers.Motion.ResetToRest(WorkspaceTreePane);
+
+        CollapsedPagesRail.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        CollapsedPagesRail.IsHitTestVisible = !open;
+        CollapsedPagesRail.Opacity = 1;
+        Helpers.Motion.ResetToRest(CollapsedPagesRail);
+
         QueueSheetShadow();
         QueueTitleBarRegions(force: true);
     }
@@ -723,6 +730,7 @@ public sealed partial class MainWindow : Window
         _sidebarAnimGeneration++;
         _animatingSidebar = false;
         Helpers.Motion.ResetToRest(WorkspaceTreePane);
+        Helpers.Motion.ResetToRest(CollapsedPagesRail);
     }
 
     internal void DismissActiveEditorPickers()
@@ -812,6 +820,13 @@ public sealed partial class MainWindow : Window
             visual.StopAnimation("Opacity");
             visual.StopAnimation("Translation");
 
+            var railVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CollapsedPagesRail);
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(CollapsedPagesRail, true);
+            if (railVisual.Properties.TryGetVector3("Translation", out _) != Microsoft.UI.Composition.CompositionGetValueStatus.Succeeded)
+                railVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+            railVisual.StopAnimation("Opacity");
+            railVisual.StopAnimation("Translation");
+
             // QuinticEase-out approximation: crisp fast launch with silky settle and zero dark ghosting
             var ease = c.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.22f, 1.0f), new System.Numerics.Vector2(0.36f, 1.0f));
             var batch = c.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
@@ -821,6 +836,8 @@ public sealed partial class MainWindow : Window
                 SidebarColumn.Width = new GridLength(toWidth);
                 _railState = null;
                 ApplyLayout();
+                CollapsedPagesRail.Visibility = Visibility.Collapsed;
+                CollapsedPagesRail.IsHitTestVisible = false;
                 WorkspaceTreePane.Visibility = Visibility.Visible;
                 WorkspaceTreePane.IsHitTestVisible = true;
                 WorkspaceTreeClipHost.IsHitTestVisible = true;
@@ -842,7 +859,7 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                // Disable hit-testing immediately so clicks during collapse pass through cleanly, while keeping fixed text width
+                // Disable hit-testing immediately on tree while revealing the compact emoji rail smoothly inside LeftActivityRail
                 WorkspaceTreePane.Visibility = Visibility.Visible;
                 WorkspaceTreePane.IsHitTestVisible = false;
                 WorkspaceTreeClipHost.IsHitTestVisible = false;
@@ -850,6 +867,10 @@ public sealed partial class MainWindow : Window
                 WorkspaceTreePane.Width = fixedTreeWidth;
                 WorkspaceTreePane.Opacity = 1.0;
                 Splitter.Visibility = Visibility.Collapsed;
+
+                CollapsedPagesRail.Visibility = Visibility.Visible;
+                CollapsedPagesRail.IsHitTestVisible = true;
+                CollapsedPagesRail.Opacity = 1.0;
 
                 var slide = c.CreateVector3KeyFrameAnimation();
                 slide.InsertKeyFrame(0f, System.Numerics.Vector3.Zero);
@@ -862,6 +883,18 @@ public sealed partial class MainWindow : Window
                 fade.InsertKeyFrame(1f, 0f, ease);
                 fade.Duration = duration;
                 visual.StartAnimation("Opacity", fade);
+
+                var railFade = c.CreateScalarKeyFrameAnimation();
+                railFade.InsertKeyFrame(0f, 0f);
+                railFade.InsertKeyFrame(1f, 1f, ease);
+                railFade.Duration = duration;
+                railVisual.StartAnimation("Opacity", railFade);
+
+                var railSlide = c.CreateVector3KeyFrameAnimation();
+                railSlide.InsertKeyFrame(0f, new System.Numerics.Vector3(0f, -6f, 0f));
+                railSlide.InsertKeyFrame(1f, System.Numerics.Vector3.Zero, ease);
+                railSlide.Duration = duration;
+                railVisual.StartAnimation("Translation", railSlide);
             }
 
             batch.End();

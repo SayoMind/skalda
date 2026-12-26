@@ -631,6 +631,51 @@ public static class Motion
         catch (Exception) { }
     }
 
+    /// <summary>Fast 110 ms CubicEaseOut horizontal slide on the composition thread (e.g. database active view underline).</summary>
+    public static void SlideFastX(UIElement element, float fromDx, double baseMs = 110)
+    {
+        if (!AnimationConfigService.IsEnabled || Math.Abs(fromDx) < 0.5f) return;
+        var duration = AnimationConfigService.Duration(baseMs);
+        if (duration == TimeSpan.Zero) return;
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var c = visual.Compositor;
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            if (visual.Properties.TryGetVector3("Translation", out _) != CompositionGetValueStatus.Succeeded)
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
+            visual.StopAnimation("Translation");
+            var anim = c.CreateVector3KeyFrameAnimation();
+            anim.InsertKeyFrame(0f, new Vector3(fromDx, 0f, 0f));
+            anim.InsertKeyFrame(1f, Vector3.Zero, Ease(c));
+            anim.Duration = duration;
+            visual.StartAnimation("Translation", anim);
+        }
+        catch (Exception) { }
+    }
+
+    /// <summary>Crisp 100 ms CubicEaseOut opacity cross-fade without layout collapse (e.g. database view switching).</summary>
+    public static void FadeSwitch(UIElement element, double baseMs = 100)
+    {
+        element.Opacity = 1.0;
+        if (!AnimationConfigService.IsEnabled) return;
+        var duration = AnimationConfigService.Duration(baseMs);
+        if (duration == TimeSpan.Zero) return;
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var c = visual.Compositor;
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 1f;
+            var anim = c.CreateScalarKeyFrameAnimation();
+            anim.InsertKeyFrame(0f, 0.22f);
+            anim.InsertKeyFrame(1f, 1f, Ease(c));
+            anim.Duration = duration;
+            visual.StartAnimation("Opacity", anim);
+        }
+        catch (Exception) { element.Opacity = 1.0; }
+    }
+
     /// <summary>
     /// When a decorative element moves it glides to its new place (composition offset). Not for anything that takes clicks:
     /// during the glide XAML already hit-tests at the final place.

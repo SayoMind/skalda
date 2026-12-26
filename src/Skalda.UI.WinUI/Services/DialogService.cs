@@ -245,27 +245,74 @@ internal sealed class DialogService : IDialogService
 
     public async Task<string?> ChooseTemplateAsync(IReadOnlyList<Skalda.Core.Content.StarterTemplate> templates)
     {
-        var list = new GridView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 460, SelectedIndex = -1 };
+        var list = new GridView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 480, SelectedIndex = -1 };
         AutomationProperties.SetAutomationId(list, "TemplateGallery");
         AutomationProperties.SetName(list, L.T("tpl.gallery"));
         var darkGallery = Helpers.ThemeResolver.IsEffectiveDark(RootElement);
+        var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(darkGallery);
+        var cardBg = Helpers.ThemeResolver.ToBrush(ladder.Sheet);
+        var wellBg = Helpers.ThemeResolver.ToBrush(ladder.RecessedWell);
+        var borderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", darkGallery);
+        var primaryBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", darkGallery);
         var secondaryBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", darkGallery);
         foreach (var t in templates)
         {
-            var card = new StackPanel { Width = 196, Height = 132, Padding = new Thickness(12), Spacing = 4 };
-            card.Children.Add(new TextBlock { Text = t.Icon, FontSize = 28, FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["SkaldaEmojiFont"] });
-            card.Children.Add(new TextBlock { Text = t.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            card.Children.Add(new TextBlock
+            var iconBadge = new Border
             {
-                Text = t.Description, TextWrapping = TextWrapping.Wrap, MaxLines = 3, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
+                Width = 34, Height = 34,
+                CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellInnerCornerRadius),
+                Background = wellBg,
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = new TextBlock
+                {
+                    Text = t.Icon,
+                    FontSize = 18,
+                    FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["SkaldaEmojiFont"],
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            var cardStack = new StackPanel { Spacing = 5 };
+            cardStack.Children.Add(iconBadge);
+            cardStack.Children.Add(new TextBlock
+            {
+                Text = t.Name,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                FontSize = 14,
+                Foreground = primaryBrush,
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            cardStack.Children.Add(new TextBlock
+            {
+                Text = t.Description,
+                TextWrapping = TextWrapping.Wrap,
+                MaxLines = 4,
+                FontSize = 12,
+                LineHeight = 16,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = secondaryBrush,
             });
-            var item = new GridViewItem { Content = card, Tag = t.Id };
+            var card = new Border
+            {
+                Width = 208,
+                Height = 172,
+                Padding = new Thickness(14, 12, 14, 12),
+                CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius),
+                Background = cardBg,
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(1),
+                Child = cardStack,
+            };
+            var item = new GridViewItem { Content = card, Tag = t.Id, Margin = new Thickness(4) };
             AutomationProperties.SetName(item, t.Name);
             AutomationProperties.SetAutomationId(item, "Template_" + t.Id);
             list.Items.Add(item);
         }
         var dialog = Dialog(L.T("tpl.gallery"), list, L.T("tpl.use"));
+        dialog.Resources["ContentDialogMaxWidth"] = 720.0;
         dialog.IsPrimaryButtonEnabled = false;
         list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is not null;
         var doubleTapped = false;

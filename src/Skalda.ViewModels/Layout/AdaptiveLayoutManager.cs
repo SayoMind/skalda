@@ -77,7 +77,7 @@ public sealed class AdaptiveLayoutManager
 
         var compact = mode == LayoutMode.Compact;
         var maxText = !limitTextWidth ? double.PositiveInfinity
-            : mode switch { LayoutMode.Compact => 900, LayoutMode.Standard => 900, LayoutMode.Expanded => 1000, _ => 1100 };
+            : mode switch { LayoutMode.Compact => 800, LayoutMode.Standard => 800, LayoutMode.Expanded => 820, _ => 820 };
 
         return new LayoutMetrics(
             Mode: mode,

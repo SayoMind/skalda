@@ -132,7 +132,7 @@ public class SettingsTests
     {
         using var h = new Harness();
         h.Main.UpdateViewport(1920, 1080, 1.0);
-        Assert.Equal(900, h.Main.Metrics.MaxTextWidth);
+        Assert.Equal(800, h.Main.Metrics.MaxTextWidth);
 
         h.Main.Settings.ThemeIndex = 2;
         Assert.Equal(AppSettings.ThemeDark, h.Main.Theme);
