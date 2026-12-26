@@ -597,16 +597,6 @@ public sealed partial class MainWindow
             inactive = new SolidColorBrush(ToColor(ladder.InactiveTabSpine));
             hover = new SolidColorBrush(ToColor(ladder.InactiveTabHover));
         }
-        else if (ViewModel.Appearance.Gradient.Enabled && _topCenterPalette is not null)
-        {
-            var zenPalette = GradientEngine.Generate(ViewModel.Appearance.Gradient, dark);
-            var (plateRgb, plateAlpha, _) = AdaptiveContrastEngine.ComputeTonalShellPlate([zenPalette.Surface], dark, disableTransparency: false);
-            var calmLch = ColorSpace.ToOklch(plateRgb);
-            var calmRgb = ColorSpace.ToRgb(calmLch with { L = Math.Clamp(calmLch.L + (dark ? -0.02 : -0.02), 0.08, 0.94) });
-            var hoverRgb = ColorSpace.ToRgb(calmLch with { L = Math.Clamp(calmLch.L + (dark ? 0.035 : -0.04), 0, 1) });
-            inactive = new SolidColorBrush(Color.FromArgb((byte)Math.Round(plateAlpha * 0.84), calmRgb.R, calmRgb.G, calmRgb.B));
-            hover = new SolidColorBrush(Color.FromArgb(plateAlpha, hoverRgb.R, hoverRgb.G, hoverRgb.B));
-        }
         else
         {
             // Concept A warm stationery inactive tab spine (#1D1815 Dark / #F1EBE1 Light) & isolated single-tab hover (#241E1A / #F6F1E9)
@@ -629,9 +619,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            inactiveFg = _topCenterPalette is { } zen
-                ? Helpers.ThemeResolver.ToBrush(zen.PrimaryText)
-                : Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
+            inactiveFg = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
             selectedFg = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         }
         SetTabThemeResource(item, "TabViewItemHeaderForeground", Helpers.ThemeResolver.CloneBrush(inactiveFg));

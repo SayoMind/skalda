@@ -25,6 +25,11 @@ public sealed class SettingsCategory(SettingsCategoryId id, string titleKey, str
 public sealed record LanguageOption(string Tag, string NativeName, string EnglishName, bool IsSelected)
 {
     public string Check => IsSelected ? "" : "";
+    public string DisplayLabel => Tag.Equals(LocalizationService.Auto, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(NativeName, EnglishName, StringComparison.OrdinalIgnoreCase)
+        ? NativeName
+        : $"{NativeName} — {EnglishName}";
+    public override string ToString() => DisplayLabel;
 }
 
 /// <summary>
@@ -127,6 +132,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool HasNoLanguages => Languages.Count == 0;
 
+    public LanguageOption? SelectedLanguageOption => Languages.FirstOrDefault(l => l.IsSelected) ?? Languages.FirstOrDefault();
+
     /// <summary>The saved choice: <c>auto</c> or a tag.</summary>
     public string LanguageSetting => string.IsNullOrWhiteSpace(_s.Language) ? LocalizationService.Auto : _s.Language;
 
@@ -162,6 +169,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                     ? activeTag.Equals(l.Tag, StringComparison.OrdinalIgnoreCase)
                     : LanguageSetting.Equals(l.Tag, StringComparison.OrdinalIgnoreCase)));
         OnPropertyChanged(nameof(HasNoLanguages));
+        OnPropertyChanged(nameof(SelectedLanguageOption));
     }
 
     /// <summary>Switches the language now: saved, applied to the whole UI, tabs stay open.</summary>
@@ -169,6 +177,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void SelectLanguage(string tag)
     {
         if (string.IsNullOrWhiteSpace(tag)) return;
+        _cliLanguageOverride = null;
         _s.Language = tag.Equals(LocalizationService.Auto, StringComparison.OrdinalIgnoreCase) ? LocalizationService.Auto : LocalizationService.Resolve(tag);
         _loc.SetLanguage(_s.Language);
         Save();

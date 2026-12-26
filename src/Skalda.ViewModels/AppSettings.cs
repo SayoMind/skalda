@@ -144,6 +144,7 @@ public sealed class CollaborationSettings
     [JsonPropertyName("port")] public int Port { get; set; } = 47820;
     [JsonPropertyName("discoverable")] public bool Discoverable { get; set; } = true;
     [JsonPropertyName("requirePairing")] public bool RequirePairing { get; set; } = true;
+    [JsonPropertyName("firewallPromptDismissed")] public bool FirewallPromptDismissed { get; set; }
 }
 
 public sealed class CalendarSettings
@@ -218,6 +219,9 @@ public sealed class SettingsStore(string path)
         s.Appearance.Density ??= AppearanceSettings.DensityStandard;
         s.Appearance.Backdrop ??= BackdropKinds.Mica;
         s.Appearance.Gradient ??= new ThemeSpec { Name = "Aurora" }.Normalize();
+        // Legacy gradient theme has been retired in favor of unified Concept A theming.
+        // Keep the JSON field for backward-compatible loading, but always disable its effect.
+        s.Appearance.Gradient.Enabled = false;
         s.Appearance.MyThemes ??= [];
         s.Appearance.AppIconTheme ??= AppIconThemes.Paper;
         s.Appearance.AccentTheme = ConceptATokens.NormalizeAccentId(s.Appearance.AccentTheme);

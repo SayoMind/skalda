@@ -1335,5 +1335,8 @@
     "db.group.empty":  "Sans {0}",
     "db.group.weekOf":  "Semaine du {0}",
     "db.error.rollupNeedsRelation":  "Ajoutez d\u0027abord une propriété de relation ; un agrégat résume les pages liées.",
-    "db.error.rollupCannotConvert":  "Créez une nouvelle propriété d\u0027agrégat au lieu de convertir une propriété existante."
+    "db.error.rollupCannotConvert":  "Créez une nouvelle propriété d\u0027agrégat au lieu de convertir une propriété existante.",
+    "p2p.fw.allowSuccess": "Accès autorisé dans le pare-feu Windows pour Skalda.",
+    "p2p.fw.uacCancelled": "Autorisation administrateur annulée. Les règles du pare-feu n'ont pas été modifiées.",
+    "p2p.fw.allowFailed": "Impossible d'ajouter automatiquement les règles du pare-feu Windows."
 }

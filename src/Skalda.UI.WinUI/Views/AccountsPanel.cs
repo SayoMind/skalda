@@ -98,8 +98,7 @@ public sealed class AccountsPanel : StackPanel
         // 2. Create new local profile card
         var create = DbUi.Button(DbUi.Row(8, Icons.Create("user-plus"), DbUi.Text(L.T("id.create"), 14, trim: false)),
             (_, _) => vm.CreateLocalCommand.Execute(null), id: "CreateProfileButton", subtle: false);
-        create.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        create.Height = 32;
+        Toolbar.Accent(create);
         AutomationProperties.SetName(create, L.T("id.create"));
         Children.Add(new SettingsCard
         {

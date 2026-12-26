@@ -95,11 +95,11 @@ public sealed class BetaStabilizationUiTests
 
             // 3. Open Settings in theme=system + Dark OS + Mica and verify every SettingsCard is dark (never light-gray #B3FFFFFF!)
             SettingsHub.Open(s);
-            SettingsHub.Settled(s, "LanguageList");
+            SettingsHub.Settled(s, "LanguageCombo");
             SettingsHub.Settled(s, "RestoreSessionSwitch");
             Thread.Sleep(250);
 
-            var langList = s.ById("LanguageList").BoundingRectangle;
+            var langCombo = s.ById("LanguageCombo").BoundingRectangle;
             var restoreSwitch = s.ById("RestoreSessionSwitch").BoundingRectangle;
             // Sample inside the RestoreSession SettingsCard background (left of the toggle switch, clear of text)
             var cardSampleX = restoreSwitch.Left - (int)Math.Round(36 * k);
@@ -111,9 +111,9 @@ public sealed class BetaStabilizationUiTests
             var contrast = (1.0 + 0.05) / (Luminance(cardBg) + 0.05);
             Assert.True(contrast >= 7.0, $"Expected high WCAG contrast (>= 4.5:1) for white text on SettingsCard; got {contrast:0.00}:1 on {cardBg}");
 
-            var langListBg = s.SampleRect(new Rectangle(langList.Right - (int)Math.Round(44 * k), langList.Top + (int)Math.Round(16 * k), 8, 6));
-            Assert.True(langListBg.R < 80 && langListBg.G < 80 && langListBg.B < 84,
-                $"LanguageList row surface in theme=system + Dark OS must stay dark; got {langListBg}");
+            var langComboBg = s.SampleRect(new Rectangle(langCombo.Left - (int)Math.Round(24 * k), langCombo.Top + langCombo.Height / 2, 8, 6));
+            Assert.True(langComboBg.R < 80 && langComboBg.G < 80 && langComboBg.B < 84,
+                $"Language card surface in theme=system + Dark OS must stay dark; got {langComboBg}");
 
             MaybeSaveVerifyShot(s, "02_system_dark_mica_settings.png");
         }

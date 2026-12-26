@@ -175,6 +175,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     private readonly P2PCoordinator _coordinator;
     private readonly IWindowsFirewallCoordinator? _firewall;
     private readonly Func<string, int, Task<bool>>? _elevateFirewallAsync;
+    private readonly Func<string, int, Task<FirewallElevationResult>>? _elevateFirewallDetailedAsync;
+    private readonly Action<bool>? _onFirewallPromptDismissedChanged;
     private readonly string _exePath;
     private readonly Action<Action>? _dispatchUi;
 
@@ -222,6 +224,9 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     public event Action<string>? SectionPublished;
     public event Action<string>? InviteActionFailed;
     public event Action<ShareInviteDeclinedEvent>? ShareInviteDeclined;
+    public event Action<string, bool>? FirewallFeedbackRequested;
+    public event Action? FirewallConfiguredSucceeded;
+    public event Action? FirewallPromptNeeded;
 
     private readonly HashSet<string> _pendingAutoOpenSections = new(StringComparer.Ordinal);
     private readonly object _autoOpenGate = new();
@@ -263,11 +268,17 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         IWindowsFirewallCoordinator? firewall = null,
         Func<string, int, Task<bool>>? elevateFirewallAsync = null,
         string? exePath = null,
-        Action<Action>? dispatchUi = null)
+        Action<Action>? dispatchUi = null,
+        Func<string, int, Task<FirewallElevationResult>>? elevateFirewallDetailedAsync = null,
+        bool initialFirewallPromptDismissed = false,
+        Action<bool>? onFirewallPromptDismissedChanged = null)
     {
         _coordinator = coordinator;
         _firewall = firewall;
         _elevateFirewallAsync = elevateFirewallAsync;
+        _elevateFirewallDetailedAsync = elevateFirewallDetailedAsync;
+        _onFirewallPromptDismissedChanged = onFirewallPromptDismissedChanged;
+        _firewallPromptDismissed = initialFirewallPromptDismissed;
         _exePath = exePath ?? Environment.ProcessPath ?? "Skalda.exe";
         _dispatchUi = dispatchUi;
 
@@ -317,6 +328,8 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         _coordinator.StartHost(port, discoverable);
         RefreshFirewallStatus();
         RefreshFromCoordinator();
+        if (FirewallActionNeeded && !FirewallPromptDismissed)
+            FirewallPromptNeeded?.Invoke();
     }
 
     /// <summary>
@@ -527,12 +540,57 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     private async Task AllowFirewallAccessAsync()
     {
         if (_firewall is null) return;
-        var direct = _firewall.TryConfigureRules(_exePath, Port);
-        if (!direct.Success && _elevateFirewallAsync is not null)
+        var direct = await Task.Run(() => _firewall.TryConfigureRules(_exePath, Port)).ConfigureAwait(false);
+        if (!direct.Success)
         {
-            await _elevateFirewallAsync(_exePath, Port).ConfigureAwait(false);
+            FirewallElevationResult elev;
+            if (_elevateFirewallDetailedAsync is not null)
+            {
+                elev = await _elevateFirewallDetailedAsync(_exePath, Port).ConfigureAwait(false);
+            }
+            else if (_elevateFirewallAsync is not null)
+            {
+                var ok = await _elevateFirewallAsync(_exePath, Port).ConfigureAwait(false);
+                elev = new FirewallElevationResult(ok);
+            }
+            else
+            {
+                elev = new FirewallElevationResult(false, ErrorMessage: direct.ErrorMessage);
+            }
+
+            if (elev.UserCancelled)
+            {
+                RunUi(() =>
+                {
+                    RefreshFirewallStatus();
+                    FirewallFeedbackRequested?.Invoke(L.T("p2p.fw.uacCancelled"), true);
+                });
+                return;
+            }
+            if (!elev.Success)
+            {
+                RunUi(() =>
+                {
+                    RefreshFirewallStatus();
+                    FirewallFeedbackRequested?.Invoke(L.T("p2p.fw.allowFailed"), false);
+                });
+                return;
+            }
         }
-        RunUi(RefreshFirewallStatus);
+
+        RunUi(() =>
+        {
+            RefreshFirewallStatus();
+            if (!FirewallActionNeeded || FirewallStatus is FirewallStatus.Allowed or FirewallStatus.PublicNetworkWarning)
+            {
+                FirewallConfiguredSucceeded?.Invoke();
+                FirewallFeedbackRequested?.Invoke(L.T("p2p.fw.allowSuccess"), true);
+            }
+            else
+            {
+                FirewallFeedbackRequested?.Invoke(L.T("p2p.fw.allowFailed"), false);
+            }
+        });
     }
 
     [RelayCommand]
@@ -543,7 +601,11 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
     }
 
     [RelayCommand]
-    private void DismissFirewallPrompt() => FirewallPromptDismissed = true;
+    private void DismissFirewallPrompt()
+    {
+        FirewallPromptDismissed = true;
+        _onFirewallPromptDismissedChanged?.Invoke(true);
+    }
 
     [RelayCommand]
     private void OpenAccountSwitcher() => OpenAccountSwitcherRequested?.Invoke();

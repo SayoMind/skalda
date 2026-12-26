@@ -889,7 +889,7 @@
             <!-- Concept A floating toast notification (replaces acid-yellow WinUI InfoBar; >= 12:1 text contrast in Light & Dark) -->
             <Border x:Name="ErrorBar" Grid.ColumnSpan="3" Canvas.ZIndex="5" AutomationProperties.AutomationId="ErrorBar"
                     Visibility="{x:Bind h:Bind.Visible(ViewModel.HasError), Mode=OneWay}"
-                    VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,20" MaxWidth="540"
+                    VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,20" MaxWidth="600"
                     CornerRadius="{StaticResource ShellCornerRadius}" Padding="10,9,8,9"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
@@ -898,13 +898,18 @@
                         <ColumnDefinition Width="3" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Border x:Name="ErrorBarAccentStripe" Width="3" CornerRadius="1.5" VerticalAlignment="Stretch" />
                     <TextBlock x:Name="ErrorBarMessage" Grid.Column="1" AutomationProperties.AutomationId="ErrorBarMessage"
                                Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                                FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"
                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                    <Button x:Name="ErrorBarCloseButton" Grid.Column="2" AutomationProperties.AutomationId="ErrorBarCloseButton"
+                    <Button x:Name="ErrorBarDontAskButton" Grid.Column="2" AutomationProperties.AutomationId="ErrorBarDontAskButton"
+                            h:Loc.Content="p2p.fw.dontAsk" Click="ErrorBarDontAsk_Click"
+                            Visibility="{x:Bind h:Bind.Visible(ViewModel.IsFirewallNotice), Mode=OneWay}"
+                            h:Toolbar.Kind="Subtle" Height="32" Padding="10,0" VerticalAlignment="Center" />
+                    <Button x:Name="ErrorBarCloseButton" Grid.Column="3" AutomationProperties.AutomationId="ErrorBarCloseButton"
                             h:Loc.AutomationName="common.close" Click="ErrorBarClose_Click"
                             h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0" VerticalAlignment="Center">
                         <PathIcon h:Icons.Name="close" Width="14" Height="14" />

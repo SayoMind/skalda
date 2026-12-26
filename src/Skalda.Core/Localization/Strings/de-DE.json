@@ -1335,5 +1335,8 @@
     "db.group.empty":  "Kein {0}",
     "db.group.weekOf":  "Woche ab {0}",
     "db.error.rollupNeedsRelation":  "Fügen Sie zuerst eine Verknüpfung hinzu; ein Rollup fasst verknüpfte Seiten zusammen.",
-    "db.error.rollupCannotConvert":  "Erstellen Sie eine neue Rollup-Eigenschaft statt eine bestehende umzuwandeln."
+    "db.error.rollupCannotConvert":  "Erstellen Sie eine neue Rollup-Eigenschaft statt eine bestehende umzuwandeln.",
+    "p2p.fw.allowSuccess": "Zugriff in der Windows-Firewall für Skalda erlaubt.",
+    "p2p.fw.uacCancelled": "Administratorabfrage abgebrochen. Firewall-Regeln wurden nicht geändert.",
+    "p2p.fw.allowFailed": "Windows-Firewall-Regeln konnten nicht automatisch hinzugefügt werden."
 }

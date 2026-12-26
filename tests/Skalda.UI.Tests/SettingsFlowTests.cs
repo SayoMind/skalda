@@ -42,13 +42,13 @@ public class SettingsFlowTests
         SettingsHub.Open(s);
         var expected = new[]
         {
-            ("General & Language", "LanguageSearch"), ("Appearance & Themes", "ThemeCombo"), ("Accounts & Domain", "CreateProfileButton"),
+            ("General & Language", "LanguageCombo"), ("Appearance & Themes", "ThemeCombo"), ("Accounts & Domain", "CreateProfileButton"),
             ("Storage & Backups", "BackupNowButton"), ("LAN Collaboration", "P2PSignInButton"), ("About & Licenses", "VersionText"),
         };
         foreach (var (name, marker) in expected) SettingsHub.Category(s, name, marker);
 
         // Live calendar & time format cards now live inside General & Language
-        SettingsHub.Category(s, "General & Language", "LanguageSearch");
+        SettingsHub.Category(s, "General & Language", "LanguageCombo");
         Assert.NotNull(s.ById("WeekStartCombo"));
         Assert.NotNull(s.ById("Clock24Switch"));
 
@@ -93,7 +93,7 @@ public class SettingsFlowTests
         Assert.True(before.Left - window.Left < window.Width / 4, "the sidebar starts on the left");
 
         SettingsHub.PickLanguage(s, "Arab", "العربية");
-        Assert.True(AppSession.WaitUntil(() => s.Find("LanguageList") is not null && s.TryByName("الإعدادات", timeout: TimeSpan.FromMilliseconds(200)) is not null), "the hub is in Arabic");
+        Assert.True(AppSession.WaitUntil(() => s.Find("LanguageCombo") is not null && s.TryByName("الإعدادات", timeout: TimeSpan.FromMilliseconds(200)) is not null), "the hub is in Arabic");
         SettingsHub.Close(s);
 
         Assert.True(AppSession.WaitUntil(() =>

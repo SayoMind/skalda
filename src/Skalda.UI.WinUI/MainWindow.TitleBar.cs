@@ -176,17 +176,26 @@ public sealed partial class MainWindow
     private void QueueTitleBarRegions(bool force = false)
     {
         if (force) _forceRegionsUpdate = true;
-        if (_regionsQueued || _windowClosed) return;
-        _regionsQueued = true;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        if (_windowClosed) return;
+        if (force && !_regionsQueued)
         {
-            var forceNow = _forceRegionsUpdate;
-            _forceRegionsUpdate = false;
-            _regionsQueued = false;
-            if (_windowClosed) return;
-            try { UpdateTitleBarRegions(forceNow); }
-            catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Title bar regions not updated", ex); }
-        });
+            _regionsQueued = true;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, RunQueuedTitleBarRegions);
+            return;
+        }
+        if (_regionsQueued) return;
+        _regionsQueued = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RunQueuedTitleBarRegions);
+    }
+
+    private void RunQueuedTitleBarRegions()
+    {
+        var forceNow = _forceRegionsUpdate;
+        _forceRegionsUpdate = false;
+        _regionsQueued = false;
+        if (_windowClosed) return;
+        try { UpdateTitleBarRegions(forceNow); }
+        catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("Title bar regions not updated", ex); }
     }
 
     private bool IsAnyOverlayOpen =>

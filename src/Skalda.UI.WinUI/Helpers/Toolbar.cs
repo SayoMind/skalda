@@ -345,13 +345,21 @@ public static class Toolbar
     {
         var dark = ThemeResolver.IsEffectiveDark(c);
         var bgColor = ThemeResolver.ColorValue("AccentFillColorDefaultBrush", dark);
+        var hoverColor = ThemeResolver.ColorValue("AccentFillColorSecondaryBrush", dark);
+        var pressColor = ThemeResolver.ColorValue("AccentFillColorTertiaryBrush", dark);
         var bgBrush = new SolidColorBrush(bgColor);
         var bg = new Skalda.Core.Theming.Rgb(bgColor.R, bgColor.G, bgColor.B);
         var ink = Skalda.Core.Theming.AdaptiveContrastEngine.SelectBestInk([bg]);
         var fg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, ink.R, ink.G, ink.B));
         c.Background = bgBrush;
+        c.BorderBrush = new SolidColorBrush(bgColor);
         c.Foreground = fg;
-        c.Resources["AccentButtonBackground"] = ThemeResolver.CloneBrush(bgBrush);
+        c.Resources["AccentButtonBackground"] = new SolidColorBrush(bgColor);
+        c.Resources["AccentButtonBackgroundPointerOver"] = new SolidColorBrush(hoverColor);
+        c.Resources["AccentButtonBackgroundPressed"] = new SolidColorBrush(pressColor);
+        c.Resources["AccentButtonBorderBrush"] = new SolidColorBrush(bgColor);
+        c.Resources["AccentButtonBorderBrushPointerOver"] = new SolidColorBrush(hoverColor);
+        c.Resources["AccentButtonBorderBrushPressed"] = new SolidColorBrush(pressColor);
         c.Resources["AccentButtonForeground"] = ThemeResolver.CloneBrush(fg);
         c.Resources["AccentButtonForegroundPointerOver"] = ThemeResolver.CloneBrush(fg);
         c.Resources["AccentButtonForegroundPressed"] = ThemeResolver.CloneBrush(fg);
@@ -368,10 +376,14 @@ public static class Toolbar
             d["AccentButtonBackground"] = new SolidColorBrush(tColor);
             d["AccentButtonBackgroundPointerOver"] = new SolidColorBrush(tHover);
             d["AccentButtonBackgroundPressed"] = new SolidColorBrush(tPress);
+            d["AccentButtonBorderBrush"] = new SolidColorBrush(tColor);
+            d["AccentButtonBorderBrushPointerOver"] = new SolidColorBrush(tHover);
+            d["AccentButtonBorderBrushPressed"] = new SolidColorBrush(tPress);
             d["AccentButtonForeground"] = ThemeResolver.CloneBrush(tFg);
             d["AccentButtonForegroundPointerOver"] = ThemeResolver.CloneBrush(tFg);
             d["AccentButtonForegroundPressed"] = ThemeResolver.CloneBrush(tFg);
         }
+        ThemeResolver.PropagateIconForeground(c, fg);
     }
 
     /// <summary>A text field in a toolbar (search): the same 32 DIP box, text centred vertically.</summary>

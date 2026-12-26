@@ -20,6 +20,18 @@ public partial class App : Application
 
     public App()
     {
+        // Fast headless exit for elevated UAC firewall helper BEFORE initializing WinUI XAML / WindowsAppSDK UI.
+        try
+        {
+            var earlyArgs = Environment.GetCommandLineArgs().Skip(1).ToArray();
+            if (TryHandleFirewallConfigureCli(earlyArgs, out var fwExit))
+            {
+                Environment.Exit(fwExit);
+                return;
+            }
+        }
+        catch (Exception ex) { Log.Error("Elevated firewall CLI failed", ex); Environment.Exit(1); return; }
+
         // The application theme can only be chosen here. Starting in the saved theme keeps menus, dialogs and every resource
         // resolved at load time consistent with the window (a light window on a dark Windows used to get dark menus and white
         // text in some boxes). Later switches are applied to the window root and to every dialog.
@@ -185,6 +197,7 @@ public partial class App : Application
             smbConnector: _smbConnector,
             firewall: firewall,
             elevateFirewallAsync: WindowsFirewallCoordinator.RequestElevatedConfigureAsync,
+            elevateFirewallDetailedAsync: WindowsFirewallCoordinator.RequestElevatedConfigureDetailedAsync,
             dispatchUi: dispatchUi);
         if (_options.Language is not null) vm.Settings.CliLanguageOverride = _loc.LanguageTag;
         if (error is not null) vm.ShowError(error);
@@ -207,18 +220,30 @@ public partial class App : Application
             return false;
 
         var port = WindowsFirewallCoordinator.DefaultP2PTcpPort;
+        string? explicitExe = null;
         for (var i = 0; i < args.Length - 1; i++)
         {
             if (string.Equals(args[i], "--port", StringComparison.OrdinalIgnoreCase) &&
                 int.TryParse(args[i + 1], out var parsed) && parsed is >= 1024 and <= 65535)
             {
                 port = parsed;
-                break;
+            }
+            else if (string.Equals(args[i], "--exe", StringComparison.OrdinalIgnoreCase) &&
+                     !string.IsNullOrWhiteSpace(args[i + 1]))
+            {
+                explicitExe = args[i + 1].Trim('"');
             }
         }
 
-        var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Skalda.exe");
+        if (string.IsNullOrWhiteSpace(Log.Directory))
+            Log.Directory = Path.Combine(SettingsStore.DefaultDirectory, "logs");
+
+        var exePath = explicitExe ?? Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Skalda.exe");
         var res = new WindowsFirewallCoordinator().TryConfigureRules(exePath, port);
+        if (res.Success)
+            Log.Info($"[P2P][Firewall] CLI configured inbound TCP {port} & UDP 5353 rules for '{exePath}' (status={res.ResultingStatus}).");
+        else
+            Log.Warning($"[P2P][Firewall] CLI failed to configure rules for '{exePath}': {res.ErrorMessage ?? res.ResultingStatus.ToString()}");
         exitCode = res.Success ? 0 : 1;
         return true;
     }

@@ -47,7 +47,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Skalda.Core.Saving.ISaveScheduler? saveScheduler = null, ISmbSessionConnector? smbConnector = null,
         Skalda.Core.P2P.Firewall.IWindowsFirewallCoordinator? firewall = null,
         Func<string, int, Task<bool>>? elevateFirewallAsync = null,
-        Action<Action>? dispatchUi = null)
+        Action<Action>? dispatchUi = null,
+        Func<string, int, Task<Skalda.Core.P2P.Firewall.FirewallElevationResult>>? elevateFirewallDetailedAsync = null)
     {
         _loc = loc ?? L.Service;
         _smbConnector = smbConnector ?? NullSmbSessionConnector.Instance;
@@ -92,9 +93,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             p2pCoordinator,
             firewall,
             elevateFirewallAsync,
-            dispatchUi: DispatchOnWorkspace);
+            dispatchUi: DispatchOnWorkspace,
+            elevateFirewallDetailedAsync: elevateFirewallDetailedAsync,
+            initialFirewallPromptDismissed: settings.Collaboration.FirewallPromptDismissed,
+            onFirewallPromptDismissedChanged: dismissed =>
+            {
+                _settings.Collaboration.FirewallPromptDismissed = dismissed;
+                SaveSettings();
+                if (dismissed && IsFirewallNotice) DismissError();
+            });
         P2P.SectionPublished += secId => { lock (workspace.Vault.SyncRoot) _crdtBridge.SeedSectionSnapshot(secId, emitInitialOps: true); };
         P2P.InviteActionFailed += err => DispatchOnWorkspace(() => ShowError(err));
+        P2P.FirewallFeedbackRequested += (msg, isInfo) => DispatchOnWorkspace(() =>
+        {
+            if (isInfo) ShowInfo(msg);
+            else ShowError(msg);
+        });
+        P2P.FirewallConfiguredSucceeded += () => DispatchOnWorkspace(() =>
+        {
+            if (IsFirewallNotice) DismissError();
+        });
+        P2P.FirewallPromptNeeded += () => DispatchOnWorkspace(() =>
+        {
+            if (!_firewallNoticeShown && !P2P.FirewallPromptDismissed && P2P.FirewallActionNeeded)
+            {
+                _firewallNoticeShown = true;
+                ShowFirewallNotice(L.T("p2p.fw.bannerTitle"));
+            }
+        });
         P2P.AutoOpenReadyRequested += secId => DispatchOnWorkspace(() => TryAutoOpenPendingRemoteSection(secId));
         p2pCoordinator.StateChanged += () => DispatchOnWorkspace(() =>
         {
@@ -807,10 +833,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (theme is AppSettings.ThemeSystem or AppSettings.ThemeLight or AppSettings.ThemeDark) Theme = theme;
     }
 
-    [RelayCommand] private void DismissError() => ErrorMessage = null;
+    private bool _firewallNoticeShown;
+
+    [RelayCommand]
+    private void DismissError()
+    {
+        IsFirewallNotice = false;
+        ErrorMessage = null;
+    }
 
     public void ShowError(string message)
     {
+        IsFirewallNotice = false;
         IsNoticeInfo = false;
         ErrorMessage = message;
     }
@@ -818,11 +852,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>A non-error notice (e.g. an import summary) in the same bar.</summary>
     public void ShowInfo(string message)
     {
+        IsFirewallNotice = false;
         IsNoticeInfo = true;
         ErrorMessage = message;
     }
 
+    /// <summary>A calm, auto-hiding Windows Firewall reminder with a persistent "Don't ask again" action.</summary>
+    public void ShowFirewallNotice(string message)
+    {
+        IsNoticeInfo = true;
+        IsFirewallNotice = true;
+        ErrorMessage = message;
+    }
+
     [ObservableProperty] public partial bool IsNoticeInfo { get; set; }
+    [ObservableProperty] public partial bool IsFirewallNotice { get; set; }
 
     // ------------------------------------------------------------------ import / export
 

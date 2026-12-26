@@ -3,7 +3,7 @@ using FlaUI.Core.AutomationElements;
 
 namespace Skalda.UI.Tests;
 
-/// <summary>Appearance &amp; Themes through the real window: material, gradient switch, presets, hex codes. Checks what was saved.</summary>
+/// <summary>Appearance &amp; Themes through the real window: unified Concept A theme/accent, app icons, and material persistence.</summary>
 [Collection("UI")]
 public class AppearanceFlowTests
 {
@@ -18,9 +18,8 @@ public class AppearanceFlowTests
     private static void OpenAppearance(AppSession s)
     {
         SettingsHub.Category(s, "Appearance & Themes", "ResetAppearanceButton");
-        // materials, transparency, intensity and grain live in the collapsed "Experimental" section
         SettingsHub.Settled(s, "ExperimentalExpander").Patterns.ExpandCollapse.Pattern.Expand();
-        SettingsHub.Settled(s, "BackdropCombo"); // the section has opened and stopped moving
+        SettingsHub.Settled(s, "BackdropCombo");
     }
 
     [Fact]
@@ -38,44 +37,28 @@ public class AppearanceFlowTests
     }
 
     [Fact]
-    public void A_gradient_preset_turns_the_gradient_on_and_a_hex_code_is_applied()
+    public void ConceptA_Accents_SwitchAndPersist_AndLegacyGradientUiIsRemoved()
     {
         using var s = new AppSession();
-        OpenAppearance(s);
-        s.ById("HarmonyCombo").AsComboBox().Select("Custom");
+        SettingsHub.Category(s, "Appearance & Themes", "AccentTile_cranberry");
 
-        var preset = Flaui.Retry(() => s.MainWindow
-            .FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button).And(cf.ByName("Rowan")))
-            .FirstOrDefault(e => !(e.Properties.AutomationId.ValueOrDefault ?? "").StartsWith("AccentTile_", StringComparison.Ordinal)));
-        Assert.NotNull(preset);
-        preset!.AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("gradient").GetProperty("enabled").GetBoolean()), "a preset enables the gradient");
+        // Legacy gradient UI must be completely absent
+        Assert.Null(s.Find("GradientSwitch"));
+        Assert.Null(s.Find("PresetList"));
+        Assert.Null(s.Find("HarmonyCombo"));
+        Assert.Null(s.Find("ZoneCombo"));
 
-        var box = s.ById("HexBox1").AsTextBox();
-        box.Enter("#123456");
-        Kbd.Type(FlaUI.Core.WindowsAPI.VirtualKeyShort.ENTER);
-        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("gradient").GetProperty("colors")[0].GetString() == "#123456"),
-            "the typed HEX code is saved");
-        Assert.Contains("WCAG AA passed", s.ById("ContrastText").Name);
-    }
+        s.ById("AccentTile_moss").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("accentTheme").GetString() == "moss"),
+            "moss accent is saved");
 
-    [Fact]
-    public void A_bad_hex_code_is_rejected_and_colors_can_be_added_and_removed()
-    {
-        using var s = new AppSession();
-        OpenAppearance(s);
-        s.ById("HarmonyCombo").AsComboBox().Select("Custom");
-        var before = Appearance(s).GetProperty("gradient").GetProperty("colors")[0].GetString();
+        s.ById("AccentTile_ochre").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("accentTheme").GetString() == "ochre"),
+            "ochre accent is saved");
 
-        var box = s.ById("HexBox1").AsTextBox();
-        box.Enter("not-a-color");
-        Kbd.Type(FlaUI.Core.WindowsAPI.VirtualKeyShort.ENTER);
-        Assert.True(AppSession.WaitUntil(() => s.ById("HexBox1").AsTextBox().Text == before), "an invalid code is reverted");
-
-        s.ById("RemoveColorButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("gradient").GetProperty("colors").GetArrayLength() == 2), "a point was removed");
-        s.ById("AddColorButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("gradient").GetProperty("colors").GetArrayLength() == 3), "a point was added");
+        s.ById("AccentTile_cranberry").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => Appearance(s).GetProperty("accentTheme").GetString() == "cranberry"),
+            "cranberry accent is restored");
     }
 
     [Fact]

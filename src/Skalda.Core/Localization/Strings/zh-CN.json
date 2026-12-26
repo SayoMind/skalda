@@ -1324,5 +1324,8 @@
     "db.group.empty":  "无{0}",
     "db.group.weekOf":  "{0} 所在周",
     "db.error.rollupNeedsRelation":  "请先添加关联属性；汇总用于统计关联页面。",
-    "db.error.rollupCannotConvert":  "请新建汇总属性，而不是转换现有属性。"
+    "db.error.rollupCannotConvert":  "请新建汇总属性，而不是转换现有属性。",
+    "p2p.fw.allowSuccess": "已允许 Skalda 通过 Windows 防火墙。",
+    "p2p.fw.uacCancelled": "已取消管理员权限请求，防火墙规则未更改。",
+    "p2p.fw.allowFailed": "无法自动添加 Windows 防火墙规则。"
 }

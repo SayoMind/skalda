@@ -57,9 +57,11 @@ public sealed partial class DatabaseView : UserControl
         db.PropertyChanged -= Vm_PropertyChanged;
         db.Main.PropertyChanged -= Main_PropertyChanged;
         db.Main.LocalizationRefreshed -= Main_LocalizationRefreshed;
+        db.Main.AppearanceChanged -= Main_AppearanceChanged;
         db.PropertyChanged += Vm_PropertyChanged;
         db.Main.PropertyChanged += Main_PropertyChanged;
         db.Main.LocalizationRefreshed += Main_LocalizationRefreshed;
+        db.Main.AppearanceChanged += Main_AppearanceChanged;
     }
 
     private void DetachDatabaseEvents(DatabaseViewModel? db)
@@ -68,7 +70,10 @@ public sealed partial class DatabaseView : UserControl
         db.PropertyChanged -= Vm_PropertyChanged;
         db.Main.PropertyChanged -= Main_PropertyChanged;
         db.Main.LocalizationRefreshed -= Main_LocalizationRefreshed;
+        db.Main.AppearanceChanged -= Main_AppearanceChanged;
     }
+
+    private void Main_AppearanceChanged(object? sender, EventArgs e) => QueueRebuild();
 
     private void OnDatabaseChanged(DatabaseViewModel? old)
     {

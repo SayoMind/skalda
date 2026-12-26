@@ -27,6 +27,12 @@ public sealed record FirewallConfigureResult(
     FirewallStatus ResultingStatus,
     string? ErrorMessage = null);
 
+public sealed record FirewallElevationResult(
+    bool Success,
+    bool UserCancelled = false,
+    int? ExitCode = null,
+    string? ErrorMessage = null);
+
 /// <summary>
 /// Platform abstraction for inspecting and configuring Windows Firewall rules for Skalda P2P
 /// without shell/netsh popups or OS-locale fragility.

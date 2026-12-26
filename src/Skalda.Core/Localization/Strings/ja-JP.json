@@ -1324,5 +1324,8 @@
     "db.group.empty":  "{0} なし",
     "db.group.weekOf":  "{0} の週",
     "db.error.rollupNeedsRelation":  "先にリレーションプロパティを追加してください。ロールアップは関連ページを集計します。",
-    "db.error.rollupCannotConvert":  "既存のプロパティを変換せず、新しいロールアッププロパティを追加してください。"
+    "db.error.rollupCannotConvert":  "既存のプロパティを変換せず、新しいロールアッププロパティを追加してください。",
+    "p2p.fw.allowSuccess": "Skalda の Windows ファイアウォール通信を許可しました。",
+    "p2p.fw.uacCancelled": "管理者権限の許可がキャンセルされました。ルールは変更されていません。",
+    "p2p.fw.allowFailed": "Windows ファイアウォール規則を自動で追加できませんでした。"
 }

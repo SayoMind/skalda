@@ -1324,5 +1324,8 @@
     "db.group.empty":  "{0} 없음",
     "db.group.weekOf":  "{0} 주간",
     "db.error.rollupNeedsRelation":  "먼저 관계 속성을 추가하세요. 롤업은 연결된 페이지를 요약합니다.",
-    "db.error.rollupCannotConvert":  "기존 속성을 변환하는 대신 새 롤업 속성을 추가하세요."
+    "db.error.rollupCannotConvert":  "기존 속성을 변환하는 대신 새 롤업 속성을 추가하세요.",
+    "p2p.fw.allowSuccess": "Skalda의 Windows 방화벽 액세스가 허용되었습니다.",
+    "p2p.fw.uacCancelled": "관리자 권한 요청이 취소되었습니다. 방화벽 규칙이 변경되지 않았습니다.",
+    "p2p.fw.allowFailed": "Windows 방화벽 규칙을 자동으로 추가하지 못했습니다."
 }

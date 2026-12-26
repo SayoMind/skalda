@@ -1379,5 +1379,8 @@
     "db.group.empty":  "بلا {0}",
     "db.group.weekOf":  "أسبوع {0}",
     "db.error.rollupNeedsRelation":  "أضف خاصية علاقة أولاً؛ التجميع يلخص الصفحات المرتبطة.",
-    "db.error.rollupCannotConvert":  "أضف خاصية تجميع جديدة بدلاً من تحويل خاصية حالية."
+    "db.error.rollupCannotConvert":  "أضف خاصية تجميع جديدة بدلاً من تحويل خاصية حالية.",
+    "p2p.fw.allowSuccess": "تم السماح بالوصول في جدار حماية Windows لتطبيق Skalda.",
+    "p2p.fw.uacCancelled": "تم إلغاء طلب إذن المسؤول. لم تتغير قواعد جدار الحماية.",
+    "p2p.fw.allowFailed": "تعذر إضافة قواعد جدار حماية Windows تلقائياً."
 }

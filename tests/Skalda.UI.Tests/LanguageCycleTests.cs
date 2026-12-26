@@ -28,11 +28,17 @@ public class LanguageCycleTests
 
     private static void Pick(AppSession s, string tag, string native)
     {
-        var search = s.ById("LanguageSearch").AsTextBox();
-        search.Text = tag;
-        var item = Flaui.Retry(() => s.ById("LanguageList").FindFirstDescendant(cf => cf.ByName(native)));
-        Assert.True(item is not null, $"{native} is listed");
-        item!.Click();
+        var combo = s.ById("LanguageCombo").AsComboBox();
+        combo.Expand();
+        var item = Flaui.Retry(() => s.MainWindow
+            .FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.ListItem))
+            .FirstOrDefault(i => (i.Name ?? "").StartsWith(native, StringComparison.OrdinalIgnoreCase))
+            ?? s.MainWindow
+            .FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.ListItem))
+            .FirstOrDefault(i => (i.Name ?? "").Contains(native, StringComparison.OrdinalIgnoreCase)));
+        Assert.True(item is not null, $"{native} is listed in LanguageCombo");
+        if (item!.Patterns.SelectionItem.IsSupported) item.Patterns.SelectionItem.Pattern.Select();
+        else item.Click();
     }
 
     [Fact]
@@ -40,7 +46,7 @@ public class LanguageCycleTests
     {
         using var s = new AppSession(extraArgs: ["--language", "ru-RU"]);
         s.ById("SettingsButton").AsButton().Invoke();
-        Assert.True(AppSession.WaitUntil(() => s.Find("LanguageSearch") is not null), "the settings hub opens");
+        Assert.True(AppSession.WaitUntil(() => s.Find("LanguageCombo") is not null), "the settings hub opens");
 
         foreach (var (tag, native, general, trash) in Languages.Skip(1))
         {

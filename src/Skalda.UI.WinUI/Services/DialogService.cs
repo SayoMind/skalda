@@ -60,11 +60,12 @@ internal sealed class DialogService : IDialogService
 
     private FrameworkElement RootElement => _window?.Content as FrameworkElement ?? throw new InvalidOperationException("No window attached.");
 
-    /// <summary>A dialog themed like the window it belongs to.</summary>
+    /// <summary>A dialog themed like the window it belongs to with unified Concept A surface and active accent.</summary>
     private ContentDialog Dialog(string title, object content, string primary, ContentDialogButton defaultButton = ContentDialogButton.Primary)
     {
         var root = RootElement;
-        var theme = Helpers.ThemeResolver.IsEffectiveDark(root) ? ElementTheme.Dark : ElementTheme.Light;
+        var dark = Helpers.ThemeResolver.IsEffectiveDark(root);
+        var theme = dark ? ElementTheme.Dark : ElementTheme.Light;
         var dialog = new ContentDialog
         {
             XamlRoot = root.XamlRoot,
@@ -77,8 +78,18 @@ internal sealed class DialogService : IDialogService
             CloseButtonText = L.T("common.cancel"),
             DefaultButton = defaultButton,
         };
+        Helpers.ThemeResolver.ApplyDialogConceptA(dialog, dark);
+        if (content is DependencyObject dep)
+            Helpers.ThemeResolver.RefreshAccentInSubtree(dep, dark);
         // a soft pop-in (scale 0.96 → 1 + fade) at the configured animation speed
-        dialog.Opened += (_, _) => { if (dialog.Content is FrameworkElement fe) Helpers.Motion.Pop(fe); };
+        dialog.Opened += (_, _) =>
+        {
+            if (dialog.Content is FrameworkElement fe)
+            {
+                Helpers.ThemeResolver.RefreshAccentInSubtree(fe, dark);
+                Helpers.Motion.Pop(fe);
+            }
+        };
         return dialog;
     }
 

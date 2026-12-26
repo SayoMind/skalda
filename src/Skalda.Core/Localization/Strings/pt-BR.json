@@ -1335,5 +1335,8 @@
     "db.group.empty":  "Sem {0}",
     "db.group.weekOf":  "Semana de {0}",
     "db.error.rollupNeedsRelation":  "Adicione primeiro uma propriedade de relação; o rollup resume páginas relacionadas.",
-    "db.error.rollupCannotConvert":  "Crie uma nova propriedade de rollup em vez de converter uma existente."
+    "db.error.rollupCannotConvert":  "Crie uma nova propriedade de rollup em vez de converter uma existente.",
+    "p2p.fw.allowSuccess": "Acesso permitido no Firewall do Windows para o Skalda.",
+    "p2p.fw.uacCancelled": "Permissão de administrador cancelada. As regras do firewall não foram alteradas.",
+    "p2p.fw.allowFailed": "Não foi possível adicionar automaticamente as regras do Firewall do Windows."
 }

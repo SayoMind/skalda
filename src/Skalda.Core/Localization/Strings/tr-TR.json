@@ -1335,5 +1335,8 @@
     "db.group.empty":  "{0} yok",
     "db.group.weekOf":  "{0} haftası",
     "db.error.rollupNeedsRelation":  "Önce bir ilişki özelliği ekleyin; özet, ilişkili sayfaları birleştirir.",
-    "db.error.rollupCannotConvert":  "Mevcut özelliği dönüştürmek yerine yeni bir özet özelliği ekleyin."
+    "db.error.rollupCannotConvert":  "Mevcut özelliği dönüştürmek yerine yeni bir özet özelliği ekleyin.",
+    "p2p.fw.allowSuccess": "Skalda için Windows Güvenlik Duvarı erişimine izin verildi.",
+    "p2p.fw.uacCancelled": "Yönetici izni iptal edildi. Güvenlik duvarı kuralları değiştirilmedi.",
+    "p2p.fw.allowFailed": "Windows Güvenlik Duvarı kuralları otomatik olarak eklenemedi."
 }

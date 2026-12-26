@@ -53,23 +53,23 @@ internal static class SettingsHub
     }
 
     /// <summary>
-    /// Filters the language list through the text box's value pattern (the whole query at once, no keystrokes racing the filter), waits
-    /// until the list shows the language and has stopped changing, then clicks it (its bounds no longer move).
+    /// Selects a language from the compact <c>LanguageCombo</c> dropdown and waits until the combo has settled.
     /// </summary>
     public static void PickLanguage(AppSession s, string query, string nativeName)
     {
         Open(s);
-        var search = Settled(s, "LanguageSearch");
-        search.Patterns.Value.Pattern.SetValue(query);
-        Assert.True(AppSession.WaitUntil(() => s.ById("LanguageSearch").Patterns.Value.Pattern.Value.Value == query), "the query is in the box");
-        string Items() => string.Join("|", s.ById("LanguageList").FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
-            .Select(i => i.Name + "@" + i.BoundingRectangle));
-        Assert.True(AppSession.WaitUntil(() => Items().Contains(nativeName, StringComparison.Ordinal)), $"{nativeName} is listed");
-        Assert.True(AppSession.WaitUntilStable(Items), "the filtered list has settled");
-        var item = s.ById("LanguageList").FindFirstDescendant(cf => cf.ByName(nativeName));
-        Assert.NotNull(item);
-        var row = item!.ControlType == ControlType.ListItem ? item : item.Parent;
-        row.Click(); // the list raises ItemClick for a pointer click; its bounds were just read three times unchanged
+        var comboEl = Settled(s, "LanguageCombo");
+        var combo = comboEl.AsComboBox();
+        combo.Expand();
+        var item = Flaui.Retry(() => s.MainWindow
+            .FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
+            .FirstOrDefault(i => (i.Name ?? "").StartsWith(nativeName, StringComparison.OrdinalIgnoreCase))
+            ?? s.MainWindow
+            .FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
+            .FirstOrDefault(i => (i.Name ?? "").Contains(nativeName, StringComparison.OrdinalIgnoreCase)));
+        Assert.True(item is not null, $"{nativeName} is listed in LanguageCombo");
+        if (item!.Patterns.SelectionItem.IsSupported) item.Patterns.SelectionItem.Pattern.Select();
+        else item.Click();
     }
 
     /// <summary>Closes the hub with its close button and waits until it is gone.</summary>

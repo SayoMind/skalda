@@ -35,6 +35,7 @@ public sealed class SaveRemoteCopyDialog : ContentDialog
         Closed += (_, _) => _closed = true;
 
         var dark = theme == ElementTheme.Default ? ThemeResolver.IsDark : theme == ElementTheme.Dark;
+        ThemeResolver.ApplyDialogConceptA(this, dark);
         var ladder = ConceptATokens.ForTheme(dark);
         var sem = ConceptATokens.SemanticForTheme(dark);
         var primaryBrush = ThemeResolver.ToBrush(ladder.InkPrimary);

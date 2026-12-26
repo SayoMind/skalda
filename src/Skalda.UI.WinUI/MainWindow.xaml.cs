@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private (string SectionId, string SectionTitle)? _pendingShareAfterSignIn;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _autoBackupTimer;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _prewarmTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toastAutoHideTimer;
     private Action<string, string>? _onShareDialogRequested;
     private Action? _onNetworkPanelRequested;
     private EventHandler? _onIdentityReloaded;
@@ -108,18 +109,12 @@ public sealed partial class MainWindow : Window
         ViewModel.Settings.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ViewModel.Settings.IsOpen))
-            {
-                Helpers.Motion.Overlay(SettingsOverlay, SettingsOverlay.PanelElement, ViewModel.Settings.IsOpen);
-                QueueTitleBarRegions();
-            }
+                SyncSettingsOverlay();
         };
         ViewModel.Trash.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ViewModel.Trash.IsOpen))
-            {
-                Helpers.Motion.Overlay(TrashOverlay, TrashPanelBorder, ViewModel.Trash.IsOpen);
-                QueueTitleBarRegions();
-            }
+                SyncTrashOverlay();
         };
         SettingsOverlay.Visibility = ViewModel.Settings.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         TrashOverlay.Visibility = ViewModel.Trash.IsOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -306,6 +301,7 @@ public sealed partial class MainWindow : Window
                             CloseButtonText = L.T("p2p.decline"),
                             DefaultButton = ContentDialogButton.Secondary
                         };
+                        Helpers.ThemeResolver.ApplyDialogConceptA(dlg, dark);
                         dlg.Resources["ContentDialogMaxWidth"] = 580.0;
                         return await dlg.ShowAsync();
                     }, ContentDialogResult.None);
@@ -332,6 +328,7 @@ public sealed partial class MainWindow : Window
         {
             _autoBackupTimer?.Stop();
             _prewarmTimer?.Stop();
+            _toastAutoHideTimer?.Stop();
             PrepareForClose("close");
             StopSidebarWidthAnimation();
             CleanupTabScrollSubscriptions();
@@ -536,9 +533,31 @@ public sealed partial class MainWindow : Window
         ErrorBar.Background = Helpers.ThemeResolver.ToBrush(ladder.ElevatedCard);
         ErrorBar.BorderBrush = Helpers.ThemeResolver.Brush("CardStrokeColorDefaultBrush", dark);
         ErrorBarMessage.Foreground = Helpers.ThemeResolver.ToBrush(ladder.InkPrimary);
-        ErrorBarAccentStripe.Background = Helpers.ThemeResolver.ToBrush(ViewModel.IsNoticeInfo ? sem.Live : sem.Error);
+        ErrorBarAccentStripe.Background = Helpers.ThemeResolver.ToBrush(
+            ViewModel.IsFirewallNotice ? sem.Reconnecting : (ViewModel.IsNoticeInfo ? sem.Live : sem.Error));
         Helpers.Toolbar.RefreshTheme(ErrorBarCloseButton, dark);
+        if (ErrorBarDontAskButton is not null)
+            Helpers.Toolbar.RefreshTheme(ErrorBarDontAskButton, dark);
         UpdateFloatingOverlayBounds();
+    }
+
+    private void SyncToastAutoHideTimer()
+    {
+        if (_windowClosed) return;
+        _toastAutoHideTimer?.Stop();
+        if (!ViewModel.HasError || (!ViewModel.IsFirewallNotice && !ViewModel.IsNoticeInfo)) return;
+        if (_toastAutoHideTimer is null)
+        {
+            _toastAutoHideTimer = DispatcherQueue.CreateTimer();
+            _toastAutoHideTimer.Interval = TimeSpan.FromSeconds(7);
+            _toastAutoHideTimer.IsRepeating = false;
+            _toastAutoHideTimer.Tick += (_, _) =>
+            {
+                if (!_windowClosed && ViewModel.HasError && (ViewModel.IsFirewallNotice || ViewModel.IsNoticeInfo))
+                    ViewModel.DismissErrorCommand.Execute(null);
+            };
+        }
+        _toastAutoHideTimer.Start();
     }
 
     private async void AcceptIncomingInvite_Click(object sender, RoutedEventArgs e)
@@ -1134,7 +1153,70 @@ public sealed partial class MainWindow : Window
         UpdateCaptionButtonVisualStates();
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => ViewModel.Settings.Open();
+    private void SyncSettingsOverlay()
+    {
+        var open = ViewModel.Settings.IsOpen;
+        if (open)
+        {
+            if (ViewModel.Search.IsOpen) ViewModel.Search.Close();
+            if (ViewModel.Trash.IsOpen) ViewModel.Trash.IsOpen = false;
+            SettingsOverlay.RefreshTheme(IsResolvedDark);
+        }
+        Helpers.Motion.Overlay(SettingsOverlay, SettingsOverlay.PanelElement, open, onHidden: () =>
+        {
+            if (!_windowClosed) QueueTitleBarRegions(force: true);
+        });
+        QueueTitleBarRegions(force: true);
+    }
+
+    private void SyncTrashOverlay()
+    {
+        var open = ViewModel.Trash.IsOpen;
+        if (open)
+        {
+            if (ViewModel.Search.IsOpen) ViewModel.Search.Close();
+            if (ViewModel.Settings.IsOpen) ViewModel.Settings.Close();
+        }
+        Helpers.Motion.Overlay(TrashOverlay, TrashPanelBorder, open, onHidden: () =>
+        {
+            if (!_windowClosed) QueueTitleBarRegions(force: true);
+        });
+        QueueTitleBarRegions(force: true);
+    }
+
+    private void SyncSearchOverlay()
+    {
+        var open = ViewModel.Search.IsOpen;
+        if (open)
+        {
+            if (ViewModel.Settings.IsOpen) ViewModel.Settings.Close();
+            if (ViewModel.Trash.IsOpen) ViewModel.Trash.IsOpen = false;
+        }
+        Helpers.Motion.Overlay(SearchOverlay, SearchPanelBorder, open, onHidden: () =>
+        {
+            if (!_windowClosed) QueueTitleBarRegions(force: true);
+        });
+        QueueTitleBarRegions(force: true);
+        if (open) DispatcherQueue.TryEnqueue(() => { if (!_windowClosed && ViewModel.Search.IsOpen) SearchBox.Focus(FocusState.Programmatic); });
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Search.IsOpen) ViewModel.Search.Close();
+        if (ViewModel.Trash.IsOpen) ViewModel.Trash.IsOpen = false;
+        if (ViewModel.Settings.IsOpen)
+        {
+            // Defensive recovery: if ViewModel stayed open while visual overlay was hidden, force-resync instead of swallowing the click.
+            if (SettingsOverlay.Visibility != Visibility.Visible || !SettingsOverlay.IsHitTestVisible)
+                SyncSettingsOverlay();
+            else
+                ViewModel.Settings.Close();
+            return;
+        }
+        ViewModel.Settings.Open();
+        if (SettingsOverlay.Visibility != Visibility.Visible)
+            SyncSettingsOverlay();
+    }
     private void Identity_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(Skalda.ViewModels.Identity.IdentityViewModel.AvatarImage) or nameof(Skalda.ViewModels.Identity.IdentityViewModel.Avatar))
@@ -1189,7 +1271,9 @@ public sealed partial class MainWindow : Window
                 break;
             case nameof(MainViewModel.ErrorMessage):
             case nameof(MainViewModel.IsNoticeInfo):
+            case nameof(MainViewModel.IsFirewallNotice):
                 SyncErrorBarTheme();
+                SyncToastAutoHideTimer();
                 break;
         }
     }
@@ -1245,11 +1329,7 @@ public sealed partial class MainWindow : Window
     private void Search_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SearchViewModel.IsOpen))
-        {
-            Helpers.Motion.Overlay(SearchOverlay, SearchPanelBorder, ViewModel.Search.IsOpen);
-            QueueTitleBarRegions();
-            if (ViewModel.Search.IsOpen) DispatcherQueue.TryEnqueue(() => SearchBox.Focus(FocusState.Programmatic));
-        }
+            SyncSearchOverlay();
         if (e.PropertyName == nameof(SearchViewModel.SelectedIndex) && ViewModel.Search.SelectedIndex >= 0)
             DispatcherQueue.TryEnqueue(() =>
             {
@@ -1258,7 +1338,18 @@ public sealed partial class MainWindow : Window
             });
     }
 
-    private void ErrorBarClose_Click(object sender, RoutedEventArgs e) => ViewModel.DismissErrorCommand.Execute(null);
+    private void ErrorBarClose_Click(object sender, RoutedEventArgs e)
+    {
+        _toastAutoHideTimer?.Stop();
+        ViewModel.DismissErrorCommand.Execute(null);
+    }
+
+    private void ErrorBarDontAsk_Click(object sender, RoutedEventArgs e)
+    {
+        _toastAutoHideTimer?.Stop();
+        ViewModel.P2P.DismissFirewallPromptCommand.Execute(null);
+        ViewModel.DismissErrorCommand.Execute(null);
+    }
 
     // ------------------------------------------------------------------ sidebar
 
@@ -1374,7 +1465,22 @@ public sealed partial class MainWindow : Window
 
     // ------------------------------------------------------------------ overlays
 
-    private void Search_Click(object sender, RoutedEventArgs e) => ViewModel.Search.Open();
+    private void Search_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Settings.IsOpen) ViewModel.Settings.Close();
+        if (ViewModel.Trash.IsOpen) ViewModel.Trash.IsOpen = false;
+        if (ViewModel.Search.IsOpen)
+        {
+            if (SearchOverlay.Visibility != Visibility.Visible || !SearchOverlay.IsHitTestVisible)
+                SyncSearchOverlay();
+            else
+                ViewModel.Search.Close();
+            return;
+        }
+        ViewModel.Search.Open();
+        if (SearchOverlay.Visibility != Visibility.Visible)
+            SyncSearchOverlay();
+    }
 
     private void SearchBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {

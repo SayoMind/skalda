@@ -35,7 +35,6 @@ public sealed class ShareDialog : ContentDialog
     private Action? _rebuildDelegate;
 
     public bool SignInClicked { get; private set; }
-    public bool OpenSettingsClicked { get; private set; }
 
     public ShareDialog(
         P2PViewModel p2p,
@@ -50,7 +49,8 @@ public sealed class ShareDialog : ContentDialog
         var hasPage = !string.IsNullOrWhiteSpace(sectionPageId);
         Title = hasPage ? L.T("p2p.panelTitleWithPage", sectionTitle ?? L.T("common.untitled")) : L.T("p2p.panelTitle");
         CloseButtonText = L.T("common.close");
-        DefaultButton = ContentDialogButton.Close;
+        // Keep "Close" neutral surface style — never highlight a secondary Close button as an Accent button.
+        DefaultButton = ContentDialogButton.None;
         AutomationProperties.SetAutomationId(this, "UnifiedNetworkPanel");
 
         ApplyDialogConceptASurface(EffectiveDark(theme));
@@ -121,6 +121,9 @@ public sealed class ShareDialog : ContentDialog
         p2p.IncomingInvites.CollectionChanged += onCollectionChanged;
         p2p.PendingRequests.CollectionChanged += onCollectionChanged;
         p2p.ActiveSessions.CollectionChanged += onCollectionChanged;
+        EventHandler? onAppearanceChanged = main is not null ? (_, _) => Rebuild() : null;
+        if (main is not null && onAppearanceChanged is not null)
+            main.AppearanceChanged += onAppearanceChanged;
         ActualThemeChanged += (_, _) =>
         {
             if (_closed) return;
@@ -131,6 +134,8 @@ public sealed class ShareDialog : ContentDialog
         Closed += (_, _) =>
         {
             _closed = true;
+            if (main is not null && onAppearanceChanged is not null)
+                main.AppearanceChanged -= onAppearanceChanged;
             p2p.PropertyChanged -= onP2PChanged;
             p2p.ShareInviteDeclined -= onInviteDeclined;
             p2p.DiscoveredPeers.CollectionChanged -= onCollectionChanged;
@@ -144,13 +149,7 @@ public sealed class ShareDialog : ContentDialog
 
     private void ApplyDialogConceptASurface(bool dark)
     {
-        var ladder = ConceptATokens.ForTheme(dark);
-        Background = ThemeResolver.ToBrush(ladder.Sheet);
-        BorderBrush = ThemeResolver.ToBrush(ladder.BorderBase, ladder.BorderAlphaMatte);
-        CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius);
-        Resources["ContentDialogBackground"] = ThemeResolver.ToBrush(ladder.Sheet);
-        Resources["ContentDialogTopOverlay"] = ThemeResolver.ToBrush(ladder.Sheet);
-        Resources["ContentDialogBorderBrush"] = ThemeResolver.ToBrush(ladder.BorderBase, ladder.BorderAlphaMatte);
+        ThemeResolver.ApplyDialogConceptA(this, dark);
         Resources["ContentDialogMaxWidth"] = 580.0;
     }
 
@@ -165,7 +164,7 @@ public sealed class ShareDialog : ContentDialog
         var criticalBrush = ThemeResolver.ToBrush(sem.Error);
         var successBrush = ThemeResolver.ToBrush(sem.Live);
         var warnBrush = ThemeResolver.ToBrush(sem.Reconnecting);
-        var infoBrush = ThemeResolver.ToBrush(dark ? new Rgb(0x7E, 0xB2, 0xE6) : new Rgb(0x2B, 0x5F, 0x96));
+        var infoBrush = ThemeResolver.ToBrush(ThemeResolver.ActiveAccentFill(dark));
 
         var hasPage = !string.IsNullOrWhiteSpace(sectionPageId);
         var pageTitle = string.IsNullOrWhiteSpace(sectionTitle) ? L.T("common.untitled") : sectionTitle;
@@ -201,16 +200,16 @@ public sealed class ShareDialog : ContentDialog
             stack.Children.Add(signInBtn);
             card.Child = stack;
             root.Children.Add(card);
+            ThemeResolver.RefreshAccentInSubtree(root, dark);
             Content = root;
             return;
         }
 
-        // 1. Own Node Status Card (Device name, IP:Port, Live dot, ON/OFF switch, Copy, Settings jump)
+        // 1. Own Node Status Card (Device name, IP:Port, Live dot, ON/OFF switch)
         var nodeCard = MakeCard(cardBg, cardStroke);
         var nodeGrid = new Grid { ColumnSpacing = 10 };
         nodeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         nodeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        nodeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         nodeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var statusDot = new Ellipse
@@ -270,26 +269,6 @@ public sealed class ShareDialog : ContentDialog
         Grid.SetColumn(nodeToggle, 2);
         nodeGrid.Children.Add(nodeToggle);
 
-        if (main is not null)
-        {
-            var gearBtn = Toolbar.Subtle(new Button
-            {
-                Width = 32,
-                Padding = new Thickness(0),
-                Content = Icons.Create("settings", 16)
-            });
-            AutomationProperties.SetAutomationId(gearBtn, "NetworkPanelSettingsButton");
-            AutomationProperties.SetName(gearBtn, L.T("shell.p2pOpenSettings"));
-            ToolTipService.SetToolTip(gearBtn, L.T("shell.p2pOpenSettings"));
-            gearBtn.Click += (_, _) =>
-            {
-                OpenSettingsClicked = true;
-                Hide();
-                main.Settings.Open(SettingsCategoryId.Collaboration);
-            };
-            Grid.SetColumn(gearBtn, 3);
-            nodeGrid.Children.Add(gearBtn);
-        }
         nodeCard.Child = nodeGrid;
         root.Children.Add(nodeCard);
 
@@ -815,6 +794,7 @@ public sealed class ShareDialog : ContentDialog
         ipExpander.Content = ipStack;
         root.Children.Add(ipExpander);
 
+        ThemeResolver.RefreshAccentInSubtree(root, dark);
         Content = new ScrollViewer
         {
             Content = root,

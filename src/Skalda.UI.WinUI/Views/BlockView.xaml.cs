@@ -76,6 +76,8 @@ public sealed partial class BlockView : UserControl
                 _stacked = ed.Main.Metrics.StackColumns;
                 ed.Main.PropertyChanged -= Main_PropertyChanged;
                 ed.Main.PropertyChanged += Main_PropertyChanged;
+                ed.Main.AppearanceChanged -= Main_AppearanceChanged;
+                ed.Main.AppearanceChanged += Main_AppearanceChanged;
                 ed.Comments.Reloaded -= Comments_Reloaded;
                 ed.Comments.Reloaded += Comments_Reloaded;
                 ed.Slash.PropertyChanged -= Slash_PropertyChanged;
@@ -96,11 +98,15 @@ public sealed partial class BlockView : UserControl
             if (Editor is { } ed)
             {
                 ed.Main.PropertyChanged -= Main_PropertyChanged;
+                ed.Main.AppearanceChanged -= Main_AppearanceChanged;
                 ed.Comments.Reloaded -= Comments_Reloaded; // a removed block view must not stay attached to the page
                 ed.Slash.PropertyChanged -= Slash_PropertyChanged;
             }
         };
     }
+
+    private void Main_AppearanceChanged(object? sender, EventArgs e) =>
+        DispatcherQueue?.TryEnqueue(() => ApplyColor());
 
     public BlockViewModel? Block
     {

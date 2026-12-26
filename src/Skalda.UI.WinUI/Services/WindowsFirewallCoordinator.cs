@@ -283,28 +283,52 @@ public sealed class WindowsFirewallCoordinator : IWindowsFirewallCoordinator
     }
 
     /// <summary>
-    /// Launches <c>Skalda.exe --configure-firewall --port &lt;tcpPort&gt;</c> with UAC elevation (<c>Verb = "runas"</c>)
-    /// so portable users can add clean Private+Domain rules in one click.
+    /// Launches <c>Skalda.exe --configure-firewall --port &lt;tcpPort&gt; --exe "&lt;executablePath&gt;"</c> with UAC elevation
+    /// (<c>UseShellExecute = true</c>, <c>Verb = "runas"</c>), checks exit code, and classifies user UAC cancellation
+    /// (<c>Win32Exception</c> 1223) cleanly without crashing.
     /// </summary>
-    public static async Task<bool> RequestElevatedConfigureAsync(string executablePath, int tcpPort)
+    public static async Task<FirewallElevationResult> RequestElevatedConfigureDetailedAsync(string executablePath, int tcpPort)
     {
+        var normalizedExe = NormalizePath(executablePath);
         try
         {
-            var psi = new ProcessStartInfo(executablePath, $"--configure-firewall --port {tcpPort}")
+            Skalda.Core.Diagnostics.Log.Info($"[P2P][Firewall] Requesting UAC elevation for '{normalizedExe}' (TCP {tcpPort}, UDP {IWindowsFirewallCoordinator.MdnsUdpPort}).");
+            var psi = new ProcessStartInfo
             {
+                FileName = normalizedExe,
+                Arguments = $"--configure-firewall --port {tcpPort} --exe \"{normalizedExe}\"",
                 UseShellExecute = true,
-                Verb = "runas"
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
             };
             using var proc = Process.Start(psi);
-            if (proc is null) return false;
+            if (proc is null)
+            {
+                Skalda.Core.Diagnostics.Log.Warning("[P2P][Firewall] Elevated helper process returned null.");
+                return new FirewallElevationResult(false, ErrorMessage: "Process did not start.");
+            }
             await proc.WaitForExitAsync().ConfigureAwait(false);
-            return proc.ExitCode == 0;
+            var ok = proc.ExitCode == 0;
+            if (ok)
+                Skalda.Core.Diagnostics.Log.Info($"[P2P][Firewall] Elevated rule configuration succeeded (exit code 0).");
+            else
+                Skalda.Core.Diagnostics.Log.Warning($"[P2P][Firewall] Elevated rule configuration failed with exit code {proc.ExitCode}.");
+            return new FirewallElevationResult(ok, UserCancelled: false, ExitCode: proc.ExitCode);
         }
-        catch
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            return false;
+            Skalda.Core.Diagnostics.Log.Warning("[P2P][Firewall] UAC elevation was cancelled by the user (Win32 1223).", ex);
+            return new FirewallElevationResult(false, UserCancelled: true, ExitCode: 1223, ErrorMessage: ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Skalda.Core.Diagnostics.Log.Error("[P2P][Firewall] Failed to launch elevated firewall configuration.", ex);
+            return new FirewallElevationResult(false, UserCancelled: false, ExitCode: null, ErrorMessage: ex.Message);
         }
     }
+
+    public static async Task<bool> RequestElevatedConfigureAsync(string executablePath, int tcpPort) =>
+        (await RequestElevatedConfigureDetailedAsync(executablePath, tcpPort).ConfigureAwait(false)).Success;
 
     private static void AddInboundAllowRule(dynamic rules, Type ruleType, string name, string exePath, int protocol, int port)
     {

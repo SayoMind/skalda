@@ -177,15 +177,16 @@ internal static class ThemeResolver
         ApplyAccentToResourceDictionary(root, dark: false, light);
         ApplyAccentToResourceDictionary(root, dark: true, dark);
 
-        // Also update WinUI SystemAccentColor* tokens for controls reading Color resources directly.
+        // Update WinUI SystemAccentColor* tokens strictly per mode:
+        // WinUI Light ThemeDictionary reads Dark1..3, while Dark ThemeDictionary reads Light1..3.
         var active = IsDark ? dark : light;
         root["SystemAccentColor"] = ToColor(active.Fill);
-        root["SystemAccentColorLight1"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(255, 255, 255), 0.14));
-        root["SystemAccentColorLight2"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(255, 255, 255), 0.28));
-        root["SystemAccentColorLight3"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(255, 255, 255), 0.44));
-        root["SystemAccentColorDark1"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(0, 0, 0), 0.14));
-        root["SystemAccentColorDark2"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(0, 0, 0), 0.28));
-        root["SystemAccentColorDark3"] = ToColor(ColorSpace.Mix(active.Fill, new Rgb(0, 0, 0), 0.44));
+        root["SystemAccentColorDark1"] = ToColor(light.Fill);
+        root["SystemAccentColorDark2"] = ToColor(light.Hover);
+        root["SystemAccentColorDark3"] = ToColor(light.Pressed);
+        root["SystemAccentColorLight1"] = ToColor(dark.Hover);
+        root["SystemAccentColorLight2"] = ToColor(dark.Fill);
+        root["SystemAccentColorLight3"] = ToColor(dark.Pressed);
     }
 
     private static void UpdateAccentDictionary(
@@ -196,6 +197,12 @@ internal static class ThemeResolver
         dict["AccentFillColorSecondaryBrush"] = ToColor(stops.Hover);
         dict["AccentFillColorTertiaryBrush"] = ToColor(stops.Pressed);
         dict["AccentFillColorSelectedTextBackgroundBrush"] = ToColor(stops.Fill);
+        dict["AccentButtonBackground"] = ToColor(stops.Fill);
+        dict["AccentButtonBackgroundPointerOver"] = ToColor(stops.Hover);
+        dict["AccentButtonBackgroundPressed"] = ToColor(stops.Pressed);
+        dict["AccentButtonForeground"] = ToColor(stops.OnAccent);
+        dict["AccentButtonForegroundPointerOver"] = ToColor(stops.OnAccent);
+        dict["AccentButtonForegroundPressed"] = ToColor(stops.OnAccent);
         dict["AccentTextFillColorPrimaryBrush"] = ToColor(stops.TextOnSheet);
         dict["TextOnAccentFillColorPrimaryBrush"] = ToColor(stops.OnAccent);
     }
@@ -209,9 +216,18 @@ internal static class ThemeResolver
         if (!root.ThemeDictionaries.TryGetValue(themeKey, out var obj) || obj is not ResourceDictionary td)
             return;
 
+        ApplyAccentStopsToDictionary(td, dark, stops);
+    }
+
+    internal static void ApplyAccentStopsToDictionary(
+        ResourceDictionary td,
+        bool dark,
+        (Rgb Fill, Rgb Hover, Rgb Pressed, Rgb OnAccent, Rgb TextOnSheet) stops)
+    {
         var fill = ToColor(stops.Fill);
         var hover = ToColor(stops.Hover);
         var pressed = ToColor(stops.Pressed);
+        var disabled = Color.FromArgb(0x55, stops.Fill.R, stops.Fill.G, stops.Fill.B);
         var onAccent = ToColor(stops.OnAccent);
         var textPrimary = ToColor(stops.TextOnSheet);
         var textHover = ToColor(dark
@@ -232,16 +248,22 @@ internal static class ThemeResolver
         foreach (var k in new[]
         {
             "AccentFillColorDefaultBrush", "AccentFillColorSelectedTextBackgroundBrush",
-            "ToggleSwitchFillOn", "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundStrokeChecked",
+            "AccentButtonBackground", "AccentButtonBorderBrush",
+            "ToggleSwitchFillOn", "ToggleSwitchStrokeOn",
+            "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundStrokeChecked",
             "SliderTrackValueFill", "SliderThumbBackground", "ListViewItemSelectionIndicatorBrush",
             "TreeViewItemSelectionIndicatorBrush", "RadioButtonOuterEllipseCheckedFill",
             "RadioButtonOuterEllipseCheckedStroke", "TextControlBorderBrushFocused",
+            "TextControlSelectionHighlightColor", "RichEditBoxSelectionHighlightColor",
             "SystemControlFocusVisualPrimaryBrush", "InfoBarInformationalSeverityIconBackground",
         }) SetColor(td, k, fill);
 
+        SetColor(td, "AccentButtonBackgroundDisabled", disabled);
+
         foreach (var k in new[]
         {
-            "AccentFillColorSecondaryBrush", "ToggleSwitchFillOnPointerOver",
+            "AccentFillColorSecondaryBrush", "AccentButtonBackgroundPointerOver", "AccentButtonBorderBrushPointerOver",
+            "ToggleSwitchFillOnPointerOver", "ToggleSwitchStrokeOnPointerOver",
             "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPointerOver",
             "SliderTrackValueFillPointerOver", "SliderThumbBackgroundPointerOver",
             "ListViewItemSelectionIndicatorPointerOverBrush",
@@ -250,7 +272,8 @@ internal static class ThemeResolver
 
         foreach (var k in new[]
         {
-            "AccentFillColorTertiaryBrush", "ToggleSwitchFillOnPressed",
+            "AccentFillColorTertiaryBrush", "AccentButtonBackgroundPressed", "AccentButtonBorderBrushPressed",
+            "ToggleSwitchFillOnPressed", "ToggleSwitchStrokeOnPressed",
             "CheckBoxCheckBackgroundFillCheckedPressed", "CheckBoxCheckBackgroundStrokeCheckedPressed",
             "SliderTrackValueFillPressed", "SliderThumbBackgroundPressed",
             "ListViewItemSelectionIndicatorPressedBrush",
@@ -260,6 +283,7 @@ internal static class ThemeResolver
         foreach (var k in new[]
         {
             "TextOnAccentFillColorPrimaryBrush",
+            "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed",
             "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed",
             "CheckBoxCheckGlyphForegroundChecked", "CheckBoxCheckGlyphForegroundCheckedPointerOver", "CheckBoxCheckGlyphForegroundCheckedPressed",
             "RadioButtonCheckGlyphFill",
@@ -271,6 +295,151 @@ internal static class ThemeResolver
         SetColor(td, "HyperlinkForeground", textPrimary);
         SetColor(td, "HyperlinkForegroundPointerOver", textHover);
         SetColor(td, "HyperlinkForegroundPressed", textPressed);
+    }
+
+    /// <summary>
+    /// Applies unified Concept A surface + active accent tokens to any <see cref="ContentDialog"/> so Primary buttons
+    /// follow the active Concept A accent and Close/Secondary buttons always stay neutral surface buttons.
+    /// </summary>
+    public static void ApplyDialogConceptA(ContentDialog dialog, bool dark)
+    {
+        var theme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        var ladder = ConceptATokens.ForTheme(dark);
+        var stops = ConceptATokens.ResolveAccentStops(_activeAccentId, dark);
+        dialog.RequestedTheme = theme;
+        dialog.CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius);
+        dialog.Background = ToBrush(ladder.Sheet);
+        dialog.BorderBrush = ToBrush(ladder.BorderBase, ladder.BorderAlphaMatte);
+        dialog.Foreground = ToBrush(ladder.InkPrimary);
+        dialog.Resources["ContentDialogBackground"] = ToBrush(ladder.Sheet);
+        dialog.Resources["ContentDialogTopOverlay"] = ToBrush(ladder.Sheet);
+        dialog.Resources["ContentDialogBorderBrush"] = ToBrush(ladder.BorderBase, ladder.BorderAlphaMatte);
+
+        var lightStops = ConceptATokens.ResolveAccentStops(_activeAccentId, dark: false);
+        var darkStops = ConceptATokens.ResolveAccentStops(_activeAccentId, dark: true);
+        ApplyAccentStopsToDictionary(dialog.Resources, dark, stops);
+        ApplyAccentStopsToDictionary(EnsureThemeDict(dialog, "Light"), false, lightStops);
+        ApplyAccentStopsToDictionary(EnsureThemeDict(dialog, "Dark"), true, darkStops);
+
+        // Neutral surface colors for Close / Secondary buttons inside ContentDialog
+        var btnBg = ToBrush(ladder.ElevatedCard);
+        var btnHover = ToBrush(ColorSpace.Mix(ladder.ElevatedCard, ladder.InkPrimary, 0.06));
+        var btnPress = ToBrush(ColorSpace.Mix(ladder.ElevatedCard, ladder.InkPrimary, 0.11));
+        var btnBorder = ToBrush(ladder.BorderBase, ladder.BorderAlphaMatte);
+        var btnFg = ToBrush(ladder.InkPrimary);
+        dialog.Resources["ButtonBackground"] = btnBg;
+        dialog.Resources["ButtonBackgroundPointerOver"] = btnHover;
+        dialog.Resources["ButtonBackgroundPressed"] = btnPress;
+        dialog.Resources["ButtonBorderBrush"] = btnBorder;
+        dialog.Resources["ButtonBorderBrushPointerOver"] = btnBorder;
+        dialog.Resources["ButtonBorderBrushPressed"] = btnBorder;
+        dialog.Resources["ButtonForeground"] = btnFg;
+        dialog.Resources["ButtonForegroundPointerOver"] = btnFg;
+        dialog.Resources["ButtonForegroundPressed"] = ToBrush(ladder.InkSecondary);
+    }
+
+    /// <summary>
+    /// Refreshes ALL live accent-colored controls in a visual subtree immediately when switching Theme or Accent:
+    /// AccentButtonStyle &amp; Toolbar.Accent buttons, ToggleSwitches, CheckBoxes, Sliders, RadioButtons, TextBox/RichEditBox
+    /// selection highlight, and ListView selection indicators.
+    /// </summary>
+    public static void RefreshAccentInSubtree(DependencyObject root, bool dark)
+    {
+        var stops = ConceptATokens.ResolveAccentStops(_activeAccentId, dark);
+        var lightStops = ConceptATokens.ResolveAccentStops(_activeAccentId, dark: false);
+        var darkStops = ConceptATokens.ResolveAccentStops(_activeAccentId, dark: true);
+        var fillBrush = ToBrush(stops.Fill);
+        var hoverBrush = ToBrush(stops.Hover);
+        var pressedBrush = ToBrush(stops.Pressed);
+        var onAccentBrush = ToBrush(stops.OnAccent);
+        var accentStyle = Application.Current?.Resources.TryGetValue("AccentButtonStyle", out var st) == true ? st as Style : null;
+        var theme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        var opposite = dark ? ElementTheme.Light : ElementTheme.Dark;
+
+        static void BounceThemeIfLoaded(FrameworkElement fe, ElementTheme opp, ElementTheme target)
+        {
+            if (!fe.IsLoaded) { fe.RequestedTheme = target; return; }
+            fe.RequestedTheme = opp;
+            fe.RequestedTheme = target;
+        }
+
+        void Walk(DependencyObject node)
+        {
+            switch (node)
+            {
+                case Button b when Toolbar.GetKind(b) == "Accent" || (accentStyle is not null && ReferenceEquals(b.Style, accentStyle)):
+                    Toolbar.ApplyAccentContrast(b);
+                    break;
+                case ToggleSwitch ts:
+                    ApplyAccentStopsToDictionary(ts.Resources, dark, stops);
+                    ApplyAccentStopsToDictionary(EnsureThemeDict(ts, "Light"), false, lightStops);
+                    ApplyAccentStopsToDictionary(EnsureThemeDict(ts, "Dark"), true, darkStops);
+                    ts.Foreground = Brush("TextFillColorPrimaryBrush", dark);
+                    BounceThemeIfLoaded(ts, opposite, theme);
+                    break;
+                case CheckBox cb when cb.Name != "TodoBox":
+                    ApplyAccentStopsToDictionary(cb.Resources, dark, stops);
+                    ApplyAccentStopsToDictionary(EnsureThemeDict(cb, "Light"), false, lightStops);
+                    ApplyAccentStopsToDictionary(EnsureThemeDict(cb, "Dark"), true, darkStops);
+                    cb.Foreground = Brush("TextFillColorPrimaryBrush", dark);
+                    BounceThemeIfLoaded(cb, opposite, theme);
+                    break;
+                case RadioButton rb:
+                    ApplyAccentStopsToDictionary(rb.Resources, dark, stops);
+                    ApplyAccentStopsToDictionary(EnsureThemeDict(rb, "Light"), false, lightStops);
+                    ApplyAccentStopsToDictionary(EnsureThemeDict(rb, "Dark"), true, darkStops);
+                    rb.Foreground = Brush("TextFillColorPrimaryBrush", dark);
+                    BounceThemeIfLoaded(rb, opposite, theme);
+                    break;
+                case Slider sl:
+                    ApplyAccentStopsToDictionary(sl.Resources, dark, stops);
+                    ApplyAccentStopsToDictionary(EnsureThemeDict(sl, "Light"), false, lightStops);
+                    ApplyAccentStopsToDictionary(EnsureThemeDict(sl, "Dark"), true, darkStops);
+                    BounceThemeIfLoaded(sl, opposite, theme);
+                    break;
+                case TextBox tb:
+                    tb.SelectionHighlightColor = CloneBrush(fillBrush) as SolidColorBrush;
+                    tb.Resources["TextControlBorderBrushFocused"] = CloneBrush(fillBrush);
+                    break;
+                case RichEditBox reb:
+                    reb.SelectionHighlightColor = CloneBrush(fillBrush) as SolidColorBrush;
+                    reb.Resources["TextControlBorderBrushFocused"] = CloneBrush(fillBrush);
+                    break;
+                case ListView lv:
+                    lv.Resources["ListViewItemSelectionIndicatorBrush"] = CloneBrush(fillBrush);
+                    lv.Resources["ListViewItemSelectionIndicatorPointerOverBrush"] = CloneBrush(hoverBrush);
+                    lv.Resources["ListViewItemSelectionIndicatorPressedBrush"] = CloneBrush(pressedBrush);
+                    foreach (var item in lv.Items)
+                    {
+                        if (lv.ContainerFromItem(item) is ListViewItem lvi)
+                        {
+                            lvi.Resources["ListViewItemSelectionIndicatorBrush"] = CloneBrush(fillBrush);
+                            lvi.Resources["ListViewItemSelectionIndicatorPointerOverBrush"] = CloneBrush(hoverBrush);
+                            lvi.Resources["ListViewItemSelectionIndicatorPressedBrush"] = CloneBrush(pressedBrush);
+                            BounceThemeIfLoaded(lvi, opposite, theme);
+                        }
+                    }
+                    break;
+                case ProgressBar pb:
+                    pb.Foreground = CloneBrush(fillBrush);
+                    break;
+                case Border bd when bd.Name is "ProfileBadge" or "AnimationPreviewPill":
+                    bd.Background = CloneBrush(fillBrush);
+                    break;
+            }
+
+            // Also update OnAccent foreground inside ProfileBadge
+            if (node is Border { Name: "ProfileBadge" } badge)
+            {
+                PropagateIconForeground(badge, onAccentBrush);
+            }
+
+            var count = VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++)
+                Walk(VisualTreeHelper.GetChild(node, i));
+        }
+
+        Walk(root);
     }
 
     public static Brush CloneBrush(Brush brush) =>
