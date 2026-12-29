@@ -271,7 +271,7 @@ public static partial class P2PForkService
                 var isRoot = b.Id == resp.RootPageId;
                 var newParent = isRoot ? targetParentPageId : (b.ParentId is null ? null : RemapId(b.ParentId));
                 var newPage = isRoot ? targetParentPageId : (b.PageId is null ? null : RemapId(b.PageId));
-                var sortKey = isRoot ? rootSortKey : b.SortKey;
+                var sortKey = isRoot ? rootSortKey : CrdtWorkspaceBridge.SafeSortKey(b.SortKey);
                 var content = CrdtWorkspaceBridge.SanitizeContentJson(RemapLinks(b.ContentJson), $"Fork block={b.Id}");
                 var props = CrdtWorkspaceBridge.SanitizePropsJson(RemapLinks(b.PropsJson), $"Fork block={b.Id}");
 
@@ -323,8 +323,8 @@ public static partial class P2PForkService
                 cmd.Parameters.AddWithValue("@db", RemapId(prop.DatabaseId));
                 cmd.Parameters.AddWithValue("@nm", prop.Name);
                 cmd.Parameters.AddWithValue("@tp", prop.Type);
-                cmd.Parameters.AddWithValue("@cf", RemapLinks(prop.ConfigJson));
-                cmd.Parameters.AddWithValue("@sk", prop.SortKey);
+                cmd.Parameters.AddWithValue("@cf", CrdtWorkspaceBridge.SanitizePropsJson(RemapLinks(prop.ConfigJson), "property"));
+                cmd.Parameters.AddWithValue("@sk", CrdtWorkspaceBridge.SafeSortKey(prop.SortKey));
                 cmd.ExecuteNonQuery();
             }
 
@@ -341,8 +341,8 @@ public static partial class P2PForkService
                 cmd.Parameters.AddWithValue("@ob", view.OwnerBlock is not null && idMap.ContainsKey(view.OwnerBlock) ? RemapId(view.OwnerBlock) : DBNull.Value);
                 cmd.Parameters.AddWithValue("@nm", view.Name);
                 cmd.Parameters.AddWithValue("@tp", view.Type);
-                cmd.Parameters.AddWithValue("@cf", RemapLinks(view.ConfigJson));
-                cmd.Parameters.AddWithValue("@sk", view.SortKey);
+                cmd.Parameters.AddWithValue("@cf", CrdtWorkspaceBridge.SanitizePropsJson(RemapLinks(view.ConfigJson), "view"));
+                cmd.Parameters.AddWithValue("@sk", CrdtWorkspaceBridge.SafeSortKey(view.SortKey));
                 cmd.ExecuteNonQuery();
             }
 
@@ -355,7 +355,7 @@ public static partial class P2PForkService
                 cmd.CommandText = "INSERT OR REPLACE INTO db_values(page_id, property_id, value) VALUES(@pg, @pr, @v)";
                 cmd.Parameters.AddWithValue("@pg", mappedPage);
                 cmd.Parameters.AddWithValue("@pr", mappedProp);
-                cmd.Parameters.AddWithValue("@v", RemapLinks(val.ValueJson));
+                cmd.Parameters.AddWithValue("@v", CrdtWorkspaceBridge.SafeValue(RemapLinks(val.ValueJson)));
                 cmd.ExecuteNonQuery();
             }
         });

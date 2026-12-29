@@ -105,6 +105,28 @@ public sealed class AutoSaveCoordinator : IDisposable
         return new Registration(this, source);
     }
 
+    private readonly Dictionary<object, (IDisposable Registration, Action Save)> _inputs = [];
+
+    public void QueueInput(object key, Action save)
+    {
+        if (_disposed) return;
+        if (!_inputs.TryGetValue(key, out var current))
+            current = (Register("input", () => _inputs.ContainsKey(key), () =>
+            {
+                if (!_inputs.TryGetValue(key, out var input)) return;
+                input.Save();
+                if (_inputs.TryGetValue(key, out var latest) && ReferenceEquals(input.Save, latest.Save))
+                    CancelInput(key);
+            }), save);
+        _inputs[key] = (current.Registration, save);
+        MarkDirty();
+    }
+
+    public void CancelInput(object key)
+    {
+        if (_inputs.Remove(key, out var input)) input.Registration.Dispose();
+    }
+
     public bool HasPending => !_disposed && _sources.Any(s => SafePending(s));
 
     /// <summary>Something changed and is not written yet: write it after the pause (or at the latest after <see cref="MaxWait"/>).</summary>
@@ -170,6 +192,7 @@ public sealed class AutoSaveCoordinator : IDisposable
         _timer = null;
         _firstDirty = null;
         _disposed = true;
+        _inputs.Clear();
         _sources.Clear();
         return wrote;
     }

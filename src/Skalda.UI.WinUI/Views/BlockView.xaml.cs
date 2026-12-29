@@ -920,10 +920,6 @@ public sealed partial class BlockView : UserControl
         UpdateRunAvailability(LanguageBox.SelectedItem as string);
     }
 
-    private void EquationBox_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (Block is not null) Editor?.SetExpression(Block, EquationBox.Text);
-    }
 
     // ------------------------------------------------------------------ markers and widgets
 
@@ -1023,16 +1019,32 @@ public sealed partial class BlockView : UserControl
         catch (Exception ex) { Skalda.Core.Diagnostics.Log.Warning("File action failed", ex); }
     }
 
-    private void Caption_LostFocus(object sender, RoutedEventArgs e)
+
+    private void FieldChanging(Microsoft.UI.Xaml.Controls.TextBox input, TextBoxTextChangingEventArgs args)
     {
-        if (Block is not null && sender is Microsoft.UI.Xaml.Controls.TextBox tb) Editor?.SetCaption(Block, tb.Text);
+        if (input.FocusState == FocusState.Unfocused || input.IsReadOnly || Block is not { } block) return;
+        var editor = block.Editor;
+        var value = input.Text;
+        if (input == BookmarkBox) block.EditingBookmark = true;
+        Action save = input.Tag is TableCellViewModel cell ? () => editor.SetCell(cell, value)
+            : input == EquationBox ? () => editor.SetExpression(block, value)
+            : input == BookmarkBox ? () => editor.SetUrl(block, value)
+            : () => editor.SetCaption(block, value);
+        editor.Main.AutoSave.QueueInput(input, save);
+    }
+
+    private void FieldLostFocus(object sender, RoutedEventArgs args)
+    {
+        Editor?.Main.AutoSave.FlushNow("block field");
+        if (ReferenceEquals(sender, BookmarkBox) && Block != null) Block.EditingBookmark = false;
     }
 
     private void BookmarkBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Enter || Block is null) return;
         e.Handled = true;
-        Editor?.SetUrl(Block, BookmarkBox.Text);
+        Editor?.Main.AutoSave.FlushNow("bookmark");
+        Block.EditingBookmark = false;
     }
 
     private async void Bookmark_Click(object sender, RoutedEventArgs e)
@@ -1123,7 +1135,8 @@ public sealed partial class BlockView : UserControl
                     Source = Block.Editor, Path = new PropertyPath(nameof(PageEditorViewModel.IsReadOnly)),
                     Mode = Microsoft.UI.Xaml.Data.BindingMode.OneWay
                 });
-                box.LostFocus += (s, _) => { if (s is Microsoft.UI.Xaml.Controls.TextBox t && t.Tag is TableCellViewModel cv) Editor?.SetCell(cv, t.Text); };
+                box.TextChanging += FieldChanging;
+                box.LostFocus += FieldLostFocus;
                 var border = new Border { BorderBrush = divider, BorderThickness = new Thickness(0, 0, 1, 1), Child = box };
                 Grid.SetRow(border, r);
                 Grid.SetColumn(border, cell.Index);
@@ -1227,7 +1240,7 @@ public sealed partial class BlockView : UserControl
         if (_gutterShown == show) return;
         _gutterShown = show;
         // Interactive controls must never shift via composition-only Translation so XAML hit-test bounds stay 1:1 with pixels.
-        Helpers.Motion.HoverReveal(Gutter, show, System.Numerics.Vector2.Zero);
+        Helpers.Motion.HoverReveal(Gutter, show, System.Numerics.Vector2.Zero, keepHitTestableWhenHidden: true);
     }
 
     /// <summary>For the UI tests: whether the + / drag handles are shown.</summary>

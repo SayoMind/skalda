@@ -157,6 +157,19 @@ public static class DisplayFormat
 /// <summary>Edits cells as undoable steps (shared by database views and row pages).</summary>
 public sealed class CellEditor(MainViewModel main, Func<bool>? isReadOnly = null)
 {
+    public Skalda.Core.Saving.AutoSaveCoordinator AutoSave => main.AutoSave;
+
+    public void SaveFocusedText(CellViewModel cell, string text)
+    {
+        if (isReadOnly?.Invoke() == true || !main.Workspace.IsOpen) return;
+        main.SaveFocusedCell(() =>
+        {
+            var current = new CellViewModel(cell.PageId, cell.Property, Db.GetValue(cell.PageId, cell.Property.Id));
+            SetText(current, text);
+        });
+    }
+
+    public void FinishFocusedText() => main.FinishFocusedCell();
     private DatabaseService Db => main.Workspace.Databases;
 
     private bool Run(Action action)

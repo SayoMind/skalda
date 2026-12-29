@@ -413,6 +413,8 @@ public static partial class NotionMarkdown
             var asset = links.Asset(target);
             if (asset is null)
                 return new ImportBlock(BlockTypes.Paragraph, RichText.Plain($"[missing file: {Uri.UnescapeDataString(target)}]"));
+            if (label == "skalda-ink" && asset.StartsWith("asset:", StringComparison.Ordinal))
+                return new ImportBlock(BlockTypes.Ink, null, new JsonObject { ["hash"] = asset[6..] });
             var name = Uri.UnescapeDataString(Path.GetFileName(target.Replace('/', Path.DirectorySeparatorChar)));
             return new ImportBlock(type, null, new JsonObject { ["src"] = asset, ["name"] = name, ["caption"] = label == name ? "" : label });
         }
@@ -441,6 +443,23 @@ public static partial class NotionMarkdown
         }
 
         private List<TextSpan> InlinePart(string text)
+        {
+            var result = new List<TextSpan>();
+            int pos = 0;
+            while (text.IndexOf("<u>", pos, StringComparison.OrdinalIgnoreCase) is var start && start >= 0)
+            {
+                var end = text.IndexOf("</u>", start + 3, StringComparison.OrdinalIgnoreCase);
+                if (end < 0) break;
+                result.AddRange(ParseRuns(text[pos..start]));
+                result.AddRange(ParseRuns(text[(start + 3)..end]).Select(s =>
+                    s with { Marks = s.EffectiveMarks with { Underline = true } }));
+                pos = end + 4;
+            }
+            result.AddRange(ParseRuns(text[pos..]));
+            return result;
+        }
+
+        private List<TextSpan> ParseRuns(string text)
         {
             var spans = new List<TextSpan>();
             var pos = 0;

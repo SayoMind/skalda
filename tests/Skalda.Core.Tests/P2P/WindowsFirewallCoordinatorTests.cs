@@ -61,4 +61,23 @@ public sealed class WindowsFirewallCoordinatorTests
         Assert.False(denied.Success);
         Assert.Equal(FirewallStatus.RestrictedByPolicy, denied.ResultingStatus);
     }
+
+    [Fact]
+    public void WinNet06_ElevationTargetsRunningExecutableOnly()
+    {
+        var args = FirewallPolicy.ElevationArguments(47820);
+        Assert.Equal(["--configure-firewall", "--port", "47820"], args);
+        Assert.Equal(Environment.ProcessPath, FirewallPolicy.ExecutableForConfiguration(args));
+        Assert.Null(FirewallPolicy.ExecutableForConfiguration([.. args, "--EXE", "another.exe"]));
+    }
+
+    [Fact]
+    public void WinNet07_MissingDiscoveryNeedsSetupButPublicWarningDoesNot()
+    {
+        Assert.True(FirewallPolicy.NeedsConfiguration(FirewallPolicy.RuleStatus(true, false, false)));
+        Assert.True(FirewallPolicy.NeedsConfiguration(FirewallPolicy.RuleStatus(false, true, true)));
+        var status = FirewallPolicy.RuleStatus(true, true, true);
+        Assert.Equal(FirewallStatus.PublicNetworkWarning, status);
+        Assert.False(FirewallPolicy.NeedsConfiguration(status));
+    }
 }

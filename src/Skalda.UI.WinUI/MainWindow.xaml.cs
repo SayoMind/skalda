@@ -324,6 +324,12 @@ public sealed partial class MainWindow : Window
         ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
         Views.PageView.CoverLayoutChanged += PageView_CoverLayoutChanged;
         SidebarRoot.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
+        AppWindow.Closing += (_, _) =>
+        {
+            if (_windowClosed || ViewModel.IsDisposed) return;
+            ViewModel.AutoSave.FlushNow("window closing");
+            ViewModel.FlushAllEditors();
+        };
         Closed += (_, _) =>
         {
             _autoBackupTimer?.Stop();

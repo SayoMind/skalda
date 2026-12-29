@@ -341,4 +341,35 @@ public class MarkdownRoundTripTests
         Assert.True(none.IsEmpty);
         Assert.Equal("# Title\n---\ntext", all);
     }
+
+    [Fact]
+    public void WinData13_MarkdownPreservesSchemaInkUnderlineAndAppearance()
+    {
+        using var v = new TestVault();
+        var page = v.Page("Source");
+        var meta = new PageMeta("Source", Font: "serif", Background: "#abcdef", HeadingSpacing: "compact", SmallText: true, FullWidth: true);
+        v.Editor.Commit(new SetPageMeta(page, meta));
+        Add(v, BlockTypes.Paragraph, page, RichText.From(new TextSpan("marked", new Marks(Underline: true))));
+        var asset = v.Ws.Assets.Import(new MemoryStream(NotionFixtures.Png), "drawing.png");
+        Add(v, BlockTypes.Ink, page, props: new JsonObject { ["hash"] = asset.Hash });
+        var db = v.Ws.Databases;
+        var id = db.CreateDatabase(v.Editor, page, v.Ws.Blocks.KeyAtEnd(page), "Tasks").DatabaseId;
+        var col = db.AddProperty(v.Editor, id, "Points", Skalda.Core.Databases.PropertyTypes.Number);
+        db.CreateRow(v.Editor, id, "Card", new Dictionary<string, JsonNode?> { [col] = Skalda.Core.Databases.Cells.Number(3) });
+        var dir = Path.Combine(v.Root, "markdown");
+        new MarkdownExportService(v.Ws).ExportWorkspace(dir);
+        using var dest = new TestVault();
+        new MarkdownImportService(dest.Ws, dest.Editor).ImportFolder(dir);
+        var root = dest.Ws.Blocks.GetPageTree().Single(p => p.Title == "Source");
+        Assert.Equal(meta, dest.Ws.Blocks.GetPageMeta(root.Id));
+        var children = dest.Ws.Blocks.GetChildren(root.Id);
+        Assert.True(children.Single(b => b.Type == BlockTypes.Paragraph).Content.Spans.Single().EffectiveMarks.Underline);
+        Assert.Equal(asset.Hash, children.Single(b => b.Type == BlockTypes.Ink).Props["hash"]!.GetValue<string>());
+        Assert.NotNull(dest.Ws.Assets.Get(asset.Hash));
+        var restored = children.Single(b => b.Type == BlockTypes.Database).Id;
+        var tables = dest.Ws.Databases;
+        Assert.Single(tables.GetViews(restored));
+        var points = tables.GetProperties(restored).Single(p => p.Name == "Points");
+        Assert.Equal("3", tables.GetValueJson(tables.GetRows(restored).Single().PageId, points.Id));
+    }
 }

@@ -18,7 +18,6 @@ namespace Skalda.UI.Tests;
 public class UiPolishRegressionTests
 {
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int dx, int dy, uint data, IntPtr extra);
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
     private struct RECT { public int L, T, R, B; }
@@ -47,15 +46,11 @@ public class UiPolishRegressionTests
     {
         Mouse.Position = from;
         Thread.Sleep(60);
-        var curX = from.X;
-        var curY = from.Y;
         for (var i = 1; i <= steps; i++)
         {
             var nx = from.X + (to.X - from.X) * i / steps;
             var ny = from.Y + (to.Y - from.Y) * i / steps;
-            mouse_event(0x0001, nx - curX, ny - curY, 0, IntPtr.Zero);
-            curX = nx;
-            curY = ny;
+            Mouse.Position = new Point(nx, ny);
             Thread.Sleep(16);
         }
         Thread.Sleep(80);
@@ -67,8 +62,11 @@ public class UiPolishRegressionTests
     [Fact]
     public void PaperTexture_Covers100PercentOfViewportAndLongScrollableSheet()
     {
-        using var s = new AppSession();
+        using var s = new AppSession(initialSettings: """{"appearance":{"paperTexture":true}}""");
         var k = Scale(s);
+        // The welcome page has a 220 DIP cover. A plain page exercises the full viewport.
+        s.ById("NewPageButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").HelpText == "plate=quiet"));
         var scroller = R(s, "PageScroller");
 
         // Short page: PaperLayer covers the entire viewport height (never cuts off halfway down).
@@ -108,6 +106,8 @@ public class UiPolishRegressionTests
         using var s = new AppSession();
         var k = Scale(s);
         s.MainWindow.SetForeground();
+        s.ById("NewPageButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").HelpText == "plate=quiet"));
         s.ById("PageTitleBox").Focus();
         Kbd.Type(VirtualKeyShort.RETURN);
         Thread.Sleep(120);
@@ -127,7 +127,8 @@ public class UiPolishRegressionTests
         AutomationElement? plus = null;
         Assert.True(AppSession.WaitUntil(() =>
         {
-            plus = s.Find("BlockAddButton");
+            plus = s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("BlockAddButton"))
+                .FirstOrDefault(b => b.BoundingRectangle.Bottom > textRect.Top && b.BoundingRectangle.Top < textRect.Bottom);
             return plus is not null && !plus.IsOffscreen && plus.BoundingRectangle.Width > 0;
         }, 3), "gutter + reveals while hovering block text");
 
@@ -136,12 +137,13 @@ public class UiPolishRegressionTests
         Glide(onText, plusCenter, steps: 12);
 
         // Must stay visible & clickable after horizontal transition from text to +.
-        var plusStill = s.Find("BlockAddButton");
-        Assert.NotNull(plusStill);
-        Assert.False(plusStill!.IsOffscreen);
+        Assert.False(plus.IsOffscreen);
+        Assert.True(plus.BoundingRectangle.Contains(plusCenter));
+        var hit = s.Automation.FromPoint(plusCenter);
+        var hitId = hit.AutomationId;
         Mouse.Click(plusCenter);
         Assert.True(AppSession.WaitUntil(() => s.Find("BlockPicker") is not null, 4),
-            "clicking + opens the block insert picker cleanly");
+            $"clicking + opens the block insert picker (hit {hitId} at {plusCenter}, focused {s.Automation.FocusedElement()?.AutomationId})");
         Kbd.Type(VirtualKeyShort.ESCAPE);
     }
 
@@ -180,12 +182,13 @@ public class UiPolishRegressionTests
 
         Assert.True(undo.Right < redo.Left && redo.Right < min.Left && min.Right < max.Left && max.Right < close.Left,
             "top-right 5-button strip runs left-to-right");
-        var maxCenter = max.Left + max.Width / 2.0;
+        // The horizontal page capsule shares the right inset of the sheet, with 4 DIP internal padding.
         var plate = R(s, "PageActionsPlate");
-        Assert.True(Math.Abs((plate.Left + plate.Width / 2.0) - maxCenter) <= 2 * k,
-            $"vertical PageActionsPlate center ({plate.Left + plate.Width / 2.0:0.#}) aligns strictly with WindowMaximizeButton □ ({maxCenter:0.#})");
-        Assert.True(Math.Abs((more.Left + more.Width / 2.0) - maxCenter) <= 2 * k,
-            $"⋯ center ({more.Left + more.Width / 2.0:0.#}) aligns with WindowMaximizeButton axis ({maxCenter:0.#})");
+        var sheet = R(s, "PageScroller");
+        Assert.True(plate.Width > 3 * plate.Height);
+        Assert.InRange((sheet.Right - plate.Right) / k, 11, 13);
+        Assert.InRange((plate.Right - more.Right) / k, 3, 5);
+        Assert.True(Math.Abs(more.Top + more.Height / 2.0 - plate.Top - plate.Height / 2.0) <= k);
     }
 
     [Fact]
@@ -205,6 +208,7 @@ public class UiPolishRegressionTests
         Assert.True(AppSession.WaitUntil(() => s.ById("PageActionsPlate").Properties.HelpText.ValueOrDefault == "plate=cover", 4),
             "Concept A cover applied from unified menu");
         Assert.Null(s.Find("CoverActions"));
+        Assert.True(AppSession.WaitUntil(() => s.Find("PageColor_cream") is null, 4), "picker closes after applying cover");
 
         s.ById("PageColorButton").AsButton().Invoke();
         Assert.True(AppSession.WaitUntil(() => s.Find("RemoveCoverButton") is not null, 4),
@@ -299,10 +303,12 @@ public class UiPolishRegressionTests
         Assert.Null(s.Find("TabScrollRightButton"));
 
         // We're scrolled to the right edge after creating 20 tabs: scrolling wheel UP scrolls left (shifting visible tab right).
-        var target = visible[Math.Max(0, visible.Length - 2)];
+        // Track a middle tab so the target stays realized throughout the scroll.
+        var target = visible[visible.Length / 2];
         var leftBefore = target.BoundingRectangle.Left;
         var rect = target.BoundingRectangle;
         Mouse.Position = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+        Wait.UntilInputIsProcessed();
         Mouse.Scroll(4);
         Assert.True(AppSession.WaitUntil(() => target.BoundingRectangle.Left > leftBefore + 10, 4), "wheel scrolls tab strip horizontally");
     }

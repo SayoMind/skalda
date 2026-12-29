@@ -156,4 +156,24 @@ public class CoverHeaderContinuityUiTests
         Assert.True(topDist >= 2 && topDist <= 14, $"cover plate anchored at top of cover ({topDist:0.#} DIP)");
         Assert.True(rightDist >= 6 && rightDist <= 20, $"cover plate anchored at top-right of cover ({rightDist:0.#} DIP)");
     }
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void WinUi04_SelectedCoveredTabCloseGlyphHasContrast(string theme)
+    {
+        using var s = new AppSession();
+        SettingsHub.Category(s, "Appearance & Themes", "ThemeCombo");
+        s.ById("ThemeCombo").AsComboBox().Select(theme);
+        SettingsHub.Close(s);
+        AddRedCover(s);
+        var button = s.ById("CloseButton").BoundingRectangle;
+        using var pixels = s.GrabRect(button);
+        var background = pixels.GetPixel(2, 2);
+        var contrasting = 0;
+        for (var y = pixels.Height / 4; y < 3 * pixels.Height / 4; y++)
+            for (var x = pixels.Width / 4; x < 3 * pixels.Width / 4; x++)
+                if (Distance(pixels.GetPixel(x, y), background) > 280) contrasting++;
+        Assert.True(contrasting > 3, $"Only {contrasting} contrasting glyph pixels in {theme}");
+    }
 }

@@ -144,6 +144,9 @@ public partial class App : Application
     }
 
     /// <summary>Opens a window on a vault. If it cannot be opened, falls back to the default vault and says why.</summary>
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "MessageBoxW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int ShowOpenError(IntPtr owner, string message, string title, uint flags);
+
     private void OpenWindow(string vaultPath, Skalda.Core.Identity.IdentityService identity, string userKey)
     {
         string? error = null;
@@ -159,9 +162,12 @@ public partial class App : Application
             error = L.T("error.openVault", vaultPath, ex.Message);
             if (string.Equals(Skalda.Core.Storage.StoragePathHelper.Normalize(vaultPath), Skalda.Core.Storage.StoragePathHelper.Normalize(fallback), StringComparison.OrdinalIgnoreCase))
             {
-                // Default vault itself is corrupted (e.g. truncated vault.json or broken skalda.db):
-                // quarantine the broken folder to a timestamped backup and open a fresh recoverable vault
-                // instead of crashing OnLaunched.
+                if (!Skalda.Core.Storage.Vault.IsDatabaseCorruption(ex))
+                {
+                    ShowOpenError(IntPtr.Zero, error, "Skalda", 0x10);
+                    Exit();
+                    return;
+                }
                 var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
                 var backupDir = $"{fallback}.corrupt-{stamp}";
                 try
@@ -178,6 +184,11 @@ public partial class App : Application
             ws = VaultLauncher.Open(fallback, _settings, seedDemo: !_options.NoDemo, smbConnector: _smbConnector);
         }
 
+        if (ws.Vault.StorageProvider is Skalda.Core.Storage.LocalDiskStorageProvider { RecoveredMetadata: true })
+        {
+            error = L.T("vault.recoveredMetadata");
+            Log.Warning(error);
+        }
         var dialogs = new DialogService();
         var firewall = new WindowsFirewallCoordinator();
         var dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
@@ -220,7 +231,6 @@ public partial class App : Application
             return false;
 
         var port = WindowsFirewallCoordinator.DefaultP2PTcpPort;
-        string? explicitExe = null;
         for (var i = 0; i < args.Length - 1; i++)
         {
             if (string.Equals(args[i], "--port", StringComparison.OrdinalIgnoreCase) &&
@@ -228,17 +238,14 @@ public partial class App : Application
             {
                 port = parsed;
             }
-            else if (string.Equals(args[i], "--exe", StringComparison.OrdinalIgnoreCase) &&
-                     !string.IsNullOrWhiteSpace(args[i + 1]))
-            {
-                explicitExe = args[i + 1].Trim('"');
-            }
+
         }
 
         if (string.IsNullOrWhiteSpace(Log.Directory))
             Log.Directory = Path.Combine(SettingsStore.DefaultDirectory, "logs");
 
-        var exePath = explicitExe ?? Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Skalda.exe");
+        var exePath = Skalda.Core.P2P.Firewall.FirewallPolicy.ExecutableForConfiguration(args);
+        if (exePath is null) { exitCode = 2; return true; }
         var res = new WindowsFirewallCoordinator().TryConfigureRules(exePath, port);
         if (res.Success)
             Log.Info($"[P2P][Firewall] CLI configured inbound TCP {port} & UDP 5353 rules for '{exePath}' (status={res.ResultingStatus}).");

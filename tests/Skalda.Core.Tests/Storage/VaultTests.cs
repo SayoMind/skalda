@@ -101,4 +101,29 @@ public class VaultTests
         Assert.Throws<SqliteException>(() =>
             t.Ws.Vault.Connection.Exec("INSERT INTO pages(id, title) VALUES ('missing', 'x')"));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WinData07_RecoverMetadataWithoutReplacingDatabase(bool missing)
+    {
+        using var t = new TestVault();
+        var id = t.Page("keep");
+        t.Ws.Dispose();
+        var path = Path.Combine(t.Root, Vault.InfoFileName);
+        if (missing) File.Delete(path); else File.WriteAllText(path, "{");
+        Assert.True(Vault.Exists(t.Root));
+        t.Reopen();
+        Assert.Equal("keep", t.Ws.Blocks.GetPageMeta(id)!.Title);
+        if (!missing) Assert.Equal("{", File.ReadAllText(Directory.GetFiles(t.Root, "*.bad").Single()));
+    }
+
+    [Fact]
+    public void WinData08_OnlyConfirmedCorruptionTriggersQuarantine()
+    {
+        Assert.False(Vault.IsDatabaseCorruption(new UnauthorizedAccessException()));
+        Assert.False(Vault.IsDatabaseCorruption(new SqliteException("readonly", 8)));
+        Assert.False(Vault.IsDatabaseCorruption(new IOException()));
+        Assert.True(Vault.IsDatabaseCorruption(new SqliteException("corrupt", 11)));
+    }
 }

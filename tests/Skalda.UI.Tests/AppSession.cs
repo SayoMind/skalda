@@ -54,12 +54,17 @@ public sealed class AppSession : IDisposable
     /// <summary>The most recently started session (UI tests run one at a time).</summary>
     public static AppSession? Current { get; private set; }
 
-    public AppSession(string? root = null, string? exePath = null, IReadOnlyList<string>? extraArgs = null)
+    public AppSession(string? root = null, string? exePath = null, IReadOnlyList<string>? extraArgs = null, string? initialSettings = null)
     {
         Current = this;
         _ownsRoot = root is null;
         Root = root ?? Path.Combine(Path.GetTempPath(), "skalda-ui-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
+        if (initialSettings != null)
+        {
+            Directory.CreateDirectory(SettingsDir);
+            File.WriteAllText(Path.Combine(SettingsDir, "settings.json"), initialSettings);
+        }
 
         var path = exePath ?? LocateExe();
         var psi = new ProcessStartInfo(path) { WorkingDirectory = Path.GetDirectoryName(path)! };
@@ -74,14 +79,15 @@ public sealed class AppSession : IDisposable
         foreach (var a in (extraArgs ?? []).Where(a => a != "--demo")) psi.ArgumentList.Add(a);
         App = Application.Launch(psi);
         Window? main = null;
+        // Only query the process this fixture started. Enumerating all desktop windows
+        // can block on unrelated UI automation providers.
+        using var process = Process.GetProcessById(App.ProcessId);
         WaitUntil(() =>
         {
-            main = App.GetAllTopLevelWindows(Automation).FirstOrDefault(w =>
-            {
-                try { return w.Title == "Skalda"; }
-                catch (Exception) { return false; }
-            });
-            return main is not null;
+            process.Refresh();
+            if (process.MainWindowHandle == IntPtr.Zero || process.MainWindowTitle != "Skalda") return false;
+            main = Automation.FromHandle(process.MainWindowHandle).AsWindow();
+            return main != null;
         }, 30);
         MainWindow = main ?? throw new InvalidOperationException("Skalda main window did not appear within 30s");
         Hwnd = MainWindow.Properties.NativeWindowHandle.Value;

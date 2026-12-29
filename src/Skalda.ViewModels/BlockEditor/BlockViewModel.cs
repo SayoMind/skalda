@@ -79,7 +79,8 @@ public sealed partial class BlockViewModel : ObservableObject
 
     public string Text => Content.PlainText;
     public bool HasAsset => AssetPath is not null;
-    public bool HasUrl => Url.Length > 0;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasUrl))] public partial bool EditingBookmark { get; set; }
+    public bool HasUrl => !EditingBookmark && Url.Length > 0;
     public bool NeedsUpload => AssetPath is null;
     public bool HasChildren => Children.Count > 0;
 

@@ -69,7 +69,12 @@ public class LargeContentFlowTests
                     return s.Find("EditorClickArea") is { IsOffscreen: false } && BlockTexts(s).Contains($"Line {Blocks - 1}");
                 }, 20), "the end of the page can be reached");
 
-                s.ById("EditorClickArea").Click();
+                Assert.True(AppSession.WaitUntilStable(() => s.ById("EditorClickArea").BoundingRectangle.ToString()));
+                var area = s.ById("EditorClickArea");
+                var bounds = area.BoundingRectangle;
+                area.Click();
+                Assert.True(AppSession.WaitUntil(() => s.Automation.FocusedElement()?.AutomationId == "BlockText", 4),
+                    $"New paragraph focus after tapping {bounds}, focused={s.Automation.FocusedElement()?.AutomationId}, end={area.BoundingRectangle}, tail={string.Join("|", BlockTexts(s).TakeLast(3))}");
                 Kbd.Type("The very end");
                 Thread.Sleep(700); // buffered typing flushes after 400 ms
                 s.Close();

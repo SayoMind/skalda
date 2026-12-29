@@ -1,3 +1,5 @@
+using Skalda.Core.P2P;
+using Skalda.Core.Model;
 using Skalda.Core.P2P.Crdt;
 using Skalda.Core.Revisions;
 
@@ -91,5 +93,74 @@ public sealed class CrdtConvergenceTests
         Assert.Single(peerA.GetComments("page1"));
 
         Assert.Contains(recordedRevisions, r => r.AuthorId == "u2" && r.AuthorName == "Bob" && r.AuthorDomainAccount == @"CORP\bob");
+    }
+
+    [Fact]
+    public void WinNet11_TitleDiagnosticsOnlyIncludeLength()
+    {
+        Assert.Equal("titleLen=6", P2PCoordinator.TitleDiagnostic("secret"));
+    }
+
+    [Theory]
+    [InlineData("a0")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void WinNet12_NeighborKeysAreAlwaysUsable(string? invalid)
+    {
+        var key = CrdtWorkspaceBridge.SafeSortKey(invalid);
+        Assert.True(Ordering.FractionalIndex.IsValid(Ordering.FractionalIndex.Between(key, null)));
+    }
+
+    [Fact]
+    public void WinNet13_RichRunsConvergeAcrossInsertAndDelete()
+    {
+        var source = new CrdtDocumentEngine("a");
+        var dest = new CrdtDocumentEngine("b");
+        var bold = new Marks(Bold: true, Link: "https://example.org");
+        var rich = RichText.From(new TextSpan("link!", bold), new TextSpan("Alice", Mention: "target"));
+        var ops = source.CreateTextInsert("s", "p", "b", 0, rich.PlainText, "a", "Alice", null,
+            styles: RgaTextBuffer.Styles(rich));
+        int caret = 0;
+        foreach (var op in ops.Reverse()) dest.ApplyOperation(op, true, ref caret);
+        Assert.Equal(rich, dest.GetBlockRichText("b"));
+        foreach (var op in source.CreateTextDelete("s", "p", "b", 4, 1, "a", "Alice", null))
+            dest.ApplyOperation(op, true, ref caret);
+        Assert.Equal(RichText.From(new TextSpan("link", bold), new TextSpan("Alice", Mention: "target")), dest.GetBlockRichText("b"));
+    }
+
+    [Fact]
+    public void WinNet14_InvalidDatabaseJsonNeverReachesStorage()
+    {
+        Assert.Equal("{}", CrdtWorkspaceBridge.SanitizePropsJson("[]", "view"));
+        Assert.Equal("{}", CrdtWorkspaceBridge.SanitizePropsJson("{", "property"));
+        Assert.Equal("null", CrdtWorkspaceBridge.SafeValue("["));
+        Assert.Equal("[123]", CrdtWorkspaceBridge.SafeValue("[123]"));
+    }
+
+    [Fact]
+    public void WinNet15_ConcurrentApprovalUsesCaseInsensitiveKeys()
+    {
+        var policy = new SharePolicy();
+        Parallel.For(0, 1000, i => policy.ApprovedPeers[$"ABC{i}"] = ShareAccessLevel.Edit);
+        Assert.Equal(1000, policy.ApprovedPeers.Count);
+        Parallel.For(0, 1000, i => policy.ApprovedPeers.TryRemove($"abc{i}", out _));
+        Assert.Empty(policy.ApprovedPeers);
+    }
+
+    [Fact]
+    public void WinNet16_OrphansAreBoundedAndDrainByAnchor()
+    {
+        var engine = new CrdtDocumentEngine("test");
+        var op = engine.CreateTextInsert("s", "p", "b", 0, "x", "a", "b", null).Single();
+        var buffer = new RgaTextBuffer();
+        for (int i = 5000; i >= 1; i--)
+            buffer.QueuePending(op with { Id = new(i, "peer", i), AnchorOpId = new(i-1, "peer", i-1) });
+        Assert.Equal(4096, buffer.PendingCount);
+        int caret = 0;
+        var first = new CrdtOpId(904, "peer", 904);
+        buffer.ApplyInsert(first, null, 'x', ref caret);
+        buffer.DrainPending(first, ref caret);
+        Assert.Equal(0, buffer.PendingCount);
+        Assert.Equal(4097, buffer.VisibleLength);
     }
 }

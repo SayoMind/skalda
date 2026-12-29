@@ -306,7 +306,9 @@ public static class NotionApi
         var groupOf = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var g in (cfg["groups"] as JsonArray ?? []).OfType<JsonObject>())
         {
-            var gid = (g["name"]?.GetValue<string>() ?? "").ToLowerInvariant() switch { "complete" => "complete", "in progress" => "in_progress", _ => "to_do" };
+            var gid = g["id"]?.GetValue<string>() is "to_do" or "in_progress" or "complete"
+                ? g["id"]!.GetValue<string>()
+                : (g["name"]?.GetValue<string>() ?? "").ToLowerInvariant() switch { "complete" => "complete", "in progress" => "in_progress", _ => "to_do" };
             foreach (var oid in (g["option_ids"] as JsonArray ?? []).Select(x => x?.GetValue<string>()).OfType<string>()) groupOf[oid] = gid;
         }
         var result = PropertyConfig.Status();

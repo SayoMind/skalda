@@ -14,7 +14,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--remove-firewall"])
+            return SetupFirewallHelper.IsProcessElevated() &&
+                SetupFirewallHelper.TryRemoveRules(Path.Combine(AppContext.BaseDirectory, InstallerEngine.AppExe)) ? 0 : 1;
         string? log = null;
+        bool parsing = true;
         try
         {
             var (url, hash, version) = InstallerEngine.Baked();
@@ -46,6 +50,7 @@ internal static class Program
             }
 
             var engine = new InstallerEngine();
+            parsing = false;
             if (uninstall)
             {
                 if (!silent && MessageBox.Show(Strings.T("uninstallAsk"), "Skalda", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 0;
@@ -64,7 +69,7 @@ internal static class Program
             Application.Run(new SetupForm(engine, o));
             return 0;
         }
-        catch (ArgumentException ex)
+        catch (ArgumentException ex) when (parsing)
         {
             Write(log, "bad arguments: " + ex.Message);
             return 2;

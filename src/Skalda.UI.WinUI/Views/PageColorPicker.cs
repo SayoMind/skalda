@@ -19,7 +19,9 @@ internal static class PageColorPicker
 {
     public static Flyout Create(Func<PageTabViewModel?> tab, Func<bool>? focusCover = null)
     {
-        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        // Motion.Pop owns the animation. An overlapping native close transition can
+        // discard the next ShowAt when the same button is pressed again.
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight, AreOpenCloseAnimationsEnabled = false };
         ScrollViewer? scroller = null;
         FrameworkElement? coverSection = null;
         flyout.Opening += (_, _) =>

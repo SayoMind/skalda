@@ -186,4 +186,52 @@ public class DatabaseFlowTests
         }
         finally { Cleanup(root); }
     }
+
+    [Fact]
+    public void WinUi08_SevenViewsKeepAddVisibleAndOverflowAccessible()
+    {
+        var root = NewRoot();
+        try
+        {
+            var id = DatabaseProbe.SeedTasks(root);
+            using (var ws = Workspace.Open(Path.Combine(root, "vault")))
+            {
+                var editor = ws.CreateEditor();
+                foreach (var name in new[] { "Доска", "Календарь", "Галерея", "Список", "Проекты", "Таймлайн" })
+                    ws.Databases.AddView(editor, id, name, ViewTypes.Table);
+            }
+            using var s = new AppSession(root, extraArgs: ["--viewport", "1440x900@1", "--language", "ru-RU"]);
+            OpenTasks(s);
+            var add = s.ById("AddViewButton");
+            Assert.True(add.BoundingRectangle.Width >= 24 && !add.IsOffscreen);
+            if (s.Find("ViewOverflowButton") is { } more && !more.IsOffscreen)
+                more.Click();
+            Assert.True(s.ByName("Таймлайн").BoundingRectangle.Width >= 60);
+        }
+        finally { Cleanup(root); }
+    }
+
+    [Fact]
+    public void WinData09_DatabaseTypingSurvivesDebounceAndImmediateClose()
+    {
+        var root = NewRoot();
+        try
+        {
+            DatabaseProbe.SeedTasks(root);
+            using (var s = new AppSession(root))
+            {
+                OpenTasks(s);
+                s.ById("NewRowButton").AsButton().Invoke();
+                Assert.True(AppSession.WaitUntil(() => s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("RowTitleCell")).Length == 6));
+                s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("RowTitleCell"))[^1].Click();
+                Kbd.Type("first");
+                Assert.True(AppSession.WaitUntil(() => Read(root, (ws, id) =>
+                    ws.Databases.GetRows(id).Any(r => r.Title == "first"))));
+                Kbd.Type(" second");
+                s.Close();
+            }
+            Assert.Contains("first second", Read(root, (ws, id) => ws.Databases.GetRows(id).Select(r => r.Title).ToList()));
+        }
+        finally { Cleanup(root); }
+    }
 }

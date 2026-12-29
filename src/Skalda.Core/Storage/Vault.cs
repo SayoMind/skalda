@@ -76,7 +76,7 @@ public sealed class Vault : IDisposable
     public static bool Exists(string root)
     {
         if (string.IsNullOrWhiteSpace(root)) return false;
-        if (File.Exists(Path.Combine(root, InfoFileName))) return true;
+        if (File.Exists(Path.Combine(root, InfoFileName)) || File.Exists(Path.Combine(root, DbFileName))) return true;
         if (StoragePathHelper.IsNetworkOrUncPath(root))
         {
             var cache = SmbCacheLayout.GetCacheDirectory(root);
@@ -130,6 +130,22 @@ public sealed class Vault : IDisposable
 
     public static Vault OpenOrCreate(IWorkspaceStorageProvider provider, string name, IClock? clock = null) =>
         provider.VaultExists() ? Open(provider, clock) : Create(provider, name, clock);
+
+    public static bool IsDatabaseCorruption(Exception error) =>
+        error is SqliteException { SqliteErrorCode: 11 or 26 };
+
+    public void Checkpoint()
+    {
+        lock (SyncRoot)
+        {
+            if (!IsOpen) return;
+            try { Connection.Exec("PRAGMA wal_checkpoint(PASSIVE)"); }
+            catch (SqliteException error)
+            {
+                Diagnostics.Log.Warning("Could not checkpoint the committed write-ahead log", error);
+            }
+        }
+    }
 
     public int SchemaVersion => Convert.ToInt32(Connection.Scalar("PRAGMA user_version"));
 

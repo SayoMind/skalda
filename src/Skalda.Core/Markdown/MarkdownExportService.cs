@@ -6,6 +6,10 @@ using Skalda.Core.NotionCompat;
 
 namespace Skalda.Core.Markdown;
 
+internal sealed record MarkdownDatabase(MarkdownColumn[] Columns, MarkdownView[] Views);
+internal sealed record MarkdownColumn(string Id, string Name, string Type, string Config, string Key);
+internal sealed record MarkdownView(string Name, string Type, string Config, string Key);
+
 public sealed record MarkdownExportResult(string Path, int Pages, int Databases, int Files, bool IsSingleFile);
 
 /// <summary>
@@ -164,6 +168,8 @@ public sealed class MarkdownExportService(Workspace ws)
         foreach (var b in ws.Blocks.GetPageContent(pageId))
             if (b.Type is BlockTypes.Image or BlockTypes.File && b.Props["src"]?.GetValue<string>() is { } src && src.StartsWith("asset:", StringComparison.Ordinal))
                 yield return src;
+            else if (b.Type == BlockTypes.Ink && b.Props["hash"]?.GetValue<string>() is { } hash)
+                yield return "asset:" + hash;
     }
 
     /// <summary>Copies an asset to <c>assets/</c> once (by hash) and returns the link relative to <paramref name="fromRelPath"/>.</summary>
@@ -216,6 +222,23 @@ public sealed class MarkdownExportService(Workspace ws)
         var title = meta.Title.Length == 0 ? "Untitled" : meta.Title;
         sb.Append("---\n");
         sb.Append("title: ").Append(Frontmatter.Quote(title)).Append('\n');
+        void Field(string key, string? value)
+        {
+            if (value != null) sb.Append(key).Append(": ").Append(Frontmatter.Quote(value)).Append('\n');
+        }
+        if (e.IsDatabase || ws.Databases.GetDatabaseOfRow(e.PageId) != null) Field("skalda_id", e.PageId);
+        if (meta.Font != PageMeta.Default.Font) Field("font", meta.Font);
+        Field("background", meta.Background);
+        if (meta.HeadingSpacing != PageMeta.Default.HeadingSpacing) Field("heading_spacing", meta.HeadingSpacing);
+        if (meta.SmallText) Field("small_text", "true");
+        if (meta.FullWidth) Field("full_width", "true");
+        if (e.IsDatabase)
+        {
+            var schema = new MarkdownDatabase(
+                ws.Databases.GetProperties(e.PageId).Select(p => new MarkdownColumn(p.Id, p.Name, p.Type, p.ConfigJson, p.SortKey)).ToArray(),
+                ws.Databases.GetViews(e.PageId).Select(v => new MarkdownView(v.Name, v.Type, v.ConfigJson, v.SortKey)).ToArray());
+            Field("skalda_database", System.Text.Json.JsonSerializer.Serialize(schema));
+        }
         if (meta.Icon is { Length: > 0 } icon && !icon.StartsWith("asset:", StringComparison.Ordinal)) sb.Append("icon: ").Append(Frontmatter.Quote(icon)).Append('\n');
         if (meta.Cover is { Length: > 0 } cover)
         {
@@ -226,7 +249,9 @@ public sealed class MarkdownExportService(Workspace ws)
             sb.Append("tags: [").Append(string.Join(", ", tags.Select(t => Frontmatter.Quote(t?.GetValue<string>() ?? "")))).Append("]\n");
         if (ws.Databases.GetDatabaseOfRow(e.PageId) is { } db)
         {
-            foreach (var p in ws.Databases.GetProperties(db).Where(p => p.Type != PropertyTypes.Title))
+            var fields = ws.Databases.GetProperties(db).Where(p => p.Type != PropertyTypes.Title).ToList();
+            Field("skalda_values", System.Text.Json.JsonSerializer.Serialize(fields.ToDictionary(p => p.Id, p => ws.Databases.GetValueJson(e.PageId, p.Id))));
+            foreach (var p in fields)
             {
                 var text = CsvSchema.Text(ws.Databases.GetValue(e.PageId, p.Id), p);
                 if (text.Length > 0) sb.Append(Frontmatter.Quote(p.Name)).Append(": ").Append(Frontmatter.Quote(text.Replace('\n', ' '))).Append('\n');
@@ -320,6 +345,13 @@ public sealed class MarkdownExportService(Workspace ws)
                 break;
             case BlockTypes.Toc: break;
             case BlockTypes.Table: RenderTable(b, pad, sb); return;
+            case BlockTypes.Ink:
+            {
+                var hash = props["hash"]?.GetValue<string>();
+                var link = AssetLink(page.RelPath, "asset:" + hash);
+                if (link != null) Line($"![skalda-ink]({link})");
+                break;
+            }
             case BlockTypes.Image:
             case BlockTypes.File:
             {
@@ -407,6 +439,7 @@ public sealed class MarkdownExportService(Workspace ws)
                 if (m.Bold) core = $"**{core}**";
                 if (m.Link is not null)
                     core = PageLinks.TryParse(m.Link, out var target) && PageLink(page, target) is { } rel ? $"[{core}]({rel})" : $"[{core}]({m.Link})";
+                if (m.Underline) core = $"<u>{core}</u>";
             }
             if (core.Length == 0) sb.Append(t);
             else sb.Append(t[..lead]).Append(core).Append(t[(t.Length - trail)..]);

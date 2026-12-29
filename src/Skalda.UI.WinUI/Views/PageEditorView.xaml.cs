@@ -155,10 +155,10 @@ public sealed partial class PageEditorView : UserControl
     {
         if (_cancelledFocus == request.BlockId) { _cancelledFocus = null; return; }
         _pendingFocus = request;
-        Realize(request.BlockId);
-        // Try right away (after forcing layout so a new block's view exists), so keys typed next land in the
-        // right block; otherwise retry once the tree has settled.
+        // Arrange a newly appended paragraph before asking the repeater for an element.
+        // Bringing an unarranged element into view scrolls to the origin and recycles the target.
         UpdateLayout();
+        Realize(request.BlockId);
         ApplyFocus(request);
         if (ReferenceEquals(_pendingFocus, request))
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ApplyFocus(request));
@@ -200,8 +200,9 @@ public sealed partial class PageEditorView : UserControl
         while (top?.Parent is not null) top = top.Parent;
         var index = top is null ? -1 : Editor.Blocks.IndexOf(top);
         if (index < 0 || BlocksList.TryGetElement(index) is not null) return;
-        BlocksList.GetOrCreateElement(index).StartBringIntoView();
+        var target = BlocksList.GetOrCreateElement(index);
         UpdateLayout();
+        target.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     private static BlockView? FindInTree(DependencyObject node, string blockId)

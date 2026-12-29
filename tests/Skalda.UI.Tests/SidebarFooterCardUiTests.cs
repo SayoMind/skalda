@@ -93,8 +93,13 @@ public class SidebarFooterCardUiTests
             var rail = R(s, "LeftActivityRail");
             var templates = R(s, "TemplatesButton");
             var trash = R(s, "TrashButton");
-            var midSpanTop = templates.Bottom + (int)Math.Ceiling(10 * k);
-            var midSpanHeight = Math.Max(4, trash.Top - templates.Bottom - (int)Math.Ceiling(20 * k));
+            // Sample the empty stretch between page tiles and the pinned add button.
+            var lastTile = s.MainWindow.FindAllDescendants(cf => cf.ByAutomationId("CollapsedPageTile"))
+                .Where(t => !t.IsOffscreen).Max(t => t.BoundingRectangle.Bottom);
+            var add = R(s, "CollapsedRailNewPageButton");
+            var midSpanTop = Math.Max(templates.Bottom, lastTile) + (int)Math.Ceiling(10 * k);
+            var midSpanHeight = Math.Min(trash.Top, add.Top) - midSpanTop - (int)Math.Ceiling(10 * k);
+            Assert.True(midSpanHeight >= 4, $"No clear strip between {lastTile} and {add}");
 
             var leftInterior = s.SampleRect(new Rectangle(rail.Left + (int)Math.Ceiling(4 * k), midSpanTop, 4, midSpanHeight));
             var centerInterior = s.SampleRect(new Rectangle(rail.Left + rail.Width / 2 - 2, midSpanTop, 4, midSpanHeight));

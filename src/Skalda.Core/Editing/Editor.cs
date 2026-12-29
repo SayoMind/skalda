@@ -1,3 +1,6 @@
+using Skalda.Core.Model;
+using Skalda.Core.Databases;
+
 namespace Skalda.Core.Editing;
 
 /// <summary>One user gesture: operations applied in one transaction, and their inverse.</summary>
@@ -14,11 +17,63 @@ public sealed class Editor
     private readonly Stack<UndoEntry> _redo = new();
 
     public int MaxDepth { get; }
+    public long MaxUndoBytes { get; }
+    public long HistoryBytes { get; private set; }
 
-    internal Editor(Workspace ws, int maxDepth)
+    private static long Estimate(Operation op) => 256L + (op switch
+    {
+        UpdateBlock b => TextBytes(b.Content) + 2L * (b.PropsJson?.Length ?? 0),
+        InsertBlock b => TextBytes(b.Block.Content) + 2L * (b.Block.PropsJson.Length + (b.Meta?.Title.Length ?? 0)),
+        InsertSubtree tree => tree.Capture.Blocks.Sum(b => 256L + TextBytes(b.Content) + 2L * b.PropsJson.Length)
+            + tree.Capture.Tables(true).Sum(t => t.Rows.Sum(row => row.Values.Sum(v => v switch
+                { byte[] bytes => bytes.LongLength, string text => 64L + text.Length * 2L, _ => 64L }))),
+        CompositeOp composite => composite.Operations.Sum(Estimate),
+        SetPageMeta m => 2L * m.Meta.Title.Length,
+        SetValue v => 2L * (v.ValueJson?.Length ?? 0),
+        SetPageMetaTitle m => 2L * m.Title.Length,
+        AddProperty p => 2L * (p.Property.Name.Length + p.Property.ConfigJson.Length),
+        RestoreProperty p => 2L * (p.Property.Name.Length + p.Property.ConfigJson.Length) + ValueBytes(p.Values),
+        UpdateProperty p => 2L * ((p.Name?.Length ?? 0) + (p.ConfigJson?.Length ?? 0)),
+        ReplaceValues v => ValueBytes(v.Values),
+        AddView v => 2L * (v.View.Name.Length + v.View.ConfigJson.Length),
+        UpdateView v => 2L * ((v.Name?.Length ?? 0) + (v.ConfigJson?.Length ?? 0)),
+        AddTemplate t => 2L * (t.Template.Name.Length + t.Template.PayloadJson.Length),
+        UpdateTemplate t => 2L * ((t.Name?.Length ?? 0) + (t.PayloadJson?.Length ?? 0)),
+        _ => 0
+    });
+
+    private static long ValueBytes(IReadOnlyList<KeyValuePair<string, string>> values) =>
+        values.Sum(v => 64L + 2L * (v.Key.Length + v.Value.Length));
+
+    private static long TextBytes(RichText? text) => text?.Spans.Sum(s =>
+        160L + 2L * (s.Text.Length + (s.Marks?.Link?.Length ?? 0) + (s.Equation?.Length ?? 0))) ?? 0;
+
+    private static long Size(UndoEntry e) => e.Forward.Sum(Estimate) + e.Inverse.Sum(Estimate);
+
+    private void Append(UndoEntry entry)
+    {
+        if (_redo.Count > 0) HistoryBytes -= _redo.Sum(Size);
+        _redo.Clear();
+        _undo.AddLast(entry);
+        HistoryBytes += Size(entry);
+        Trim();
+    }
+
+    private void Trim()
+    {
+        while (_undo.Count > MaxDepth || HistoryBytes > MaxUndoBytes && _undo.Count > 1)
+        {
+            HistoryBytes -= Size(_undo.First!.Value);
+            _undo.RemoveFirst();
+        }
+    }
+
+    internal Editor(Workspace ws, int maxDepth, long maxUndoBytes = 32L * 1024 * 1024)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxDepth, 1);
         _ws = ws;
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxUndoBytes, 1);
+        MaxUndoBytes = maxUndoBytes;
         MaxDepth = maxDepth;
     }
 
@@ -39,19 +94,25 @@ public sealed class Editor
 
     private void CommitLocked(List<Operation> ops, string? label)
     {
-        var inverse = _ws.Apply(ops);
+        var inverse = _ws.Apply(ops, _group is null ? null : Collect);
         if (_group is not null)
         {
             _group.Add(new UndoEntry(label, ops, inverse));
             return;
         }
-        _undo.AddLast(new UndoEntry(label, ops, inverse));
-        while (_undo.Count > MaxDepth) _undo.RemoveFirst();
-        _redo.Clear();
+        Append(new UndoEntry(label, ops, inverse));
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private List<UndoEntry>? _group;
+    private readonly HashSet<string> _blocks = [];
+    private readonly HashSet<string> _pages = [];
+
+    private void Collect(ChangeSet change)
+    {
+        _blocks.UnionWith(change.Blocks);
+        _pages.UnionWith(change.Pages);
+    }
 
     /// <summary>
     /// Runs <paramref name="work"/> so that every commit inside it becomes one undo step (e.g. an import made of
@@ -69,27 +130,15 @@ public sealed class Editor
         _group = [];
         var entries = _group;
         T result;
-        try
-        {
-            result = work();
-        }
-        catch
-        {
-            _group = null;
-            for (var i = entries.Count - 1; i >= 0; i--)
-            {
-                try { _ws.Apply(entries[i].Inverse); }
-                catch (InvalidOperationException) { /* best effort: keep rolling back the rest */ }
-            }
-            throw;
-        }
-        _group = null;
+        _blocks.Clear();
+        _pages.Clear();
+        try { result = _ws.Vault.InTransaction(work); }
+        finally { _group = null; }
         if (entries.Count == 0) return result;
         var forward = entries.SelectMany(e => e.Forward).ToList();
         var inverse = Enumerable.Reverse(entries).SelectMany(e => e.Inverse).ToList();
-        _undo.AddLast(new UndoEntry(label, forward, inverse));
-        while (_undo.Count > MaxDepth) _undo.RemoveFirst();
-        _redo.Clear();
+        Append(new UndoEntry(label, forward, inverse));
+        _ws.Publish(new ChangeSet(new HashSet<string>(_blocks), new HashSet<string>(_pages)));
         HistoryChanged?.Invoke(this, EventArgs.Empty);
         return result;
     }
@@ -106,7 +155,10 @@ public sealed class Editor
             var entry = node.Value;
             var redoOps = Run(entry.Inverse); // the inverse of the inverse re-applies the change
             _undo.RemoveLast();
-            _redo.Push(entry with { Forward = redoOps });
+            var redo = entry with { Forward = redoOps };
+            _redo.Push(redo);
+            HistoryBytes += Size(redo) - Size(entry);
+            Trim();
             HistoryChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
@@ -120,7 +172,10 @@ public sealed class Editor
             IReadOnlyList<Operation> inverse;
             try { inverse = Run(entry.Forward); }
             catch { _redo.Push(entry); throw; }
-            _undo.AddLast(new UndoEntry(entry.Label, entry.Forward, inverse));
+            var undo = new UndoEntry(entry.Label, entry.Forward, inverse);
+            _undo.AddLast(undo);
+            HistoryBytes += Size(undo) - Size(entry);
+            Trim();
             HistoryChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
@@ -155,11 +210,16 @@ public sealed class Editor
             foreach (var entry in valid) _redo.Push(entry);
         }
         _group?.RemoveAll(Stale);
-        if (count != _undo.Count + _redo.Count) HistoryChanged?.Invoke(this, EventArgs.Empty);
+        if (count != _undo.Count + _redo.Count)
+        {
+            HistoryBytes = _undo.Sum(Size) + _redo.Sum(Size);
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public void ClearHistory()
     {
+        HistoryBytes = 0;
         _undo.Clear();
         _redo.Clear();
         HistoryChanged?.Invoke(this, EventArgs.Empty);

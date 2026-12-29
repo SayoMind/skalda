@@ -141,9 +141,8 @@ public static class Bind
     public static Thickness ActiveTreeRowBorderThickness(bool isActive) =>
         isActive ? new Thickness(1) : new Thickness(0);
 
-    public static Brush CollapsedRailTileBackground(bool isActive, bool hasActiveDescendant)
+    public static Brush CollapsedRailTileBackground(bool isActive, bool hasActiveDescendant, bool dark)
     {
-        var dark = PageSurface.IsDark;
         var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
         if (isActive)
             return new SolidColorBrush(Color.FromArgb(dark ? (byte)242 : (byte)246, ladder.ElevatedCard.R, ladder.ElevatedCard.G, ladder.ElevatedCard.B));
@@ -152,8 +151,8 @@ public static class Bind
         return new SolidColorBrush(Colors.Transparent);
     }
 
-    public static Brush CollapsedRailTileBorder(bool isActive, bool hasActiveDescendant) =>
-        (isActive || hasActiveDescendant) ? PageSurface.ThemeBrush("SkaldaPlateStroke", PageSurface.IsDark) : new SolidColorBrush(Colors.Transparent);
+    public static Brush CollapsedRailTileBorder(bool isActive, bool hasActiveDescendant, bool dark) =>
+        (isActive || hasActiveDescendant) ? PageSurface.ThemeBrush("SkaldaPlateStroke", dark) : new SolidColorBrush(Colors.Transparent);
 
     public static Visibility VisibleIfAnyActive(bool isActive, bool hasActiveDescendant) =>
         (isActive || hasActiveDescendant) ? Visibility.Visible : Visibility.Collapsed;

@@ -99,6 +99,7 @@ public sealed class ShareDialog : ContentDialog
                 or nameof(P2PViewModel.LocalEndpointDisplay)
                 or nameof(P2PViewModel.IsVpnActive)
                 or nameof(P2PViewModel.FirewallActionNeeded)
+                or nameof(P2PViewModel.FirewallPromptDismissed)
                 or nameof(P2PViewModel.HasIncomingInvites)
                 or nameof(P2PViewModel.HasPendingRequests))
                 Rebuild();

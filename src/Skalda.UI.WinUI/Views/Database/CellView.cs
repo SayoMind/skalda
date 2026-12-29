@@ -177,19 +177,22 @@ internal sealed partial class CellView : ContentControl
             box.Resources[key] = DbUi.Transparent;
         if (c.Type == PropertyTypes.Number && c.Text.Length > 0 && c.Text != c.EditText)
             ToolTipService.SetToolTip(box, c.Text); // formatted value
-        var committed = false;
+        box.TextChanging += (input, _) =>
+        {
+            var value = input.Text;
+            _editor.AutoSave.QueueInput(input, () => _editor.SaveFocusedText(c, value));
+        };
         void Commit()
         {
-            if (committed) return;
-            committed = true;
-            _editor.SetText(c, box.Text);
+            _editor.AutoSave.FlushNow("database cell");
+            _editor.FinishFocusedText();
         }
         // An unchanged value commits nothing and so rebuilds nothing: go back to the display by hand.
         box.LostFocus += (_, _) => { Commit(); if (ReferenceEquals(Content, box)) Content = TextDisplay(); };
         box.KeyDown += (_, e) =>
         {
-            if (e.Key == VirtualKey.Enter) { e.Handled = true; Commit(); }
-            else if (e.Key == VirtualKey.Escape) { e.Handled = true; committed = true; Content = TextDisplay(); }
+            if (e.Key == VirtualKey.Enter) { e.Handled = true; Commit(); if (ReferenceEquals(Content, box)) Content = TextDisplay(); }
+            else if (e.Key == VirtualKey.Escape) { e.Handled = true; _editor.AutoSave.CancelInput(box); Content = TextDisplay(); }
         };
         return box;
     }

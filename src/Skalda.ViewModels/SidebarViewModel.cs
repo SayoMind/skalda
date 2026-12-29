@@ -53,6 +53,17 @@ public sealed partial class PageNodeViewModel : ObservableObject
     [RelayCommand] private void Open() => _sidebar.Main.OpenPage(Id);
     [RelayCommand] private void AddSubpage() => _sidebar.Main.CreatePage(Id);
     [RelayCommand] private void ToggleFavorite() => _sidebar.Main.ToggleFavorite(Id);
+    public MainViewModel Main => _sidebar.Main;
+
+    [RelayCommand]
+    private void DuplicatePage()
+    {
+        if (Main.IsRemoteReadOnly(Id)) return;
+        Main.AutoSave.FlushNow("duplicate");
+        var copy = Core.NotionCompat.SkaldaJson.Duplicate(Main.Workspace, Main.Editor, Id);
+        Main.OpenPage(copy);
+    }
+
     [RelayCommand] private Task Rename() => _sidebar.Main.RenamePageAsync(Id);
     [RelayCommand] private void Delete() => _sidebar.Main.DeletePage(Id);
     [RelayCommand] private void CopyLink() => _sidebar.Main.CopyPageLink(Id);

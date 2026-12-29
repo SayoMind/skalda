@@ -48,7 +48,9 @@ public sealed class LocalDiskStorageProvider : IWorkspaceStorageProvider
     private string InfoPath => Path.Combine(VaultRoot, Vault.InfoFileName);
     private string AssetsDir => Path.Combine(VaultRoot, Vault.AssetsDirName);
 
-    public bool VaultExists() => File.Exists(InfoPath);
+    private string DatabasePath => Path.Combine(VaultRoot, Vault.DbFileName);
+    public bool RecoveredMetadata { get; private set; }
+    public bool VaultExists() => File.Exists(InfoPath) || File.Exists(DatabasePath);
 
     public VaultInfo PrepareOpen(bool createIfMissing, string? newVaultName = null)
     {
@@ -66,13 +68,36 @@ public sealed class LocalDiskStorageProvider : IWorkspaceStorageProvider
             return info;
         }
 
-        if (!File.Exists(InfoPath))
-            throw new VaultFormatException($"'{VaultRoot}' is not a Skalda vault (no {Vault.InfoFileName}).");
-        VaultInfo? existing;
+        VaultInfo? existing = null;
         try { existing = JsonSerializer.Deserialize<VaultInfo>(File.ReadAllText(InfoPath)); }
-        catch (JsonException ex) { throw new VaultFormatException($"{Vault.InfoFileName} is corrupt.", ex); }
+        catch (Exception ex) when (ex is JsonException or FileNotFoundException or DirectoryNotFoundException)
+        {
+            if (!File.Exists(DatabasePath)) throw new VaultFormatException("Missing or damaged vault metadata.", ex);
+        }
         if (existing is null || string.IsNullOrEmpty(existing.Id))
-            throw new VaultFormatException($"{Vault.InfoFileName} is corrupt.");
+        {
+            if (existing?.FormatVersion > Vault.CurrentFormatVersion || !File.Exists(DatabasePath))
+                throw new VaultFormatException("Invalid vault metadata.");
+            using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = DatabasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false
+            }.ToString());
+            db.Open();
+            if (db.Scalar("PRAGMA quick_check") as string != "ok" ||
+                db.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('blocks','pages')") is not 2L)
+                throw new VaultFormatException("Cannot reconstruct vault metadata.");
+            existing = new VaultInfo(Vault.CurrentFormatVersion, new DirectoryInfo(VaultRoot).Name, Ids.New());
+            var temp = InfoPath + "." + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(existing, JsonOptions));
+                if (File.Exists(InfoPath))
+                    File.Replace(temp, InfoPath, File.Exists(InfoPath + ".bad") ? temp + ".bad" : InfoPath + ".bad");
+                else File.Move(temp, InfoPath);
+                RecoveredMetadata = true;
+            }
+            finally { File.Delete(temp); }
+        }
         if (existing.FormatVersion > Vault.CurrentFormatVersion)
             throw new VaultFormatException($"Vault format {existing.FormatVersion} is newer than this version of Skalda supports.");
         Directory.CreateDirectory(AssetsDir);

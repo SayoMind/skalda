@@ -62,9 +62,9 @@ public sealed class Workspace : IDisposable
     public static Workspace OpenOrCreate(IWorkspaceStorageProvider provider, string name, IClock? clock = null) => new(Vault.OpenOrCreate(provider, name, clock));
 
     /// <summary>A new editor with its own undo history (one per window).</summary>
-    public Editor CreateEditor(int maxUndoDepth = 500)
+    public Editor CreateEditor(int maxUndoDepth = 500, long maxUndoBytes = 32L * 1024 * 1024)
     {
-        var e = new Editor(this, maxUndoDepth);
+        var e = new Editor(this, maxUndoDepth, maxUndoBytes);
         _editors.RemoveAll(w => !w.TryGetTarget(out _));
         _editors.Add(new WeakReference<Editor>(e));
         return e;
@@ -74,7 +74,7 @@ public sealed class Workspace : IDisposable
     /// Applies operations in one transaction, refreshes the indexes and returns the inverse operations
     /// (already in the order they must be applied to undo).
     /// </summary>
-    internal IReadOnlyList<Operation> Apply(IReadOnlyList<Operation> ops)
+    internal IReadOnlyList<Operation> Apply(IReadOnlyList<Operation> ops, Action<ChangeSet>? collect = null)
     {
         OpContext? ctx = null;
         var inverse = Vault.InTransaction(() =>
@@ -86,9 +86,13 @@ public sealed class Workspace : IDisposable
             inv.Reverse();
             return inv;
         });
-        Changed?.Invoke(this, new ChangeSet(ctx!.TouchedBlocks, ctx.TouchedPages));
+        var change = new ChangeSet(ctx!.TouchedBlocks, ctx.TouchedPages);
+        if (collect is null) Publish(change);
+        else collect(change);
         return inverse;
     }
+
+    internal void Publish(ChangeSet change) => Changed?.Invoke(this, change);
 
     /// <summary>Applies one operation and writes its audit entry; composites are applied part by part.</summary>
     private Operation ApplyRecorded(Operation op, OpContext ctx)

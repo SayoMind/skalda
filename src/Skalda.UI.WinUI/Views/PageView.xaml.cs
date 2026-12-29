@@ -210,7 +210,7 @@ public sealed partial class PageView : UserControl
         if (_actionsShown == show) return;
         _actionsShown = show;
         if (show) SyncPageActionButtonsForeground();
-        Helpers.Motion.HoverReveal(PageActionsGrid, show, System.Numerics.Vector2.Zero);
+        PageActionsGrid.Opacity = show ? 1 : 0;
     }
 
     private bool IsPointOverElement(FrameworkElement element, Windows.Foundation.Point pointInPageRoot)

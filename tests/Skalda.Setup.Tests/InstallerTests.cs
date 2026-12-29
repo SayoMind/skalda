@@ -358,4 +358,41 @@ public sealed class InstallerTests : IDisposable
     {
         public void Report(Progress value) => report(value);
     }
+
+    [Fact]
+    public async Task WinNet08_LiteralPercentPathCreatesShortcutsAndRegistration()
+    {
+        var o = Options(MakeZip(), install: "100% complete");
+        await new InstallerEngine().InstallAsync(o);
+        Assert.True(File.Exists(Dir("desktop/Skalda.lnk")));
+        Assert.True(File.Exists(Dir("startmenu/Skalda.lnk")));
+        using var entry = Registry.CurrentUser.OpenSubKey(_key);
+        Assert.Equal(o.InstallDir, entry!.GetValue("InstallLocation"));
+    }
+
+    [Fact]
+    public async Task WinNet09_LockedExecutablePreservesUninstallEntry()
+    {
+        var o = Options(MakeZip());
+        var engine = new InstallerEngine(removeFirewall: _ => true);
+        await engine.InstallAsync(o);
+        using var held = File.OpenRead(Dir("app/Skalda.exe"));
+        Assert.Equal("running", Assert.Throws<InstallException>(() => engine.Uninstall(o)).Key);
+        using var entry = Registry.CurrentUser.OpenSubKey(_key);
+        Assert.NotNull(entry);
+    }
+
+    [Fact]
+    public async Task WinNet10_CleanupDenialAllowsRetry()
+    {
+        var o = Options(MakeZip());
+        bool allowed = false;
+        var engine = new InstallerEngine(removeFirewall: _ => allowed);
+        await engine.InstallAsync(o);
+        Assert.Equal("removeFirewall", Assert.Throws<InstallException>(() => engine.Uninstall(o)).Key);
+        Assert.True(File.Exists(Dir("app/Skalda.exe")));
+        allowed = true;
+        engine.Uninstall(o);
+        Assert.False(Directory.Exists(o.InstallDir));
+    }
 }

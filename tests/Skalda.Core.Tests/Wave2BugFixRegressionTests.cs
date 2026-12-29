@@ -14,8 +14,31 @@ using Xunit;
 
 namespace Skalda.Core.Tests;
 
+[CollectionDefinition("AmbientLanguage", DisableParallelization = true)]
+public sealed class AmbientLanguageCollection;
+
+[Collection("AmbientLanguage")]
 public sealed class Wave2BugFixRegressionTests
 {
+    [Fact]
+    public void WinUi07_RussianDatabaseDefaultsUseStableGroupIds()
+    {
+        var before = L.Service;
+        try
+        {
+            L.Service = new LocalizationService("ru-RU");
+            using var t = new TestVault();
+            var db = t.Ws.Databases;
+            var id = db.CreateDatabase(t.Editor, null, t.Ws.Blocks.KeyAtEnd(null), "Задачи").DatabaseId;
+            Assert.Equal("Имя", db.GetProperties(id).Single().Name);
+            var status = db.AddProperty(t.Editor, id, "Статус", Skalda.Core.Databases.PropertyTypes.Status);
+            var options = db.GetProperty(status)!.Options;
+            Assert.Equal(["Не начато", "В работе", "Готово"], options.Select(o => o.Name));
+            Assert.Equal(["to_do", "in_progress", "complete"], options.Select(o => o.Group));
+        }
+        finally { L.Service = before; }
+    }
+
     [Fact]
     public void WinBug09_PageActionsScrimPalette_GuaranteedWcagAaOnAll30CoversBothThemes()
     {

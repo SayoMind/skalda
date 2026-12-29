@@ -9,13 +9,28 @@ internal static class ShellLink
     {
         Directory.CreateDirectory(Path.GetDirectoryName(linkPath)!);
         var link = (IShellLinkW)new CShellLink();
-        link.SetPath(target);
-        link.SetWorkingDirectory(workingDirectory);
-        link.SetIconLocation(target, 0);
-        if (description is not null) link.SetDescription(description);
-        ((IPersistFile)link).Save(linkPath, true);
-        Marshal.FinalReleaseComObject(link);
+        try
+        {
+            if (target.Contains('%'))
+            {
+                Marshal.ThrowExceptionForHR(SHParseDisplayName(target, 0, out var item, 0, out _));
+                try { link.SetIDList(item); }
+                finally { Marshal.FreeCoTaskMem(item); }
+            }
+            else
+            {
+                link.SetPath(target);
+                link.SetIconLocation(target, 0);
+            }
+            link.SetWorkingDirectory(workingDirectory);
+            if (description is not null) link.SetDescription(description);
+            ((IPersistFile)link).Save(linkPath, true);
+        }
+        finally { Marshal.FinalReleaseComObject(link); }
     }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHParseDisplayName(string name, nint context, out nint item, uint flags, out uint attributes);
 
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
     private class CShellLink;

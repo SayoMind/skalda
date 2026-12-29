@@ -126,7 +126,16 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         }
     }
 
-    private static async Task SendMulticastAcrossLanInterfacesAsync(UdpClient udp, Func<IPAddress, byte[]> packetFactory, CancellationToken ct)
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
+
+    private async Task SendMulticastAcrossLanInterfacesAsync(UdpClient udp, Func<IPAddress, byte[]> packetFactory, CancellationToken ct)
+    {
+        await _sendGate.WaitAsync(ct).ConfigureAwait(false);
+        try { await SendOnInterfacesAsync(udp, packetFactory, ct).ConfigureAwait(false); }
+        finally { _sendGate.Release(); }
+    }
+
+    private static async Task SendOnInterfacesAsync(UdpClient udp, Func<IPAddress, byte[]> packetFactory, CancellationToken ct)
     {
         var target = new IPEndPoint(MulticastAddress, MdnsPort);
         var sentAny = false;
@@ -394,7 +403,9 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         if ((flags & 0x8000) == 0) return null; // Not a response
 
         var qdCount = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(4, 2));
-        var anCount = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(6, 2));
+        var recordCount = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(6, 2))
+            + BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(8, 2))
+            + BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(10, 2));
         var offset = 12;
 
         for (var i = 0; i < qdCount; i++)
@@ -409,7 +420,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         var txt = new Dictionary<string, string>(StringComparer.Ordinal);
         IPAddress? aRecordIp = null;
 
-        for (var i = 0; i < anCount; i++)
+        for (var i = 0; i < recordCount; i++)
         {
             var name = ReadDnsName(buffer, ref offset);
             if (name is null || offset + 10 > buffer.Length) break;

@@ -51,22 +51,9 @@ public sealed class WindowsFirewallCoordinator : IWindowsFirewallCoordinator
             dynamic policy = policyObj;
             int currentProfiles = policy.CurrentProfileTypes;
 
-            if ((currentProfiles & NetFwProfilePublic) != 0 &&
-                (currentProfiles & PrivateAndDomainProfiles) == 0)
-            {
-                bool publicFwEnabled = policy.FirewallEnabled[NetFwProfilePublic];
-                if (publicFwEnabled)
-                {
-                    return new FirewallCheckResult(
-                        FirewallStatus.PublicNetworkWarning,
-                        normalizedExe,
-                        tcpPort,
-                        IWindowsFirewallCoordinator.MdnsUdpPort,
-                        "Active network profile is Public.");
-                }
-            }
-
-            bool hasAllow = false;
+            bool publicOnly = (currentProfiles & NetFwProfilePublic) != 0 &&
+                (currentProfiles & PrivateAndDomainProfiles) == 0 && policy.FirewallEnabled[NetFwProfilePublic];
+            int tcpProfiles = 0, udpProfiles = 0;
             bool hasBlock = false;
             rulesObj = policy.Rules;
             dynamic rules = rulesObj!;
@@ -94,7 +81,9 @@ public sealed class WindowsFirewallCoordinator : IWindowsFirewallCoordinator
                         int proto = rule.Protocol;
                         string? localPorts = rule.LocalPorts;
                         if (proto == NetFwIpProtocolTcp && PortMatches(localPorts, tcpPort))
-                            hasAllow = true;
+                            tcpProfiles |= profiles;
+                        if (proto == NetFwIpProtocolUdp && PortMatches(localPorts, IWindowsFirewallCoordinator.MdnsUdpPort))
+                            udpProfiles |= profiles;
                     }
                 }
                 finally
@@ -113,10 +102,12 @@ public sealed class WindowsFirewallCoordinator : IWindowsFirewallCoordinator
                     "A blocking inbound rule exists for Skalda.");
             }
 
-            if (hasAllow)
+            var status = FirewallPolicy.RuleStatus((tcpProfiles & PrivateAndDomainProfiles) == PrivateAndDomainProfiles,
+                (udpProfiles & PrivateAndDomainProfiles) == PrivateAndDomainProfiles, publicOnly);
+            if (status != FirewallStatus.NotConfigured)
             {
                 return new FirewallCheckResult(
-                    FirewallStatus.Allowed,
+                    status,
                     normalizedExe,
                     tcpPort,
                     IWindowsFirewallCoordinator.MdnsUdpPort);
@@ -283,7 +274,7 @@ public sealed class WindowsFirewallCoordinator : IWindowsFirewallCoordinator
     }
 
     /// <summary>
-    /// Launches <c>Skalda.exe --configure-firewall --port &lt;tcpPort&gt; --exe "&lt;executablePath&gt;"</c> with UAC elevation
+    /// Launches <c>Skalda.exe --configure-firewall --port &lt;tcpPort&gt;</c> with UAC elevation
     /// (<c>UseShellExecute = true</c>, <c>Verb = "runas"</c>), checks exit code, and classifies user UAC cancellation
     /// (<c>Win32Exception</c> 1223) cleanly without crashing.
     /// </summary>
@@ -296,11 +287,11 @@ public sealed class WindowsFirewallCoordinator : IWindowsFirewallCoordinator
             var psi = new ProcessStartInfo
             {
                 FileName = normalizedExe,
-                Arguments = $"--configure-firewall --port {tcpPort} --exe \"{normalizedExe}\"",
                 UseShellExecute = true,
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden
             };
+            foreach (var arg in FirewallPolicy.ElevationArguments(tcpPort)) psi.ArgumentList.Add(arg);
             using var proc = Process.Start(psi);
             if (proc is null)
             {

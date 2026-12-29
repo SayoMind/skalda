@@ -33,10 +33,23 @@ public sealed record FirewallElevationResult(
     int? ExitCode = null,
     string? ErrorMessage = null);
 
-/// <summary>
-/// Platform abstraction for inspecting and configuring Windows Firewall rules for Skalda P2P
-/// without shell/netsh popups or OS-locale fragility.
-/// </summary>
+/// <summary>Decisions shared by the Windows adapter, CLI and collaboration UI.</summary>
+public static class FirewallPolicy
+{
+    public static FirewallStatus RuleStatus(bool tcp, bool mdns, bool publicOnly) =>
+        !tcp || !mdns ? FirewallStatus.NotConfigured :
+        publicOnly ? FirewallStatus.PublicNetworkWarning : FirewallStatus.Allowed;
+
+    public static bool NeedsConfiguration(FirewallStatus status) =>
+        status is FirewallStatus.NotConfigured or FirewallStatus.Blocked;
+
+    public static string[] ElevationArguments(int port) =>
+        ["--configure-firewall", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+
+    public static string? ExecutableForConfiguration(string[] args) =>
+        args.Any(a => a.Equals("--exe", StringComparison.OrdinalIgnoreCase)) ? null : Environment.ProcessPath;
+}
+
 public interface IWindowsFirewallCoordinator
 {
     public const int MdnsUdpPort = 5353;

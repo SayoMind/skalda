@@ -12,6 +12,12 @@ public sealed class P2PTransportAndChunkSyncTests
     {
         var id = new PeerIdentity("peer-1", "Alice", @"CORP\alice", [], "pk", "0123456789abcdef");
         var packet = MdnsPeerDiscovery.BuildAnnouncementPacket(id, IPAddress.Parse("192.168.1.42"), 47820, ["sec-a", "sec-b"]);
+        // WinNet17: DNS-SD responders may put SRV/TXT/A after the PTR answer.
+        var additional = packet.ToArray();
+        additional[11] = (byte)(packet[7] - 1);
+        additional[7] = 1;
+        var peer = MdnsPeerDiscovery.TryParseAnnouncement(additional, IPAddress.Parse("192.168.1.42"));
+        Assert.Equal(id.KeyFingerprint, peer!.KeyFingerprint);
         var parsed = MdnsPeerDiscovery.TryParseAnnouncement(packet, IPAddress.Parse("192.168.1.42"));
 
         Assert.NotNull(parsed);

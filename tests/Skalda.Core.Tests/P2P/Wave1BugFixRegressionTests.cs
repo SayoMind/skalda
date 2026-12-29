@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using Skalda.Core.Assets;
 using Skalda.Core.Databases;
 using Skalda.Core.Diagnostics;
@@ -726,5 +727,20 @@ public sealed class Wave1BugFixRegressionTests
         {
             try { if (Directory.Exists(dirG)) Directory.Delete(dirG, true); } catch { }
         }
+    }
+
+    [Fact]
+    public async Task WinNet14_DisconnectMatchesExactSectionMarker()
+    {
+        using var t = new TestVault();
+        await using var coordinator = new P2PCoordinator("marker");
+        using var bridge = new CrdtWorkspaceBridge(t.Ws, coordinator);
+        var page = t.Page("keep");
+        var other = t.Page("remove");
+        t.Editor.Commit(UpdateBlock.Props(page, new JsonObject { ["p2p_remote"] = "abc" }),
+            UpdateBlock.Props(other, new JsonObject { ["p2p_remote"] = "a_%" }));
+        await coordinator.DisconnectFromSectionAsync("a_%");
+        Assert.NotNull(t.Ws.Blocks.Get(page));
+        Assert.Null(t.Ws.Blocks.Get(other));
     }
 }

@@ -64,7 +64,7 @@
         <!-- Gutter (column 0, fixed width): + and drag handle, shown strictly on single-row cursor bounds hover.
              Full-row continuous padding avoids top/bottom/inter-column dead zones between +, ⋮⋮, and text. -->
         <Grid x:Name="Gutter" Grid.Row="1" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Margin="0" Padding="0,2,8,2"
-              Background="Transparent" Opacity="0" IsHitTestVisible="False"
+              Background="Transparent" Opacity="0" IsHitTestVisible="True"
               Visibility="{x:Bind h:Bind.Collapsed(Block.IsColumn), Mode=OneWay}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -193,7 +193,7 @@
             <StackPanel x:Name="EquationPanel" Grid.Column="1" x:Load="{x:Bind Block.IsEquation, Mode=OneWay}" Spacing="2" Padding="8" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" CornerRadius="4">
                 <TextBlock h:Loc.Text="block.texEquation" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 <TextBox x:Name="EquationBox" IsReadOnly="{x:Bind Block.Editor.IsReadOnly, Mode=OneWay}" Text="{x:Bind Block.Expression, Mode=OneWay}" FontFamily="{StaticResource SkaldaMonoFont}" PlaceholderText="E = mc^2"
-                         AcceptsReturn="True" BorderThickness="0" Background="Transparent" LostFocus="EquationBox_LostFocus" GotFocus="Editor_GotFocus" />
+                         AcceptsReturn="True" BorderThickness="0" Background="Transparent" TextChanging="FieldChanging" LostFocus="FieldLostFocus" GotFocus="Editor_GotFocus" />
             </StackPanel>
 
             <!-- Image -->
@@ -201,7 +201,7 @@
                 <Image x:Name="ImageView" Stretch="Uniform" MaxHeight="520" HorizontalAlignment="Left" Visibility="{x:Bind h:Bind.Visible(Block.HasAsset), Mode=OneWay}" />
                 <Button h:Loc.Content="block.uploadImage" Click="Upload_Click" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" Visibility="{x:Bind h:Bind.Visible(Block.NeedsUpload), Mode=OneWay}" />
                 <TextBox Text="{x:Bind Block.Caption, Mode=OneWay}" IsReadOnly="{x:Bind Block.Editor.IsReadOnly, Mode=OneWay}" h:Loc.Placeholder="block.caption" BorderThickness="0" Background="Transparent" FontSize="13"
-                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" LostFocus="Caption_LostFocus"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextChanging="FieldChanging" LostFocus="FieldLostFocus"
                          Visibility="{x:Bind h:Bind.Visible(Block.HasAsset), Mode=OneWay}" />
             </StackPanel>
 
@@ -236,7 +236,7 @@
             <!-- Bookmark -->
             <Grid x:Name="BookmarkPanel" Grid.Column="1" x:Load="{x:Bind Block.IsBookmark, Mode=OneWay}">
                 <TextBox x:Name="BookmarkBox" IsReadOnly="{x:Bind Block.Editor.IsReadOnly, Mode=OneWay}" h:Loc.Placeholder="block.bookmarkHint" Visibility="{x:Bind h:Bind.Collapsed(Block.HasUrl), Mode=OneWay}"
-                         KeyDown="BookmarkBox_KeyDown" />
+                         TextChanging="FieldChanging" LostFocus="FieldLostFocus" KeyDown="BookmarkBox_KeyDown" />
                 <HyperlinkButton x:Name="BookmarkLink" Visibility="{x:Bind h:Bind.Visible(Block.HasUrl), Mode=OneWay}" Click="Bookmark_Click" HorizontalAlignment="Stretch"
                                  HorizontalContentAlignment="Left" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="12,8">
                     <StackPanel>

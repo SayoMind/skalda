@@ -181,7 +181,7 @@ public class RoundTripTests
             Assert.NotEqual(page, a);
 
             var meta = ws.Blocks.GetPageMeta(a)!;
-            Assert.Equal(("🚀", "gradient:2", "serif", (string?)null), (meta.Icon, meta.Cover, meta.Font, meta.FavoriteKey));
+            Assert.Equal(("🚀", "gradient:2", "serif", (string?)"V"), (meta.Icon, meta.Cover, meta.Font, meta.FavoriteKey));
             Assert.Equal(Types(source.Ws, page), Types(ws, a));
             // every block's content and props survive, with ids remapped inside the subtree
             var srcContent = source.Ws.Blocks.GetChildren(page).Select(x => x.Content.PlainText);
@@ -354,5 +354,66 @@ public class RoundTripTests
         }
         Check(roots[2], roots[3]);
         Check(roots[3], roots[2]);
+    }
+
+    [Fact]
+    public void WinData06_HistoryCommentsAndFavoriteSurviveBackup()
+    {
+        using var t = new TestVault();
+        var id = t.Page("history");
+        var block = t.Para(id, "old");
+        t.Ws.Comments.CreateThread(block, "discussion " + id);
+        var comment = (string)t.Ws.Vault.Connection.Scalar("SELECT id FROM comments")!;
+        t.Ws.Comments.ToggleReaction(comment, "👍");
+        t.Ws.Snapshots.Take(id, "manual");
+        var conn = t.Ws.Vault.Connection;
+        conn.Exec("UPDATE pages SET favorite_key='abc'");
+        var zip = SkaldaJson.Export(t.Ws, [id], Path.Combine(t.Root, "history.zip"));
+        using var dest = new TestVault();
+        var page = SkaldaJson.Import(dest.Ws, dest.Editor, zip.Path).RootIds.Single();
+        var db = dest.Ws.Vault.Connection;
+        Assert.Equal("abc", db.Scalar("SELECT favorite_key FROM pages"));
+        foreach (var table in new[] { "revisions", "comment_threads", "snapshots" })
+        {
+            var count = (long)conn.Scalar($"SELECT COUNT(*) FROM {table}")!;
+            // The import itself records a new root creation.
+            if (table == "revisions") count++;
+            Assert.NotEqual(0L, count);
+            Assert.Equal(count, db.Scalar($"SELECT COUNT(*) FROM {table} WHERE page_id=@id", ("@id", page)));
+        }
+        Assert.Equal("discussion " + id, db.Scalar("SELECT body FROM comments"));
+        Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM comment_reactions r JOIN comments c ON r.comment_id=c.id"));
+        var snapshot = dest.Ws.Snapshots.List(page).Single(s => s.Reason == "manual");
+        Assert.Contains(dest.Ws.Snapshots.Read(snapshot.Id).Blocks, b => b.ParentId == page && b.Id == dest.Ws.Blocks.GetChildren(page).Single().Id && b.Content.PlainText == "old");
+    }
+
+    [Fact]
+    public void WinData11_HistoryEvictsLargeEntriesBeforeDepthLimit()
+    {
+        using var t = new TestVault();
+        var page = t.Page("bounded");
+        var editor = t.Ws.CreateEditor(maxUndoBytes: 4000);
+        for (int i = 0; i < 10; i++)
+            editor.Commit(Ops.Paragraph(page, t.Ws.Blocks.KeyAtEnd(page), new string('x', 1200)));
+        Assert.InRange(editor.HistoryBytes, 2400L, 4000L);
+        Assert.True(editor.Undo());
+        Assert.False(editor.CanUndo);
+    }
+
+    [Fact]
+    public void WinData12_GroupRollsBackSideEffectsAndPublishesOnlyAfterCommit()
+    {
+        using var t = new TestVault();
+        int events = 0;
+        t.Ws.Changed += (_, _) => events++;
+        Assert.Throws<InvalidOperationException>(() => t.Editor.Group("rollback", () =>
+        {
+            t.Page("first");
+            throw new InvalidOperationException();
+        }));
+        Assert.Equal(0L, t.Ws.Vault.Connection.Scalar("SELECT COUNT(*) FROM blocks"));
+        Assert.Equal(0, events);
+        t.Editor.Group("commit", () => { t.Page("one"); t.Page("two"); });
+        Assert.Equal(1, events);
     }
 }

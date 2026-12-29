@@ -126,4 +126,42 @@ public class LaunchTests
             }
         }
     }
+
+    [Fact]
+    public void WinUi06_AppearanceOpensOnFirstPointerPress()
+    {
+        using var s = new AppSession();
+        s.ById("PageTitleBox");
+        for (int i = 0; i < 5; i++)
+        {
+            var window = s.MainWindow.BoundingRectangle;
+            Mouse.MoveTo(new Point(window.Left + 50, window.Bottom - 100));
+            Thread.Sleep(250);
+            var b = s.ById("PageColorButton").BoundingRectangle;
+            Mouse.Click(new Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
+            Assert.True(AppSession.WaitUntil(() => s.Find("PageColor_cream") != null, 3));
+            s.Shortcut(VirtualKeyShort.ESCAPE);
+            Assert.True(AppSession.WaitUntil(() => s.Find("PageColor_cream") == null, 3));
+        }
+    }
+
+    [Fact]
+    public void WinUi05_ActiveRailTileFollowsLiveTheme()
+    {
+        using var s = new AppSession(extraArgs: ["--viewport", "1280x720@1"]);
+        s.ById("PageTitleBox");
+        if (s.Find("CollapsedPagesRail") == null) s.ById("SidebarToggleButton").AsButton().Invoke();
+        double Brightness(string theme)
+        {
+            SettingsHub.Category(s, "Appearance & Themes", "ThemeCombo");
+            s.ById("ThemeCombo").AsComboBox().Select(theme);
+            SettingsHub.Close(s);
+            Thread.Sleep(450);
+            var tile = s.ById("CollapsedPageTile").BoundingRectangle;
+            using var image = s.GrabRect(tile);
+            return Enumerable.Range(4, image.Height - 8).Average(y => image.GetPixel(image.Width - 6, y).GetBrightness());
+        }
+        var dark = Brightness("Dark");
+        Assert.True(Brightness("Light") > dark + 0.35);
+    }
 }

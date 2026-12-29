@@ -333,7 +333,7 @@
           HorizontalAlignment="Right" VerticalAlignment="Top" Canvas.ZIndex="10" IsHitTestVisible="True">
     <Grid x:Name="PageActionsGrid" Height="44"
           HorizontalAlignment="Right" VerticalAlignment="Top"
-          Opacity="0" IsHitTestVisible="False">
+          Opacity="0" IsHitTestVisible="True">
         <h:CardGrid x:Name="PageActionsPlate"
                     AutomationProperties.AutomationId="PageActionsPlate" h:Loc.AutomationName="page.actions"
                     CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="1" BackgroundSizing="InnerBorderEdge" IsHitTestVisible="False" />

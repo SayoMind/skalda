@@ -59,7 +59,7 @@ internal static class SetupFirewallHelper
             AddRule(rules, ruleType, UdpRuleName, normalizedExe, NetFwIpProtocolUdp, MdnsUdpPort);
             return true;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or COMException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or COMException or System.ComponentModel.Win32Exception)
         {
             return false;
         }
@@ -73,7 +73,7 @@ internal static class SetupFirewallHelper
             if (!File.Exists(normalizedExe)) return false;
             var psi = new ProcessStartInfo(normalizedExe)
             {
-                Arguments = $"--configure-firewall --port {tcpPort}",
+                ArgumentList = { "--configure-firewall", "--port", tcpPort.ToString(System.Globalization.CultureInfo.InvariantCulture) },
                 UseShellExecute = true,
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden,
@@ -124,8 +124,8 @@ internal static class SetupFirewallHelper
                 {
                     string name = existing.Name ?? "";
                     string? app = existing.ApplicationName;
-                    if (name.Equals(TcpRuleName, StringComparison.OrdinalIgnoreCase) ||
-                        name.Equals(UdpRuleName, StringComparison.OrdinalIgnoreCase) ||
+                    if ((name.Equals(TcpRuleName, StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals(UdpRuleName, StringComparison.OrdinalIgnoreCase)) &&
                         MatchesExecutablePath(app, normalizedExe))
                     {
                         toRemove.Add(name);
@@ -136,12 +136,25 @@ internal static class SetupFirewallHelper
                     // Skip malformed or system-protected rules (e.g. ms-appx://)
                 }
             }
+            if (toRemove.Count == 0) return true;
+            if (!IsProcessElevated())
+            {
+                if (!MatchesExecutablePath(Path.Combine(AppContext.BaseDirectory, InstallerEngine.AppExe), normalizedExe))
+                    return false;
+                var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+                {
+                    UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                    ArgumentList = { "--remove-firewall" }
+                };
+                using var child = System.Diagnostics.Process.Start(start);
+                return child != null && child.WaitForExit(60000) && child.ExitCode == 0;
+            }
             foreach (var name in toRemove.Distinct(StringComparer.OrdinalIgnoreCase))
-                TryRemoveByName(rules, name);
+                rules.Remove(name);
 
             return true;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or COMException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or COMException or System.ComponentModel.Win32Exception)
         {
             return false;
         }

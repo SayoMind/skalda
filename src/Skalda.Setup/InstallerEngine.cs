@@ -119,10 +119,10 @@ internal sealed class InstallerEngine(
             if (o.SetupExePath is { } self && File.Exists(self))
                 File.Copy(self, Path.Combine(dir, UninstallerName), overwrite: true);
             var exe = Path.Combine(dir, AppExe);
+            WriteUninstallEntry(o, dir);
             if (o.DesktopShortcut) ShellLink.Create(Path.Combine(DesktopDir(o), "Skalda.lnk"), exe, dir);
             if (o.StartMenuShortcut) ShellLink.Create(Path.Combine(StartMenuDir(o), "Skalda.lnk"), exe, dir);
             LastFirewallConfigured = !o.AddFirewallException || _configureFirewall(exe, SetupFirewallHelper.DefaultP2PTcpPort);
-            WriteUninstallEntry(o, dir);
             progress?.Report(new Progress(1, "done"));
 
             if (o.Launch) Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = true });
@@ -143,9 +143,26 @@ internal sealed class InstallerEngine(
         dir = Path.GetFullPath(dir);
         if (IsDangerous(dir)) throw new InstallException("badFolder", dir);
 
+        var app = Path.Combine(dir, AppExe);
+        try
+        {
+            if (File.Exists(app))
+            {
+                using var exclusive = File.Open(app, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InstallException("running", dir, ex);
+        }
+        if (!_removeFirewall(app)) throw new InstallException("removeFirewall", app);
+        try { File.Delete(app); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InstallException("running", dir, ex);
+        }
         TryDeleteFile(Path.Combine(DesktopDir(o), "Skalda.lnk"));
         TryDeleteFile(Path.Combine(StartMenuDir(o), "Skalda.lnk"));
-        _removeFirewall(Path.Combine(dir, AppExe));
         Registry.CurrentUser.DeleteSubKeyTree(o.UninstallKey, throwOnMissingSubKey: false);
         if (!Directory.Exists(dir)) return;
         TryDelete(dir);

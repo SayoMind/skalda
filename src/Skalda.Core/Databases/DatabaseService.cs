@@ -110,7 +110,7 @@ public sealed class DatabaseService
     public DatabaseInfo CreateDatabase(Editor editor, string? parentId, string sortKey, string title = "", bool inline = false, string? id = null)
     {
         var dbId = id ?? Ids.New();
-        var titleProp = new DbProperty(Ids.New(), dbId, "Name", PropertyTypes.Title, "{}", "V");
+        var titleProp = new DbProperty(Ids.New(), dbId, Localization.L.T("id.name"), PropertyTypes.Title, "{}", "V");
         var view = new DbView(Ids.New(), dbId, null, "Table", ViewTypes.Table, new ViewConfig().ToJson(), "V");
         editor.Commit(
         [

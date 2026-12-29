@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using System.Text.Json;
+using Skalda.Core.Databases;
 using Skalda.Core.Editing;
 using Skalda.Core.Model;
 using Skalda.Core.NotionCompat;
@@ -26,6 +28,7 @@ public sealed class MarkdownImportService(Workspace workspace, Editor editor)
         public List<Node> Children { get; } = [];
         public bool Created { get; set; }
         public Frontmatter Meta { get; set; } = new();
+        public MarkdownDatabase? Schema { get; set; }
         public string Body { get; set; } = "";
     }
 
@@ -35,6 +38,8 @@ public sealed class MarkdownImportService(Workspace workspace, Editor editor)
     private readonly Dictionary<string, string?> _assets = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _warnings = [];
     private readonly List<string> _roots = [];
+    private readonly Dictionary<string, string> _ids = new(StringComparer.Ordinal);
+    private int _databases, _rows;
     private int _pages, _blocks, _files, _count;
 
     /// <summary>The most files one import reads (a guard against pointing it at a whole drive).</summary>
@@ -84,7 +89,14 @@ public sealed class MarkdownImportService(Workspace workspace, Editor editor)
             else if (File.Exists(p)) _warnings.Add($"Not a Markdown file: {Path.GetFileName(p)}");
         }
         if (roots.Count == 0) throw new InvalidDataException("No Markdown (.md) files were found.");
-        foreach (var n in All(roots)) Load(n);
+        foreach (var n in All(roots))
+        {
+            Load(n);
+            if (n.Meta.Text("skalda_id") is { } id) _ids.TryAdd(id, n.Id);
+            if (n.Meta.Text("skalda_database") is not { } schema) continue;
+            n.Schema = JsonSerializer.Deserialize<MarkdownDatabase>(schema) ?? throw new InvalidDataException("Invalid database metadata.");
+            foreach (var column in n.Schema.Columns) _ids.TryAdd(column.Id, Ids.New());
+        }
 
         editor.Group("Import Markdown", () =>
         {
@@ -96,7 +108,7 @@ public sealed class MarkdownImportService(Workspace workspace, Editor editor)
             }
             return 0;
         });
-        return new ImportResult(_roots, _pages, 0, 0, _blocks, _files, _warnings);
+        return new ImportResult(_roots, _pages, _databases, _rows, _blocks, _files, _warnings);
     }
 
     private string? LastKey(string? parentId) => _ws.Blocks.GetChildren(parentId).LastOrDefault()?.SortKey;
@@ -296,7 +308,7 @@ public sealed class MarkdownImportService(Workspace workspace, Editor editor)
 
         List<ImportBlock> blocks = [];
         string title = node.Title;
-        if (node.File is not null)
+        if (node.File is not null && node.Schema == null)
         {
             var parsed = NotionMarkdown.Parse(node.Body, links);
             blocks = parsed.Blocks;
@@ -312,20 +324,52 @@ public sealed class MarkdownImportService(Workspace workspace, Editor editor)
         var icon = node.Meta.Text("icon") ?? node.Meta.Text("emoji");
         if (icon is not null && (icon.Length > 16 || icon.Any(char.IsAsciiLetterOrDigit))) icon = null; // only emoji, never a name or URL
         var meta = PageMeta.Default with { Title = title, Icon = icon, Cover = Cover(node.Meta.Text("cover") ?? node.Meta.Text("banner"), links) };
+        meta = meta with
+        {
+            Font = node.Meta.Text("font") ?? meta.Font,
+            Background = node.Meta.Text("background"),
+            HeadingSpacing = node.Meta.Text("heading_spacing") ?? meta.HeadingSpacing,
+            SmallText = node.Meta.Text("small_text") == "true",
+            FullWidth = node.Meta.Text("full_width") == "true"
+        };
         var tags = node.Meta.List("tags");
         var props = new JsonObject();
         if (tags.Count > 0) props["tags"] = new JsonArray([.. tags.Select(t => (JsonNode)JsonValue.Create(t.TrimStart('#'))!)]);
         editor.Commit([new InsertBlock(new Block
         {
-            Id = node.Id, Type = BlockTypes.Page, ParentId = parentId, SortKey = key, PropsJson = props.ToJsonString(),
+            Id = node.Id, Type = node.Schema == null ? BlockTypes.Page : BlockTypes.Database, ParentId = parentId, SortKey = key, PropsJson = props.ToJsonString(),
         }, meta)], "Import page");
-        _pages++;
+        if (node.Schema is { } schema)
+        {
+            _databases++;
+            foreach (var p in schema.Columns)
+                editor.Commit(new AddProperty(new DbProperty(_ids[p.Id], node.Id, p.Name, p.Type, Remap(p.Config), p.Key)));
+            foreach (var v in schema.Views)
+                editor.Commit(new AddView(new DbView(Ids.New(), node.Id, null, v.Name, v.Type, Remap(v.Config), v.Key)));
+        }
+        else _pages++;
         WriteBlocks(node, blocks, node.Id);
 
         // notes and sub-folders that the page did not link in place go at the end, in name order
         var rest = node.Children.Where(c => !c.Created).ToList();
         var keys = FractionalIndex.Sequence(LastKey(node.Id), null, rest.Count);
-        for (var i = 0; i < rest.Count; i++) Create(rest[i], node.Id, keys[i]);
+        for (var i = 0; i < rest.Count; i++)
+        {
+            var child = rest[i];
+            Create(child, node.Id, keys[i]);
+            if (node.Schema == null) continue;
+            _rows++;
+            if (child.Meta.Text("skalda_values") is not { } json) continue;
+            var values = JsonSerializer.Deserialize<Dictionary<string, string?>>(json);
+            foreach (var prop in node.Schema.Columns)
+                if (values?.GetValueOrDefault(prop.Id) is { } value)
+                    editor.Commit(new SetValue(child.Id, _ids[prop.Id], Remap(value)));
+        }
+    }
+
+    private string Remap(string json)
+    {
+        return SkaldaJson.IdToken().Replace(json, m => _ids.GetValueOrDefault(m.Value, m.Value));
     }
 
     private static string? Cover(string? value, IImportLinks links)

@@ -1,4 +1,5 @@
 using System.Text;
+using Skalda.Core.Model;
 using Skalda.Core.Revisions;
 
 namespace Skalda.Core.P2P.Crdt;
@@ -13,12 +14,52 @@ public sealed class RgaTextBuffer
     {
         public required CrdtOpId Id { get; init; }
         public required char Ch { get; init; }
+        public TextSpan? Style { get; init; }
         public bool Deleted { get; set; }
     }
 
     private readonly List<Node> _nodes = [];
     private readonly Dictionary<CrdtOpId, int> _indexById = [];
-    private readonly List<CrdtOperation> _pendingOrphans = [];
+    private readonly Dictionary<CrdtOpId, List<CrdtOperation>> _pendingOrphans = [];
+    internal int PendingCount { get; private set; }
+
+    public RichText GetRichText()
+    {
+        List<TextSpan> spans = [];
+        var run = new StringBuilder();
+        TextSpan? style = null;
+        void Finish()
+        {
+            if (run.Length == 0) return;
+            var text = run.ToString();
+            spans.Add(style is null ? new TextSpan(text) : style.Equation is null
+                ? style with { Text = text } : style with { Equation = text });
+            run.Clear();
+        }
+        foreach (var node in _nodes)
+        {
+            if (node.Deleted) continue;
+            if (node.Style != style) Finish();
+            style = node.Style;
+            run.Append(node.Ch);
+        }
+        Finish();
+        return RichText.From(spans);
+    }
+
+    internal static TextSpan?[] Styles(RichText text)
+    {
+        var styles = new TextSpan?[text.PlainText.Length];
+        int start = 0;
+        foreach (var span in text.Spans)
+        {
+            int length = (span.Equation ?? span.Text).Length;
+            if (!span.IsPlainRun || span.Marks != null)
+                Array.Fill(styles, span.Equation == null ? span with { Text = "" } : span with { Equation = "" }, start, length);
+            start += length;
+        }
+        return styles;
+    }
 
     public string GetText()
     {
@@ -30,7 +71,7 @@ public sealed class RgaTextBuffer
         return sb.ToString();
     }
 
-    public int VisibleLength => _nodes.Count(n => !n.Deleted);
+    public int VisibleLength { get; private set; }
 
     public CrdtOpId? GetOpIdAtVisibleIndex(int visibleIndex)
     {
@@ -45,7 +86,7 @@ public sealed class RgaTextBuffer
         return null;
     }
 
-    public bool ApplyInsert(CrdtOpId id, CrdtOpId? anchorOpId, char ch, ref int localCaret)
+    public bool ApplyInsert(CrdtOpId id, CrdtOpId? anchorOpId, char ch, ref int localCaret, TextSpan? style = null)
     {
         if (_indexById.ContainsKey(id)) return false;
 
@@ -68,14 +109,15 @@ public sealed class RgaTextBuffer
         while (insertAt < _nodes.Count && _nodes[insertAt].Id > id)
             insertAt++;
 
-        var visibleBeforeInsert = 0;
-        for (var i = 0; i < insertAt; i++)
-        {
-            if (!_nodes[i].Deleted) visibleBeforeInsert++;
-        }
+        var visibleBeforeInsert = insertAt == _nodes.Count ? VisibleLength : 0;
+        if (insertAt != _nodes.Count)
+            for (var i = 0; i < insertAt; i++)
+                if (!_nodes[i].Deleted) visibleBeforeInsert++;
+        VisibleLength++;
 
-        _nodes.Insert(insertAt, new Node { Id = id, Ch = ch });
-        RebuildIndex();
+        _nodes.Insert(insertAt, new Node { Id = id, Ch = ch, Style = style });
+        if (insertAt == _nodes.Count - 1) _indexById[id] = insertAt;
+        else RebuildIndex();
 
         if (visibleBeforeInsert <= localCaret)
             localCaret++;
@@ -96,6 +138,7 @@ public sealed class RgaTextBuffer
         }
 
         node.Deleted = true;
+        VisibleLength--;
         if (visibleBeforeDelete < localCaret && localCaret > 0)
             localCaret--;
 
@@ -109,29 +152,30 @@ public sealed class RgaTextBuffer
             _indexById[_nodes[i].Id] = i;
     }
 
-    internal void QueuePending(CrdtOperation op) => _pendingOrphans.Add(op);
-
-    internal void DrainPending(ref int localCaret)
+    internal void QueuePending(CrdtOperation op)
     {
-        if (_pendingOrphans.Count == 0) return;
-        bool progressed;
-        do
+        var dependency = op.Kind == CrdtOpKind.TextInsert ? op.AnchorOpId : op.TargetOpId;
+        if (dependency is not { } id || PendingCount >= 4096 || _indexById.ContainsKey(id)) return;
+        if (!_pendingOrphans.TryGetValue(id, out var list)) _pendingOrphans[id] = list = [];
+        list.Add(op);
+        PendingCount++;
+    }
+
+    internal void DrainPending(CrdtOpId anchor, ref int localCaret)
+    {
+        if (!_pendingOrphans.ContainsKey(anchor)) return;
+        Queue<CrdtOpId> ready = new();
+        ready.Enqueue(anchor);
+        while (ready.TryDequeue(out var id))
         {
-            progressed = false;
-            for (var i = _pendingOrphans.Count - 1; i >= 0; i--)
+            if (!_pendingOrphans.Remove(id, out var list)) continue;
+            PendingCount -= list.Count;
+            foreach (var op in list)
             {
-                var op = _pendingOrphans[i];
-                var ok = op.Kind == CrdtOpKind.TextInsert && op.TextValue is { Length: > 0 }
-                    ? ApplyInsert(op.Id, op.AnchorOpId, op.TextValue[0], ref localCaret)
-                    : op.Kind == CrdtOpKind.TextDelete && op.TargetOpId is not null
-                        && ApplyDelete(op.TargetOpId.Value, ref localCaret);
-                if (ok)
-                {
-                    _pendingOrphans.RemoveAt(i);
-                    progressed = true;
-                }
+                if (op.Kind == CrdtOpKind.TextDelete) ApplyDelete(id, ref localCaret);
+                else if (ApplyInsert(op.Id, id, op.Character, ref localCaret, op.Style)) ready.Enqueue(op.Id);
             }
-        } while (progressed);
+        }
     }
 }
 
@@ -141,7 +185,7 @@ public sealed class CrdtBlockState
     public string SectionPageId { get; set; } = "";
     public string PageId { get; set; } = "";
     public string? ParentId { get; set; }
-    public string SortKey { get; set; } = "a0";
+    public string SortKey { get; set; } = Ordering.FractionalIndex.Between(null, null);
     public string BlockType { get; set; } = "paragraph";
     public string PropsJson { get; set; } = "{}";
     public bool IsDeleted { get; set; }
@@ -212,6 +256,12 @@ public sealed class CrdtDocumentEngine
 
     public long LamportClock { get { lock (_gate) return _lamport; } }
     public IReadOnlyList<CrdtOperation> OperationLog { get { lock (_gate) return _opLog.ToList(); } }
+
+    public RichText GetBlockRichText(string blockId)
+    {
+        lock (_gate)
+            return _blocks.TryGetValue(blockId, out var b) ? b.Text.GetRichText() : RichText.Empty;
+    }
 
     public string GetBlockText(string blockId)
     {
@@ -376,7 +426,7 @@ public sealed class CrdtDocumentEngine
         string authorId,
         string authorName,
         string? authorDomainAccount,
-        string? authorPublicKey = null)
+        string? authorPublicKey = null, TextSpan?[]? styles = null)
     {
         if (string.IsNullOrEmpty(text)) return [];
         var generated = new List<CrdtOperation>(text.Length);
@@ -391,7 +441,9 @@ public sealed class CrdtDocumentEngine
                 var op = new CrdtOperation(id, CrdtOpKind.TextInsert, sectionPageId, pageId, blockId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
                 {
                     AnchorOpId = anchor,
-                    TextValue = ch.ToString(),
+                    TextValue = char.IsSurrogate(ch) ? "\uFFFD" : ch.ToString(),
+                    Utf16Unit = char.IsSurrogate(ch) ? ch : null,
+                    Style = styles?[generated.Count],
                     VectorClock = _vectorClock.Snapshot()
                 };
                 ApplyOperation(op, isRemote: false, ref dummyCaret);
@@ -585,7 +637,7 @@ public sealed class CrdtDocumentEngine
                     if (op.Id >= b.MoveClock)
                     {
                         b.ParentId = op.ParentId;
-                        b.SortKey = op.SortKey ?? b.SortKey;
+                        b.SortKey = CrdtWorkspaceBridge.SafeSortKey(op.SortKey ?? b.SortKey);
                         b.MoveClock = op.Id;
                     }
                     if (op.Id >= b.TypeClock && op.BlockType is not null)
@@ -602,7 +654,7 @@ public sealed class CrdtDocumentEngine
                     if (op.Id >= b.MoveClock)
                     {
                         b.ParentId = op.ParentId;
-                        b.SortKey = op.SortKey ?? b.SortKey;
+                        b.SortKey = CrdtWorkspaceBridge.SafeSortKey(op.SortKey ?? b.SortKey);
                         b.MoveClock = op.Id;
                     }
                     revision = MakeRevision(op, RevisionAction.Moved, null, b.SortKey);
@@ -637,11 +689,11 @@ public sealed class CrdtDocumentEngine
                     var prevText = b.Text.GetText();
                     if (op.TextValue is { Length: > 0 })
                     {
-                        var ch = op.TextValue[0];
-                        if (!b.Text.ApplyInsert(op.Id, op.AnchorOpId, ch, ref localCaretForBlock))
+                        var ch = op.Character;
+                        if (!b.Text.ApplyInsert(op.Id, op.AnchorOpId, ch, ref localCaretForBlock, op.Style))
                             b.Text.QueuePending(op);
                         else
-                            b.Text.DrainPending(ref localCaretForBlock);
+                            b.Text.DrainPending(op.Id, ref localCaretForBlock);
                     }
                     revision = MakeRevision(op, RevisionAction.Updated, prevText, b.Text.GetText());
                     break;
@@ -655,7 +707,7 @@ public sealed class CrdtDocumentEngine
                         if (!b.Text.ApplyDelete(op.TargetOpId.Value, ref localCaretForBlock))
                             b.Text.QueuePending(op);
                         else
-                            b.Text.DrainPending(ref localCaretForBlock);
+                            b.Text.DrainPending(op.Id, ref localCaretForBlock);
                     }
                     revision = MakeRevision(op, RevisionAction.Updated, prevText, b.Text.GetText());
                     break;

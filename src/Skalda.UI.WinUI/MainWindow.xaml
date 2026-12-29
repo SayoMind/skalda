@@ -226,7 +226,6 @@
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPointerOver}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPointerOver}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPointerOver}" />
-                                                                <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonForeground}" />
                                                             </VisualState.Setters>
                                                         </VisualState>
                                                         <VisualState x:Name="Pressed">
@@ -234,7 +233,6 @@
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPressed}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPressed}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPressed}" />
-                                                                <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonForeground}" />
                                                             </VisualState.Setters>
                                                         </VisualState>
                                                         <VisualState x:Name="Selected">
@@ -243,7 +241,6 @@
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
                                                                 <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderSelectedCloseButtonBackground}" />
-                                                                <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderSelectedCloseButtonForeground}" />
                                                                 <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
                                                             </VisualState.Setters>
                                                         </VisualState>
@@ -252,7 +249,6 @@
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
-                                                                <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonForeground}" />
                                                                 <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
                                                             </VisualState.Setters>
                                                         </VisualState>
@@ -261,7 +257,6 @@
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
-                                                                <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonForeground}" />
                                                                 <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
                                                             </VisualState.Setters>
                                                         </VisualState>
@@ -620,7 +615,7 @@
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PageNodeViewModel">
                                             <Button Command="{x:Bind OpenCommand}"
-                                                    AutomationProperties.AutomationId="CollapsedPageTile"
+                                                    Tag="{x:Bind}" AutomationProperties.AutomationId="CollapsedPageTile"
                                                     AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}"
                                                     ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}"
                                                     h:Toolbar.Kind="Shell"
@@ -630,8 +625,8 @@
                                                 <Grid Width="36" Height="34">
                                                     <Border x:Name="RailTileBacking"
                                                             CornerRadius="{StaticResource ShellInnerCornerRadius}"
-                                                            Background="{x:Bind h:Bind.CollapsedRailTileBackground(IsActive, HasActiveDescendant), Mode=OneWay}"
-                                                            BorderBrush="{x:Bind h:Bind.CollapsedRailTileBorder(IsActive, HasActiveDescendant), Mode=OneWay}"
+                                                            Background="{x:Bind h:Bind.CollapsedRailTileBackground(IsActive, HasActiveDescendant, Main.IsDarkTheme), Mode=OneWay}"
+                                                            BorderBrush="{x:Bind h:Bind.CollapsedRailTileBorder(IsActive, HasActiveDescendant, Main.IsDarkTheme), Mode=OneWay}"
                                                             BorderThickness="1" IsHitTestVisible="False" />
                                                     <Border x:Name="RailTileAccentBar"
                                                             Width="3" Height="14" CornerRadius="1.5"
@@ -836,6 +831,9 @@
                                             </MenuFlyoutItem>
                                             <MenuFlyoutItem h:Loc.Text="common.rename" Command="{x:Bind RenameCommand}">
                                                 <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="rename" Width="16" Height="16" /></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem h:Loc.Text="block.duplicate" AutomationProperties.AutomationId="TreeDuplicate" Command="{x:Bind DuplicatePageCommand}">
+                                                <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="copy" Width="16" Height="16" /></MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
                                             <MenuFlyoutItem Text="{x:Bind h:Bind.FavoriteText(IsFavorite), Mode=OneWay}" Command="{x:Bind ToggleFavoriteCommand}">
                                                 <MenuFlyoutItem.Icon><PathIcon h:Icons.Name="star" Width="16" Height="16" /></MenuFlyoutItem.Icon>

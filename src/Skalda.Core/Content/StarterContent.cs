@@ -98,7 +98,7 @@ public static class DatabaseKit
         {
             var ops = new List<Operation>();
             foreach (var empty in ws.Blocks.GetChildren(pageId).Where(b => !b.IsPageLike)) ops.Add(new RemoveBlock(empty.Id));
-            var title = new DbProperty(Ids.New(), pageId, "Name", PropertyTypes.Title, "{}", "V");
+            var title = new DbProperty(Ids.New(), pageId, Localization.L.T("id.name"), PropertyTypes.Title, "{}", "V");
             var view = new DbView(Ids.New(), pageId, null, ViewName(ViewTypes.Table), ViewTypes.Table, new ViewConfig().ToJson(), "V");
             ops.Add(new UpdateBlock(pageId, PropsJson: new JsonObject { ["inline"] = false }.ToJsonString(), Type: BlockTypes.Database));
             ops.Add(new AddProperty(title));
@@ -203,7 +203,7 @@ public static class StarterTemplates
         var statusName = L.T("kit.status").Replace("\"", "");
         var done = L.T("kit.statusDone");
         db.AddProperty(editor, id, L.T("kit.state"), PropertyTypes.Formula, PropertyConfig.Formula(
-            $"if(prop(\"{statusName}\") == \"Done\", \"{done}\", if(empty(prop(\"{dueName}\")), \"\", if(dateBetween(prop(\"{dueName}\"), now(), \"days\") < 0, \"{L.T("kit.overdue")}\", \"{L.T("kit.onTrack")}\")))"));
+            $"if(prop(\"{statusName}\") == \"{L.T("db.done")}\", \"{done}\", if(empty(prop(\"{dueName}\")), \"\", if(dateBetween(prop(\"{dueName}\"), now(), \"days\") < 0, \"{L.T("kit.overdue")}\", \"{L.T("kit.onTrack")}\")))"));
 
         db.AddView(editor, id, DatabaseKit.ViewName(ViewTypes.Board), ViewTypes.Board);
         var calendar = db.AddView(editor, id, DatabaseKit.ViewName(ViewTypes.Calendar), ViewTypes.Calendar);
@@ -450,7 +450,7 @@ public static class DemoContent
         editor.Commit(ops, "Month plan");
 
         var (_, viewId) = ws.Databases.CreateLinkedView(editor, id, ws.Blocks.KeyAtEnd(id), trackerId, ViewTypes.Calendar);
-        var due = ws.Databases.GetProperties(trackerId).First(p => p.Name == L.T("kit.due")).Id;
+        var due = ws.Databases.GetViews(trackerId).First(v => v.Type == ViewTypes.Calendar).Config.DateProperty;
         var cfg = ws.Databases.GetView(viewId)!.Config;
         cfg.DateProperty = due;
         ws.Databases.UpdateViewConfig(editor, viewId, cfg);

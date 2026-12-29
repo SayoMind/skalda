@@ -182,15 +182,15 @@ public sealed partial class MainWindow
         {
             if (_sidebarPalette is not null) Helpers.Toolbar.SetCustomSurface(btn, _sidebarPalette);
             else Helpers.Toolbar.ClearCustomSurface(btn, dark);
-            var node = btn.DataContext as Skalda.ViewModels.PageNodeViewModel;
+            var node = btn.Tag as Skalda.ViewModels.PageNodeViewModel;
             foreach (var d in Descendants(btn))
             {
                 if (d is Border b)
                 {
                     if (b.Name == "RailTileBacking" && node is not null)
                     {
-                        b.Background = Helpers.Bind.CollapsedRailTileBackground(node.IsActive, node.HasActiveDescendant);
-                        b.BorderBrush = Helpers.Bind.CollapsedRailTileBorder(node.IsActive, node.HasActiveDescendant);
+                        b.Background = Helpers.Bind.CollapsedRailTileBackground(node.IsActive, node.HasActiveDescendant, dark);
+                        b.BorderBrush = Helpers.Bind.CollapsedRailTileBorder(node.IsActive, node.HasActiveDescendant, dark);
                     }
                     else if (b.Name == "RailTileAccentBar")
                     {

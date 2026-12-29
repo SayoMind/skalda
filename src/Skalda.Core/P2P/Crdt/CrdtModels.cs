@@ -85,6 +85,9 @@ public sealed record CrdtOperation(
     public string? PropsJson { get; init; }
     public CrdtOpId? AnchorOpId { get; init; }
     public CrdtOpId? TargetOpId { get; init; }
+    public Model.TextSpan? Style { get; init; }
+    public int? Utf16Unit { get; init; }
+    internal char Character => Utf16Unit is >= 0 and <= 65535 ? (char)Utf16Unit.Value : TextValue![0];
     public string? TextValue { get; init; }
     public DatabaseViewPayload? View { get; init; }
     public string? PropertyId { get; init; }

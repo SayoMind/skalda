@@ -763,7 +763,7 @@ public static class P2PPeerClient
                 pingInterval, pongTimeout, connectTimeout, autoStartReceiveLoop, expectedPeerFingerprint).ConfigureAwait(false);
         }
 
-        using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var raceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var tasks = new List<Task<P2PConnection>>(ordered.Count);
         var failures = new List<(string Host, Exception Error)>();
         P2PConnection? winner = null;
@@ -804,6 +804,7 @@ public static class P2PPeerClient
         {
             _ = Task.Run(async () =>
             {
+                using var lifetime = raceCts;
                 foreach (var t in remaining)
                 {
                     try
@@ -815,6 +816,8 @@ public static class P2PPeerClient
                 }
             });
         }
+
+        else raceCts.Dispose();
 
         if (winner is not null)
         {

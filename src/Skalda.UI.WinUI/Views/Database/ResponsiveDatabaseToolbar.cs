@@ -92,7 +92,17 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
         };
         _leftScroller.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(LeftScroller_PointerWheelChanged), handledEventsToo: true);
 
-        Children.Add(_leftScroller);
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Spacing };
+        strip.Children.Add(_leftScroller);
+        Children.Add(strip);
+        Loaded += (_, _) => InvalidateWidths();
+        RegisterPropertyChangedCallback(LanguageProperty, (_, _) => InvalidateWidths());
+        void InvalidateWidths()
+        {
+            _lastMeasuredScale = -1;
+            _applied = "";
+            InvalidateMeasure();
+        }
         SetColumn(_right, 2);
         Children.Add(_right);
 
@@ -111,6 +121,10 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             Content = DbUi.Row(4, _moreText, DbUi.Glyph("", 10)),
             Padding = new Thickness(10, 0, 10, 0),
         });
+        strip.Children.Add(_more);
+        if (_add != null) strip.Children.Add(_add);
+        foreach (var button in _tabButtons)
+            button.RegisterPropertyChangedCallback(Control.FontSizeProperty, (_, _) => InvalidateWidths());
         AutomationProperties.SetAutomationId(_more, "ViewOverflowButton");
         _more.Flyout = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         ((MenuFlyout)_more.Flyout).Opening += (_, _) => FillOverflowMenu();
@@ -382,9 +396,8 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             var names = string.Join(", ", state.OverflowTabs.Select(i => _views[i].Name));
             AutomationProperties.SetName(_more, L.T("db.moreViews", state.OverflowTabs.Count));
             ToolTipService.SetToolTip(_more, names);
-            _left.Children.Add(_more);
         }
-        if (_add is not null) _left.Children.Add(_add);
+        _more.Visibility = state.HasOverflow ? Visibility.Visible : Visibility.Collapsed;
 
         _right.Children.Clear();
         _right.Children.Add(state.SearchCollapsed ? _searchButton : _searchBox);
@@ -400,15 +413,10 @@ internal sealed partial class ResponsiveDatabaseToolbar : Grid
             }
         if (_new is not null) _right.Children.Add(_new);
 
-        if (!state.Wrapped && !double.IsInfinity(width))
-        {
-            _right.Measure(new Size(double.PositiveInfinity, Toolbar.Height));
-            _leftScroller.MaxWidth = Math.Max(Toolbar.Height, width - _right.DesiredSize.Width - GroupGap);
-        }
-        else if (double.IsInfinity(width))
-        {
-            _leftScroller.MaxWidth = double.PositiveInfinity;
-        }
+        var pinned = (_add == null ? 0 : Toolbar.Height + Spacing) + (state.HasOverflow ? MoreWidth() + Spacing : 0);
+        _right.Measure(new Size(double.PositiveInfinity, Toolbar.Height));
+        var reserve = state.Wrapped ? 0 : _right.DesiredSize.Width + GroupGap;
+        _leftScroller.MaxWidth = Math.Max(0, width - pinned - reserve);
     }
 
     private void FillOverflowMenu()

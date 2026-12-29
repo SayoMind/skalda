@@ -519,7 +519,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         var res = _firewall.CheckStatus(_exePath, Port);
         FirewallStatus = res.Status;
         FirewallAdminSummary = res.AdminParametersSummary;
-        FirewallActionNeeded = res.Status is FirewallStatus.NotConfigured or FirewallStatus.Blocked or FirewallStatus.PublicNetworkWarning;
+        FirewallActionNeeded = FirewallPolicy.NeedsConfiguration(res.Status);
         FirewallRestricted = res.Status == FirewallStatus.RestrictedByPolicy;
         FirewallStatusText = FormatFirewallStatus(res.Status);
     }
@@ -648,7 +648,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         }
         try
         {
-            var session = await _coordinator.ConnectToPeerAsync(host, targetPort, section).ConfigureAwait(false);
+            var session = await _coordinator.ConnectToPeerAsync(host, targetPort, section, expectedPeerFingerprint: qr?.Fingerprint).ConfigureAwait(false);
             lock (_autoOpenGate) _pendingAutoOpenSections.Add(session.SectionPageId);
             RunUi(() =>
             {
@@ -697,7 +697,7 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
             DefaultAccess = defaultAccess,
             AllowedDomain = allowedDomain,
             AllowedGroup = allowedGroup,
-            ApprovedPeers = approved,
+            ApprovedPeers = new(approved, StringComparer.OrdinalIgnoreCase),
             IncludeSubpages = includeSubpages
         });
         SectionPublished?.Invoke(sectionPageId);

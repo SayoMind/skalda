@@ -111,7 +111,12 @@ public sealed class P2PRealNetworkE2ETests
                 await hostNode.ResolvePendingRequestAsync(req.RequestId, true, ShareAccessLevel.Edit);
             });
 
-            var session = await guestNode.ConnectToPeerAsync("127.0.0.1", hostNode.BoundPort, pageId);
+            // WinNet05: the connection must fail before requesting section access.
+            await Assert.ThrowsAsync<System.Security.Authentication.AuthenticationException>(() =>
+                guestNode.ConnectToPeerAsync("127.0.0.1", hostNode.BoundPort, pageId,
+                    expectedPeerFingerprint: guestNode.GetLocalIdentity()!.KeyFingerprint));
+            var session = await guestNode.ConnectToPeerAsync(["127.0.0.1", "localhost"], hostNode.BoundPort, pageId,
+                expectedPeerFingerprint: hostNode.GetLocalIdentity()!.KeyFingerprint);
             await approvalTask;
             Assert.Equal(ShareAccessLevel.Edit, session.AccessLevel);
 
@@ -128,6 +133,16 @@ public sealed class P2PRealNetworkE2ETests
 
             await WaitUntilAsync(() => wsHost.Blocks.Get(blockId)?.Content.PlainText == "Hello World");
             await WaitUntilAsync(() => wsGuest.Blocks.GetPageMeta(pageId)?.Title == "Testpc Live");
+
+            // WinNet13: a formatting-only change must also make the wire roundtrip.
+            var formatted = RichText.From(new TextSpan("Hello ", new Marks(Bold: true, Link: "https://example.org")),
+                new TextSpan("World", Mention: pageId));
+            guestEditor.Commit(new UpdateBlock(blockId, formatted));
+            await WaitUntilAsync(() => formatted.Equals(wsHost.Blocks.Get(blockId)?.Content));
+
+            // WinNet14: only pages in this connection's actual shared section can receive presence.
+            Assert.True(hostNode.AllowsGuestPresence(pageId, pageId));
+            Assert.False(hostNode.AllowsGuestPresence(pageId, Ids.New()));
 
             // Presence roundtrip with specific blockId & device name
             var hostSawBlockPresence = new TaskCompletionSource<PeerPresenceState>(TaskCreationOptions.RunContinuationsAsynchronously);

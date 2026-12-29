@@ -95,4 +95,50 @@ public class AutoSaveTests
         h.Main.SelectedTab!.SetIconCommand.Execute("🚀");
         Assert.Contains(Skalda.Core.Saving.SaveState.Saved, states);
     }
+
+    [Fact]
+    public void WinData09_FocusedInputsCoalesceAndCancel()
+    {
+        using var h = new Harness();
+        var saves = h.Main.AutoSave;
+        var values = new List<string>();
+        foreach (var key in new[] { "equation", "caption", "bookmark", "table", "cell" })
+        {
+            saves.QueueInput(key, () => values.Add("obsolete"));
+            saves.QueueInput(key, () => values.Add(key));
+        }
+        saves.QueueInput("escape", () => values.Add("cancelled"));
+        saves.CancelInput("escape");
+        saves.FlushNow("auto");
+        Assert.Equal(["equation", "caption", "bookmark", "table", "cell"], values);
+        Assert.False(saves.HasPending);
+    }
+
+    [Fact]
+    public void WinData10_ShutdownFlushesWhileBridgeAndVaultAreLive()
+    {
+        using var h = new Harness();
+        var (editor, block) = NewPage(h);
+        var page = h.Main.SelectedTab!.PageId;
+        bool live = false;
+        h.Main.AutoSave.QueueInput(block, () => live = h.Main.P2P.Coordinator.LocalSectionTreeProvider != null);
+        editor.TextChanged(block, RichText.Plain("last edit"), 9);
+        h.Main.PrepareForCloseOrSwitch();
+        Assert.True(live);
+        Assert.Contains("last edit", TextsOnDisk(h, page));
+    }
+
+    [Fact]
+    public void WinUi09_DuplicateCopiesPendingContentWithIndependentIds()
+    {
+        using var h = new Harness();
+        var (editor, block) = NewPage(h);
+        var original = h.Main.SelectedTab!.PageId;
+        editor.TextChanged(block, RichText.Plain("copy this"), 9);
+        h.Main.Sidebar.Find(original)!.DuplicatePageCommand.Execute(null);
+        var copy = h.Main.SelectedTab!.PageId;
+        Assert.NotEqual(original, copy);
+        Assert.Contains("copy this", TextsOnDisk(h, copy));
+        Assert.Contains("copy this", TextsOnDisk(h, original));
+    }
 }

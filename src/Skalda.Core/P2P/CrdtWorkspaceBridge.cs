@@ -31,7 +31,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
     private readonly Workspace _ws;
     private readonly P2PCoordinator _coordinator;
     private readonly Action<Action>? _dispatchWorkspace;
-    private readonly ConcurrentDictionary<string, string> _knownText = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, RichText> _knownText = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _knownType = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _knownProps = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string? ParentId, string SortKey)> _knownPosition = new(StringComparer.Ordinal);
@@ -200,7 +200,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
             {
                 var meta = _ws.Blocks.GetPageMeta(b.Id);
                 _knownMeta[b.Id] = (meta?.Title ?? "", meta?.Icon, meta?.Cover);
-                _knownText[b.Id] = "";
+                _knownText[b.Id] = RichText.Empty;
                 if (canEmit)
                 {
                     if (b.Id != sectionPageId && existingInserts!.Add(b.Id))
@@ -220,7 +220,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
             else
             {
                 var plain = b.Content.PlainText;
-                _knownText[b.Id] = plain;
+                _knownText[b.Id] = b.Content;
                 var ownerPage = b.PageId ?? sectionPageId;
                 if (canEmit && existingInserts!.Add(b.Id))
                 {
@@ -230,7 +230,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     if (!string.IsNullOrEmpty(plain))
                         _coordinator.Crdt.CreateTextInsert(
                             sectionPageId, ownerPage, b.Id, 0, plain,
-                            author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                            author.Id, author.Name, author.DomainAccount, author.PublicKey, Crdt.RgaTextBuffer.Styles(b.Content));
                 }
             }
         }
@@ -295,9 +295,9 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                         sectionId, pageId, b.Id, b.ParentId, b.SortKey, b.Type,
                         author.Id, author.Name, author.DomainAccount, author.PublicKey, b.PropsJson);
                     var initialText = b.Content.PlainText;
-                    _knownText[b.Id] = initialText;
+                    _knownText[b.Id] = b.Content;
                     if (!string.IsNullOrEmpty(initialText))
-                        _coordinator.Crdt.CreateTextInsert(sectionId, pageId, b.Id, 0, initialText, author.Id, author.Name, author.DomainAccount, author.PublicKey);
+                        _coordinator.Crdt.CreateTextInsert(sectionId, pageId, b.Id, 0, initialText, author.Id, author.Name, author.DomainAccount, author.PublicKey, Crdt.RgaTextBuffer.Styles(b.Content));
                 }
                 else
                 {
@@ -326,9 +326,9 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                             sectionId, pageId, b.Id, b.ParentId, b.SortKey, b.Type,
                             author.Id, author.Name, author.DomainAccount, author.PublicKey, b.PropsJson);
                     }
-                    var newText = b.Content.PlainText;
-                    var oldText = _knownText.GetValueOrDefault(b.Id, "");
-                    if (!string.Equals(oldText, newText, StringComparison.Ordinal))
+                    var newText = b.Content;
+                    var oldText = _knownText.GetValueOrDefault(b.Id, RichText.Empty);
+                    if (!oldText.Equals(newText))
                     {
                         _knownText[b.Id] = newText;
                         _coordinator.SyncTextDelta(sectionId, pageId, b.Id, oldText, newText);
@@ -501,7 +501,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                             cmd.Parameters.AddWithValue("@t", blockType);
                             cmd.Parameters.AddWithValue("@par", (object?)validParent ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@pg", (object?)validParent ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@sk", string.IsNullOrEmpty(p.SortKey) ? "a0" : p.SortKey);
+                            cmd.Parameters.AddWithValue("@sk", SafeSortKey(p.SortKey));
                             cmd.Parameters.AddWithValue("@pr", remoteProps);
                             cmd.Parameters.AddWithValue("@now", now);
                             cmd.ExecuteNonQuery();
@@ -557,12 +557,11 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 return;
 
             var conn = _ws.Vault.Connection;
-            var marker = $"\"p2p_remote\":\"{sectionPageId}\"";
             var remoteRoots = new List<string>();
             using (var q = conn.CreateCommand())
             {
-                q.CommandText = "SELECT id FROM blocks WHERE props LIKE @m";
-                q.Parameters.AddWithValue("@m", $"%{marker}%");
+                q.CommandText = "SELECT id FROM blocks WHERE CASE WHEN json_valid(props) THEN json_extract(props, '$.p2p_remote') END = @m";
+                q.Parameters.AddWithValue("@m", sectionPageId);
                 using var r = q.ExecuteReader();
                 while (r.Read()) remoteRoots.Add(r.GetString(0));
             }
@@ -732,8 +731,8 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     propsJson = props.ToJsonString();
                 }
                 var sortKey = converged.SortKey;
-                var crdtText = _coordinator.Crdt.GetBlockText(op.BlockId);
-                var contentJson = string.IsNullOrEmpty(crdtText) ? "[]" : RichText.Plain(crdtText).ToJson();
+                var crdtText = _coordinator.Crdt.GetBlockRichText(op.BlockId);
+                var contentJson = crdtText.ToJson();
                 object deletedAtVal = converged.IsDeleted ? now : DBNull.Value;
                 var deletedRootVal = converged.IsDeleted ? 1 : 0;
                 using (var cmd = conn.CreateCommand())
@@ -843,8 +842,8 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
             case CrdtOpKind.TextInsert:
             case CrdtOpKind.TextDelete:
             {
-                var crdtText = _coordinator.Crdt.GetBlockText(op.BlockId);
-                var richJson = RichText.Plain(crdtText).ToJson();
+                var crdtText = _coordinator.Crdt.GetBlockRichText(op.BlockId);
+                var richJson = crdtText.ToJson();
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "UPDATE blocks SET content=@c, updated_at=@now WHERE id=@id";
                 cmd.Parameters.AddWithValue("@id", op.BlockId);
@@ -909,7 +908,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                         type=excluded.type, config=excluded.config, sort_key=excluded.sort_key
                     WHERE db_views.database_id=excluded.database_id
                     """, ("@id", view.Id), ("@db", op.PageId), ("@owner", view.OwnerBlock), ("@name", view.Name),
-                    ("@type", view.Type), ("@config", view.Config), ("@sort", view.SortKey));
+                    ("@type", view.Type), ("@config", SanitizePropsJson(view.Config, "view")), ("@sort", SafeSortKey(view.SortKey)));
                 break;
             }
             case CrdtOpKind.DatabasePropertyUpsert:
@@ -918,7 +917,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 var convergedProp = _coordinator.Crdt.GetDatabaseProperty(op.PropertyId);
                 var propName = convergedProp?.Name ?? op.PropertyName ?? "";
                 var propType = convergedProp?.Type ?? op.PropertyType ?? "text";
-                var propConfig = convergedProp?.ConfigJson ?? op.PropertyConfigJson ?? "{}";
+                var propConfig = SanitizePropsJson(convergedProp?.ConfigJson ?? op.PropertyConfigJson, "property");
                 EnsureRemotePagePlaceholder(conn, op.SectionPageId, op.PageId, now);
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = """
@@ -931,7 +930,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 cmd.Parameters.AddWithValue("@db", op.PageId);
                 cmd.Parameters.AddWithValue("@nm", propName);
                 cmd.Parameters.AddWithValue("@tp", propType);
-                var sort = convergedProp?.SortKey ?? Ordering.FractionalIndex.Between(null, null);
+                var sort = SafeSortKey(convergedProp?.SortKey);
                 cmd.Parameters.AddWithValue("@sort", sort);
                 cmd.Parameters.AddWithValue("@cf", propConfig);
                 cmd.ExecuteNonQuery();
@@ -949,7 +948,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 }
                 EnsureRemotePagePlaceholder(conn, op.SectionPageId, op.PageId, now);
                 var convergedCell = _coordinator.Crdt.GetDatabaseCell(op.PageId, op.PropertyId);
-                var effectiveVal = convergedCell?.ValueJson ?? op.CellValueJson ?? "";
+                var effectiveVal = SafeValue(convergedCell?.ValueJson ?? op.CellValueJson);
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "INSERT OR REPLACE INTO db_values(page_id, property_id, value) VALUES(@pg, @pr, @v)";
                 cmd.Parameters.AddWithValue("@pg", op.PageId);
@@ -1012,8 +1011,9 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
         {
             bcmd.CommandText = """
                 INSERT OR IGNORE INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
-                VALUES(@id, 'page', NULL, NULL, 'a0', '[]', @pr, @now, @now, NULL, 0)
+                VALUES(@id, 'page', NULL, NULL, @sk, '[]', @pr, @now, @now, NULL, 0)
                 """;
+            bcmd.Parameters.AddWithValue("@sk", SafeSortKey(null));
             bcmd.Parameters.AddWithValue("@id", pageId);
             bcmd.Parameters.AddWithValue("@pr", remoteProps);
             bcmd.Parameters.AddWithValue("@now", now);
@@ -1036,8 +1036,9 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
         using var bcmd = conn.CreateCommand();
         bcmd.CommandText = """
             INSERT OR IGNORE INTO blocks(id, type, parent_id, page_id, sort_key, content, props, created_at, updated_at, deleted_at, deleted_root)
-            VALUES(@id, 'paragraph', @pg, @pg, 'a0', '[]', '{}', @now, @now, NULL, 0)
+            VALUES(@id, 'paragraph', @pg, @pg, @sk, '[]', '{}', @now, @now, NULL, 0)
             """;
+        bcmd.Parameters.AddWithValue("@sk", SafeSortKey(null));
         bcmd.Parameters.AddWithValue("@id", blockId);
         bcmd.Parameters.AddWithValue("@pg", (object?)pageId ?? DBNull.Value);
         bcmd.Parameters.AddWithValue("@now", now);
@@ -1150,6 +1151,16 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
         catch (JsonException) { }
         Log.Info($"[P2P] WARN: Sanitized malformed PropsJson ({context}) to '{{}}'");
         return "{}";
+    }
+
+    internal static string SafeSortKey(string? key) =>
+        key is { Length: > 0 } && Ordering.FractionalIndex.IsValid(key) ? key : Ordering.FractionalIndex.Between(null, null);
+
+    internal static string SafeValue(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "null";
+        try { using var parsed = JsonDocument.Parse(raw); return raw; }
+        catch (JsonException) { return "null"; }
     }
 
     /// <summary>Validates that peer-supplied block rich-text content JSON parses cleanly; falls back to "[]" with a warning log.</summary>

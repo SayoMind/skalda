@@ -36,6 +36,7 @@ internal static class Strings
         ["hash"] = ("The download is damaged or was changed (checksum mismatch). Nothing was installed. ({0})", "Загрузка повреждена или изменена (контрольная сумма не совпала). Ничего не установлено. ({0})"),
         ["badPayload"] = ("The download is not a valid Skalda package. ({0})", "Загруженный файл — не пакет Skalda. ({0})"),
         ["badFolder"] = ("Choose a dedicated folder for Skalda, not a system or personal folder: {0}", "Выберите отдельную папку для Skalda, а не системную или личную: {0}"),
+        ["removeFirewall"] = ("Could not remove firewall rules for {0}. Retry with administrator approval.", "Не удалось удалить правила брандмауэра для {0}. Повторите с правами администратора."),
         ["running"] = ("Skalda seems to be running or its folder is locked. Close Skalda and try again. ({0})", "Похоже, Skalda запущен или папка занята. Закройте Skalda и повторите. ({0})"),
         ["uninstalled"] = ("Skalda was removed. Your notes were not touched.", "Skalda удалён. Ваши заметки не затронуты."),
         ["uninstallAsk"] = ("Remove Skalda from this PC? Your notes and vaults stay where they are.", "Удалить Skalda с этого ПК? Ваши заметки и хранилища останутся на месте."),

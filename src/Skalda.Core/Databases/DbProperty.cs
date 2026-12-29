@@ -100,11 +100,11 @@ public sealed record DbProperty(string Id, string DatabaseId, string Name, strin
 /// <summary>Builders and readers for property config JSON.</summary>
 public static class PropertyConfig
 {
-    public static readonly IReadOnlyList<StatusGroup> DefaultStatusGroups =
+    public static IReadOnlyList<StatusGroup> DefaultStatusGroups =>
     [
-        new("to_do", "To-do", "gray"),
-        new("in_progress", "In progress", "blue"),
-        new("complete", "Complete", "green"),
+        new("to_do", Localization.L.T("db.notStarted"), "gray"),
+        new("in_progress", Localization.L.T("db.inProgress"), "blue"),
+        new("complete", Localization.L.T("db.done"), "green"),
     ];
 
     public static string NewOptionId() => Ids.New()[..8];
@@ -118,9 +118,9 @@ public static class PropertyConfig
     {
         ["options"] = OptionsArray(
         [
-            new SelectOption(NewOptionId(), "Not started", "default", "to_do"),
-            new SelectOption(NewOptionId(), "In progress", "blue", "in_progress"),
-            new SelectOption(NewOptionId(), "Done", "green", "complete"),
+            new SelectOption(NewOptionId(), Localization.L.T("db.notStarted"), "default", "to_do"),
+            new SelectOption(NewOptionId(), Localization.L.T("db.inProgress"), "blue", "in_progress"),
+            new SelectOption(NewOptionId(), Localization.L.T("db.done"), "green", "complete"),
         ]),
         ["groups"] = new JsonArray(DefaultStatusGroups.Select(g => (JsonNode)new JsonObject { ["id"] = g.Id, ["name"] = g.Name, ["color"] = g.Color }).ToArray()),
     };

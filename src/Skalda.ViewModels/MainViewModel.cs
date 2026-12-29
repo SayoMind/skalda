@@ -1302,8 +1302,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OpenPage(sectionPageId);
     }
 
+    // A table refresh replaces the active TextBox. Keep writing through the editor, but
+    // defer rebuilding this window until the user finishes editing the cell.
+    private bool _savingFocusedCell;
+    private ChangeSet? _focusedCellChange;
+
+    internal void SaveFocusedCell(Action write)
+    {
+        _savingFocusedCell = true;
+        try { write(); }
+        finally { _savingFocusedCell = false; }
+    }
+
+    internal void FinishFocusedCell()
+    {
+        if (_focusedCellChange is not { } change) return;
+        _focusedCellChange = null;
+        if (!_disposed && Workspace.IsOpen) OnWorkspaceChanged(Workspace, change);
+    }
+
     private void OnWorkspaceChanged(object? sender, ChangeSet change)
     {
+        if (_savingFocusedCell)
+        {
+            _focusedCellChange = change;
+            return;
+        }
         CurrentChange = change;
         AutoSave.ReportSaved(); // edits committed at once (cells, drag and drop, covers…) show up in the indicator too
         try
@@ -1446,13 +1470,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void PrepareForCloseOrSwitch(string reason = "close")
     {
         if (_preparedForClose || _disposed) return;
-        // Stop P2P host, mDNS, and active sessions BEFORE Workspace.Dispose() so port 47820 is released
-        // and no incoming P2P callbacks touch a disposed SQLite Vault.
-        P2P.Coordinator.LocalSectionForkProvider = null;
-        P2P.Coordinator.LocalSectionTreeProvider = null;
-        _crdtBridge.Dispose();
-        try { Task.Run(() => P2P.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(2)); } catch { }
-
         if (Workspace.IsOpen)
         {
             AutoSave.FlushNow(reason);
@@ -1465,7 +1482,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _sessionSaver.Dispose();
         }
+        _focusedCellChange = null;
         AutoSave.Shutdown(reason);
+        if (Workspace.IsOpen) Workspace.Vault.Checkpoint();
+        // Stop P2P host, mDNS, and active sessions BEFORE Workspace.Dispose() so port 47820 is released
+        // and no incoming P2P callbacks touch a disposed SQLite Vault.
+        P2P.Coordinator.LocalSectionForkProvider = null;
+        P2P.Coordinator.LocalSectionTreeProvider = null;
+        _crdtBridge.Dispose();
+        try { Task.Run(() => P2P.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(2)); } catch { }
         foreach (var tab in Tabs.ToList())
             tab.Detach();
         _preparedForClose = true;
