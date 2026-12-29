@@ -122,6 +122,21 @@ public sealed class Workspace : IDisposable
         Changed?.Invoke(this, new ChangeSet(new HashSet<string>(), new HashSet<string>()));
     }
 
+    internal void InvalidateRemoteEdits(IReadOnlySet<string> blocks)
+    {
+        if (blocks.Count == 0) return;
+        // An inverse RemoveBlock also removes all descendants, including a peer's newly edited text.
+        var protectedIds = new HashSet<string>(blocks, StringComparer.Ordinal);
+        foreach (var id in blocks)
+        {
+            var parent = Blocks.Get(id, includeDeleted: true)?.ParentId;
+            while (parent is not null && protectedIds.Add(parent))
+                parent = Blocks.Get(parent, includeDeleted: true)?.ParentId;
+        }
+        foreach (var weak in _editors.ToArray())
+            if (weak.TryGetTarget(out var editor)) editor.InvalidateRemoteEdits(blocks, protectedIds);
+    }
+
     public void NotifyExternalChange(IReadOnlySet<string> blocks, IReadOnlySet<string> pages)
     {
         Vault.InTransaction(() => Indexer.Reindex(blocks));

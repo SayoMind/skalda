@@ -1,3 +1,4 @@
+using Skalda.Core.Storage;
 using System.Text.Json.Nodes;
 using Skalda.Core.Databases;
 using Skalda.Core.Editing;
@@ -291,5 +292,67 @@ public class RoundTripTests
         Assert.Equal("https://img.example/a.png", b[3].Props["url"]!.GetValue<string>());
         t.Editor.Undo();
         Assert.Null(t.Ws.Blocks.Get(page));
+    }
+
+    [Fact]
+    public void WinData01_CorruptionIsLocalAndRawContentSurvivesReopen()
+    {
+        using var t = new TestVault();
+        var page = t.Page("Healthy");
+        var bad = t.Para(page, "before");
+        var good = t.Para(page, "after");
+        const string raw = "[{t:\"broken";
+        t.Ws.Vault.Connection.Exec("UPDATE blocks SET content=@raw WHERE id=@id", ("@raw", raw), ("@id", bad));
+        t.Reopen();
+        Assert.Equal(raw, t.Ws.Blocks.GetChildren(page).First().Content.PlainText);
+        Assert.Equal("after", t.Ws.Blocks.Get(good)!.Content.PlainText);
+        Assert.Equal(raw, t.Ws.Vault.Connection.Scalar("SELECT content FROM blocks WHERE id=@id", ("@id", bad)));
+        Assert.Throws<FormatException>(() => RichText.FromJson(raw));
+    }
+
+    [Fact]
+    public void WinData02_GarbageCollectionKeepsBareInkOnly()
+    {
+        using var t = new TestVault();
+        var page = t.Page("Drawing");
+        var ink = t.Ws.Assets.Import(new MemoryStream([1, 2]), "live.png");
+        t.Ws.Assets.Import(new MemoryStream([3, 4]), "unused.png");
+        t.Editor.Commit(Ops.CreateBlock(BlockTypes.Ink, page, t.Ws.Blocks.KeyAtEnd(page),
+            props: new JsonObject { ["hash"] = ink.Hash.ToUpperInvariant() }));
+        Assert.Equal(1, t.Ws.Assets.CollectGarbage());
+        Assert.NotNull(t.Ws.Assets.Get(ink.Hash));
+        Assert.True(File.Exists(t.Ws.Assets.GetPath(ink)));
+    }
+
+    [Fact]
+    public void WinData04_GlobalRemapPreservesForwardMentionAndTwoWayRelation()
+    {
+        using var t = new TestVault();
+        var a = t.Page("A");
+        var b = t.Page("B");
+        t.Editor.Commit(Ops.CreateBlock(BlockTypes.Paragraph, a, t.Ws.Blocks.KeyAtEnd(a),
+            RichText.From(new TextSpan("B", Mention: b))));
+        var db = t.Ws.Databases;
+        string Create(string name) => db.CreateDatabase(t.Editor, null, t.Ws.Blocks.KeyAtEnd(null), name).DatabaseId;
+        var x = Create("X");
+        var y = Create("Y");
+        var rel = db.AddRelation(t.Editor, x, "Target", y, twoWay: true);
+        var rx = db.CreateRow(t.Editor, x, "from");
+        var ry = db.CreateRow(t.Editor, y, "to");
+        db.SetValue(t.Editor, rx, rel.PropertyId, Cells.Relation(ry));
+        var zip = SkaldaJson.Export(t.Ws, [a, b, x, y], Path.Combine(t.Root, "roots.zip"));
+        using var dest = new TestVault();
+        var roots = SkaldaJson.Import(dest.Ws, dest.Editor, zip.Path).RootIds;
+        Assert.Equal(roots[1], dest.Ws.Blocks.GetChildren(roots[0]).Single().Content.Spans.Single().Mention);
+        var restored = dest.Ws.Databases;
+        void Check(string from, string to)
+        {
+            var prop = restored.GetProperties(from).Single(p => p.Type == PropertyTypes.Relation);
+            Assert.Equal(to, prop.Relation!.DatabaseId);
+            var json = restored.GetValueJson(restored.GetRows(from).Single().PageId, prop.Id);
+            Assert.Equal(restored.GetRows(to).Single().PageId, Assert.Single(Cells.RelationIds(json!)));
+        }
+        Check(roots[2], roots[3]);
+        Check(roots[3], roots[2]);
     }
 }

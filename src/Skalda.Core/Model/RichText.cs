@@ -122,6 +122,16 @@ public sealed class RichText : IEquatable<RichText>
         return arr.ToJsonString();
     }
 
+    internal static RichText FromStorage(string? json, string blockId)
+    {
+        try { return FromJson(json); }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException or JsonException)
+        {
+            Diagnostics.Log.Error($"Corrupt rich text in block {blockId}. Displaying the original content as plain text.", ex);
+            return Plain(json ?? "");
+        }
+    }
+
     public static RichText FromJson(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return Empty;

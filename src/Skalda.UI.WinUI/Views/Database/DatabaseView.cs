@@ -124,7 +124,7 @@ public sealed partial class DatabaseView : UserControl
 
     private void Vm_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(DatabaseViewModel.Version) || _rebuildQueued) return;
+        if (e.PropertyName is not (nameof(DatabaseViewModel.Version) or nameof(DatabaseViewModel.IsReadOnly)) || _rebuildQueued) return;
         _rebuildQueued = true;
         DispatcherQueue.TryEnqueue(() => { _rebuildQueued = false; Rebuild(); });
     }

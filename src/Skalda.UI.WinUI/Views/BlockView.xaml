@@ -76,7 +76,7 @@
                 <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
             </Button>
             <!-- the drag handle: 28×30 grab area, six dots, move cursor -->
-            <h:GripButton x:Name="Handle" Grid.Column="1" AutomationProperties.AutomationId="BlockHandle" h:Loc.AutomationName="block.options" h:Loc.Tooltip="block.optionsTip"
+            <h:GripButton x:Name="Handle" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" Grid.Column="1" AutomationProperties.AutomationId="BlockHandle" h:Loc.AutomationName="block.options" h:Loc.Tooltip="block.optionsTip"
                     CanDrag="True" DragStarting="Handle_DragStarting" Click="Handle_Click">
                 <Button.ContextFlyout>
                     <MenuFlyout x:Name="BlockMenu" Opening="BlockMenu_Opening" Closed="BlockMenu_Closed" />
@@ -104,14 +104,14 @@
             <!-- Markers -->
             <TextBlock x:Name="Bullet" x:Load="{x:Bind Block.IsBulleted, Mode=OneWay}" Text="•" FontSize="20" Margin="2,0,8,0" VerticalAlignment="Top" />
             <TextBlock x:Name="NumberText" x:Load="{x:Bind Block.IsNumbered, Mode=OneWay}" Text="{x:Bind Block.Number, Mode=OneWay}" Margin="0,5,8,0" VerticalAlignment="Top" />
-            <CheckBox x:Name="TodoBox" x:Load="{x:Bind Block.IsTodo, Mode=OneWay}" IsChecked="{x:Bind Block.Checked, Mode=OneWay}" Click="Todo_Click"
+            <CheckBox x:Name="TodoBox" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" x:Load="{x:Bind Block.IsTodo, Mode=OneWay}" IsChecked="{x:Bind Block.Checked, Mode=OneWay}" Click="Todo_Click"
                       AutomationProperties.AutomationId="TodoCheck" MinWidth="32" Width="32" Padding="0" Margin="0,0,6,0" VerticalAlignment="Top" h:Loc.AutomationName="block.done" />
             <Button x:Name="ToggleButton" x:Load="{x:Bind Block.IsToggle, Mode=OneWay}" Click="Toggle_Click"
                     h:Toolbar.Kind="Subtle" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="0,0,6,0"
                     CornerRadius="6" VerticalAlignment="Top" h:Loc.AutomationName="block.expandCollapse">
                 <PathIcon Data="{x:Bind h:Bind.ChevronIcon(Block.IsOpen), Mode=OneWay}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Button>
-            <Button x:Name="CalloutIcon" x:Load="{x:Bind Block.IsCallout, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="4" Margin="2,2,8,0"
+            <Button x:Name="CalloutIcon" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" x:Load="{x:Bind Block.IsCallout, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="4" Margin="2,2,8,0"
                     CornerRadius="6" VerticalAlignment="Top">
                 <TextBlock Text="{x:Bind Block.Icon, Mode=OneWay}" FontFamily="{StaticResource SkaldaEmojiFont}" FontSize="19" />
                 <Button.Flyout>
@@ -155,7 +155,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ComboBox x:Name="LanguageBox" ItemsSource="{x:Bind Languages}" SelectedItem="{x:Bind Block.Language, Mode=OneWay}" SelectionChanged="Language_SelectionChanged"
+                        <ComboBox x:Name="LanguageBox" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" ItemsSource="{x:Bind Languages}" SelectedItem="{x:Bind Block.Language, Mode=OneWay}" SelectionChanged="Language_SelectionChanged"
                                   FontSize="12" MinWidth="120" Height="32" MinHeight="32" VerticalAlignment="Center" h:Loc.AutomationName="block.codeLanguage" />
                         <!-- icons only (the app's outline set, 16 DIP, 1.5 DIP line); the name and the tooltip say what they do -->
                         <Button x:Name="CopyCodeButton" Grid.Column="2" AutomationProperties.AutomationId="CopyCodeButton" h:Loc.AutomationName="code.copy" h:Loc.Tooltip="code.copyTip"
@@ -192,15 +192,15 @@
             <!-- Equation -->
             <StackPanel x:Name="EquationPanel" Grid.Column="1" x:Load="{x:Bind Block.IsEquation, Mode=OneWay}" Spacing="2" Padding="8" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" CornerRadius="4">
                 <TextBlock h:Loc.Text="block.texEquation" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                <TextBox x:Name="EquationBox" Text="{x:Bind Block.Expression, Mode=OneWay}" FontFamily="{StaticResource SkaldaMonoFont}" PlaceholderText="E = mc^2"
+                <TextBox x:Name="EquationBox" IsReadOnly="{x:Bind Block.Editor.IsReadOnly, Mode=OneWay}" Text="{x:Bind Block.Expression, Mode=OneWay}" FontFamily="{StaticResource SkaldaMonoFont}" PlaceholderText="E = mc^2"
                          AcceptsReturn="True" BorderThickness="0" Background="Transparent" LostFocus="EquationBox_LostFocus" GotFocus="Editor_GotFocus" />
             </StackPanel>
 
             <!-- Image -->
             <StackPanel x:Name="ImagePanel" Grid.Column="1" x:Load="{x:Bind Block.IsImage, Mode=OneWay}" Spacing="4">
                 <Image x:Name="ImageView" Stretch="Uniform" MaxHeight="520" HorizontalAlignment="Left" Visibility="{x:Bind h:Bind.Visible(Block.HasAsset), Mode=OneWay}" />
-                <Button h:Loc.Content="block.uploadImage" Click="Upload_Click" Visibility="{x:Bind h:Bind.Visible(Block.NeedsUpload), Mode=OneWay}" />
-                <TextBox Text="{x:Bind Block.Caption, Mode=OneWay}" h:Loc.Placeholder="block.caption" BorderThickness="0" Background="Transparent" FontSize="13"
+                <Button h:Loc.Content="block.uploadImage" Click="Upload_Click" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" Visibility="{x:Bind h:Bind.Visible(Block.NeedsUpload), Mode=OneWay}" />
+                <TextBox Text="{x:Bind Block.Caption, Mode=OneWay}" IsReadOnly="{x:Bind Block.Editor.IsReadOnly, Mode=OneWay}" h:Loc.Placeholder="block.caption" BorderThickness="0" Background="Transparent" FontSize="13"
                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" LostFocus="Caption_LostFocus"
                          Visibility="{x:Bind h:Bind.Visible(Block.HasAsset), Mode=OneWay}" />
             </StackPanel>
@@ -230,12 +230,12 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <TextBlock Text="📎" FontFamily="{StaticResource SkaldaEmojiFont}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{x:Bind FileLabel(Block.AssetName, Block.HasAsset), Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="2" Content="{x:Bind FileButtonText(Block.HasAsset), Mode=OneWay}" Click="File_Click" />
+                <Button Grid.Column="2" Content="{x:Bind FileButtonText(Block.HasAsset), Mode=OneWay}" Click="File_Click" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" />
             </Grid>
 
             <!-- Bookmark -->
             <Grid x:Name="BookmarkPanel" Grid.Column="1" x:Load="{x:Bind Block.IsBookmark, Mode=OneWay}">
-                <TextBox x:Name="BookmarkBox" h:Loc.Placeholder="block.bookmarkHint" Visibility="{x:Bind h:Bind.Collapsed(Block.HasUrl), Mode=OneWay}"
+                <TextBox x:Name="BookmarkBox" IsReadOnly="{x:Bind Block.Editor.IsReadOnly, Mode=OneWay}" h:Loc.Placeholder="block.bookmarkHint" Visibility="{x:Bind h:Bind.Collapsed(Block.HasUrl), Mode=OneWay}"
                          KeyDown="BookmarkBox_KeyDown" />
                 <HyperlinkButton x:Name="BookmarkLink" Visibility="{x:Bind h:Bind.Visible(Block.HasUrl), Mode=OneWay}" Click="Bookmark_Click" HorizontalAlignment="Stretch"
                                  HorizontalContentAlignment="Left" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="12,8">
@@ -274,8 +274,8 @@
             <StackPanel x:Name="TablePanel" Grid.Column="1" x:Load="{x:Bind Block.IsTable, Mode=OneWay}" Spacing="4">
                 <Grid x:Name="TableGrid" BorderThickness="1,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" HorizontalAlignment="Left" />
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                    <Button h:Loc.Content="block.addRow" Click="AddRow_Click" FontSize="12" />
-                    <Button h:Loc.Content="block.addColumn" Click="AddColumn_Click" FontSize="12" />
+                    <Button h:Loc.Content="block.addRow" Click="AddRow_Click" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" FontSize="12" />
+                    <Button h:Loc.Content="block.addColumn" Click="AddColumn_Click" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" FontSize="12" />
                 </StackPanel>
             </StackPanel>
 

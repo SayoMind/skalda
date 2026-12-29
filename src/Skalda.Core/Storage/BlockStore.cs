@@ -192,7 +192,7 @@ public sealed class BlockStore
         ParentId = r.StringOrNull(2),
         PageId = r.StringOrNull(3),
         SortKey = r.GetString(4),
-        Content = RichText.FromJson(r.GetString(5)),
+        Content = RichText.FromStorage(r.GetString(5), r.GetString(0)),
         PropsJson = r.GetString(6),
         CreatedAt = r.GetInt64(7),
         UpdatedAt = r.GetInt64(8),

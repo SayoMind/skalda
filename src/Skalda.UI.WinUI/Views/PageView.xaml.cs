@@ -632,6 +632,7 @@ public sealed partial class PageView : UserControl
     {
         switch (e.PropertyName)
         {
+            case nameof(PageTabViewModel.IsReadOnlyEffective): BuildRowProperties(); break;
             case nameof(PageTabViewModel.SidePanel): BuildSidePanel(); break;
             case nameof(PageTabViewModel.Cover):
             case nameof(PageTabViewModel.CoverImagePath): UpdateContentSheetMinHeight(); UpdateCover(); ApplyPaper(); AlignToShellGrid(); ApplyHeaderPlates(); break;
@@ -1107,12 +1108,12 @@ public sealed partial class PageView : UserControl
             var label = Database.DbUi.Row(8, Database.DbUi.Glyph(Skalda.ViewModels.Databases.DisplayFormat.TypeGlyph(cell.Type)), Database.DbUi.Text(cell.Property.Name, 14, Database.DbUi.Secondary));
             label.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(label);
-            var value = new Database.CellView(cell, tab.CellEditor, tab.Dialogs, tab.Locked);
+            var value = new Database.CellView(cell, tab.CellEditor, tab.Dialogs, tab.IsReadOnlyEffective);
             Grid.SetColumn(value, 1);
             row.Children.Add(value);
             RowPropertiesPanel.Children.Add(row);
         }
-        if (!tab.Locked)
+        if (!tab.IsReadOnlyEffective)
             RowPropertiesPanel.Children.Add(Database.DbUi.Button(Database.DbUi.Row(6, Helpers.Icons.Create("plus", 12), Database.DbUi.Text(L.T("page.addProperty"), 13, Database.DbUi.Secondary)),
                 (_, _) => tab.AddRowPropertyCommand.Execute(null), L.T("page.addProperty"), "AddRowPropertyButton"));
     }
@@ -1120,7 +1121,7 @@ public sealed partial class PageView : UserControl
     /// <summary>A brand-new page starts with the cursor in its title.</summary>
     private void FocusTitleIfNew()
     {
-        if (Tab is { Title.Length: 0, Locked: false } && IsLoaded)
+        if (Tab is { Title.Length: 0, IsReadOnlyEffective: false } && IsLoaded)
             DispatcherQueue.TryEnqueue(() => TitleBox.Focus(FocusState.Programmatic));
     }
 

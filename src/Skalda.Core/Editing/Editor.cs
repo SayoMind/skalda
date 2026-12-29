@@ -33,6 +33,12 @@ public sealed class Editor
     {
         var ops = operations.ToList();
         if (ops.Count == 0) return;
+        // The inverse must be visible to remote invalidation before the workspace lock is released.
+        lock (_ws.Vault.SyncRoot) CommitLocked(ops, label);
+    }
+
+    private void CommitLocked(List<Operation> ops, string? label)
+    {
         var inverse = _ws.Apply(ops);
         if (_group is not null)
         {
@@ -53,6 +59,11 @@ public sealed class Editor
     /// exception is rethrown, so the vault is left as it was. Nested groups join the outer one.
     /// </summary>
     public T Group<T>(string label, Func<T> work)
+    {
+        lock (_ws.Vault.SyncRoot) return GroupLocked(label, work);
+    }
+
+    private T GroupLocked<T>(string label, Func<T> work)
     {
         if (_group is not null) return work();
         _group = [];
@@ -89,24 +100,62 @@ public sealed class Editor
 
     public bool Undo()
     {
-        if (_undo.Last is not { } node) return false;
-        var entry = node.Value;
-        var redoOps = Run(entry.Inverse); // the inverse of the inverse re-applies the change
-        _undo.RemoveLast();
-        _redo.Push(entry with { Forward = redoOps });
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
-        return true;
+        lock (_ws.Vault.SyncRoot)
+        {
+            if (_undo.Last is not { } node) return false;
+            var entry = node.Value;
+            var redoOps = Run(entry.Inverse); // the inverse of the inverse re-applies the change
+            _undo.RemoveLast();
+            _redo.Push(entry with { Forward = redoOps });
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
     }
 
     public bool Redo()
     {
-        if (!_redo.TryPop(out var entry)) return false;
-        IReadOnlyList<Operation> inverse;
-        try { inverse = Run(entry.Forward); }
-        catch { _redo.Push(entry); throw; }
-        _undo.AddLast(new UndoEntry(entry.Label, entry.Forward, inverse));
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
-        return true;
+        lock (_ws.Vault.SyncRoot)
+        {
+            if (!_redo.TryPop(out var entry)) return false;
+            IReadOnlyList<Operation> inverse;
+            try { inverse = Run(entry.Forward); }
+            catch { _redo.Push(entry); throw; }
+            _undo.AddLast(new UndoEntry(entry.Label, entry.Forward, inverse));
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+    }
+
+    internal void InvalidateRemoteEdits(IReadOnlySet<string> ids, IReadOnlySet<string> protectedIds)
+    {
+        bool Conflicts(Operation op) => op switch
+        {
+            UpdateBlock update => ids.Contains(update.Id),
+            InsertBlock insert => ids.Contains(insert.Block.Id),
+            InsertSubtree tree => tree.Capture.Blocks.Any(b => ids.Contains(b.Id)),
+            RemoveBlock remove => protectedIds.Contains(remove.Id),
+            DeleteBlock delete => protectedIds.Contains(delete.Id),
+            SetPageMeta meta => ids.Contains(meta.Id),
+            CompositeOp group => group.Operations.Any(Conflicts),
+            _ => false
+        };
+        bool Stale(UndoEntry entry) => entry.Forward.Any(Conflicts) || entry.Inverse.Any(Conflicts);
+
+        var count = _undo.Count + _redo.Count;
+        for (var node = _undo.First; node is not null;)
+        {
+            var next = node.Next;
+            if (Stale(node.Value)) _undo.Remove(node);
+            node = next;
+        }
+        if (_redo.Any(Stale))
+        {
+            var valid = _redo.Where(e => !Stale(e)).Reverse().ToArray();
+            _redo.Clear();
+            foreach (var entry in valid) _redo.Push(entry);
+        }
+        _group?.RemoveAll(Stale);
+        if (count != _undo.Count + _redo.Count) HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void ClearHistory()

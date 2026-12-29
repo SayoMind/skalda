@@ -1,3 +1,4 @@
+using Skalda.Core.Databases;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -823,5 +824,93 @@ public sealed class P2PRealNetworkE2ETests
                 throw new TimeoutException("Condition was not met within timeout.");
             await Task.Delay(25);
         }
+    }
+
+    [Fact]
+    public async Task WinNet01_OnlyMatchingHostMaySupplyTreeAndPrivateCollisionsRejectWholeBatch()
+    {
+        using var t = new TestVault();
+        var local = t.Page("Private");
+        var section = Ids.New();
+        await using var coordinator = new P2PCoordinator("local");
+        using var bridge = new CrdtWorkspaceBridge(t.Ws, coordinator);
+        var peer = new PeerIdentity("remote", "Host", null, [], "key", "fingerprint");
+        var session = new ActivePeerSession("session", peer, section, ShareAccessLevel.ReadOnly, false, DateTimeOffset.UtcNow);
+        Assert.False(P2PCoordinator.CanAcceptSectionTree(null, section));
+        Assert.False(P2PCoordinator.CanAcceptSectionTree(session with { IsIncoming = true }, section));
+        Assert.False(P2PCoordinator.CanAcceptSectionTree(session, local));
+        Assert.True(P2PCoordinator.CanAcceptSectionTree(session, section));
+        bridge.OnSectionTreeReceived(new SectionTreeSyncPayload(section, "Shared", "remote", "Host", "PC",
+            ShareAccessLevel.ReadOnly, [
+                new(section, null, "Shared", null, null, "a", false),
+                new(local, section, "Foreign", null, null, "b", false)
+            ]));
+        Assert.Equal("Private", t.Ws.Blocks.GetTitle(local));
+        Assert.Null(t.Ws.Blocks.Get(section));
+    }
+
+    [Fact]
+    public async Task WinNet02_PreExistingDatabaseAndWinData05_RemoteEditSurviveSyncAndUndo()
+    {
+        using var host = new TestVault();
+        using var guest = new TestVault();
+        static P2PCoordinator Node(TestVault vault, string name)
+        {
+            var identity = new IdentityService(Path.Combine(vault.Root, "profiles.json"), new PlainSecretProtector());
+            identity.CreateLocalProfile(name, null, null, null);
+            vault.Ws.Author = identity.CurrentAuthor;
+            var node = new P2PCoordinator(name) { LocalSectionTreeProvider = id => P2PForkService.BuildSectionTree(vault.Ws, id) };
+            node.SetAuthor(identity.CurrentAuthor);
+            return node;
+        }
+        var page = host.Page("Share");
+        var block = host.Para(page, "v0");
+        var db = host.Ws.Databases;
+        var id = db.CreateDatabase(host.Editor, page, host.Ws.Blocks.KeyAtEnd(page), "Data").DatabaseId;
+        var prop = db.AddProperty(host.Editor, id, "Score", PropertyTypes.Number);
+        var row = db.CreateRow(host.Editor, id, "Row", new Dictionary<string, JsonNode?> { [prop] = Cells.Number(42) });
+        db.AddView(host.Editor, id, "Cards", ViewTypes.Gallery);
+        await using var h = Node(host, "Host");
+        await using var g = Node(guest, "Guest");
+        using var hb = new CrdtWorkspaceBridge(host.Ws, h);
+        using var gb = new CrdtWorkspaceBridge(guest.Ws, g);
+        var policy = new SharePolicy { SectionPageId = page, SectionTitle = "Share", IncludeSubpages = true, DefaultAccess = ShareAccessLevel.Edit };
+        policy.ApprovedPeers[g.GetLocalIdentity()!.KeyFingerprint] = ShareAccessLevel.Edit;
+        h.ShareSection(policy);
+        h.StartHost(0, enableDiscovery: false);
+        await g.ConnectToPeerAsync("127.0.0.1", h.BoundPort, page);
+        var mirror = guest.Ws.Databases;
+        await WaitUntilAsync(() => mirror.GetValueJson(row, prop) == "42" && mirror.GetViews(id).Count == 2);
+        Assert.Equal(db.GetProperties(id), mirror.GetProperties(id));
+        Assert.Equal(db.GetViews(id), mirror.GetViews(id));
+
+        host.Editor.ClearHistory();
+        host.Editor.Commit(new UpdateBlock(block, RichText.Plain("local-v1")));
+        await WaitUntilAsync(() => guest.Ws.Blocks.Get(block)?.Content.PlainText == "local-v1");
+        guest.Editor.Commit(new UpdateBlock(block, RichText.Plain("peer-local-v1")));
+        await WaitUntilAsync(() => host.Ws.Blocks.Get(block)?.Content.PlainText == "peer-local-v1" && !host.Editor.CanUndo);
+        Assert.False(host.Editor.Undo());
+        Assert.Equal("peer-local-v1", host.Ws.Blocks.Get(block)!.Content.PlainText);
+    }
+
+    [Fact]
+    public void WinData05_InvalidateStaleUndoAndRedoAcrossWindowsButKeepUnrelatedHistory()
+    {
+        using var t = new TestVault();
+        var page = t.Page("Shared");
+        var target = t.Para(page, "initial");
+        var other = t.Para(page, "unrelated");
+        var second = t.Ws.CreateEditor();
+        second.Commit(new UpdateBlock(target, RichText.Plain("draft")));
+        Assert.True(second.Undo());
+        t.Editor.Commit(new UpdateBlock(other, RichText.Plain("independent")));
+        t.Editor.Commit(new UpdateBlock(target, RichText.Plain("local")));
+        t.Ws.InvalidateRemoteEdits(new HashSet<string> { target });
+        Assert.False(second.Redo());
+        Assert.True(t.Editor.Undo());
+        Assert.Equal("unrelated", t.Ws.Blocks.Get(other)!.Content.PlainText);
+        Assert.True(t.Editor.Undo());
+        Assert.False(t.Editor.Undo());
+        Assert.NotNull(t.Ws.Blocks.Get(target));
     }
 }

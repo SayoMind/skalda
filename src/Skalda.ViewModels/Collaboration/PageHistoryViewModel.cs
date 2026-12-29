@@ -25,8 +25,11 @@ public sealed partial class PageHistoryViewModel : ObservableObject
     private readonly string _pageId;
     private bool _loading;
 
-    internal PageHistoryViewModel(MainViewModel main, string pageId)
+    private readonly Func<bool> _isReadOnly;
+
+    internal PageHistoryViewModel(MainViewModel main, string pageId, Func<bool> isReadOnly)
     {
+        _isReadOnly = isReadOnly;
         _main = main;
         _pageId = pageId;
         SelectedAuthor = AllAuthors;
@@ -47,7 +50,7 @@ public sealed partial class PageHistoryViewModel : ObservableObject
     public ObservableCollection<DiffSegment> Diff { get; } = [];
 
     public bool HasSelection => Selected is not null;
-    public bool CanRestoreBlock => Selected?.Entry is { BlockId: not null, ActionType: not RevisionAction.Commented };
+    public bool CanRestoreBlock => !_isReadOnly() && Selected?.Entry is { BlockId: not null, ActionType: not RevisionAction.Commented };
     public bool HasItems => Items.Count > 0;
     public event EventHandler? Reloaded;
 
@@ -148,6 +151,7 @@ public sealed partial class PageHistoryViewModel : ObservableObject
     /// <summary>Rolls the whole page back to its state right after the selected entry. Asks first.</summary>
     public async Task RestorePageAsync()
     {
+        if (_isReadOnly()) return;
         if (Selected is not { } item) return;
         var when = item.TimeText;
         if (!await _main.Dialogs.ConfirmAsync(L.T("his.restorePage"), L.T("his.restoreConfirm", when), L.T("common.restore"))) return;
@@ -156,6 +160,7 @@ public sealed partial class PageHistoryViewModel : ObservableObject
 
     private void Run(Func<int> restore)
     {
+        if (_isReadOnly()) return;
         try
         {
             var changed = restore();

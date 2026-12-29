@@ -159,7 +159,8 @@ public sealed record CrdtDbPropertyState(
     string Name,
     string Type,
     string ConfigJson,
-    CrdtOpId Clock);
+    CrdtOpId Clock,
+    string? SortKey = null);
 
 public sealed record CrdtDbCellState(
     string PageId,
@@ -190,6 +191,7 @@ public sealed class CrdtDocumentEngine
     private readonly List<CrdtOperation> _opLog = [];
     private readonly Dictionary<string, CrdtBlockState> _blocks = new(StringComparer.Ordinal);
     private readonly Dictionary<(string PageId, string MetaKey), (string? Value, CrdtOpId Clock)> _pageMeta = [];
+    private readonly Dictionary<string, CrdtOperation> _dbViews = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CrdtDbPropertyState> _dbProperties = new(StringComparer.Ordinal);
     private readonly Dictionary<(string PageId, string PropId), CrdtDbCellState> _dbCells = [];
     private readonly Dictionary<string, CrdtCommentState> _comments = new(StringComparer.Ordinal);
@@ -447,7 +449,8 @@ public sealed class CrdtDocumentEngine
         string authorId,
         string authorName,
         string? authorDomainAccount,
-        string? authorPublicKey = null)
+        string? authorPublicKey = null,
+        string? sortKey = null)
     {
         CrdtOperation op;
         lock (_gate)
@@ -455,10 +458,36 @@ public sealed class CrdtDocumentEngine
             var id = NextOpId();
             op = new CrdtOperation(id, CrdtOpKind.DatabasePropertyUpsert, sectionPageId, databaseId, databaseId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
             {
+                SortKey = sortKey,
                 PropertyId = propertyId,
                 PropertyName = propertyName,
                 PropertyType = propertyType,
                 PropertyConfigJson = configJson,
+                VectorClock = _vectorClock.Snapshot()
+            };
+            var dummy = 0;
+            ApplyOperation(op, isRemote: false, ref dummy);
+        }
+        LocalOperationsGenerated?.Invoke([op]);
+        return op;
+    }
+
+    public CrdtOperation CreateDatabaseViewUpsert(
+        string sectionPageId,
+        string databaseId,
+        DatabaseViewPayload view,
+        string authorId,
+        string authorName,
+        string? authorDomainAccount,
+        string? authorPublicKey = null)
+    {
+        CrdtOperation op;
+        lock (_gate)
+        {
+            var id = NextOpId();
+            op = new CrdtOperation(id, CrdtOpKind.DatabaseViewUpsert, sectionPageId, databaseId, databaseId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                View = view,
                 VectorClock = _vectorClock.Snapshot()
             };
             var dummy = 0;
@@ -644,6 +673,12 @@ public sealed class CrdtDocumentEngine
                     revision = MakeRevision(op, RevisionAction.PropertyChanged, op.MetaKey, op.MetaValue);
                     break;
                 }
+                case CrdtOpKind.DatabaseViewUpsert:
+                {
+                    if (op.View is { } view && (!_dbViews.TryGetValue(view.Id, out var previous) || op.Id >= previous.Id))
+                        _dbViews[view.Id] = op;
+                    break;
+                }
                 case CrdtOpKind.DatabasePropertyUpsert:
                 {
                     if (op.PropertyId is not null)
@@ -656,7 +691,7 @@ public sealed class CrdtDocumentEngine
                                 op.PropertyName ?? "",
                                 op.PropertyType ?? "text",
                                 op.PropertyConfigJson ?? "{}",
-                                op.Id);
+                                op.Id, op.SortKey);
                         }
                         revision = MakeRevision(op, RevisionAction.PropertyChanged, existing?.Name, op.PropertyName);
                     }
@@ -721,6 +756,11 @@ public sealed class CrdtDocumentEngine
                 .ThenBy(b => b.BlockId, StringComparer.Ordinal)
                 .ToList();
         }
+    }
+
+    public DatabaseViewPayload? GetDatabaseView(string id)
+    {
+        lock (_gate) return _dbViews.GetValueOrDefault(id)?.View;
     }
 
     public CrdtDbPropertyState? GetDatabaseProperty(string propertyId)
@@ -791,6 +831,8 @@ public sealed class CrdtDocumentEngine
                     _pageMeta.Remove(key);
             }
 
+            foreach (var key in _dbViews.Where(pair => pageIds.Contains(pair.Value.PageId)).Select(pair => pair.Key).ToList())
+                _dbViews.Remove(key);
             foreach (var key in _dbProperties.Keys.ToList())
             {
                 var p = _dbProperties[key];

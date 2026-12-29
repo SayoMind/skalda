@@ -56,9 +56,9 @@ public sealed partial class PageTabViewModel : ObservableObject
     /// <summary>True while <see cref="Refresh"/> is applying stored/remote state to the view model.</summary>
     public bool IsLoadingFromStore => _loading;
 
-    partial void OnTitleChanged(string value)
+    private void OnTitleChanged(string value)
     {
-        if (_loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
+        if (IsReadOnlyEffective || _loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
         var hasDiff = NormalizeTitle(value) != Meta.Title;
         HasPendingTitleEdit = hasDiff;
         if (hasDiff)
@@ -70,10 +70,13 @@ public sealed partial class PageTabViewModel : ObservableObject
     /// <summary>Writes the title being typed without touching the text box (no trimming under the caret, works on 1st, 2nd, N-th edit).</summary>
     public void CommitTitleLive()
     {
-        if (_loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
-        HasPendingTitleEdit = false;
-        var title = NormalizeTitle(Title);
-        SetMeta(m => m with { Title = title }, "Rename page");
+        lock (_main.Workspace.Vault.SyncRoot)
+        {
+            if (IsReadOnlyEffective || _loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
+            HasPendingTitleEdit = false;
+            var title = NormalizeTitle(Title);
+            SetMeta(m => m with { Title = title }, "Rename page");
+        }
     }
 
     public string PageId { get; }
@@ -160,7 +163,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     public Collaboration.PageCommentsViewModel Comments => Editor.Comments;
 
     /// <summary>The change feed of this page (created on first use).</summary>
-    public Collaboration.PageHistoryViewModel History => _history ??= new Collaboration.PageHistoryViewModel(_main, PageId);
+    public Collaboration.PageHistoryViewModel History => _history ??= new Collaboration.PageHistoryViewModel(_main, PageId, () => IsReadOnlyEffective);
     private Collaboration.PageHistoryViewModel? _history;
 
     /// <summary>Which panel sits to the right of the page: none, comments or history.</summary>
@@ -184,6 +187,21 @@ public sealed partial class PageTabViewModel : ObservableObject
     public bool IsRemoteOnline => RemoteStatus == Skalda.Core.P2P.RemoteSectionStatus.Online;
     public bool IsRemoteReconnecting => RemoteStatus == Skalda.Core.P2P.RemoteSectionStatus.Reconnecting;
     public bool IsRemoteOffline => RemoteStatus == Skalda.Core.P2P.RemoteSectionStatus.Offline;
+    partial void OnIsRemoteReadOnlyChanged(bool value)
+    {
+        UpdatePermissions();
+        _main.UndoCommand.NotifyCanExecuteChanged();
+        _main.RedoCommand.NotifyCanExecuteChanged();
+    }
+    partial void OnLockedChanged(bool value) => UpdatePermissions();
+
+    private void UpdatePermissions()
+    {
+        if (IsReadOnlyEffective) HasPendingTitleEdit = false;
+        Editor.IsReadOnly = IsReadOnlyEffective;
+        if (Database is not null) Database.IsReadOnly = IsReadOnlyEffective;
+    }
+
     public bool IsReadOnlyEffective => Locked || IsRemoteReadOnly;
 
     public void SyncRemoteStatus()
@@ -261,7 +279,22 @@ public sealed partial class PageTabViewModel : ObservableObject
     /// <summary>File path of an uploaded cover image (null for gradient/color covers).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCover))] public partial string? CoverImagePath { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayTitle))] public partial string Title { get; set; } = "";
+    private string _title = "";
+    public string Title
+    {
+        get => _title;
+        set
+        {
+            // A snapshot can refresh the tab concurrently with the first keystroke after joining.
+            lock (_main.Workspace.Vault.SyncRoot)
+            {
+                if (!_loading && IsReadOnlyEffective) return;
+                if (!SetProperty(ref _title, value)) return;
+                OnTitleChanged(value);
+                OnPropertyChanged(nameof(DisplayTitle));
+            }
+        }
+    }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayIcon), nameof(HasIcon))] public partial string? Icon { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCover))] public partial string? Cover { get; set; }
     [ObservableProperty] public partial string Font { get; set; } = "sans";
@@ -280,6 +313,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     [RelayCommand]
     public void SetBackground(string? value)
     {
+        if (IsReadOnlyEffective) return;
         var normalized = Skalda.Core.Theming.PageColors.Normalize(value);
         SetMeta(m => m with { Background = normalized }, "Page background");
         Background = normalized;
@@ -399,7 +433,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     public IDialogService Dialogs => _main.Dialogs;
 
     /// <summary>Edits row-page property values.</summary>
-    public Databases.CellEditor CellEditor => _cellEditor ??= new Databases.CellEditor(_main);
+    public Databases.CellEditor CellEditor => _cellEditor ??= new Databases.CellEditor(_main, () => IsReadOnlyEffective);
     private Databases.CellEditor? _cellEditor;
 
     private void RefreshRowProperties()
@@ -416,6 +450,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     [RelayCommand]
     private void AddRowProperty()
     {
+        if (IsReadOnlyEffective) return;
         if (RowDatabaseId is null) return;
         new Databases.DatabaseViewModel(_main, RowDatabaseId).AddProperty(Skalda.Core.Databases.PropertyTypes.Text);
     }
@@ -423,6 +458,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     /// <summary>Enter in the title moves the caret to the first block (creating one on an empty page).</summary>
     public void TitleEnter()
     {
+        if (IsReadOnlyEffective) return;
         CommitTitle();
         if (!IsDatabase) Editor.FocusStart();
     }
@@ -430,8 +466,9 @@ public sealed partial class PageTabViewModel : ObservableObject
     [RelayCommand]
     private async Task UploadCover()
     {
+        if (IsReadOnlyEffective) return;
         var path = await _main.Dialogs.PickFileAsync(L.T("dialog.chooseCover"), BlockEditor.PageEditorViewModel.ImageExtensions);
-        if (path is null) return;
+        if (path is null || IsReadOnlyEffective) return;
         try
         {
             var asset = _main.Workspace.Assets.Import(path);
@@ -440,8 +477,9 @@ public sealed partial class PageTabViewModel : ObservableObject
         catch (IOException ex) { _main.ShowError(L.T("error.importImage", ex.Message)); }
     }
 
-    private void SetMeta(Func<PageMeta, PageMeta> change, string label)
+    private void SetMeta(Func<PageMeta, PageMeta> change, string label, bool unlocking = false)
     {
+        if (IsRemoteReadOnly || (Locked && !unlocking)) return;
         if (_loading || _detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
         var before = Meta;
         var after = change(before);
@@ -453,6 +491,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     [RelayCommand]
     public void CommitTitle()
     {
+        if (IsReadOnlyEffective) return;
         if (_detached || _main.IsDisposed || !_main.Workspace.IsOpen) return;
         HasPendingTitleEdit = false;
         var title = (Title ?? "").ReplaceLineEndings(" ").Trim();
@@ -496,6 +535,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     /// <summary>Moves an image cover; the drag previews, the release (<paramref name="commit"/>) saves one undo step.</summary>
     public void SetCoverOffset(double offset, bool commit)
     {
+        if (IsReadOnlyEffective) return;
         var o = Math.Clamp(offset, 0, 1);
         if (!commit) { CoverOffset = o; return; }
         SetMeta(m => m with { CoverOffset = o }, "Reposition cover");
@@ -525,7 +565,7 @@ public sealed partial class PageTabViewModel : ObservableObject
     {
         if (IsReadOnlyEffective) return;
         var id = await _main.Dialogs.ChooseTemplateAsync(Skalda.Core.Content.StarterTemplates.All);
-        if (id is null) return;
+        if (id is null || IsReadOnlyEffective) return;
         var parent = _main.Workspace.Blocks.Get(PageId)?.ParentId;
         var created = _main.CreateFromTemplate(id, parent);
         if (created is not null && Title.Length == 0 && Editor.IsEmpty) _main.DeletePage(PageId);
@@ -577,7 +617,17 @@ public sealed partial class PageTabViewModel : ObservableObject
 
     [RelayCommand] private void ToggleFullWidth() => SetMeta(m => m with { FullWidth = !m.FullWidth }, "Full width");
     [RelayCommand] private void ToggleSmallText() => SetMeta(m => m with { SmallText = !m.SmallText }, "Small text");
-    [RelayCommand] private void ToggleLock() => SetMeta(m => m with { Locked = !m.Locked }, "Lock page");
+    [RelayCommand]
+    private void ToggleLock()
+    {
+        if (IsRemoteReadOnly) return;
+        if (!Locked)
+        {
+            CommitTitleLive();
+            Editor.FlushPending();
+        }
+        SetMeta(m => m with { Locked = !m.Locked }, "Lock page", unlocking: Locked);
+    }
     [RelayCommand]
     private void SetFont(string font)
     {
@@ -589,13 +639,13 @@ public sealed partial class PageTabViewModel : ObservableObject
 
     /// <summary>Page menu → "Export to Markdown (.md)".</summary>
     [RelayCommand] private Task ExportMarkdown() => _main.ExportPageMarkdownAsync(PageId);
-    [RelayCommand] private void ShareSection() => _main.RequestShareSection(PageId);
+    [RelayCommand] private void ShareSection() { if (!IsReadOnlyEffective) _main.RequestShareSection(PageId); }
 
     /// <summary>Database page menu → "Export database…".</summary>
     [RelayCommand] private Task ExportDatabase() => IsDatabase ? _main.ExportDatabaseAsync(PageId) : Task.CompletedTask;
 
-    [RelayCommand] private void ToggleFavorite() => _main.ToggleFavorite(PageId);
-    [RelayCommand] private void Delete() => _main.DeletePage(PageId);
+    [RelayCommand] private void ToggleFavorite() { if (!IsReadOnlyEffective) _main.ToggleFavorite(PageId); }
+    [RelayCommand] private void Delete() { if (!IsReadOnlyEffective) _main.DeletePage(PageId); }
     [RelayCommand] private void OpenBreadcrumb(string pageId) => _main.OpenPage(pageId);
-    [RelayCommand] private void AddSubpage() => _main.CreatePage(PageId);
+    [RelayCommand] private void AddSubpage() { if (!IsReadOnlyEffective) _main.CreatePage(PageId); }
 }

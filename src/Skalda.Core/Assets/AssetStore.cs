@@ -186,18 +186,14 @@ public sealed partial class AssetStore
         {
             var c = _vault.Connection;
             var referenced = new HashSet<string>(StringComparer.Ordinal);
-            void Scan(string? text)
-            {
-                if (string.IsNullOrEmpty(text) || !text.Contains(ReferencePrefix, StringComparison.Ordinal)) return;
-                foreach (Match m in ReferenceRegex().Matches(text)) referenced.Add(m.Groups[1].Value);
-            }
+            void Scan(string text) => CollectReferences(text, referenced);
 
             foreach (var sql in new[]
             {
-                "SELECT content || props FROM blocks WHERE instr(content || props, 'asset:') > 0",
+                "SELECT content || props FROM blocks WHERE instr(content || props, 'asset:') > 0 OR instr(props, 'hash') > 0",
                 "SELECT COALESCE(icon, '') || ' ' || COALESCE(cover, '') FROM pages WHERE instr(COALESCE(icon, '') || COALESCE(cover, ''), 'asset:') > 0",
                 "SELECT value FROM db_values WHERE instr(value, 'asset:') > 0",
-                "SELECT payload FROM db_templates WHERE instr(payload, 'asset:') > 0",
+                "SELECT payload FROM db_templates WHERE instr(payload, 'asset:') > 0 OR instr(payload, 'hash') > 0",
                 "SELECT config FROM db_views WHERE instr(config, 'asset:') > 0",
             })
             {
@@ -230,6 +226,15 @@ public sealed partial class AssetStore
         return ext.Length is > 0 and <= 10 && ext.All(char.IsAsciiLetterOrDigit) ? ext : "bin";
     }
 
-    [GeneratedRegex("asset:([0-9a-f]{64})")]
+    internal static void CollectReferences(string text, HashSet<string> hashes)
+    {
+        // Snapshot payloads can contain JSON encoded inside a JSON string.
+        if (text.Contains("hash", StringComparison.Ordinal))
+            text = text.Replace("\\u0022", "\"").Replace("\\\"", "\"");
+        foreach (Match match in ReferenceRegex().Matches(text))
+            hashes.Add(match.Groups[1].Value.ToLowerInvariant());
+    }
+
+    [GeneratedRegex("""(?:asset:|"hash"\s*:\s*"(?=[0-9a-fA-F]{64}"))([0-9a-fA-F]{64})""")]
     private static partial Regex ReferenceRegex();
 }

@@ -20,11 +20,17 @@ namespace Skalda.UI.WinUI.Services;
 /// </summary>
 internal sealed class DialogService : IDialogService
 {
-    private static readonly ConditionalWeakTable<XamlRoot, SemaphoreSlim> GatesByRoot = new();
-    private Window? _window;
+    internal sealed class DialogState
+    {
+        internal readonly SemaphoreSlim Gate = new(1, 1);
+        internal bool IsOpen => Gate.CurrentCount == 0;
+        internal event Action? Changed;
+        internal void Notify() => Changed?.Invoke();
+    }
 
-    public static SemaphoreSlim GateFor(XamlRoot root) =>
-        GatesByRoot.GetValue(root, _ => new SemaphoreSlim(1, 1));
+    private static readonly ConditionalWeakTable<XamlRoot, DialogState> States = new();
+    internal static DialogState StateFor(XamlRoot root) => States.GetOrCreateValue(root);
+    private Window? _window;
 
     /// <summary>
     /// Serializes ALL ContentDialog instances on a given XamlRoot across DialogService, MainWindow, and views
@@ -34,26 +40,25 @@ internal sealed class DialogService : IDialogService
     {
         if (dialog.XamlRoot is not { } root)
             return ContentDialogResult.None;
-        var gate = GateFor(root);
-        await gate.WaitAsync();
-        try
-        {
-            if (dialog.XamlRoot is null) return ContentDialogResult.None;
-            return await dialog.ShowAsync();
-        }
-        finally
-        {
-            gate.Release();
-        }
+        return await RunExclusiveAsync(root, async () =>
+            dialog.XamlRoot is null ? ContentDialogResult.None : await dialog.ShowAsync(), ContentDialogResult.None);
     }
 
     public static async Task<T> RunExclusiveAsync<T>(XamlRoot? root, Func<Task<T>> action, T fallback)
     {
         if (root is null) return fallback;
-        var gate = GateFor(root);
-        await gate.WaitAsync();
-        try { return await action(); }
-        finally { gate.Release(); }
+        var state = StateFor(root);
+        await state.Gate.WaitAsync();
+        try
+        {
+            state.Notify();
+            return await action();
+        }
+        finally
+        {
+            state.Gate.Release();
+            state.Notify();
+        }
     }
 
     public void Attach(Window window) => _window = window;

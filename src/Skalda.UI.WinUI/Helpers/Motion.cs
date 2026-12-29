@@ -699,137 +699,72 @@ public static class Motion
         catch (Exception) { }
     }
 
-    private sealed class OverlayHideState
-    {
-        public int Generation;
-        public bool LogicalVisible;
-        public CompositionScopedBatch? Batch;
-        public Microsoft.UI.Dispatching.DispatcherQueueTimer? SafetyTimer;
-    }
+    private static readonly ConditionalWeakTable<FrameworkElement, Microsoft.UI.Dispatching.DispatcherQueueTimer> OverlayTimers = new();
 
-    private static readonly ConditionalWeakTable<UIElement, OverlayHideState> OverlayStates = new();
-
-    /// <summary>
-    /// Shows an overlay (Settings, Templates, Trash, Search): the scrim fades in and the panel plays the overlay preset (opacity + scale
-    /// 0.97 → 1 + a 6 DIP rise, 160 ms, decelerate) — the same tempo as the start-up entrance, entirely on the composition thread.
-    /// Hiding fades the whole overlay out in 120 ms (ease-in, the panel settling to 0.98) and collapses it afterwards; it stops taking
-    /// clicks at once. Instant with animations off.
-    /// Includes a deterministic generation guard + failsafe collapse timer so repeated open/close cycles can never leave an overlay
-    /// stuck invisible or blocking clicks.
-    /// </summary>
+    /// <summary>One XAML timeline owns the scrim and panel. Stopping it restores the visible base values,
+    /// even when the previous transition was interrupted by a collapse or a reopen.</summary>
     public static void Overlay(FrameworkElement overlay, FrameworkElement? panel, bool show, Action? onHidden = null)
     {
-        var state = OverlayStates.GetOrCreateValue(overlay);
+        if (OverlayTimers.Remove(overlay, out var previous)) previous.Stop();
+        Stop(overlay);
+        var wasVisible = overlay.Visibility == Visibility.Visible;
+        overlay.Opacity = 1;
+        overlay.IsHitTestVisible = show;
+        if (show) overlay.Visibility = Visibility.Visible;
+
         var preset = Skalda.Core.Theming.MotionTokens.OverlayTransition;
         var (enter, exit) = AnimationConfigService.Durations(preset);
-
-        if (show)
+        var duration = show ? enter : exit;
+        void Hide()
         {
-            var wasOpen = state.LogicalVisible && overlay.Visibility == Visibility.Visible && overlay.IsHitTestVisible;
-            state.Generation++;
-            state.LogicalVisible = true;
-            state.SafetyTimer?.Stop();
-            state.SafetyTimer = null;
-            state.Batch = null;
-            if (Running.Remove(overlay, out var pending)) pending.Stop();
-            ResetVisual(overlay);
-            if (panel is not null) ResetVisual(panel);
-            overlay.Opacity = 1;
-            overlay.IsHitTestVisible = true;
-            overlay.Visibility = Visibility.Visible;
-            if (wasOpen || enter == TimeSpan.Zero) return;
-            Present(overlay, Skalda.Core.Theming.MotionTokens.RevealTransition with { EnterMs = preset.EnterMs });
-            if (panel is not null) Present(panel, preset);
-            return;
-        }
-
-        state.Generation++;
-        var hideGen = state.Generation;
-        state.LogicalVisible = false;
-        state.SafetyTimer?.Stop();
-        state.SafetyTimer = null;
-        state.Batch = null;
-
-        void CompleteHide()
-        {
-            if (state.Generation != hideGen || state.LogicalVisible) return;
-            state.SafetyTimer?.Stop();
-            state.SafetyTimer = null;
-            state.Batch = null;
             overlay.Visibility = Visibility.Collapsed;
-            overlay.IsHitTestVisible = true;
-            ResetVisual(overlay);
-            if (panel is not null) ResetVisual(panel);
             onHidden?.Invoke();
         }
-
-        if (overlay.Visibility == Visibility.Collapsed)
+        if (duration == TimeSpan.Zero || (!show && !wasVisible))
         {
-            overlay.IsHitTestVisible = true;
-            ResetVisual(overlay);
-            if (panel is not null) ResetVisual(panel);
-            onHidden?.Invoke();
+            if (!show) Hide();
             return;
         }
 
-        overlay.IsHitTestVisible = false;
-        if (exit == TimeSpan.Zero)
+        var storyboard = new Storyboard { FillBehavior = FillBehavior.Stop };
+        void Animate(DependencyObject target, string property, double from, double to)
         {
-            CompleteHide();
-            return;
-        }
-
-        try
-        {
-            var visual = ElementCompositionPreview.GetElementVisual(overlay);
-            var c = visual.Compositor;
-
-            // Never start an infinite ExpressionAnimation inside a ScopedBatch: set panel CenterPoint BEFORE creating the batch.
-            Microsoft.UI.Composition.Visual? pv = null;
-            if (panel is not null)
+            var animation = new DoubleAnimation
             {
-                pv = ElementCompositionPreview.GetElementVisual(panel);
-                pv.StopAnimation("CenterPoint");
-                pv.CenterPoint = new Vector3((float)(panel.ActualWidth * 0.5), (float)(panel.ActualHeight * 0.5), 0f);
-            }
-
-            var batch = c.CreateScopedBatch(CompositionBatchTypes.Animation);
-            state.Batch = batch;
-            batch.Completed += (_, _) =>
-            {
-                var dq = overlay.DispatcherQueue;
-                if (dq is null) return;
-                dq.TryEnqueue(CompleteHide);
+                From = from, To = to, Duration = duration,
+                EasingFunction = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn }
             };
-
-            var fade = c.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(1f, 0f, EaseIn(c));
-            fade.Duration = exit;
-            visual.StartAnimation("Opacity", fade);
-            if (pv is not null)
-            {
-                var settle = c.CreateVector3KeyFrameAnimation();
-                settle.InsertKeyFrame(1f, new Vector3(0.98f, 0.98f, 1), EaseIn(c));
-                settle.Duration = exit;
-                pv.StartAnimation("Scale", settle);
-            }
-            batch.End();
-
-            // Deterministic failsafe timer: guarantees collapse even if DirectComposition drops batch.Completed.
-            if (overlay.DispatcherQueue is { } queue)
-            {
-                var timer = queue.CreateTimer();
-                timer.Interval = exit + TimeSpan.FromMilliseconds(80);
-                timer.IsRepeating = false;
-                timer.Tick += (_, _) => CompleteHide();
-                state.SafetyTimer = timer;
-                timer.Start();
-            }
+            Storyboard.SetTarget(animation, target);
+            Storyboard.SetTargetProperty(animation, property);
+            storyboard.Children.Add(animation);
         }
-        catch (Exception)
+        Animate(overlay, "Opacity", show ? 0 : 1, show ? 1 : 0);
+        if (panel is not null)
         {
-            CompleteHide();
+            var transform = new CompositeTransform();
+            panel.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+            panel.RenderTransform = transform;
+            Animate(transform, "ScaleX", show ? preset.FromScale : 1, show ? 1 : 0.98);
+            Animate(transform, "ScaleY", show ? preset.FromScale : 1, show ? 1 : 0.98);
+            if (show) Animate(transform, "TranslateY", preset.RiseDip, 0);
         }
+
+        var timer = overlay.DispatcherQueue.CreateTimer();
+        timer.Interval = duration + TimeSpan.FromMilliseconds(80);
+        timer.IsRepeating = false;
+        void Complete()
+        {
+            if (!OverlayTimers.TryGetValue(overlay, out var current) || !ReferenceEquals(current, timer)) return;
+            OverlayTimers.Remove(overlay);
+            timer.Stop();
+            Stop(overlay);
+            if (!show) Hide();
+        }
+        OverlayTimers.Add(overlay, timer);
+        timer.Tick += (_, _) => Complete();
+        storyboard.Completed += (_, _) => Complete();
+        timer.Start();
+        Run(overlay, storyboard);
     }
 
     /// <summary>Public deterministic reset to rest: full opacity, scale = 1, translation = 0, and optionally cleared Composition clip.</summary>

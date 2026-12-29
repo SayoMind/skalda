@@ -155,12 +155,13 @@ public static class DisplayFormat
 }
 
 /// <summary>Edits cells as undoable steps (shared by database views and row pages).</summary>
-public sealed class CellEditor(MainViewModel main)
+public sealed class CellEditor(MainViewModel main, Func<bool>? isReadOnly = null)
 {
     private DatabaseService Db => main.Workspace.Databases;
 
     private bool Run(Action action)
     {
+        if (isReadOnly?.Invoke() == true) return false;
         try { action(); return true; }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException or KeyNotFoundException)
         {
@@ -253,6 +254,7 @@ public sealed class CellEditor(MainViewModel main)
     /// <summary>Imports a file into the vault and appends it to a files cell.</summary>
     public bool AttachFile(CellViewModel cell, string path)
     {
+        if (isReadOnly?.Invoke() == true) return false;
         try
         {
             var asset = main.Workspace.Assets.Import(path);

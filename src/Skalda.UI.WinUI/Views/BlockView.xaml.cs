@@ -39,6 +39,8 @@ public sealed partial class BlockView : UserControl
 
     public BlockView()
     {
+        _subscriptions = new BlockEditorSubscriptions(Main_PropertyChanged, Main_AppearanceChanged,
+            Comments_Reloaded, Slash_PropertyChanged);
         InitializeComponent();
         // Continuous Row-0 pointer tracking across gutter, padding and block content (zero timers, single active row).
         var pointerTrack = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => HandleRowPointer(e));
@@ -71,18 +73,7 @@ public sealed partial class BlockView : UserControl
                 ReloadAll();
             }
             ApplyColor();
-            if (Editor is { } ed)
-            {
-                _stacked = ed.Main.Metrics.StackColumns;
-                ed.Main.PropertyChanged -= Main_PropertyChanged;
-                ed.Main.PropertyChanged += Main_PropertyChanged;
-                ed.Main.AppearanceChanged -= Main_AppearanceChanged;
-                ed.Main.AppearanceChanged += Main_AppearanceChanged;
-                ed.Comments.Reloaded -= Comments_Reloaded;
-                ed.Comments.Reloaded += Comments_Reloaded;
-                ed.Slash.PropertyChanged -= Slash_PropertyChanged;
-                ed.Slash.PropertyChanged += Slash_PropertyChanged;
-            }
+            SubscribeEditor(Editor);
         };
         ActualThemeChanged += (_, _) => ApplyColor();
         Unloaded += (_, _) =>
@@ -95,14 +86,16 @@ public sealed partial class BlockView : UserControl
                 blk.PropertyChanged -= Block_PropertyChanged;
                 blk.Children.CollectionChanged -= Children_CollectionChanged;
             }
-            if (Editor is { } ed)
-            {
-                ed.Main.PropertyChanged -= Main_PropertyChanged;
-                ed.Main.AppearanceChanged -= Main_AppearanceChanged;
-                ed.Comments.Reloaded -= Comments_Reloaded; // a removed block view must not stay attached to the page
-                ed.Slash.PropertyChanged -= Slash_PropertyChanged;
-            }
+            SubscribeEditor(null);
         };
+    }
+
+    private readonly BlockEditorSubscriptions _subscriptions;
+
+    private void SubscribeEditor(PageEditorViewModel? editor)
+    {
+        _subscriptions.Bind(editor);
+        if (editor is not null) _stacked = editor.Main.Metrics.StackColumns;
     }
 
     private void Main_AppearanceChanged(object? sender, EventArgs e) =>
@@ -124,8 +117,8 @@ public sealed partial class BlockView : UserControl
         {
             old.PropertyChanged -= Block_PropertyChanged;
             old.Children.CollectionChanged -= Children_CollectionChanged;
-            old.Editor.Comments.Reloaded -= Comments_Reloaded;
         }
+        SubscribeEditor(IsLoaded ? Editor : null);
         Bindings.Update();
         if (Block is null)
         {
@@ -141,8 +134,6 @@ public sealed partial class BlockView : UserControl
         }
         Block.PropertyChanged += Block_PropertyChanged;
         Block.Children.CollectionChanged += Children_CollectionChanged;
-        Block.Editor.Comments.Reloaded -= Comments_Reloaded;
-        Block.Editor.Comments.Reloaded += Comments_Reloaded;
         _host ??= FindHost();
         _host?.Register(this);
         ReloadAll();
@@ -495,6 +486,7 @@ public sealed partial class BlockView : UserControl
         {
             panel.Children.Clear();
             foreach (var t in vm.OpenOn(blockId)) panel.Children.Add(CommentCards.Thread(vm, t));
+            if (vm.IsReadOnly) return;
             var header = start is not null ? L.T("cmt.addToSelection") : L.T("cmt.addToBlock");
             panel.Children.Add(new TextBlock { Text = header, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 13 });
             panel.Children.Add(CommentCards.Composer(vm, L.T("cmt.placeholder"), text =>
@@ -597,6 +589,7 @@ public sealed partial class BlockView : UserControl
 
     private async void TextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (Editor is not { IsReadOnly: false }) return;
         if (Block is null || Editor is not { } ed) return;
         if (!Block.IsText) return; // stray keys in the hidden editor of a converted block go to ForwardToCode
         var ctrl = Down(VirtualKey.Control);
@@ -905,6 +898,7 @@ public sealed partial class BlockView : UserControl
 
     private void CodeBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (Editor is not { IsReadOnly: false }) return;
         if (Block is null || Editor is not { } ed) return;
         var ctrl = Down(VirtualKey.Control);
         if (e.Key == VirtualKey.Tab && !Down(VirtualKey.Shift))
@@ -1124,6 +1118,11 @@ public sealed partial class BlockView : UserControl
                     Text = cell.Text, BorderThickness = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     TextWrapping = TextWrapping.Wrap, Padding = new Thickness(8, 6, 8, 6), Tag = cell,
                 };
+                box.SetBinding(Microsoft.UI.Xaml.Controls.TextBox.IsReadOnlyProperty, new Microsoft.UI.Xaml.Data.Binding
+                {
+                    Source = Block.Editor, Path = new PropertyPath(nameof(PageEditorViewModel.IsReadOnly)),
+                    Mode = Microsoft.UI.Xaml.Data.BindingMode.OneWay
+                });
                 box.LostFocus += (s, _) => { if (s is Microsoft.UI.Xaml.Controls.TextBox t && t.Tag is TableCellViewModel cv) Editor?.SetCell(cv, t.Text); };
                 var border = new Border { BorderBrush = divider, BorderThickness = new Thickness(0, 0, 1, 1), Child = box };
                 Grid.SetRow(border, r);
@@ -1265,6 +1264,7 @@ public sealed partial class BlockView : UserControl
 
     private void Handle_Click(object sender, RoutedEventArgs e)
     {
+        if (Editor is not { IsReadOnly: false }) return;
         if (Block is null || Editor is null) return;
         if (Down(VirtualKey.Shift)) { Editor.Select(Block, extend: true); _host?.FocusSelectionMode(); return; }
         _gutterMenuOpen = true;
@@ -1278,6 +1278,7 @@ public sealed partial class BlockView : UserControl
         _gutterMenuOpen = true;
         UpdateRowHoverVisuals();
         BlockMenu.Items.Clear();
+        if (Editor is not { IsReadOnly: false }) return;
         if (Block is null || Editor is not { } ed) return;
         var b = Block;
         MenuFlyoutItem Item(string text, string glyph, Action action)
@@ -1331,7 +1332,7 @@ public sealed partial class BlockView : UserControl
 
     private void Handle_DragStarting(UIElement sender, DragStartingEventArgs args)
     {
-        if (Block is null) { args.Cancel = true; return; }
+        if (Block is null || Editor is not { IsReadOnly: false }) { args.Cancel = true; return; }
         args.Data.SetText(DragPrefix + Block.Id);
         args.Data.RequestedOperation = DataPackageOperation.Move;
     }
@@ -1341,6 +1342,7 @@ public sealed partial class BlockView : UserControl
 
     private void Root_DragOver(object sender, DragEventArgs e)
     {
+        if (Editor is not { IsReadOnly: false }) return;
         if (e.DataView.Contains(StandardDataFormats.StorageItems) || e.DataView.Contains(StandardDataFormats.Text))
         {
             e.AcceptedOperation = e.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.Move;
@@ -1354,6 +1356,7 @@ public sealed partial class BlockView : UserControl
 
     private async void Root_Drop(object sender, DragEventArgs e)
     {
+        if (Editor is not { IsReadOnly: false }) return;
         DropLine.Visibility = Visibility.Collapsed;
         if (Block is not { } blk || Editor is not { } ed) return;
         var placement = PlacementFor(e);

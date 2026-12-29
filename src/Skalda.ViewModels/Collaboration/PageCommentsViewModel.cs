@@ -13,8 +13,11 @@ public sealed partial class PageCommentsViewModel : ObservableObject
     private readonly MainViewModel _main;
     private readonly string _pageId;
 
-    internal PageCommentsViewModel(MainViewModel main, string pageId)
+    private readonly Func<bool> _isReadOnly;
+
+    internal PageCommentsViewModel(MainViewModel main, string pageId, Func<bool> isReadOnly)
     {
+        _isReadOnly = isReadOnly;
         _main = main;
         _pageId = pageId;
         _main.Workspace.Comments.Changed += OnCommentsChanged;
@@ -31,6 +34,7 @@ public sealed partial class PageCommentsViewModel : ObservableObject
 
     public CommentService Service => _main.Workspace.Comments;
     public MainViewModel Main => _main;
+    public bool IsReadOnly => _isReadOnly();
     public string MyId => _main.Workspace.Author.Id;
 
     /// <summary>The threads to show (resolved ones only when <see cref="ShowResolved"/>).</summary>
@@ -78,6 +82,7 @@ public sealed partial class PageCommentsViewModel : ObservableObject
 
     private bool Guard(Action action)
     {
+        if (_isReadOnly()) return false;
         Error = null;
         try { action(); return true; }
         catch (CommentException ex) { Error = ex.Message; return false; }

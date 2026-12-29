@@ -394,4 +394,24 @@ public class DatabaseViewTests
     [InlineData(-5, "euro", "-€5.00")]
     [InlineData(1500, "yen", "¥1,500")]
     public void NumberFormats(double n, string format, string expected) => Assert.Equal(expected, DisplayFormat.Number(n, format));
+
+    [Fact]
+    public void WinNet03_ReadOnlyDatabaseRejectsSchemaViewsCellsAndDeletes()
+    {
+        using var c = new Ctx();
+        var prop = c.D.AddProperty(PropertyTypes.Text, "Original")!;
+        var row = c.D.AddRow(title: "Row")!;
+        var view = c.Db.GetViews(c.DbId).Single();
+        c.H.Main.SelectedTab!.IsRemoteReadOnly = true;
+        c.D.RenameProperty(prop, "Changed");
+        c.D.RenameView(view.Id, "Changed");
+        c.D.AddFilter(prop);
+        Assert.False(c.D.Cells.SetText(c.Cell("Row", "Original"), "changed"));
+        c.D.DeleteRows([row]);
+        c.H.Main.SelectedTab.DeleteCommand.Execute(null);
+        Assert.Equal("Original", c.Db.GetProperty(prop)!.Name);
+        Assert.Equal(view, Assert.Single(c.Db.GetViews(c.DbId)));
+        Assert.Equal(row, Assert.Single(c.Db.GetRows(c.DbId)).PageId);
+        Assert.Null(c.Db.GetValueJson(row, prop));
+    }
 }

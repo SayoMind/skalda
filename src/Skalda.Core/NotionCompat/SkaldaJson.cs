@@ -54,7 +54,7 @@ public static partial class SkaldaJson
                 }
                 tables[table] = arr;
             }
-            foreach (Match m in AssetRef().Matches(blocks.ToJsonString() + tables.ToJsonString())) assets.Add(m.Groups[1].Value);
+            Assets.AssetStore.CollectReferences(blocks.ToJsonString() + tables.ToJsonString(), assets);
             roots.Add(new JsonObject { ["root"] = id, ["blocks"] = blocks, ["tables"] = tables });
         }
 
@@ -150,17 +150,23 @@ public static partial class SkaldaJson
             int pages = 0, dbs = 0, blocksCount = 0, rows = 0;
             editor.Group("Import", () =>
             {
-                foreach (var rootNode in (doc["roots"] as JsonArray ?? []).OfType<JsonObject>())
+                var roots = (doc["roots"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var root in roots)
+                {
+                    foreach (var block in (root["blocks"] as JsonArray ?? []).OfType<JsonObject>())
+                        map.TryAdd(Str(block, "id"), Ids.New());
+                    foreach (var table in new[] { "db_properties", "db_views", "db_templates" })
+                        foreach (var row in (root["tables"]?[table] as JsonArray ?? []).OfType<JsonObject>())
+                            map.TryAdd(Str(row, "id"), Ids.New());
+                }
+
+                foreach (var rootNode in roots)
                 {
                     var blockArr = (rootNode["blocks"] as JsonArray ?? []).OfType<JsonObject>().ToList();
                     if (blockArr.Count == 0) continue;
                     var tables = rootNode["tables"] as JsonObject ?? [];
 
-                    // new ids for everything that has an id in this export
-                    var map = new Dictionary<string, string>(StringComparer.Ordinal);
-                    foreach (var b in blockArr) map[Str(b, "id")] = Ids.New();
-                    foreach (var t in new[] { "db_properties", "db_views", "db_templates" })
-                        foreach (var r in (tables[t] as JsonArray ?? []).OfType<JsonObject>()) map[Str(r, "id")] = Ids.New();
                     string Remap(string? s) => s is null ? null! : IdToken().Replace(s, m => map.TryGetValue(m.Value, out var n) ? n : m.Value);
 
                     var rootOld = Str(rootNode, "root");
@@ -233,6 +239,5 @@ public static partial class SkaldaJson
     private static string FractionalIndex(Workspace ws, string? parentId) =>
         Ordering.FractionalIndex.Between(ws.Blocks.GetChildren(parentId).LastOrDefault()?.SortKey, null);
 
-    [GeneratedRegex("asset:([0-9a-f]{64})")] private static partial Regex AssetRef();
     [GeneratedRegex("(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")] private static partial Regex IdToken();
 }

@@ -36,7 +36,6 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
     private readonly ConcurrentDictionary<string, IncomingShareInvite> _incomingInvites = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string SectionPageId, string TargetFingerprint)> _sentInvites = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string PeerId, string SectionPageId), PeerPresenceState> _presenceByPeer = new();
-    private readonly ConcurrentDictionary<string, (string? BlockId, int CaretOffset)> _lastLocalPresenceByPage = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _knownDeviceNamesByFingerprint = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Task<bool>> _inFlightAssetDownloads = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _intentionalDisconnectConnectionIds = new(StringComparer.Ordinal);
@@ -319,6 +318,9 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
 
     public IReadOnlyList<SharePolicy> GetSharedSections() => _sharedSections.Values.ToList();
     public bool IsSectionShared(string sectionPageId) => !string.IsNullOrEmpty(sectionPageId) && _sharedSections.ContainsKey(sectionPageId);
+    internal static bool CanAcceptSectionTree(ActivePeerSession? session, string sectionId) =>
+        session is { IsIncoming: false } && string.Equals(sectionId, session.SectionPageId, StringComparison.Ordinal);
+
     public IReadOnlyList<ActivePeerSession> GetActiveSessions() => _sessions.Values.Select(s => s.Info with { AccessLevel = s.AccessLevel }).ToList();
     public IReadOnlyList<PendingAccessRequest> GetPendingRequests() => _pendingRequests.Values.Select(p => p.Request).ToList();
     public bool IsPendingRequestActive(string requestId) => !string.IsNullOrEmpty(requestId) && _pendingRequests.ContainsKey(requestId);
@@ -490,6 +492,9 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                 IsIncoming: false,
                 DateTimeOffset.UtcNow);
 
+            // Queue the initial avatar before publishing the session. A background snapshot request
+            // must never enqueue an empty cursor after the user's first focused block.
+            EnqueueOutbound(conn.ConnectionId, PresenceMessage(localId, resolvedSectionId, null, 0));
             _sessions[conn.ConnectionId] = new ActiveSessionEntry
             {
                 Info = session,
@@ -562,10 +567,6 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                                 _cts.Token).ConfigureAwait(false);
                         }
                     }
-
-                    // Only send an initial empty (null block) presence if the caller hasn't already broadcast one
-                    if (!_lastLocalPresenceByPage.ContainsKey(resolvedSectionId))
-                        await BroadcastPresenceAsync(resolvedSectionId, null, 0).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -863,7 +864,17 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
         // so private local page/block IDs are never leaked to connected peers.
         if (!IsSectionSharedOrRemote(pageId, out var targetSectionId)) return Task.CompletedTask;
 
-        _lastLocalPresenceByPage[pageId] = (blockId, caretOffset);
+        var msg = PresenceMessage(localId, pageId, blockId, caretOffset);
+        foreach (var (connId, entry) in _sessions)
+        {
+            if (entry.SectionPageId == targetSectionId && entry.Connection.IsOpen)
+                EnqueueOutbound(connId, msg);
+        }
+        return Task.CompletedTask;
+    }
+
+    private P2PMessage PresenceMessage(PeerIdentity localId, string pageId, string? blockId, int caretOffset)
+    {
         var color = ColorForPeer(localId.PeerId);
         var state = new PeerPresenceState(
             localId.PeerId,
@@ -877,13 +888,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             DateTimeOffset.UtcNow,
             DeviceName);
 
-        var msg = P2PMessage.Create(P2PMessageType.PresenceUpdate, new PresenceUpdatePayload(state));
-        foreach (var (connId, entry) in _sessions)
-        {
-            if (entry.SectionPageId == targetSectionId && entry.Connection.IsOpen)
-                EnqueueOutbound(connId, msg);
-        }
-        return Task.CompletedTask;
+        return P2PMessage.Create(P2PMessageType.PresenceUpdate, new PresenceUpdatePayload(state));
     }
 
     private void SeedConnectedPeerPresence(PeerIdentity peer, string sectionPageId, ShareAccessLevel access)
@@ -1039,7 +1044,8 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                 {
                     var dec = msg.Deserialize<AccessDecisionPayload>();
                     if (dec is null) return;
-                    if (_sessions.TryGetValue(conn.ConnectionId, out var sess))
+                    if (_sessions.TryGetValue(conn.ConnectionId, out var sess) && ReferenceEquals(sess.Connection, conn)
+                        && CanAcceptSectionTree(sess.Info, dec.SectionPageId))
                     {
                         sess.AccessLevel = dec.AccessLevel;
                         if (_remoteSections.TryGetValue(dec.SectionPageId, out var curTree))
@@ -1301,11 +1307,15 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                 {
                     if (_pendingOutgoingSessions.TryGetValue(conn.ConnectionId, out var pendingReady))
                         await pendingReady.Task.ConfigureAwait(false);
+                    if (!_sessions.TryGetValue(conn.ConnectionId, out var session) ||
+                        !ReferenceEquals(session.Connection, conn) || !conn.IsOpen) return;
                     var tree = msg.Deserialize<SectionTreeSyncPayload>();
-                    if (tree is null) return;
+                    if (tree is null || !CanAcceptSectionTree(session.Info, tree.SectionPageId)) return;
+                    if (tree.Pages.Any(p => LocalIsPrivatePageOrBlock?.Invoke(tree.SectionPageId, p.PageId, null) == true)) return;
                     if (!string.IsNullOrWhiteSpace(conn.RemotePeer.KeyFingerprint) && !string.IsNullOrWhiteSpace(tree.HostMachineName))
                         _knownDeviceNamesByFingerprint[conn.RemotePeer.KeyFingerprint] = tree.HostMachineName;
 
+                    tree = tree with { AccessLevel = session.AccessLevel };
                     _remoteSections[tree.SectionPageId] = tree;
                     _remoteSectionStatuses[tree.SectionPageId] = RemoteSectionStatus.Online;
                     SeedConnectedPeerPresence(conn.RemotePeer, tree.SectionPageId, ShareAccessLevel.Edit);

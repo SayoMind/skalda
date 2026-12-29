@@ -299,6 +299,7 @@ public sealed partial class SidebarViewModel : ObservableObject
     /// </summary>
     public bool Move(string dragId, string targetId, DropPosition position)
     {
+        if (Main.IsRemoteReadOnly(dragId) || Main.IsRemoteReadOnly(targetId)) return false;
         if (dragId == targetId) return false;
         var blocks = Main.Workspace.Blocks;
         var target = blocks.Get(targetId);

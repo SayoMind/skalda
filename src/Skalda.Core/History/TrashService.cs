@@ -28,7 +28,7 @@ public sealed class TrashService
             """,
             r =>
             {
-                var title = r.StringOrNull(3) ?? RichText.FromJson(r.GetString(2)).PlainText;
+                var title = r.StringOrNull(3) ?? RichText.FromStorage(r.GetString(2), r.GetString(0)).PlainText;
                 return new TrashItem(r.GetString(0), r.GetString(1), title, r.StringOrNull(4), r.GetString(5), r.GetInt64(6));
             });
         if (string.IsNullOrWhiteSpace(filter)) return items;

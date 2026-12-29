@@ -588,6 +588,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedTabChanged(PageTabViewModel? value)
     {
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
         if (value is not null) Touch(value.PageId);
         Sidebar.UpdateActive();
         RequestSessionSave();
@@ -641,6 +643,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Creates an untitled page (at the root, or as the last subpage of <paramref name="parentId"/>) and opens it.</summary>
     public string CreatePage(string? parentId = null)
     {
+        if (parentId is not null && IsRemoteReadOnly(parentId)) return "";
         var op = Ops.CreatePage(parentId, Workspace.Blocks.KeyAtEnd(parentId));
         Editor.Commit([op], "New page");
         if (parentId is not null) Sidebar.Reveal(op.Block.Id);
@@ -654,6 +657,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Creates a full-page database whose first view is <paramref name="viewType"/> and opens it.</summary>
     public string? CreateDatabase(string? parentId, string viewType)
     {
+        if (parentId is not null && IsRemoteReadOnly(parentId)) return null;
         try
         {
             var info = Skalda.Core.Content.DatabaseKit.Create(Workspace, Editor, parentId, Workspace.Blocks.KeyAtEnd(parentId), "", viewType);
@@ -681,6 +685,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string? CreateFromTemplate(string templateId, string? parentId = null)
     {
+        if (parentId is not null && IsRemoteReadOnly(parentId)) return null;
         try
         {
             var page = Skalda.Core.Content.StarterTemplates.Create(Workspace, Editor, templateId, parentId);
@@ -718,14 +723,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    internal bool IsRemoteReadOnly(string pageId) =>
+        Tabs.Any(t => t.PageId == pageId && t.IsRemoteReadOnly) ||
+        P2P.GetRemoteInfoForPage(pageId) is { AccessLevel: Skalda.Core.P2P.ShareAccessLevel.ReadOnly };
+
     public void DeletePage(string pageId)
     {
+        if (IsRemoteReadOnly(pageId)) return;
         if (Workspace.Blocks.Get(pageId) is null) return;
         Editor.Commit([new DeleteBlock(pageId)], "Delete page");
     }
 
     public void ToggleFavorite(string pageId)
     {
+        if (IsRemoteReadOnly(pageId)) return;
         var meta = Workspace.Blocks.GetPageMeta(pageId);
         if (meta is null) return;
         string? key = null;
@@ -739,12 +750,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task RenamePageAsync(string pageId)
     {
+        if (IsRemoteReadOnly(pageId)) return;
         var meta = Workspace.Blocks.GetPageMeta(pageId);
         if (meta is null) return;
         var name = await Dialogs.PromptAsync(L.T("dialog.renamePage"), meta.Title);
         if (name is null) return;
         name = name.Trim();
-        if (name != meta.Title) Editor.Commit([new SetPageMeta(pageId, meta with { Title = name })], "Rename page");
+        if (!IsRemoteReadOnly(pageId) && name != meta.Title) Editor.Commit([new SetPageMeta(pageId, meta with { Title = name })], "Rename page");
     }
 
     [RelayCommand]
@@ -813,11 +825,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanRedo))]
     private void Redo() => RunHistory(Editor.Redo);
 
-    private bool CanUndo() => Editor.CanUndo || Tabs.Any(t => t.Editor.HasPending);
-    private bool CanRedo() => Editor.CanRedo;
+    private bool CanUndo() => SelectedTab?.IsRemoteReadOnly != true && (Editor.CanUndo || Tabs.Any(t => t.Editor.HasPending));
+    private bool CanRedo() => SelectedTab?.IsRemoteReadOnly != true && Editor.CanRedo;
 
     private void RunHistory(Func<bool> action)
     {
+        if (SelectedTab?.IsRemoteReadOnly == true) return;
         FlushAllEditors(); // typing not yet committed becomes its own undo step first
         try { action(); }
         catch (InvalidOperationException ex) { ShowError(L.T("error.undoRedo", ex.Message)); }
@@ -961,6 +974,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public Skalda.Core.NotionCompat.ImportResult? ImportMarkdown(IReadOnlyList<string> paths, string? parentId = null)
     {
+        if (parentId is not null && IsRemoteReadOnly(parentId)) return null;
         FlushAllEditors();
         try
         {

@@ -413,6 +413,94 @@ public class EditorTests
         Assert.Equal("Meeting notes", link.LinkedTitle);
         Assert.Contains(c.H.Main.Sidebar.Find(c.PageId)!.Children, n => n.Title == "Meeting notes");
     }
+    [Fact]
+    public void WinNet04_RecycleBeforeUnloadReleasesAllEditorHandlers()
+    {
+        using var c = new Ctx();
+        var editor = c.E;
+        var calls = 0;
+        var bindings = new BlockEditorSubscriptions((_, _) => calls++, (_, _) => calls++,
+            (_, _) => calls++, (_, _) => calls++);
+        void Raise()
+        {
+            editor.Main.IsDarkTheme = !editor.Main.IsDarkTheme;
+            editor.Main.NotifyAppearanceChanged();
+            editor.Comments.Refresh();
+            editor.Slash.IsOpen = !editor.Slash.IsOpen;
+        }
+        for (var i = 0; i < 10; i++)
+        {
+            bindings.Bind(editor);
+            bindings.Bind(editor);
+            calls = 0;
+            Raise();
+            Assert.Equal(4, calls);
+            bindings.Bind(null);
+            bindings.Bind(null);
+            Raise();
+            Assert.Equal(4, calls);
+        }
+    }
+
+    [Fact]
+    public void WinData03_BackupRestoresFourAssetsIncludingBareInk()
+    {
+        using var h = new Harness();
+        var page = h.Main.CreatePage();
+        var ws = h.Main.Workspace;
+        var assets = Enumerable.Range(1, 4).Select(n =>
+            ws.Assets.Import(new MemoryStream([(byte)n]), $"{n}.png")).ToArray();
+        h.Main.Editor.Commit(new SetPageMeta(page, ws.Blocks.GetPageMeta(page)! with { Cover = assets[0].Reference }));
+        foreach (var (type, index) in new[] { (BlockTypes.Image, 1), (BlockTypes.File, 2), (BlockTypes.Ink, 3) })
+        {
+            var props = new System.Text.Json.Nodes.JsonObject();
+            if (index == 3) props["hash"] = assets[index].Hash;
+            else props["src"] = assets[index].Reference;
+            h.Main.Editor.Commit(Ops.CreateBlock(type, page, ws.Blocks.KeyAtEnd(page), props: props));
+        }
+        var zip = BackupService.Run(ws, new BackupSettings { Folder = h.Root }, DateTime.UtcNow);
+        using var dest = new Harness();
+        var result = Skalda.Core.NotionCompat.SkaldaJson.Import(dest.Main.Workspace, dest.Main.Editor, zip!);
+        Assert.Equal(4, result.Files);
+        Assert.All(assets, asset => Assert.NotNull(dest.Main.Workspace.Assets.Get(asset.Hash)));
+    }
+
+    [Fact]
+    public void WinNet03_ReadOnlyTabRejectsMetadataCommentsDropsAndBlockActions()
+    {
+        using var c = new Ctx();
+        var b = c.First();
+        var main = c.H.Main;
+        var tab = main.SelectedTab!;
+        var ws = main.Workspace;
+        var meta = ws.Blocks.GetPageMeta(c.PageId);
+        var before = ws.Blocks.GetPageTree().Count;
+        var file = Path.Combine(c.H.Root, "note.md");
+        File.WriteAllText(file, "note");
+        tab.IsRemoteReadOnly = true;
+        Assert.False(main.UndoCommand.CanExecute(null));
+        main.UndoCommand.Execute(null);
+        Assert.Null(main.ImportMarkdown([file], c.PageId));
+        Assert.Null(main.CreateDatabase(c.PageId, "table"));
+        tab.Title = "changed";
+        Assert.Equal(meta!.Title, tab.Title);
+        tab.CommitTitleLive();
+        tab.CommitTitle();
+        tab.SetBackground("#336699");
+        tab.RandomIconCommand.Execute(null);
+        Assert.False(c.E.Comments.AddThread(b.Id, "comment"));
+        c.E.DropFiles(b, [file]);
+        c.E.AttachFile(b, file);
+        c.E.ApplyKind(b, BlockTypes.Todo);
+        c.E.Duplicate(b);
+        c.E.Delete(b);
+        Assert.Null(c.E.InsertLinkToPage(c.PageId, ws.Blocks.KeyAtEnd(c.PageId), c.PageId));
+        tab.DeleteCommand.Execute(null);
+        Assert.Equal(meta, ws.Blocks.GetPageMeta(c.PageId));
+        Assert.Equal(before, ws.Blocks.GetPageTree().Count);
+        Assert.Equal(BlockTypes.Paragraph, Assert.Single(ws.Blocks.GetChildren(c.PageId)).Type);
+        Assert.Empty(ws.Assets.List());
+    }
 }
 
 public class EditorUndoTests

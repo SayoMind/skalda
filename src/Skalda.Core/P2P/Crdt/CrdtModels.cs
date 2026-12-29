@@ -61,8 +61,11 @@ public enum CrdtOpKind
     DatabasePropertyUpsert = 7,
     DatabaseCellSet = 8,
     CommentAdd = 9,
-    PageMetaUpdate = 10
+    PageMetaUpdate = 10,
+    DatabaseViewUpsert = 11
 }
+
+public sealed record DatabaseViewPayload(string Id, string? OwnerBlock, string Name, string Type, string Config, string SortKey);
 
 public sealed record CrdtOperation(
     CrdtOpId Id,
@@ -83,6 +86,7 @@ public sealed record CrdtOperation(
     public CrdtOpId? AnchorOpId { get; init; }
     public CrdtOpId? TargetOpId { get; init; }
     public string? TextValue { get; init; }
+    public DatabaseViewPayload? View { get; init; }
     public string? PropertyId { get; init; }
     public string? PropertyName { get; init; }
     public string? PropertyType { get; init; }

@@ -88,7 +88,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
         _main = main;
         DatabaseId = databaseId;
         OwnerBlock = ownerBlock;
-        Cells = new CellEditor(main);
+        Cells = new CellEditor(main, () => IsReadOnly);
         _selectedViewId = main.SavedDatabaseView(ownerBlock ?? databaseId); // the view shown in the last session
 
         var today = Db.ToLocalNow().Date;
@@ -635,6 +635,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     public async Task DeletePropertyAsync(string propertyId)
     {
+        if (IsReadOnly) return;
         var p = Db.GetProperty(propertyId);
         if (p is null || p.Type == PropertyTypes.Title) return;
         if (!await _main.Dialogs.ConfirmAsync(L.T("db.confirmProperty.title"), L.T("db.confirmProperty.body", p.Name), L.T("common.delete"))) return;
@@ -782,6 +783,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     public void DeleteRows(IEnumerable<string> rowIds)
     {
+        if (IsReadOnly) return;
         var ops = rowIds.Where(id => _main.Workspace.Blocks.Get(id) is not null).Select(id => (Operation)new DeleteBlock(id)).ToList();
         if (ops.Count > 0) Run(() => Editor.Commit(ops, ops.Count == 1 ? "Delete row" : "Delete rows"));
     }
@@ -871,6 +873,7 @@ public sealed partial class DatabaseViewModel : ObservableObject
 
     private bool Run(Action action)
     {
+        if (IsReadOnly) return false;
         try { action(); return true; }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
         {

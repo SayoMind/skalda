@@ -1,3 +1,8 @@
+using System.Drawing;
+using FlaUI.Core.Input;
+using FlaUI.Core.WindowsAPI;
+using Skalda.Core;
+using Skalda.Core.Editing;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 
@@ -50,5 +55,75 @@ public class LaunchTests
 
         wp.SetWindowVisualState(WindowVisualState.Normal);
         Assert.True(AppSession.WaitUntil(() => wp.WindowVisualState.Value == WindowVisualState.Normal), "window restores");
+    }
+
+    [Fact]
+    public void WinUi03_CorruptBlockLaunchesInOriginalVaultAndLogsId()
+    {
+        var root = Directory.CreateTempSubdirectory("skalda-launch-").FullName;
+        try
+        {
+            string id;
+            using (var ws = Workspace.Create(Path.Combine(root, "vault"), "Test"))
+            {
+                var editor = ws.CreateEditor();
+                var page = Ops.CreatePage(null, ws.Blocks.KeyAtEnd(null), "Healthy page");
+                editor.Commit(page);
+                var block = Ops.Paragraph(page.Block.Id, ws.Blocks.KeyAtEnd(page.Block.Id), "text");
+                editor.Commit(block);
+                id = block.Block.Id;
+                using var db = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                {
+                    DataSource = Path.Combine(root, "vault", "skalda.db"), Pooling = false
+                }.ToString());
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "UPDATE blocks SET content='[{t:broken', props='{bad' WHERE id=@id";
+                cmd.Parameters.AddWithValue("@id", id);
+                cmd.ExecuteNonQuery();
+            }
+            using var s = new AppSession(root);
+            Assert.True(AppSession.WaitUntil(() => s.TreeHas("Healthy page")));
+            Assert.True(AppSession.WaitUntil(() => Directory.EnumerateFiles(Path.Combine(s.SettingsDir, "logs"), "*.log")
+                .Any(path => File.ReadAllText(path).Contains(id, StringComparison.Ordinal))));
+            Assert.False(s.App.HasExited);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void WinUi01_WinUi02_OverlaysRenderAndDismissAcrossFiveCycles()
+    {
+        using var s = new AppSession();
+        s.ById("PageTitleBox");
+        var window = s.MainWindow.BoundingRectangle;
+        var center = new Rectangle(window.Left + window.Width / 2 - 60, window.Top + window.Height / 2 - 45, 120, 90);
+        int Difference(Bitmap a, Bitmap b)
+        {
+            var changed = 0;
+            for (var y = 0; y < a.Height; y += 3)
+                for (var x = 0; x < a.Width; x += 3)
+                    if (a.GetPixel(x, y) != b.GetPixel(x, y)) changed++;
+            return changed;
+        }
+        foreach (var (open, marker) in new[] { ("SettingsButton", "SettingsClose"),
+            ("SidebarSearchButton", "SearchBox"), ("TrashButton", "CloseTrashButton") })
+        {
+            using var closed = s.GrabRect(center);
+            for (var cycle = 0; cycle < 5; cycle++)
+            {
+                s.ById(open).AsButton().Invoke();
+                var control = s.ById(marker);
+                Thread.Sleep(450);
+                using var visible = s.GrabRect(center);
+                Assert.True(Difference(closed, visible) > 400, $"{open} invisible on cycle {cycle + 1}");
+                if (cycle is 1 or 4)
+                    Mouse.Click(new Point(window.Left + window.Width / 2, window.Top + 18));
+                else if (cycle == 2 || marker == "SearchBox")
+                    s.Shortcut(VirtualKeyShort.ESCAPE);
+                else control.AsButton().Invoke();
+                Assert.True(AppSession.WaitUntil(() => s.Find(marker) is null, 4), $"{open} failed to dismiss on cycle {cycle + 1}");
+            }
+        }
     }
 }

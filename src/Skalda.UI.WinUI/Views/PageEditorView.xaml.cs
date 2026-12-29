@@ -455,6 +455,7 @@ public sealed partial class PageEditorView : UserControl
 
     private void Root_DragOver(object sender, DragEventArgs e)
     {
+        if (Editor is { IsReadOnly: true }) { e.Handled = true; e.AcceptedOperation = DataPackageOperation.None; return; }
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.Handled = true; // the window's own Markdown drop target must not take it a second time
@@ -464,6 +465,7 @@ public sealed partial class PageEditorView : UserControl
     {
         if (Editor is not { } ed || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.Handled = true;
+        if (ed.IsReadOnly) return;
         var deferral = e.GetDeferral();
         try
         {

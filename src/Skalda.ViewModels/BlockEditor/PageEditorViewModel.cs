@@ -94,7 +94,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     {
         _main = main;
         PageId = pageId;
-        Comments = new Collaboration.PageCommentsViewModel(main, pageId);
+        Comments = new Collaboration.PageCommentsViewModel(main, pageId, () => IsReadOnly);
     }
 
     public string PageId { get; }
@@ -122,8 +122,20 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Raised after <see cref="Refresh"/> reconciles the block tree so page-level overlays (such as live P2P Presence) re-bind newly inserted blocks.</summary>
     public event EventHandler? BlocksRefreshed;
 
-    public void Undo() { if (_main.UndoCommand.CanExecute(null)) _main.UndoCommand.Execute(null); }
-    public void Redo() { if (_main.RedoCommand.CanExecute(null)) _main.RedoCommand.Execute(null); }
+    partial void OnIsReadOnlyChanged(bool value)
+    {
+        if (value)
+        {
+            _pending.Clear();
+            ClosePickers();
+        }
+        Comments.Refresh();
+        foreach (var block in AllBlocks())
+            if (block.Database is { } db) db.IsReadOnly = value;
+    }
+
+    public void Undo() { if (!IsReadOnly && _main.UndoCommand.CanExecute(null)) _main.UndoCommand.Execute(null); }
+    public void Redo() { if (!IsReadOnly && _main.RedoCommand.CanExecute(null)) _main.RedoCommand.Execute(null); }
 
     /// <summary>Ctrl+B/I/U/E/Shift+S on a text selection: toggles the mark through the model.</summary>
     public void ToggleMark(BlockViewModel b, int start, int end, MarkKind kind)
@@ -399,6 +411,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
 
     private bool Commit(List<Operation> ops, string label)
     {
+        if (IsReadOnly) return false;
         if (ops.Count == 0 || _detached || _main.IsDisposed || !Ws.IsOpen) return false;
         try
         {
@@ -552,6 +565,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Enter / click in the open popup.</summary>
     public void AcceptPicker(PickerItem? item = null)
     {
+        if (IsReadOnly) return;
         if (Slash.IsOpen) AcceptSlash(item ?? Slash.Selected);
         else if (Mention.IsOpen) AcceptMention(item ?? Mention.Selected);
     }
@@ -608,6 +622,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// </summary>
     public void ApplyKind(BlockViewModel b, string kindId)
     {
+        if (IsReadOnly) return;
         FlushPending(); // typed text (e.g. without the "/query") is its own undo step
         var stored = Ws.Blocks.Get(b.Id);
         if (stored is null) return;
@@ -734,7 +749,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
         var dbs = Ws.Blocks.GetPageTree().Where(p => p.IsDatabase).Select(p => (p.Id, p.Title.Length == 0 ? L.T("common.untitled") : p.Title)).ToList();
         if (dbs.Count == 0) { _main.ShowError(L.T("editor.noDatabase")); return; }
         var dbId = await _main.Dialogs.ChooseAsync(L.T("editor.linkedViewOf"), dbs);
-        if (dbId is null) return;
+        if (IsReadOnly || dbId is null) return;
         try
         {
             Ws.Databases.CreateLinkedView(_main.Editor, parentId, sortKey, dbId);
@@ -757,6 +772,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Inserts a link-to-page block pointing at <paramref name="targetPageId"/> (one undo step).</summary>
     public string? InsertLinkToPage(string parentId, string sortKey, string targetPageId, string? replaceId = null)
     {
+        if (IsReadOnly) return null;
         var id = Ids.New();
         var ops = new List<Operation> { Ops.CreateBlock(BlockTypes.LinkToPage, parentId, sortKey, props: new JsonObject { ["page"] = targetPageId }, id: id) };
         if (replaceId is not null && Ws.Blocks.Get(replaceId) is not null) ops.Add(new RemoveBlock(replaceId));
@@ -1110,6 +1126,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Imports a file into the vault and points the block at it.</summary>
     public void AttachFile(BlockViewModel b, string path)
     {
+        if (IsReadOnly) return;
         try
         {
             var asset = Ws.Assets.Import(path);
@@ -1128,6 +1145,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
     /// <summary>Files dropped on a block: images become image blocks, others file blocks, inserted after it.</summary>
     public void DropFiles(BlockViewModel? after, IReadOnlyList<string> paths)
     {
+        if (IsReadOnly) return;
         // Markdown notes and folders dropped from Explorer become pages (the Markdown import); other files are attached here
         var markdown = paths.Where(p => Directory.Exists(p) || Skalda.Core.Markdown.MarkdownImportService.IsMarkdownFile(p)).ToList();
         if (markdown.Count > 0)
@@ -1135,7 +1153,7 @@ public sealed partial class PageEditorViewModel : ObservableObject
             _main.ImportMarkdown(markdown);
             paths = [.. paths.Except(markdown)];
         }
-        if (IsReadOnly || paths.Count == 0) return;
+        if (paths.Count == 0) return;
         FlushPending();
         var parent = after is null ? PageId : Ws.Blocks.Get(after.Id)?.ParentId ?? PageId;
         var lo = after is null ? Ws.Blocks.GetChildren(PageId).LastOrDefault()?.SortKey : Ws.Blocks.Get(after.Id)!.SortKey;
@@ -1309,6 +1327,32 @@ public sealed partial class PageEditorViewModel : ObservableObject
     }
 
     private List<string> OrderedSelection() => FlatVisible().Where(b => _selected.Contains(b.Id)).Select(b => b.Id).ToList();
+}
+
+/// <summary>One set of editor event handlers per realized block, independent of the current data context.</summary>
+public sealed class BlockEditorSubscriptions(
+    System.ComponentModel.PropertyChangedEventHandler mainChanged, EventHandler appearanceChanged,
+    EventHandler commentsReloaded, System.ComponentModel.PropertyChangedEventHandler slashChanged)
+{
+    private PageEditorViewModel? _editor;
+
+    public void Bind(PageEditorViewModel? editor)
+    {
+        if (ReferenceEquals(editor, _editor)) return;
+        if (_editor is { } old)
+        {
+            old.Main.PropertyChanged -= mainChanged;
+            old.Main.AppearanceChanged -= appearanceChanged;
+            old.Comments.Reloaded -= commentsReloaded;
+            old.Slash.PropertyChanged -= slashChanged;
+        }
+        _editor = editor;
+        if (editor is null) return;
+        editor.Main.PropertyChanged += mainChanged;
+        editor.Main.AppearanceChanged += appearanceChanged;
+        editor.Comments.Reloaded += commentsReloaded;
+        editor.Slash.PropertyChanged += slashChanged;
+    }
 }
 
 internal static class BlockViewModelExtensions

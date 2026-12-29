@@ -425,7 +425,7 @@ public sealed partial class MainWindow : Window
 
     private void MarkdownDrop_DragOver(object sender, DragEventArgs e)
     {
-        if (e.Handled || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        if (e.Handled || ViewModel.SelectedTab is { IsReadOnlyEffective: true } || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.DragUIOverride.Caption = L.T("md.dropHint");
         e.DragUIOverride.IsCaptionVisible = true;
@@ -434,14 +434,14 @@ public sealed partial class MainWindow : Window
 
     private async void MarkdownDrop_Drop(object sender, DragEventArgs e)
     {
-        if (e.Handled || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        if (e.Handled || ViewModel.SelectedTab is { IsReadOnlyEffective: true } || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.Handled = true;
         var deferral = e.GetDeferral();
         try
         {
             var items = await e.DataView.GetStorageItemsAsync();
             var paths = items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
-            if (MainViewModel.CanImportMarkdown(paths))
+            if (ViewModel.SelectedTab is not { IsReadOnlyEffective: true } && MainViewModel.CanImportMarkdown(paths))
                 ViewModel.ImportMarkdown([.. paths.Where(p => Directory.Exists(p) || Skalda.Core.Markdown.MarkdownImportService.IsMarkdownFile(p))]);
         }
         catch (Exception ex)

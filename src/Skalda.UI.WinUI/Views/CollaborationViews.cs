@@ -53,10 +53,10 @@ internal static class CommentCards
             card.Children.Add(view);
         }
 
-        card.Children.Add(Composer(vm, L.T("cmt.reply"), text => vm.Reply(t.Id, text), "ReplyInput"));
+        if (!vm.IsReadOnly) card.Children.Add(Composer(vm, L.T("cmt.reply"), text => vm.Reply(t.Id, text), "ReplyInput"));
         var resolve = DbUi.Button(open ? L.T("cmt.resolve") : L.T("cmt.reopen"), (_, _) => vm.SetResolved(t.Id, open), id: open ? "ResolveThreadButton" : "ReopenThreadButton", subtle: false);
         resolve.HorizontalAlignment = HorizontalAlignment.Left;
-        card.Children.Add(resolve);
+        if (!vm.IsReadOnly) card.Children.Add(resolve);
 
         return new Border
         {
@@ -80,7 +80,7 @@ internal static class CommentCards
         else body.Text = c.Body;
         AutomationProperties.SetAutomationId(body, "CommentBody");
         box.Children.Add(body);
-        if (c.IsDeleted) return box;
+        if (c.IsDeleted || vm.IsReadOnly) return box;
 
         // reactions
         var reactions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
