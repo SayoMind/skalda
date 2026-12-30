@@ -347,6 +347,8 @@
     "db.err.advancedFilter":  "此视图含有高级筛选；请先清除才能在此编辑筛选。",
     "db.err.formula":  "公式：{0}（位置 {1}）",
     "db.err.groupMove":  "无法在“{0}”属性的分组之间移动行。",
+    "db.changeType":  "更改属性类型？",
+    "db.clearValues":  "将清除 {0} 个不兼容的值。",
     "db.confirmProperty.title":  "删除属性？",
     "db.confirmProperty.body":  "“{0}”及其在每一行中的值将被删除。您可以撤销此操作。",
     "cell.searchOptions":  "搜索或创建选项",

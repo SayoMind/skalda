@@ -40,9 +40,23 @@ internal sealed class SkaldaBackdrop : SystemBackdrop
         Configure();
     }
 
+    private XamlRoot? _root;
+
+    protected override void OnDefaultSystemBackdropConfigurationChanged(ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
+    {
+        if (_target is null || target != _target || _root != xamlRoot || _config is null) return;
+        try
+        {
+            if (xamlRoot.Content is not null) base.OnDefaultSystemBackdropConfigurationChanged(target, xamlRoot);
+        }
+        catch (ArgumentException) { /* Native target already detached during a theme change. */ }
+    }
+
     protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
     {
+        if (target is null || xamlRoot?.Content is null) return;
         base.OnTargetConnected(target, xamlRoot);
+        _root = xamlRoot;
         _target = target;
         _config = GetDefaultSystemBackdropConfiguration(target, xamlRoot);
         if (Kind == BackdropKinds.Acrylic)
@@ -62,6 +76,8 @@ internal sealed class SkaldaBackdrop : SystemBackdrop
 
     protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop target)
     {
+        if (_target != target) return;
+        _root = null;
         base.OnTargetDisconnected(target);
         _mica?.RemoveSystemBackdropTarget(target);
         _mica?.Dispose();

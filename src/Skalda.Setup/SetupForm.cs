@@ -11,10 +11,10 @@ internal sealed class SetupForm : Form
     private InstallOptions _options;
     private readonly TextBox _folder = new() { Dock = DockStyle.Fill };
     private readonly Button _browse = new() { AutoSize = true };
-    private readonly CheckBox _desktop = new() { AutoSize = true, Checked = true };
-    private readonly CheckBox _startMenu = new() { AutoSize = true, Checked = true };
-    private readonly CheckBox _launch = new() { AutoSize = true, Checked = true };
-    private readonly CheckBox _firewall = new() { AutoSize = true, Checked = true };
+    private readonly CheckBox _desktop = new() { AutoSize = true };
+    private readonly CheckBox _startMenu = new() { AutoSize = true };
+    private readonly CheckBox _launch = new() { AutoSize = true };
+    private readonly CheckBox _firewall = new() { AutoSize = true };
     private readonly ProgressBar _bar = new() { Dock = DockStyle.Fill, Minimum = 0, Maximum = 1000, Visible = false };
     private readonly Label _status = new() { AutoSize = true, MaximumSize = new Size(500, 0) };
     private readonly Button _install = new() { AutoSize = true, MinimumSize = new Size(110, 32) };
@@ -26,6 +26,17 @@ internal sealed class SetupForm : Form
     {
         _engine = engine;
         _options = options;
+        _desktop.Checked = options.DesktopShortcut;
+        _startMenu.Checked = options.StartMenuShortcut;
+        _firewall.Checked = options.AddFirewallException;
+        _launch.Enabled = !SetupFirewallHelper.IsProcessElevated();
+        _launch.Checked = options.Launch && _launch.Enabled;
+        FormClosing += (_, e) =>
+        {
+            if (_cts is null) return;
+            e.Cancel = true;
+            _cts.Cancel();
+        };
         Text = "Skalda";
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? Icon;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -89,7 +100,7 @@ internal sealed class SetupForm : Form
             if (dlg.ShowDialog(this) == DialogResult.OK) _folder.Text = Path.Combine(dlg.SelectedPath, Path.GetFileName(dlg.SelectedPath).Equals("Skalda", StringComparison.OrdinalIgnoreCase) ? "" : "Skalda").TrimEnd('\\');
         };
         _install.Click += async (_, _) => await RunAsync();
-        _cancel.Click += (_, _) => { if (_cts is { IsCancellationRequested: false }) _cts.Cancel(); else Close(); };
+        _cancel.Click += (_, _) => { Close(); };
         AcceptButton = _install;
         CancelButton = _cancel;
     }
@@ -124,7 +135,7 @@ internal sealed class SetupForm : Form
         }
         catch (OperationCanceledException)
         {
-            Close();
+            BeginInvoke(Close);
         }
         catch (InstallException ex)
         {
@@ -134,6 +145,11 @@ internal sealed class SetupForm : Form
         {
             Fail(ex.Message);
         }
+        finally
+        {
+            _cts.Dispose();
+            _cts = null;
+        }
     }
 
     private void Fail(string message)
@@ -142,6 +158,6 @@ internal sealed class SetupForm : Form
         _status.Text = Strings.T("failed") + ": " + message;
         foreach (Control c in new Control[] { _folder, _browse, _desktop, _startMenu, _firewall, _launch, _install }) c.Enabled = true;
         _bar.Visible = false;
-        _cts = null;
+        _launch.Enabled = !SetupFirewallHelper.IsProcessElevated();
     }
 }

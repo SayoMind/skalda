@@ -726,6 +726,14 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
             TimeSpan.FromSeconds(6),
             ct).ConfigureAwait(false);
 
+        if (ackMsg.Type != P2PMessageType.Error &&
+            (ackMsg.Type != P2PMessageType.ShareInviteAck ||
+             ackMsg.Deserialize<ShareInviteAckPayload>() is not { Received: true } receipt || receipt.InviteId != inviteId))
+        {
+            _sentInvites.TryRemove(inviteId, out _);
+            policy.ApprovedPeers.TryRemove(conn.RemotePeer.KeyFingerprint, out _);
+            throw new InvalidDataException("Mismatched invitation receipt.");
+        }
         if (ackMsg.Type == P2PMessageType.Error)
         {
             _sentInvites.TryRemove(inviteId, out _);
@@ -1148,27 +1156,15 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                     if (!isDeclined) return;
 
                     var peerFp = conn.RemotePeer.KeyFingerprint;
-                    string? resolvedSectionId = ack.SectionPageId;
-                    if (_sentInvites.TryRemove(ack.InviteId, out var sent))
-                    {
-                        if (!string.Equals(sent.TargetFingerprint, peerFp, StringComparison.OrdinalIgnoreCase))
-                            return;
-                        if (string.IsNullOrEmpty(resolvedSectionId))
-                            resolvedSectionId = sent.SectionPageId;
-                    }
+                    // The decline is a separate RPC. Bind its invitation to the original recipient and section.
+                    if (string.IsNullOrEmpty(ack.InviteId) || !_sentInvites.TryGetValue(ack.InviteId, out var sent) ||
+                        !string.Equals(sent.TargetFingerprint, peerFp, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrEmpty(ack.SectionPageId) && ack.SectionPageId != sent.SectionPageId) ||
+                        !_sentInvites.TryRemove(new KeyValuePair<string, (string, string)>(ack.InviteId, sent))) return;
 
-                    if (!string.IsNullOrEmpty(resolvedSectionId) && _sharedSections.TryGetValue(resolvedSectionId, out var targetPolicy))
-                    {
+                    var resolvedSectionId = sent.SectionPageId;
+                    if (_sharedSections.TryGetValue(resolvedSectionId, out var targetPolicy))
                         targetPolicy.ApprovedPeers.TryRemove(peerFp, out _);
-                    }
-                    else if (!string.IsNullOrEmpty(peerFp))
-                    {
-                        foreach (var pol in _sharedSections.Values)
-                        {
-                            if (string.IsNullOrEmpty(resolvedSectionId) || pol.SectionPageId == resolvedSectionId)
-                                pol.ApprovedPeers.TryRemove(peerFp, out _);
-                        }
-                    }
 
                     if (!string.IsNullOrEmpty(msg.CorrelationId))
                     {
@@ -1178,7 +1174,7 @@ public sealed partial class P2PCoordinator : IAsyncDisposable
                             msg.CorrelationId)).ConfigureAwait(false);
                     }
 
-                    ShareInviteDeclined?.Invoke(new ShareInviteDeclinedEvent(ack.InviteId, resolvedSectionId ?? "", conn.RemotePeer));
+                    ShareInviteDeclined?.Invoke(new ShareInviteDeclinedEvent(ack.InviteId, resolvedSectionId, conn.RemotePeer));
                     StateChanged?.Invoke();
                     break;
                 }

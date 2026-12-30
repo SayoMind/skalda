@@ -39,7 +39,6 @@ public sealed partial class BlockView
         if (_runCancel is not null)
         {
             try { _runCancel.Cancel(); } catch { }
-            try { _runCancel.Dispose(); } catch { }
             _runCancel = null;
         }
     }
@@ -140,14 +139,21 @@ public sealed partial class BlockView
     private async Task RunInlineAsync(RunPlan plan)
     {
         _runCancel?.Cancel();
-        var cancel = _runCancel = new CancellationTokenSource();
+        using var cancel = _runCancel = new CancellationTokenSource();
         var panel = ShowOutput();
         panel.Start();
         var queue = DispatcherQueue;
-        var result = await Task.Run(() => CodeRunner.RunInlineAsync(plan,
-            line => queue.TryEnqueue(() => panel.Append(line)), cancel.Token, TimeSpan.FromMinutes(10)));
-        queue.TryEnqueue(() => panel.Finish(result));
-        if (ReferenceEquals(_runCancel, cancel)) _runCancel = null;
+        try
+        {
+            var result = await Task.Run(() => CodeRunner.RunInlineAsync(plan,
+                line => queue.TryEnqueue(() => { if (_runCancel == cancel) panel.Append(line); }),
+                cancel.Token, TimeSpan.FromMinutes(10)));
+            if (_runCancel == cancel) panel.Finish(result);
+        }
+        finally
+        {
+            if (_runCancel == cancel) _runCancel = null;
+        }
     }
 
     private CodeOutputPanel ShowOutput()

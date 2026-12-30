@@ -242,7 +242,7 @@ public static class Toolbar
         c.MinWidth = 0;
         c.MinHeight = 0;
         c.Height = 26;
-        c.MaxWidth = 180;
+        c.MaxWidth = 320;
         c.Padding = new Thickness(6, 0, 6, 0);
         c.CornerRadius = Radius;
         c.BorderThickness = new Thickness(0);

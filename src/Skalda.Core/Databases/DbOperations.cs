@@ -67,6 +67,7 @@ public sealed record RemoveProperty(string Id, bool AllowTitle = false) : Operat
         var values = ctx.Workspace.Databases.GetStoredValues(Id);
         ctx.Workspace.Vault.Connection.Exec("DELETE FROM db_properties WHERE id=@id", ("@id", Id)); // values cascade
         DbOpHelpers.Touch(ctx, p.DatabaseId);
+        foreach (var (pageId, _) in values) ctx.TouchedPages.Add(pageId);
         return new RestoreProperty(p, values);
     }
 }
@@ -152,6 +153,7 @@ public sealed record ReplaceValues(string PropertyId, IReadOnlyList<KeyValuePair
             if (ctx.Store.Exists(pageId))
                 c.Exec("INSERT INTO db_values(page_id, property_id, value) VALUES (@p,@pr,@v)", ("@p", pageId), ("@pr", PropertyId), ("@v", json));
         DbOpHelpers.Touch(ctx, p.DatabaseId);
+        foreach (var (pageId, _) in old.Concat(Values)) ctx.TouchedPages.Add(pageId);
         return new ReplaceValues(PropertyId, old);
     }
 }

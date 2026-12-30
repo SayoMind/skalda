@@ -148,7 +148,8 @@ public sealed class Wave1BugFixRegressionTests
                 LocalSectionForkProvider = (id, sub) =>
                 {
                     Thread.Sleep(2200); // > 1.5s watchdog tick interval!
-                    return P2PForkService.BuildForkResponse(wsH, id, sub);
+                    var response = P2PForkService.BuildForkResponse(wsH, id, sub);
+                    return response with { Blocks = response.Blocks.Reverse().ToArray() };
                 }
             };
             await using var guest = new P2PCoordinator("w1-idle-g") { DeviceName = "G-IDLE" };
@@ -190,7 +191,7 @@ public sealed class Wave1BugFixRegressionTests
             Assert.False(string.IsNullOrWhiteSpace(fork.NewRootPageId));
             Assert.Equal(RemoteSectionStatus.Online, guest.GetRemoteSectionStatus(sec));
 
-            // 3. Real silent blackhole via local TCP proxy MUST still detect drop via 5s/13s Ping/Pong!
+            // 3. Real silent blackhole via local TCP proxy MUST still detect drop via 4s/11s Ping/Pong!
             var proxy = new TcpListener(IPAddress.Loopback, 0);
             proxy.Start();
             var proxyPort = ((IPEndPoint)proxy.LocalEndpoint).Port;
@@ -235,7 +236,7 @@ public sealed class Wave1BugFixRegressionTests
             var dropSw = Stopwatch.StartNew();
             Volatile.Write(ref dropTraffic, true);
             await WaitUntilAsync(() => guest.GetRemoteSectionStatus(sec) != RemoteSectionStatus.Online, 24_000, "silent blackhole must be detected");
-            Assert.InRange(dropSw.Elapsed.TotalSeconds, 10.0, 23.0);
+            Assert.InRange(dropSw.Elapsed.TotalSeconds, 13.0, 17.0);
 
             proxyCts.Cancel();
             autoApproveCts.Cancel();

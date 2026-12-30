@@ -347,6 +347,8 @@
     "db.err.advancedFilter":  "このビューには高度なフィルターがあります。ここでフィルターを編集するにはクリアしてください。",
     "db.err.formula":  "数式：{0}（位置 {1}）",
     "db.err.groupMove":  "{0} プロパティのグループ間では行を移動できません。",
+    "db.changeType":  "プロパティの種類を変更しますか？",
+    "db.clearValues":  "互換性のない値を {0} 件消去します。",
     "db.confirmProperty.title":  "プロパティを削除しますか？",
     "db.confirmProperty.body":  "「{0}」とすべての行の値が削除されます。元に戻すことができます。",
     "cell.searchOptions":  "オプションを検索または作成",

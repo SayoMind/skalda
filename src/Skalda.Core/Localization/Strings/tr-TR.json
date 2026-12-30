@@ -356,6 +356,8 @@
     "db.err.advancedFilter":  "Bu görünümde gelişmiş bir filtre var; filtreleri burada düzenlemek için önce temizleyin.",
     "db.err.formula":  "Formül: {0} ({1}. konumda)",
     "db.err.groupMove":  "{0} türündeki bir özelliğin grupları arasında satır taşınamaz.",
+    "db.changeType":  "Özellik türü değiştirilsin mi?",
+    "db.clearValues":  "Silinecek uyumsuz değer sayısı: {0}.",
     "db.confirmProperty.title":  "Özellik silinsin mi?",
     "db.confirmProperty.body":  "“{0}” ve tüm satırlardaki değerleri silinecek. Bunu geri alabilirsiniz.",
     "cell.searchOptions":  "Seçenek ara veya oluştur",

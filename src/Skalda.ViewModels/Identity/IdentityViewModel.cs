@@ -33,12 +33,24 @@ public sealed partial class IdentityViewModel : ObservableObject
         _service = service;
         _ui = SynchronizationContext.Current;
         // sign-ins run on a worker thread and the service raises Changed there: the bound collections must change on the UI thread
-        _service.Changed += (_, _) => OnUi(Reload);
+        _service.Changed += ServiceChanged;
         Reload();
         DomainInfoLoaded = LoadDomainInfoAsync();
         // a domain profile opens from its cached card at once; the directory is asked again in the background
         if (_service.Current is { Kind: ProfileKind.Domain } cur && (cur.Directory is null || DateTimeOffset.UtcNow - cur.Directory.RefreshedUtc > TimeSpan.FromHours(12)))
             _ = RefreshFromDirectoryAsync(cur.Id, quiet: true);
+    }
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private void ServiceChanged(object? sender, EventArgs e) =>
+        OnUi(() => { if (!_lifetime.IsCancellationRequested) Reload(); });
+
+    internal void Stop()
+    {
+        _service.Changed -= ServiceChanged;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
     }
 
     public MainViewModel Main => _main;
@@ -239,14 +251,19 @@ public sealed partial class IdentityViewModel : ObservableObject
     /// </summary>
     public async Task<bool> RefreshFromDirectoryAsync(string profileId, bool quiet)
     {
+        if (_lifetime.IsCancellationRequested) return false;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var token = request.Token;
         try
         {
-            await Task.Run(() => _service.RefreshFromDirectory(profileId)).WaitAsync(DomainTimeout);
-            await OnUiAsync(Reload);
-            return true;
+            await Task.Run(() => _service.RefreshFromDirectory(profileId, token), token).WaitAsync(DomainTimeout, token);
+            await OnUiAsync(() => { if (!token.IsCancellationRequested && !_main.IsDisposed) Reload(); });
+            return !token.IsCancellationRequested;
         }
+        catch (Exception) when (token.IsCancellationRequested) { return false; }
         catch (Exception ex)
         {
+            request.Cancel();
             Log.Warning($"Refreshing the profile from the directory failed ({(quiet ? "background" : "asked")})", ex);
             var text = ex switch
             {
@@ -254,7 +271,7 @@ public sealed partial class IdentityViewModel : ObservableObject
                 TimeoutException => L.T("id.err.Timeout", Math.Max(1, (int)Math.Ceiling(DomainTimeout.TotalSeconds)).ToString()),
                 _ => L.T("id.err.DomainError", ex.Message),
             };
-            if (!quiet) OnUi(() => Say(text, true));
+            if (!quiet) OnUi(() => { if (!_lifetime.IsCancellationRequested) Say(text, true); });
             return false;
         }
     }

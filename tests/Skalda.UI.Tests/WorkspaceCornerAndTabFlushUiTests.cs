@@ -461,7 +461,7 @@ public class WorkspaceCornerAndTabFlushUiTests
             Assert.True(AppSession.WaitUntil(() => Corners(s).Length == 4, 5));
             Thread.Sleep(250);
 
-            // Open Tab 2 so ALL 4 corners of PageHost / ContentSheet are rounded 10 DIP (10,10,10,10); Tab 0's tail sits behind Top-Left
+            // Open Tab 2 so ALL 4 corners of PageHost / ContentSheet are rounded 10 DIP (10,10,10,10); plain sheets retain the first tab's tail
             s.ById("NewPageButton").AsButton().Invoke();
             Assert.True(AppSession.WaitUntil(() => Tabs(s).Length == 2 && Tabs(s)[1].Patterns.SelectionItem.Pattern.IsSelected.Value, 5));
 
@@ -497,7 +497,7 @@ public class WorkspaceCornerAndTabFlushUiTests
             var brownCover = Color.FromArgb(0x6E, 0x47, 0x2B);
 
             // At 1 px inside the 90° bounding-box corner (outside the 10 DIP rounded arc, where arc chord inset is ~2.93 DIP at 45°):
-            // - Top-Left (sheetLeft + 1, seamY + 1) must match Tab 0's occluded tail (~12% contact shadow over Tab 0, NEVER active cover brown or pure white sheet!)
+            // - Top-Left (sheetLeft + 1, seamY + 1) shows the backdrop outside a cover and the shaded tab tail on plain paper.
             // - Top-Right (sheetRight - 2, seamY + 1) must match clean window backdrop/shadow (never cover brown or white sheet!)
             // - Bottom-Left (sheetLeft + 1, sheetBottom - 2) must match window backdrop / dark shadow (NEVER brown cover or white sheet!)
             // - Bottom-Right (sheetRight - 2, sheetBottom - 2) must match window backdrop / dark shadow (NEVER brown cover or white sheet!)
@@ -506,8 +506,16 @@ public class WorkspaceCornerAndTabFlushUiTests
             var bl = Patch(s, sheetLeft + 1, sheetBottom - 2, 1, 1);
             var br = Patch(s, sheetRight - 2, sheetBottom - 2, 1, 1);
 
-            Assert.True(tl.R <= tab0Upper.R + 2 && tab0Upper.R - tl.R <= 36 && Math.Abs(tl.R - tl.B) <= 16,
-                $"{theme} (cover={withBrownCover}): Top-Left corner exterior pixel {tl} leaked instead of showing Tab 0 shaded tail (upper={tab0Upper})");
+            if (withBrownCover)
+            {
+                Assert.True(MaxDelta(tl, tr) <= 12 && DistSq(tl, brownCover) > 900,
+                    $"{theme}: covered sheet has a stray tab tail at the top-left corner ({tl} vs {tr})");
+            }
+            else
+            {
+                Assert.True(tl.R <= tab0Upper.R + 2 && tab0Upper.R - tl.R <= 36 && Math.Abs(tl.R - tl.B) <= 16,
+                    $"{theme}: plain sheet corner {tl} should show the shaded tab tail (upper={tab0Upper})");
+            }
             Assert.True(MaxDelta(tr, cleanBackdrop) <= 18,
                 $"{theme} (cover={withBrownCover}): Top-Right corner exterior pixel {tr} leaked past 10 DIP arc (expected backdrop {cleanBackdrop})");
 

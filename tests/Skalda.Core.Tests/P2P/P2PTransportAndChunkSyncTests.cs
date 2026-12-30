@@ -21,6 +21,16 @@ public sealed class P2PTransportAndChunkSyncTests
         var parsed = MdnsPeerDiscovery.TryParseAnnouncement(packet, IPAddress.Parse("192.168.1.42"));
 
         Assert.NotNull(parsed);
+        var longName = string.Concat(Enumerable.Repeat("😀я", 80));
+        var longPacket = MdnsPeerDiscovery.BuildAnnouncementPacket(id with { DisplayName = longName }, IPAddress.Loopback, 47820, []);
+        var truncated = MdnsPeerDiscovery.TryParseAnnouncement(longPacket, IPAddress.Loopback);
+        Assert.NotNull(truncated);
+        Assert.StartsWith(truncated.DisplayName, longName);
+        longPacket[10] = longPacket[11] = 255;
+        Assert.Null(MdnsPeerDiscovery.TryParseAnnouncement(longPacket, IPAddress.Loopback));
+        packet[12] = 0xc0;
+        packet[13] = 12;
+        Assert.Null(MdnsPeerDiscovery.TryParseAnnouncement(packet, IPAddress.Loopback));
         Assert.Equal("peer-1", parsed!.PeerId);
         Assert.Equal("Alice", parsed.DisplayName);
         // Domain account must never be broadcast in plaintext LAN mDNS TXT records (BUG-02)

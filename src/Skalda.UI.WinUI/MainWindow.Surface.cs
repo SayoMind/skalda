@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         ShadowReceiver.SizeChanged += (_, e) => ClipShadowReceiver(e.NewSize);
         ClipShadowReceiver(new Windows.Foundation.Size(ShadowReceiver.ActualWidth, ShadowReceiver.ActualHeight));
         PageTabs.SizeChanged += (_, _) => { QueueSheetShadow(); QueueTabGeometry(); };
-        ViewModel.Tabs.CollectionChanged += (_, _) => QueueTabGeometry();
+        ViewModel.Tabs.CollectionChanged += TabsGeometryChanged;
         ClipPageHost(new Windows.Foundation.Size(PageHost.ActualWidth, PageHost.ActualHeight));
         SyncSheetCorners();
         QueueSheetShadow();
@@ -180,6 +180,8 @@ public sealed partial class MainWindow
 
     private void SyncSheetCorners()
     {
+        foreach (var (item, tail) in _tabTails)
+            tail.Visual.IsVisible = item.IsSelected || ViewModel.SelectedTab?.HasCover != true;
         var want = EffectiveSheetCorners();
         if (PageHost.CornerRadius != want)
             PageHost.CornerRadius = want;
@@ -312,8 +314,12 @@ public sealed partial class MainWindow
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<TabViewItem, object> _hookedTabContainers = new();
     private static readonly SolidColorBrush ClearBrush = new(Microsoft.UI.Colors.Transparent);
 
+    private readonly Dictionary<TabViewItem, List<Action>> _tabCallbacks = [];
+
     private void UnhookTabContainer(TabViewItem item)
     {
+        if (_tabCallbacks.Remove(item, out var callbacks))
+            foreach (var detach in callbacks) detach();
         if (_tabItems.Remove(item, out var oldTab) && _tabHandlers.Remove(item, out var handler))
             oldTab.PropertyChanged -= handler;
         _tabTailCoverOverride.Remove(item);
@@ -322,8 +328,15 @@ public sealed partial class MainWindow
         RemoveTabCover(item);
     }
 
+    private void TabsGeometryChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) =>
+        QueueTabGeometry();
+
     private void CleanupSurfaceCaches()
     {
+        ViewModel.Tabs.CollectionChanged -= TabsGeometryChanged;
+        foreach (var callbacks in _tabCallbacks.Values)
+            foreach (var detach in callbacks) detach();
+        _tabCallbacks.Clear();
         foreach (var (item, tab) in _tabItems)
         {
             if (_tabHandlers.TryGetValue(item, out var handler))
@@ -343,6 +356,7 @@ public sealed partial class MainWindow
     /// </summary>
     private void HookTabColour(TabViewItem item)
     {
+        if (_windowClosed) return;
         item.ApplyTemplate();
         if (!_hookedTabContainers.TryGetValue(item, out _))
         {
@@ -374,23 +388,11 @@ public sealed partial class MainWindow
                 spine.CornerRadius = new CornerRadius(WorkAreaRadius, WorkAreaRadius, 0, 0);
                 spine.SizeChanged += (_, e) => ClipTopRoundedElement(spine, e.NewSize, extraBottom: 0);
                 ClipTopRoundedElement(spine, new Windows.Foundation.Size(spine.ActualWidth, spine.ActualHeight), extraBottom: 0);
-                spine.RegisterPropertyChangedCallback(FrameworkElement.MarginProperty, (_, _) => EnforceFirstTabContainerFlush(item, spine));
-                spine.RegisterPropertyChangedCallback(Panel.BackgroundProperty, (_, _) => SyncTabTailBrush(item));
             }
             if (TabContainerOf(item) is { } container)
             {
                 container.UseLayoutRounding = true;
                 container.CornerRadius = new CornerRadius(WorkAreaRadius, WorkAreaRadius, 0, 0);
-                container.RegisterPropertyChangedCallback(FrameworkElement.MarginProperty, (_, _) => EnforceFirstTabContainerFlush(item, container));
-                item.RegisterPropertyChangedCallback(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem.IsSelectedProperty, (_, _) =>
-                {
-                    EnforceFirstTabContainerFlush(item, container);
-                    if (TabSpineOf(item) is { } sp) EnforceFirstTabContainerFlush(item, sp);
-                    SyncSheetCorners();
-                    UpdateInactiveTabsDepthOcclusion();
-                    SyncTabTailBrush(item);
-                    UpdateTabCloseButtonReveal(item);
-                });
             }
         }
         else if (!_tabTails.ContainsKey(item) && TabTailHostOf(item) is { } recycledTailHost)
@@ -403,6 +405,34 @@ public sealed partial class MainWindow
         {
             UnhookTabContainer(item);
             return;
+        }
+
+        if (!_tabCallbacks.ContainsKey(item))
+        {
+            var callbacks = _tabCallbacks[item] = [];
+            void Watch(DependencyObject source, DependencyProperty property, DependencyPropertyChangedCallback changed)
+            {
+                var token = source.RegisterPropertyChangedCallback(property, changed);
+                callbacks.Add(() => source.UnregisterPropertyChangedCallback(property, token));
+            }
+            if (TabSpineOf(item) is { } spine)
+            {
+                Watch(spine, FrameworkElement.MarginProperty, (_, _) => EnforceFirstTabContainerFlush(item, spine));
+                Watch(spine, Panel.BackgroundProperty, (_, _) => SyncTabTailBrush(item));
+            }
+            if (TabContainerOf(item) is { } container)
+            {
+                Watch(container, FrameworkElement.MarginProperty, (_, _) => EnforceFirstTabContainerFlush(item, container));
+                Watch(item, Microsoft.UI.Xaml.Controls.Primitives.SelectorItem.IsSelectedProperty, (_, _) =>
+                {
+                    EnforceFirstTabContainerFlush(item, container);
+                    if (TabSpineOf(item) is { } sp) EnforceFirstTabContainerFlush(item, sp);
+                    SyncSheetCorners();
+                    UpdateInactiveTabsDepthOcclusion();
+                    SyncTabTailBrush(item);
+                    UpdateTabCloseButtonReveal(item);
+                });
+            }
         }
 
         if (_tabItems.TryGetValue(item, out var prevTab))
@@ -499,6 +529,8 @@ public sealed partial class MainWindow
     private void SyncTabTailBrush(TabViewItem item)
     {
         if (!_tabTails.TryGetValue(item, out var tail)) return;
+        // A cover owns the rounded seam. Keep the exposed paper corner filled on plain pages.
+        tail.Visual.IsVisible = item.IsSelected || ViewModel.SelectedTab?.HasCover != true;
         Color baseColor;
         if (_tabTailCoverOverride.TryGetValue(item, out var coverColor))
             baseColor = coverColor;

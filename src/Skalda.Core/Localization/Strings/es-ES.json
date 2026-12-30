@@ -356,6 +356,8 @@
     "db.err.advancedFilter":  "Esta vista tiene un filtro avanzado; bórralo para editar los filtros aquí.",
     "db.err.formula":  "Fórmula: {0} (en {1})",
     "db.err.groupMove":  "No se pueden mover filas entre grupos de una propiedad de tipo {0}.",
+    "db.changeType":  "¿Cambiar el tipo de propiedad?",
+    "db.clearValues":  "Valores incompatibles que se borrarán: {0}.",
     "db.confirmProperty.title":  "¿Eliminar propiedad?",
     "db.confirmProperty.body":  "«{0}» y sus valores en todas las filas se eliminarán. Puedes deshacerlo.",
     "cell.searchOptions":  "Buscar o crear opciones",

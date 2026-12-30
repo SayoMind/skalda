@@ -13,9 +13,24 @@ public sealed partial class PageView : UserControl
     public static readonly DependencyProperty TabProperty = DependencyProperty.Register(
         nameof(Tab), typeof(PageTabViewModel), typeof(PageView), new PropertyMetadata(null, (d, _) => ((PageView)d).OnTabChanged()));
 
+    private void StopLiveTimer()
+    {
+        if (_titleLiveTimer is not { } timer) return;
+        timer.Stop();
+        timer.Tick -= LiveTick;
+        _titleLiveTimer = null;
+    }
+
+    private void LiveTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (Tab is { HasPendingTitleEdit: true } cur)
+            cur.CommitTitleLive();
+    }
+
     public PageView()
     {
         InitializeComponent();
+        Unloaded += (_, _) => StopLiveTimer();
         Loaded += (_, _) => L.Service.LanguageChanged += OnLanguageChanged;
         Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
         Loaded += (_, _) => FocusTitleIfNew();
@@ -610,6 +625,7 @@ public sealed partial class PageView : UserControl
 
     private void Scroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
+        PageTopFade.Opacity = Math.Clamp(Scroller.VerticalOffset / 10, 0, 1);
         SyncActionsScrollTransform();
         UpdateActionsVisibility();
         if (_restoring || Tab is null || !IsLoaded) return;
@@ -1108,7 +1124,7 @@ public sealed partial class PageView : UserControl
             var label = Database.DbUi.Row(8, Database.DbUi.Glyph(Skalda.ViewModels.Databases.DisplayFormat.TypeGlyph(cell.Type)), Database.DbUi.Text(cell.Property.Name, 14, Database.DbUi.Secondary));
             label.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(label);
-            var value = new Database.CellView(cell, tab.CellEditor, tab.Dialogs, tab.IsReadOnlyEffective);
+            var value = new Database.CellView(cell, tab.CellEditor, tab.Dialogs, tab.IsReadOnlyEffective, rowCard: true);
             Grid.SetColumn(value, 1);
             row.Children.Add(value);
             RowPropertiesPanel.Children.Add(row);
@@ -1147,11 +1163,7 @@ public sealed partial class PageView : UserControl
         {
             _titleLiveTimer = DispatcherQueue.CreateTimer();
             _titleLiveTimer.IsRepeating = false;
-            _titleLiveTimer.Tick += (_, _) =>
-            {
-                if (Tab is { HasPendingTitleEdit: true } cur)
-                    cur.CommitTitleLive();
-            };
+            _titleLiveTimer.Tick += LiveTick;
         }
         if (_titleLiveTimer is not null)
         {

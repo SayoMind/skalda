@@ -106,16 +106,16 @@ public sealed partial class MainWindow : Window
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Search.PropertyChanged += Search_PropertyChanged;
         // overlays open with a fade + spring pop and fade out before they collapse; caption non-client regions update immediately
-        ViewModel.Settings.PropertyChanged += (_, e) =>
+        void SettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(ViewModel.Settings.IsOpen))
-                SyncSettingsOverlay();
-        };
-        ViewModel.Trash.PropertyChanged += (_, e) =>
+            if (e.PropertyName == nameof(ViewModel.Settings.IsOpen)) SyncSettingsOverlay();
+        }
+        void TrashChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(ViewModel.Trash.IsOpen))
-                SyncTrashOverlay();
-        };
+            if (e.PropertyName == nameof(ViewModel.Trash.IsOpen)) SyncTrashOverlay();
+        }
+        ViewModel.Settings.PropertyChanged += SettingsChanged;
+        ViewModel.Trash.PropertyChanged += TrashChanged;
         SettingsOverlay.Visibility = ViewModel.Settings.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         TrashOverlay.Visibility = ViewModel.Trash.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         SearchOverlay.Visibility = ViewModel.Search.IsOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -128,7 +128,8 @@ public sealed partial class MainWindow : Window
             });
         };
         Services.SystemThemeService.SystemThemeChanged += OnSystemThemeChanged;
-        ViewModel.AppearanceChanged += (_, _) => ApplyAppearance();
+        void AppearanceChanged(object? sender, EventArgs e) => ApplyAppearance();
+        ViewModel.AppearanceChanged += AppearanceChanged;
         ViewModel.AppIconThemeChanged += OnAppIconThemeChanged;
         L.Service.LanguageChanged += OnLanguageChanged;
         ApplyFlowDirection();
@@ -321,7 +322,9 @@ public sealed partial class MainWindow : Window
         ViewModel.Identity.PropertyChanged += Identity_PropertyChanged;
         UpdateProfileAvatar();
         Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
-        ViewModel.Settings.AnimationChanged += (_, _) => Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
+        void AnimationChanged(object? sender, EventArgs e) =>
+            Services.AnimationConfigService.Configure(ViewModel.Settings.AnimationsEnabled, ViewModel.Settings.AnimationSpeed);
+        ViewModel.Settings.AnimationChanged += AnimationChanged;
         Views.PageView.CoverLayoutChanged += PageView_CoverLayoutChanged;
         SidebarRoot.SizeChanged += (_, e) => ClipSidebar(e.NewSize);
         AppWindow.Closing += (_, _) =>
@@ -332,14 +335,21 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
-            _autoBackupTimer?.Stop();
-            _prewarmTimer?.Stop();
-            _toastAutoHideTimer?.Stop();
+            ViewModel.Settings.AnimationChanged -= AnimationChanged;
+            if (_autoBackupTimer is { } backup) { backup.Stop(); backup.Tick -= BackupTick; }
+            if (_prewarmTimer is { } prewarm) { prewarm.Stop(); prewarm.Tick -= PrewarmTick; }
+            if (_toastAutoHideTimer is { } toast) { toast.Stop(); toast.Tick -= ToastTick; }
+            _autoBackupTimer = _prewarmTimer = _toastAutoHideTimer = null;
             PrepareForClose("close");
             StopSidebarWidthAnimation();
             CleanupTabScrollSubscriptions();
             DisposePageHost();
             CleanupSurfaceCaches();
+            ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            ViewModel.Search.PropertyChanged -= Search_PropertyChanged;
+            ViewModel.Settings.PropertyChanged -= SettingsChanged;
+            ViewModel.Trash.PropertyChanged -= TrashChanged;
+            ViewModel.AppearanceChanged -= AppearanceChanged;
             if (_onAnimationConfigChanged is not null) Services.AnimationConfigService.Changed -= _onAnimationConfigChanged;
             if (_onShareDialogRequested is not null) ViewModel.ShareDialogRequested -= _onShareDialogRequested;
             if (_onNetworkPanelRequested is not null) ViewModel.NetworkPanelRequested -= _onNetworkPanelRequested;
@@ -397,16 +407,30 @@ public sealed partial class MainWindow : Window
             _autoBackupTimer = DispatcherQueue.CreateTimer();
             _autoBackupTimer.Interval = TimeSpan.FromSeconds(5);
             _autoBackupTimer.IsRepeating = false;
-            _autoBackupTimer.Tick += (_, _) => { if (!_windowClosed && !ViewModel.IsDisposed) ViewModel.RunAutoBackupIfDue(); };
+            _autoBackupTimer.Tick += BackupTick;
             _autoBackupTimer.Start();
             // build the overlays' visual trees while the app is idle, so their first opening animates at once (no cold layout on frame 1)
             _prewarmTimer = DispatcherQueue.CreateTimer();
             _prewarmTimer.Interval = TimeSpan.FromMilliseconds(1200);
             _prewarmTimer.IsRepeating = false;
-            _prewarmTimer.Tick += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PrewarmOverlays);
+            _prewarmTimer.Tick += PrewarmTick;
             _prewarmTimer.Start();
             if (_options.AuditOut is not null) _ = new LayoutAuditRunner(this, ViewModel, _options.AuditOut, _simulated).RunAsync();
         };
+    }
+
+    private void BackupTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (!_windowClosed && !ViewModel.IsDisposed) ViewModel.RunAutoBackupIfDue();
+    }
+
+    private void PrewarmTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PrewarmOverlays);
+
+    private void ToastTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (!_windowClosed && ViewModel.HasError && (ViewModel.IsFirewallNotice || ViewModel.IsNoticeInfo))
+            ViewModel.DismissErrorCommand.Execute(null);
     }
 
     private void OnAppIconThemeChanged(object? sender, string themeId)
@@ -557,11 +581,7 @@ public sealed partial class MainWindow : Window
             _toastAutoHideTimer = DispatcherQueue.CreateTimer();
             _toastAutoHideTimer.Interval = TimeSpan.FromSeconds(7);
             _toastAutoHideTimer.IsRepeating = false;
-            _toastAutoHideTimer.Tick += (_, _) =>
-            {
-                if (!_windowClosed && ViewModel.HasError && (ViewModel.IsFirewallNotice || ViewModel.IsNoticeInfo))
-                    ViewModel.DismissErrorCommand.Execute(null);
-            };
+            _toastAutoHideTimer.Tick += ToastTick;
         }
         _toastAutoHideTimer.Start();
     }
@@ -988,9 +1008,39 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    private void VaultSwitcher_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        foreach (var path in ViewModel.RecentVaults)
+        {
+            var item = new MenuFlyoutItem
+            {
+                Text = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(path)),
+                Command = ViewModel.SwitchVaultCommand, CommandParameter = path,
+                IsEnabled = !string.Equals(path, ViewModel.VaultPath, StringComparison.OrdinalIgnoreCase)
+            };
+            ToolTipService.SetToolTip(item, path);
+            menu.Items.Add(item);
+        }
+        if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(new MenuFlyoutItem { Text = L.T("sto.openVault"), Command = ViewModel.OpenVaultCommand });
+        menu.ShowAt((Button)sender);
+    }
+
+    private void TreeRow_Entered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Grid row && row.Children.LastOrDefault() is Button add) add.Visibility = Visibility.Visible;
+    }
+
+    private void TreeRow_Exited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Grid row && row.Children.LastOrDefault() is Button add) add.Visibility = Visibility.Collapsed;
+    }
+
     private void TreeItem_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not TreeViewItem tvi) return;
+        Helpers.Toolbar.CalmFocus(tvi);
         var recentExpand = _expandingBranchId is not null
             && (System.Diagnostics.Stopwatch.GetTimestamp() - _expandingBranchTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency < 250
             && tvi.DataContext is PageNodeViewModel child

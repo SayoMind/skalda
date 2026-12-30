@@ -46,7 +46,7 @@ public sealed record LayoutMetrics(
 /// </summary>
 public sealed class AdaptiveLayoutManager
 {
-    public const double CompactBelowWidth = 1366, CompactBelowHeight = 760, StackColumnsBelowWidth = 900;
+    public const double CompactBelowWidth = 1200, CompactBelowHeight = 680, StackColumnsBelowWidth = 900;
     public const double ExpandedFromWidth = 2200, UltraFromWidth = 3200, ZoomAboveWidth = 3840, MaxZoom = 4;
     public const double MinTarget = 32;
 

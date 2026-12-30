@@ -672,8 +672,23 @@ public sealed partial class P2PViewModel : ObservableObject, IAsyncDisposable
         var trimmed = input.Trim();
         var colon = trimmed.LastIndexOf(':');
         if (colon <= 0 || colon == trimmed.Length - 1) return false;
-        host = trimmed[..colon].Trim('[', ']');
-        return !string.IsNullOrWhiteSpace(host) && int.TryParse(trimmed[(colon + 1)..], out port) && port is >= 1 and <= 65535;
+        var address = trimmed[..colon];
+        if (address.Any(char.IsWhiteSpace)) return false;
+        if (address.StartsWith('[') && address.EndsWith(']'))
+        {
+            address = address[1..^1];
+            if (!System.Net.IPAddress.TryParse(address, out var ip) ||
+                ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6) return false;
+        }
+        else if (Uri.CheckHostName(address) is not (UriHostNameType.Dns or UriHostNameType.IPv4)
+            || (address.All(ch => char.IsAsciiDigit(ch) || ch == '.') &&
+                (address.Split('.').Length != 4 || address.Split('.').Any(part => !byte.TryParse(part, out _))))) return false;
+
+        if (!int.TryParse(trimmed.AsSpan(colon + 1), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var parsed) || parsed is < 1 or > 65535) return false;
+        host = address;
+        port = parsed;
+        return true;
     }
 
     public void ShareSection(

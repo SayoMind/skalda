@@ -29,6 +29,12 @@ public sealed partial class MainWindow
     /// <summary>Set when the window closes (switching people reopens a new window): queued layout work then does nothing.</summary>
     private bool _windowClosed;
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetWindowLongW(nint hwnd, int index);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int SetWindowLongW(nint hwnd, int index, int style);
+
     private void SetUpTitleBar()
     {
         Closed += (_, _) => _windowClosed = true;
@@ -96,6 +102,13 @@ public sealed partial class MainWindow
         WindowCloseButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         RootGrid.Loaded += (_, _) =>
         {
+            // Extending content restores WS_CAPTION even with a collapsed title bar. Remove just
+            // that style after setup so UI Automation exposes only the custom caption controls.
+            const int styleIndex = -16, caption = 0x00C00000;
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var style = GetWindowLongW(hwnd, styleIndex);
+            if ((style & caption) != 0) SetWindowLongW(hwnd, styleIndex, style & ~caption);
+
             if (RootGrid.XamlRoot is { } root)
             {
                 root.Changed += (_, _) => QueueTitleBarRegions(force: true);
@@ -170,6 +183,8 @@ public sealed partial class MainWindow
     {
         if (AppWindow.Presenter is not OverlappedPresenter p) return;
         if (p.State == OverlappedPresenterState.Maximized) p.Restore(); else p.Maximize();
+        UpdateMaximizeGlyph();
+        DispatcherQueue.TryEnqueue(() => { if (!_windowClosed) UpdateMaximizeGlyph(); });
     }
 
     private void WindowClose_Click(object sender, RoutedEventArgs e) => Close();

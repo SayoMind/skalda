@@ -54,6 +54,18 @@ public class DirectoryProfileTests : IDisposable
     }
 
     [Fact]
+    public void CancelledRefreshDoesNotCallDirectoryOrWriteCache()
+    {
+        var dir = new Directory_();
+        var svc = new IdentityService(ProfilesPath, new PlainSecretProtector(), dir);
+        var profile = svc.SignInWithCurrentDomainUser();
+        var before = File.ReadAllBytes(ProfilesPath);
+        Assert.Throws<OperationCanceledException>(() => svc.RefreshFromDirectory(profile.Id, new CancellationToken(true)));
+        Assert.Equal(0, dir.Lookups);
+        Assert.Equal(before, File.ReadAllBytes(ProfilesPath));
+    }
+
+    [Fact]
     public void WindowsSignIn_SplitsGroups_ThenRefreshCachesAttributesAndPhoto()
     {
         var dir = new Directory_();

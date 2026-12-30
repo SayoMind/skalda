@@ -653,6 +653,15 @@ public sealed partial class BlockView : UserControl
             case VirtualKey.Z when !shift: e.Handled = true; ed.Undo(); return;
             case VirtualKey.Y:
             case VirtualKey.Z when shift: e.Handled = true; ed.Redo(); return;
+            case VirtualKey.B or VirtualKey.I or VirtualKey.U when start == end:
+                // The native insertion format follows the caret and applies to subsequent typing.
+                e.Handled = true;
+                var format = TextEditor.Document.Selection.CharacterFormat;
+                if (e.Key == VirtualKey.B) format.Bold = Microsoft.UI.Text.FormatEffect.Toggle;
+                else if (e.Key == VirtualKey.I) format.Italic = Microsoft.UI.Text.FormatEffect.Toggle;
+                else format.Underline = format.Underline == Microsoft.UI.Text.UnderlineType.None
+                    ? Microsoft.UI.Text.UnderlineType.Single : Microsoft.UI.Text.UnderlineType.None;
+                return;
             case VirtualKey.B: e.Handled = true; ed.ToggleMark(Block, start, end, MarkKind.Bold); Restore(start, end); return;
             case VirtualKey.I: e.Handled = true; ed.ToggleMark(Block, start, end, MarkKind.Italic); Restore(start, end); return;
             case VirtualKey.U: e.Handled = true; ed.ToggleMark(Block, start, end, MarkKind.Underline); Restore(start, end); return;

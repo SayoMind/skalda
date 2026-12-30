@@ -62,7 +62,8 @@ public enum CrdtOpKind
     DatabaseCellSet = 8,
     CommentAdd = 9,
     PageMetaUpdate = 10,
-    DatabaseViewUpsert = 11
+    DatabaseViewUpsert = 11,
+    DatabasePropertyDelete = 12
 }
 
 public sealed record DatabaseViewPayload(string Id, string? OwnerBlock, string Name, string Type, string Config, string SortKey);

@@ -59,7 +59,7 @@ public class RichTextEditingTests
     [InlineData("12. ", BlockTypes.Numbered, 4)]
     [InlineData("[] ", BlockTypes.Todo, 3)]
     [InlineData("[x] ", BlockTypes.Todo, 4)]
-    [InlineData("> ", BlockTypes.Toggle, 2)]
+    [InlineData("> ", BlockTypes.Quote, 2)]
     [InlineData("\" ", BlockTypes.Quote, 2)]
     [InlineData("```", BlockTypes.Code, 3)]
     [InlineData("---", BlockTypes.Divider, 3)]

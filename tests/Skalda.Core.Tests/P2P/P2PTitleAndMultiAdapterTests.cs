@@ -11,6 +11,18 @@ namespace Skalda.Core.Tests.P2P;
 [Collection("P2PCoreNetworkSerial")]
 public sealed class P2PTitleAndMultiAdapterTests
 {
+    [Theory]
+    [InlineData("PPPoE", "WAN Miniport", NetworkInterfaceType.Ppp, "100.64.1.2")]
+    [InlineData("Wi-Fi", "Wireless", NetworkInterfaceType.Wireless80211, "100.95.1.2")]
+    [InlineData("Ethernet", "Cisco USB Ethernet", NetworkInterfaceType.Ethernet, "192.168.10.5")]
+    public void ProviderAndPhysicalAdaptersRemainAvailable(string name, string description, NetworkInterfaceType type, string address)
+    {
+        var network = P2PNetworkInterfaceHelper.ClassifyAndOrderEndpoints([new(name, description, type, (int)type, [address], true)]);
+        Assert.False(network.IsVpnActive);
+        Assert.Equal(address, network.PrimaryIp);
+        Assert.True(P2PNetworkInterfaceHelper.IsVpnInterface("Cisco AnyConnect"));
+    }
+
     private static string NewTempDir(string prefix) =>
         Path.Combine(Path.GetTempPath(), $"skalda-p2p-title-{prefix}-{Guid.NewGuid():N}");
 

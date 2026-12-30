@@ -198,8 +198,14 @@ public sealed class CrossPlatformP2PParityTests
                 "127.0.0.1",
                 androidNode.BoundPort);
 
+            var declined = false;
+            pcNode.ShareInviteDeclined += _ => declined = true;
+            var disconnected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
             await using (var rawConn = await P2PPeerClient.ConnectAsync("127.0.0.1", pcNode.BoundPort, androidWireIdentity, idAndroid.CurrentAuthor.Sign!))
             {
+                rawConn.Disconnected += (_, reason) => disconnected.TrySetResult(reason);
+                await rawConn.SendAsync(P2PMessage.Create(P2PMessageType.ShareInviteAck,
+                    new ShareInviteAckPayload("unknown", Accepted: false), "unrelated"));
                 // Pre-approve Windows PC's verified 16-char wire fingerprint on Android host
                 policy.ApprovedPeers[rawConn.RemotePeer.KeyFingerprint] = ShareAccessLevel.Edit;
 
@@ -214,6 +220,8 @@ public sealed class CrossPlatformP2PParityTests
                 Assert.True(ackPayload!.Received);
             }
 
+            Assert.False(declined);
+            Assert.Equal("Normal closure", await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(2)));
             var incoming = await inviteReceivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal("android_inv_01", incoming.InviteId);
             Assert.Equal("SayoPhone", incoming.FromPeer.DisplayName);

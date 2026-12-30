@@ -29,9 +29,24 @@ public sealed partial class PageEditorView : UserControl
     private BlockFocusRequest? _pendingFocus;
     private DispatcherQueueTimer? _liveFlushTimer;
 
+    private void StopLiveTimer()
+    {
+        if (_liveFlushTimer is not { } timer) return;
+        timer.Stop();
+        timer.Tick -= LiveTick;
+        _liveFlushTimer = null;
+    }
+
+    private void LiveTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (Editor is { HasPending: true } current)
+            current.Main.AutoSave.FlushNow("editor-live-debounce");
+    }
+
     public PageEditorView()
     {
         InitializeComponent();
+        Unloaded += (_, _) => StopLiveTimer();
         BlocksList.ItemTemplate = new BlockElementFactory();
         // Enforce instant single-row hover: leaving editor area clears hovered handles immediately without timers
         Root.AddHandler(PointerExitedEvent, new PointerEventHandler((_, e) =>
@@ -42,7 +57,7 @@ public sealed partial class PageEditorView : UserControl
         }), handledEventsToo: true);
         Root.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => SetHoveredRow(null)), handledEventsToo: true);
         // typing is written by AutoSaveCoordinator + short live debounce timer in Editor_PendingChanged
-        Unloaded += (_, _) => { _liveFlushTimer?.Stop(); SetHoveredRow(null); Editor?.FlushPending(); };
+        Unloaded += (_, _) => { SetHoveredRow(null); Editor?.FlushPending(); };
         ActualThemeChanged += (_, _) => RefreshTheme();
     }
 
@@ -108,7 +123,8 @@ public sealed partial class PageEditorView : UserControl
 
     internal void Unregister(BlockView view)
     {
-        foreach (var list in _views.Values) list.Remove(view);
+        foreach (var (id, list) in _views)
+            if (list.Remove(view) && list.Count == 0) _views.Remove(id);
     }
 
     internal void SetActive(BlockView view) => _active = view;
@@ -137,11 +153,7 @@ public sealed partial class PageEditorView : UserControl
         {
             _liveFlushTimer = DispatcherQueue.CreateTimer();
             _liveFlushTimer.IsRepeating = false;
-            _liveFlushTimer.Tick += (_, _) =>
-            {
-                if (Editor is { HasPending: true } current)
-                    current.Main.AutoSave.FlushNow("editor-live-debounce");
-            };
+            _liveFlushTimer.Tick += LiveTick;
         }
         if (_liveFlushTimer is null) return;
         // Shorter debounce (250 ms) while collaborating over P2P so live text syncs immediately without LostFocus

@@ -102,8 +102,8 @@
             </Button>
 
             <!-- Markers -->
-            <TextBlock x:Name="Bullet" x:Load="{x:Bind Block.IsBulleted, Mode=OneWay}" Text="•" FontSize="20" Margin="2,0,8,0" VerticalAlignment="Top" />
-            <TextBlock x:Name="NumberText" x:Load="{x:Bind Block.IsNumbered, Mode=OneWay}" Text="{x:Bind Block.Number, Mode=OneWay}" Margin="0,5,8,0" VerticalAlignment="Top" />
+            <TextBlock x:Name="Bullet" x:Load="{x:Bind Block.IsBulleted, Mode=OneWay}" Text="•" FontSize="20" Width="24" TextAlignment="Center" Margin="0,0,14,0" VerticalAlignment="Top" />
+            <TextBlock x:Name="NumberText" x:Load="{x:Bind Block.IsNumbered, Mode=OneWay}" Text="{x:Bind Block.Number, Mode=OneWay}" MinWidth="24" TextAlignment="Center" Margin="0,5,14,0" VerticalAlignment="Top" />
             <CheckBox x:Name="TodoBox" IsEnabled="{x:Bind h:Bind.Not(Block.Editor.IsReadOnly), Mode=OneWay}" x:Load="{x:Bind Block.IsTodo, Mode=OneWay}" IsChecked="{x:Bind Block.Checked, Mode=OneWay}" Click="Todo_Click"
                       AutomationProperties.AutomationId="TodoCheck" MinWidth="32" Width="32" Padding="0" Margin="0,0,6,0" VerticalAlignment="Top" h:Loc.AutomationName="block.done" />
             <Button x:Name="ToggleButton" x:Load="{x:Bind Block.IsToggle, Mode=OneWay}" Click="Toggle_Click"
@@ -145,7 +145,7 @@
 
             <!-- Code (Concept A recessed paper well, concentric 8 DIP outer / 6 DIP inner buttons) -->
             <Border x:Name="CodePanel" Grid.Column="1" x:Load="{x:Bind Block.IsCode, Mode=OneWay}" Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="6,8">
                 <StackPanel Spacing="4">
                     <!-- Header: language, then Copy and Run on the right; one height (32 DIP, the app-wide minimum click target) for all three -->
                     <Grid x:Name="CodeHeader" ColumnSpacing="4">

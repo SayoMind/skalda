@@ -22,15 +22,17 @@ internal sealed partial class CellView : ContentControl
     private readonly IDialogService _dialogs;
     private readonly bool _readOnly;
     private readonly bool _compact;
+    private readonly bool _rowCard;
 
     /// <param name="compact">Cards and lists: display only (no inline text boxes).</param>
-    public CellView(CellViewModel cell, CellEditor editor, IDialogService dialogs, bool readOnly, bool compact = false)
+    public CellView(CellViewModel cell, CellEditor editor, IDialogService dialogs, bool readOnly, bool compact = false, bool rowCard = false)
     {
         _cell = cell;
         _editor = editor;
         _dialogs = dialogs;
         _readOnly = readOnly || !cell.IsEditable;
         _compact = compact;
+        _rowCard = rowCard;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Center;
         AutomationProperties.SetName(this, $"{cell.Property.Name}: {cell.Text}");
@@ -143,7 +145,7 @@ internal sealed partial class CellView : ContentControl
         {
             Content = label, Background = DbUi.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4),
             HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 32,
-            HorizontalContentAlignment = c.Type == PropertyTypes.Number ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            HorizontalContentAlignment = !_rowCard && c.Type == PropertyTypes.Number ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
         AutomationProperties.SetName(button, c.Property.Name);
         AutomationProperties.SetHelpText(button, c.Text);
@@ -169,7 +171,7 @@ internal sealed partial class CellView : ContentControl
         {
             Text = c.EditText, BorderThickness = new Thickness(0), Background = DbUi.Transparent, Padding = new Thickness(6, 4, 6, 4),
             PlaceholderText = c.IsTitle ? L.T("common.untitled") : "", TextWrapping = TextWrapping.NoWrap, MinHeight = 32,
-            TextAlignment = c.Type == PropertyTypes.Number ? TextAlignment.Right : TextAlignment.Left,
+            TextAlignment = !_rowCard && c.Type == PropertyTypes.Number ? TextAlignment.Right : TextAlignment.Left,
         };
         AutomationProperties.SetName(box, c.Property.Name);
         AutomationProperties.SetAutomationId(box, c.IsTitle ? "RowTitleCell" : "CellText");

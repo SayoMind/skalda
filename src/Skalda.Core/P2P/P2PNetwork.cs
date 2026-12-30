@@ -41,7 +41,7 @@ public static class P2PNetworkInterfaceHelper
         "xray", "v2ray", "clash", "mihomo", "nekoray", "nekobox", "hiddify", "outline", "tun2socks",
         "openvpn", "tap-windows", "tap-", "nordlynx", "tailscale", "zerotier", "mullvad", "protonvpn",
         "proton", "cloudflare", "warp", "radmin", "hamachi", "softether", "anyconnect", "fortinet",
-        "globalprotect", "juniper", "pulse secure", "cisco", "vpn", "l2tp", "pptp", "ipsec", "ppp", "utun"
+        "globalprotect", "juniper", "pulse secure", "vpn", "l2tp", "pptp", "ipsec", "utun"
     ];
 
     public static bool IsVpnInterface(string name, string description = "", int rawInterfaceType = 0)
@@ -62,7 +62,6 @@ public static class P2PNetworkInterfaceHelper
             || n.StartsWith("wg", StringComparison.Ordinal)
             || n.StartsWith("awg", StringComparison.Ordinal)
             || n.StartsWith("utun", StringComparison.Ordinal)
-            || n.StartsWith("ppp", StringComparison.Ordinal)
             || n.StartsWith("sing", StringComparison.Ordinal))
             return true;
         return VpnKeywords.Any(k => full.Contains(k, StringComparison.Ordinal));
@@ -108,10 +107,14 @@ public static class P2PNetworkInterfaceHelper
             var isExplicitVpn = IsVpnInterface(adapter.Name, adapter.Description, rawInterfaceType: 0);
             if (!isExplicitVpn && IsVirtualInterface(adapter.Name, adapter.Description)) continue;
 
+            bool TunnelAddress(string ip) => IsLikelyTunnelSubnet(ip) &&
+                (!ip.StartsWith("100.", StringComparison.Ordinal) || adapter.InterfaceType is not
+                    (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ppp
+                     or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetT));
             var isVpn = isExplicitVpn
-                        || adapter.InterfaceType is NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp
+                        || adapter.InterfaceType is NetworkInterfaceType.Tunnel
                         || IsVpnInterface(adapter.Name, adapter.Description, adapter.RawInterfaceType)
-                        || (validIps.Count > 0 && validIps.All(IsLikelyTunnelSubnet));
+                        || (validIps.Count > 0 && validIps.All(TunnelAddress));
             if (isVpn)
             {
                 if (validIps.Count > 0) isVpnActive = true;
@@ -136,7 +139,7 @@ public static class P2PNetworkInterfaceHelper
 
             foreach (var ip in validIps)
             {
-                if (IsLikelyTunnelSubnet(ip))
+                if (TunnelAddress(ip))
                 {
                     isVpnActive = true;
                     continue;

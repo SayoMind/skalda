@@ -343,7 +343,7 @@ public sealed partial class DatabaseView : UserControl
     private Flyout FilterMenu()
     {
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
-        var panel = new StackPanel { Spacing = 8, MinWidth = 420 };
+        var panel = new StackPanel { Spacing = 8, MinWidth = Vm.FilterRules.Count == 0 ? 260 : 420 };
         flyout.Content = panel;
         if (Vm.IsFilterAdvanced)
         {
@@ -549,7 +549,7 @@ public sealed partial class DatabaseView : UserControl
             {
                 var type = DbUi.Sub(L.T("db.typeLabel", DisplayFormat.TypeLabel(p.Type)), DisplayFormat.TypeGlyph(p.Type));
                 foreach (var t in DisplayFormat.AddableTypes.Where(t => t != PropertyTypes.Rollup))
-                    type.Items.Add(DbUi.Toggle(DisplayFormat.TypeLabel(t), t == p.Type, _ => Vm.ChangePropertyType(p.Id, t)));
+                    type.Items.Add(DbUi.Toggle(DisplayFormat.TypeLabel(t), t == p.Type, async _ => await Vm.ConfirmPropertyChangeAsync(p.Id, t)));
                 menu.Items.Add(type);
             }
             if (p.Type == PropertyTypes.Number)
@@ -659,7 +659,7 @@ public sealed partial class DatabaseView : UserControl
         }
         var scroller = new ScrollViewer
         {
-            Content = outer, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
+            Content = outer, HorizontalScrollBarVisibility = ScrollBarVisibility.Visible, HorizontalScrollMode = ScrollMode.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled,
         };
         AutomationProperties.SetAutomationId(scroller, "DatabaseTableScroller");
@@ -901,6 +901,7 @@ public sealed partial class DatabaseView : UserControl
             var b = DbUi.Button(DbUi.Text(text.Length == 0 && label.Length == 0 ? L.T("db.calculate") : $"{label} {text}".Trim(), 12, DbUi.Tertiary), (_, _) => { }, L.T("db.calculateCol", col.Name));
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment = HorizontalAlignment.Right;
+            b.Padding = new Thickness(4, 0, 4, 0);
             b.Opacity = text.Length == 0 ? 0.6 : 1;
             var menu = new MenuFlyout();
             menu.Items.Add(DbUi.Toggle(L.T("common.none"), col.CalcFunction.Length == 0, _ => Vm.SetCalculation(col.Id, null)));
@@ -1031,7 +1032,7 @@ public sealed partial class DatabaseView : UserControl
     private UIElement CardFor(RowViewModel row, string? groupKey, double width, bool showCover)
     {
         var stack = new StackPanel { Spacing = 4 };
-        if (showCover && Vm.CardPreview != "none")
+        if (showCover && Vm.CardPreview != "none" && (row.Cover is not null || row.CoverImagePath is not null))
         {
             var coverHeight = Vm.CardSize switch { "small" => 90, "large" => 200, _ => 140 };
             stack.Children.Add(new Border
@@ -1042,7 +1043,8 @@ public sealed partial class DatabaseView : UserControl
                     : row.Cover is { } c && !c.StartsWith("asset:", StringComparison.Ordinal) ? Helpers.Bind.CoverBrush(c) : DbUi.Res("ControlAltFillColorSecondaryBrush"),
             });
         }
-        stack.Children.Add(DbUi.Text((row.Icon is null ? "" : row.Icon + " ") + row.Title, 14, bold: true));
+        var title = string.IsNullOrWhiteSpace(row.Title) ? L.T("common.untitled") : row.Title;
+        stack.Children.Add(DbUi.Text((row.Icon ?? "📄") + " " + title, 14, bold: true));
         foreach (var col in Vm.Columns.Where(c => !c.IsTitle))
         {
             var cell = row.Cell(col.Id);
@@ -1054,7 +1056,7 @@ public sealed partial class DatabaseView : UserControl
             Content = stack, Width = width, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8, 10, 8),
             Background = DbUi.Card, BorderBrush = DbUi.CardStroke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
         };
-        AutomationProperties.SetName(card, row.Title);
+        AutomationProperties.SetName(card, title);
         AutomationProperties.SetAutomationId(card, "DatabaseCard");
         card.Click += (_, _) => Vm.OpenRow(row.PageId);
         card.ContextFlyout = RowMenu(row);

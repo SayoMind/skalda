@@ -10,6 +10,14 @@ namespace Skalda.Setup;
 /// </summary>
 internal static class SetupFirewallHelper
 {
+    private sealed class ComScope(object instance) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (Marshal.IsComObject(instance)) Marshal.FinalReleaseComObject(instance);
+        }
+    }
+
     public const int DefaultP2PTcpPort = 47820;
     public const int MdnsUdpPort = 5353;
 
@@ -49,7 +57,9 @@ internal static class SetupFirewallHelper
             if (policyType is null || ruleType is null) return false;
 
             dynamic policy = Activator.CreateInstance(policyType)!;
+            using var policyScope = new ComScope((object)policy);
             dynamic rules = policy.Rules;
+            using var rulesScope = new ComScope((object)rules);
             var normalizedExe = Path.GetFullPath(executablePath);
 
             TryRemoveByName(rules, TcpRuleName);
@@ -114,12 +124,15 @@ internal static class SetupFirewallHelper
             if (policyType is null) return false;
 
             dynamic policy = Activator.CreateInstance(policyType)!;
+            using var policyScope = new ComScope((object)policy);
             dynamic rules = policy.Rules;
+            using var rulesScope = new ComScope((object)rules);
             var normalizedExe = Path.GetFullPath(executablePath);
 
             var toRemove = new List<string>();
             foreach (dynamic existing in rules)
             {
+                using var existingScope = new ComScope((object)existing);
                 try
                 {
                     string name = existing.Name ?? "";
@@ -168,6 +181,7 @@ internal static class SetupFirewallHelper
     private static void AddRule(dynamic rules, Type ruleType, string name, string exePath, int protocol, int port)
     {
         dynamic rule = Activator.CreateInstance(ruleType)!;
+        using var ruleScope = new ComScope((object)rule);
         rule.Name = name;
         rule.Description = "Allow Skalda LAN peer-to-peer collaboration on Private and Domain networks.";
         rule.ApplicationName = exePath;

@@ -136,7 +136,7 @@ public sealed class ProfileVaultRouter
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            try { File.Copy(_registryPath, _registryPath + ".bad", overwrite: true); } catch { /* ignore backup error */ }
+            try { Skalda.Core.Storage.CorruptFileBackup.Preserve(_registryPath); } catch { /* ignore backup error */ }
         }
         return new Registry();
     }

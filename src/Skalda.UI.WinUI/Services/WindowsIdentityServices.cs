@@ -172,14 +172,19 @@ public sealed class WindowsDomainProvider : IDomainProvider
     }
 
     /// <summary>Reads a known account again with the credentials of the Windows session (attributes, groups, photo).</summary>
-    public DomainUser? Lookup(string domainAccount)
+    public DomainUser? Lookup(string domainAccount) => Lookup(domainAccount, CancellationToken.None);
+
+    public DomainUser? Lookup(string domainAccount, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (!DomainAccountName.TryParse(domainAccount, out var name) || name!.Domain is null)
             throw new IdentityException(IdentityException.LoginFormat, $"'{domainAccount}' is not a domain account.");
         try
         {
             // the session's own domain first (Kerberos), then the domain part of the account name
-            var details = Lookup(null, null, IdentityType.SamAccountName, name.UserName) ?? Lookup(name.Domain, null, IdentityType.SamAccountName, name.UserName);
+            var details = Lookup(null, null, IdentityType.SamAccountName, name.UserName, token)
+                ?? Lookup(name.Domain, null, IdentityType.SamAccountName, name.UserName, token);
+            token.ThrowIfCancellationRequested();
             if (details is null)
             {
                 // Lookup swallows errors; tell "not found" from "cannot reach the domain controller"
@@ -193,6 +198,7 @@ public sealed class WindowsDomainProvider : IDomainProvider
                 Photo = details.Photo,
             };
         }
+        catch (OperationCanceledException) { throw; }
         catch (IdentityException) { throw; }
         catch (PrincipalServerDownException ex)
         {
@@ -215,14 +221,17 @@ public sealed class WindowsDomainProvider : IDomainProvider
     private sealed record Found(string? Display, string? Upn, string Sid, List<string> Groups, DirectoryDetails? Details, byte[]? Photo);
 
     /// <summary>Reads display name, UPN and direct groups from the directory; null when it cannot be reached.</summary>
-    private static Found? Lookup(string? domain, (string User, string Password)? credentials, IdentityType type, string identity)
+    private static Found? Lookup(string? domain, (string User, string Password)? credentials, IdentityType type, string identity, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         try
         {
             using var context = domain is null ? new PrincipalContext(ContextType.Domain)
                 : credentials is { } c ? new PrincipalContext(ContextType.Domain, domain, c.User, c.Password)
                 : new PrincipalContext(ContextType.Domain, domain);
+            token.ThrowIfCancellationRequested();
             using var user = UserPrincipal.FindByIdentity(context, type, identity);
+            token.ThrowIfCancellationRequested();
             if (user?.Sid is null) return null;
             var groups = new List<string>();
             try
@@ -230,15 +239,19 @@ public sealed class WindowsDomainProvider : IDomainProvider
                 foreach (var g in user.GetGroups())
                     using (g)
                     {
+                        token.ThrowIfCancellationRequested();
                         var label = g.SamAccountName is { } sam ? $"{(domain ?? user.Context.Name).Split('.')[0].ToUpperInvariant()}\\{sam}" : g.Name;
                         if (!GroupClassifier.IsSystemToken(label, g.Sid?.Value)) groups.Add(label);
                     }
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex) { Log.Info($"Group membership is not available: {ex.Message}"); }
+            token.ThrowIfCancellationRequested();
             var (details, photo) = Attributes(user);
             return new Found(details?.DisplayName ?? user.DisplayName ?? user.Name, user.UserPrincipalName, user.Sid.Value,
                 groups.Order(StringComparer.OrdinalIgnoreCase).ToList(), details, photo);
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             Log.Info($"Directory lookup of {identity} failed: {ex.GetType().Name}: {ex.Message}");

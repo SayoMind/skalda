@@ -55,6 +55,22 @@ public class AssetStoreTests
     }
 
     [Fact]
+    public void AssetInRevisionSurvivesBlockRemovalUntilPagePurge()
+    {
+        using var t = new TestVault();
+        var page = t.Page("History");
+        var img = t.Ws.Assets.Import(Bytes("revision"), "history.png");
+        var block = Ops.CreateBlock(BlockTypes.Image, page, "V", props: new JsonObject { ["src"] = img.Reference });
+        t.Editor.Commit(block);
+        t.Editor.Commit(new RemoveBlock(block.Block.Id));
+        Assert.Equal(0, t.Ws.Assets.CollectGarbage());
+        Assert.NotNull(t.Ws.Assets.Get(img.Hash));
+        t.Editor.Commit(new DeleteBlock(page));
+        t.Ws.Trash.Purge(page);
+        Assert.Null(t.Ws.Assets.Get(img.Hash));
+    }
+
+    [Fact]
     public void AssetOnlyInSnapshot_IsKept_UntilPagePurged()
     {
         using var t = new TestVault();

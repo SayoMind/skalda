@@ -134,6 +134,8 @@ public sealed class Vault : IDisposable
     public static bool IsDatabaseCorruption(Exception error) =>
         error is SqliteException { SqliteErrorCode: 11 or 26 };
 
+    private System.Threading.Timer? _idleCheckpoint;
+
     public void Checkpoint()
     {
         lock (SyncRoot)
@@ -197,6 +199,8 @@ public sealed class Vault : IDisposable
                             try { Connection.Exec("ROLLBACK"); } catch (SqliteException) { }
                             throw;
                         }
+                        _idleCheckpoint ??= new System.Threading.Timer(_ => Checkpoint());
+                        _idleCheckpoint.Change(TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan);
                     }
                 }
             }
@@ -215,6 +219,7 @@ public sealed class Vault : IDisposable
         {
             if (IsDisposed) return;
             IsDisposed = true;
+            _idleCheckpoint?.Dispose();
             try { StorageProvider.FlushAndSync(Connection, releaseLock: true); }
             catch (SqliteException) { }
             catch (IOException) { }

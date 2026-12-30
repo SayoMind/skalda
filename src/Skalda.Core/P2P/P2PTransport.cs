@@ -16,8 +16,8 @@ namespace Skalda.Core.P2P;
 public sealed class P2PConnection : IAsyncDisposable
 {
     public const int MaxMessageBytes = 8 * 1024 * 1024;
-    public static readonly TimeSpan DefaultPingInterval = TimeSpan.FromSeconds(5);
-    public static readonly TimeSpan DefaultPongTimeout = TimeSpan.FromSeconds(13);
+    public static readonly TimeSpan DefaultPingInterval = TimeSpan.FromSeconds(4);
+    public static readonly TimeSpan DefaultPongTimeout = TimeSpan.FromSeconds(11);
 
     private readonly WebSocket _socket;
     private readonly Stream _underlyingStream;
@@ -205,7 +205,7 @@ public sealed class P2PConnection : IAsyncDisposable
 
     private async Task ReceiveLoopAsync(CancellationToken ct)
     {
-        string? closeReason = null;
+        string? closeReason = "Normal closure";
         try
         {
             while (!ct.IsCancellationRequested && _socket.State == WebSocketState.Open)
@@ -241,7 +241,7 @@ public sealed class P2PConnection : IAsyncDisposable
         }
         finally
         {
-            RaiseDisconnectedOnce(closeReason);
+            RaiseDisconnectedOnce(Volatile.Read(ref _disposed) != 0 ? "Normal closure" : closeReason);
         }
     }
 
@@ -311,7 +311,7 @@ public sealed class P2PConnection : IAsyncDisposable
         {
             try { await _watchdogLoop.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); } catch { /* ignore */ }
         }
-        RaiseDisconnectedOnce("Disposed");
+        RaiseDisconnectedOnce("Normal closure");
         // Drain any in-flight SendAsync before disposing _sendGate / _cts
         var acquired = false;
         try { acquired = await _sendGate.WaitAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false); } catch { /* ignore */ }

@@ -49,6 +49,16 @@ public sealed class ShareDialog : ContentDialog
         var hasPage = !string.IsNullOrWhiteSpace(sectionPageId);
         Title = hasPage ? L.T("p2p.panelTitleWithPage", sectionTitle ?? L.T("common.untitled")) : L.T("p2p.panelTitle");
         CloseButtonText = L.T("common.close");
+        Opened += (_, _) =>
+        {
+            if (GetTemplateChild("CloseButton") is Button close && close.Parent is Grid grid)
+            {
+                Grid.SetColumn(close, 0);
+                Grid.SetColumnSpan(close, Math.Max(1, grid.ColumnDefinitions.Count));
+                close.MaxWidth = double.PositiveInfinity;
+                close.HorizontalAlignment = HorizontalAlignment.Stretch;
+            }
+        };
         // Keep "Close" neutral surface style — never highlight a secondary Close button as an Accent button.
         DefaultButton = ContentDialogButton.None;
         AutomationProperties.SetAutomationId(this, "UnifiedNetworkPanel");

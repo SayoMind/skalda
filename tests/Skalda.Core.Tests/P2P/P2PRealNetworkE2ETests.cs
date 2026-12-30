@@ -899,6 +899,15 @@ public sealed class P2PRealNetworkE2ETests
         Assert.Equal(db.GetProperties(id), mirror.GetProperties(id));
         Assert.Equal(db.GetViews(id), mirror.GetViews(id));
 
+        db.SetValue(host.Editor, row, prop, null);
+        await WaitUntilAsync(() => mirror.GetValueJson(row, prop) is null);
+        Assert.True(host.Editor.Undo());
+        await WaitUntilAsync(() => mirror.GetValueJson(row, prop) == "42");
+        db.RemoveProperty(host.Editor, prop);
+        await WaitUntilAsync(() => mirror.GetProperty(prop) is null);
+        Assert.True(host.Editor.Undo());
+        await WaitUntilAsync(() => mirror.GetValueJson(row, prop) == "42");
+
         host.Editor.ClearHistory();
         host.Editor.Commit(new UpdateBlock(block, RichText.Plain("local-v1")));
         await WaitUntilAsync(() => guest.Ws.Blocks.Get(block)?.Content.PlainText == "local-v1");

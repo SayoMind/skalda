@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -12,6 +13,15 @@ namespace Skalda.UI.WinUI;
 /// </summary>
 public sealed partial class MainWindow
 {
+    private readonly List<(UIElement Element, long Token)> _hiddenScrollElements = [];
+
+    private void HideScrollElement(FrameworkElement element)
+    {
+        HideTemplateScrollElement(element);
+        var token = element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollElement(element));
+        _hiddenScrollElements.Add((element, token));
+    }
+
     private ScrollViewer? _tabScroller;
     private ScrollContentPresenter? _tabScrollContent;
     private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _tabsCollectionChangedHandler;
@@ -33,7 +43,7 @@ public sealed partial class MainWindow
         if (scroller is null) return;
         scroller.ApplyTemplate();
         _tabScrollContent ??= Descendants(scroller).OfType<ScrollContentPresenter>().FirstOrDefault();
-        if (_tabScroller is not null)
+        if (_tabsCollectionChangedHandler is not null)
         {
             NeutralizeTabStripLeadingInsets();
             return;
@@ -42,14 +52,14 @@ public sealed partial class MainWindow
 
         _tabScroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
         NeutralizeTabStripLeadingInsets();
-        _tabScroller.ViewChanged += (_, _) => { SyncSheetCorners(); PlaceTabCovers(); QueueSheetShadow(); };
+        _tabScroller.ViewChanged += TabViewportChanged;
+        _tabScroller.LayoutUpdated += UpdateTabFades;
 
         foreach (var b in Descendants(_tabScroller).OfType<RepeatButton>()
             .Where(b => b.Name is "ScrollDecreaseButton" or "ScrollIncreaseButton")
             .ToList())
         {
-            HideTemplateScrollElement(b);
-            b.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollElement(b));
+            HideScrollElement(b);
         }
         foreach (var c in Descendants(_tabScroller).OfType<Border>()
             .Where(b => b.Name is "ScrollDecreaseButtonContainer" or "ScrollIncreaseButtonContainer")
@@ -60,8 +70,7 @@ public sealed partial class MainWindow
             c.Padding = new Thickness(0);
             c.Margin = new Thickness(0);
             c.IsHitTestVisible = false;
-            HideTemplateScrollElement(c);
-            c.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => HideTemplateScrollElement(c));
+            HideScrollElement(c);
         }
 
         // Hook wheel scrolling on _tabList only (bubbles from every TabViewItem and _tabScroller exactly once; attaching to both doubled every wheel step)
@@ -82,8 +91,51 @@ public sealed partial class MainWindow
         UpdateTabAdaptiveBounds();
     }
 
+    private void TabViewportChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+    {
+        UpdateTabFades(sender, args);
+        SyncSheetCorners();
+        PlaceTabCovers();
+        QueueSheetShadow();
+    }
+
+    private void UpdateTabFades(object? sender, object args)
+    {
+        if (_windowClosed || _tabScroller is not { IsLoaded: true } view || !TabFades.IsLoaded) return;
+        var left = view.HorizontalOffset > 0.5;
+        var right = view.ScrollableWidth - view.HorizontalOffset > 0.5;
+        LeftFade.Visibility = left ? Visibility.Visible : Visibility.Collapsed;
+        RightFade.Visibility = right ? Visibility.Visible : Visibility.Collapsed;
+        if (!left && !right) return;
+        var x = view.TransformToVisual(TabFades).TransformPoint(default).X;
+        var end = x + view.ActualWidth - RightFade.Width;
+        if (Canvas.GetLeft(LeftFade) != x) Canvas.SetLeft(LeftFade, x);
+        if (Canvas.GetLeft(RightFade) != end) Canvas.SetLeft(RightFade, end);
+        var color = SolidBase(IsResolvedDark);
+        if (LeftFade.Background is LinearGradientBrush brush && brush.GradientStops[0].Color == color) return;
+        LinearGradientBrush Fade(bool reverse) => new()
+        {
+            StartPoint = new(reverse ? 1 : 0, 0), EndPoint = new(reverse ? 0 : 1, 0),
+            GradientStops =
+            {
+                new GradientStop { Color = color },
+                new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, color.R, color.G, color.B) }
+            }
+        };
+        LeftFade.Background = Fade(false);
+        RightFade.Background = Fade(true);
+    }
+
     private void CleanupTabScrollSubscriptions()
     {
+        foreach (var (element, token) in _hiddenScrollElements)
+            element.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, token);
+        _hiddenScrollElements.Clear();
+        if (_tabScroller is not null)
+        {
+            _tabScroller.ViewChanged -= TabViewportChanged;
+            _tabScroller.LayoutUpdated -= UpdateTabFades;
+        }
         if (_tabsCollectionChangedHandler is not null)
         {
             ViewModel.Tabs.CollectionChanged -= _tabsCollectionChangedHandler;

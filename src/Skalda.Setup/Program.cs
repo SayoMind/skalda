@@ -49,7 +49,7 @@ internal static class Program
                 }
             }
 
-            var engine = new InstallerEngine();
+            using var engine = new InstallerEngine();
             parsing = false;
             if (uninstall)
             {

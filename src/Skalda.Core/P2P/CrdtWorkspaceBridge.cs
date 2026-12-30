@@ -368,6 +368,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
     {
         var conn = _ws.Vault.Connection;
         using var cmd = conn.CreateCommand();
+        var present = new HashSet<string>();
         cmd.CommandText = "SELECT id, name, type, config, sort_key FROM db_properties WHERE database_id=@db";
         cmd.Parameters.AddWithValue("@db", databaseId);
         using var r = cmd.ExecuteReader();
@@ -378,8 +379,9 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
             var type = r.GetString(2);
             var config = r.GetString(3);
             var sortKey = r.GetString(4);
+            present.Add(pid);
             var current = _coordinator.Crdt.GetDatabaseProperty(pid);
-            if (current is null || current.Name != name || current.Type != type ||
+            if (current is null || current.IsDeleted || current.Name != name || current.Type != type ||
                 current.ConfigJson != config || current.SortKey != sortKey)
             {
                 _coordinator.Crdt.CreateDatabasePropertyUpsert(
@@ -387,6 +389,11 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     author.Id, author.Name, author.DomainAccount, author.PublicKey, sortKey);
             }
         }
+
+        foreach (var missing in _coordinator.Crdt.LiveProperties(databaseId).Where(x => !present.Contains(x.PropertyId)))
+            _coordinator.Crdt.CreateDatabasePropertyUpsert(sectionId, databaseId, missing.PropertyId,
+                missing.Name, missing.Type, missing.ConfigJson, author.Id, author.Name, author.DomainAccount,
+                author.PublicKey, missing.SortKey, deleted: true);
 
         foreach (var view in conn.Query("SELECT id, owner_block, name, type, config, sort_key FROM db_views WHERE database_id=@db",
             row => new DatabaseViewPayload(row.GetString(0), row.StringOrNull(1), row.GetString(2), row.GetString(3),
@@ -403,12 +410,14 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
     {
         var conn = _ws.Vault.Connection;
         using var cmd = conn.CreateCommand();
+        var present = new HashSet<string>();
         cmd.CommandText = "SELECT property_id, value FROM db_values WHERE page_id=@pg";
         cmd.Parameters.AddWithValue("@pg", rowPageId);
         using var r = cmd.ExecuteReader();
         while (r.Read())
         {
             var propId = r.GetString(0);
+            present.Add(propId);
             var valJson = r.GetString(1);
             if (_coordinator.Crdt.GetDatabaseCell(rowPageId, propId)?.ValueJson != valJson)
             {
@@ -417,6 +426,9 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     author.Id, author.Name, author.DomainAccount, author.PublicKey);
             }
         }
+        foreach (var missing in _coordinator.Crdt.LiveCells(rowPageId).Where(x => !present.Contains(x.PropertyId)))
+            _coordinator.Crdt.CreateDatabaseCellSet(sectionId, rowPageId, missing.PropertyId, "null",
+                author.Id, author.Name, author.DomainAccount, author.PublicKey);
     }
 
     private void OnWorkspaceCommentsChanged(object? sender, string pageId)
@@ -744,7 +756,7 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                             type=excluded.type,
                             parent_id=excluded.parent_id,
                             sort_key=excluded.sort_key,
-                            content=CASE WHEN excluded.content <> '[]' THEN excluded.content ELSE blocks.content END,
+                            content=excluded.content,
                             props=excluded.props,
                             deleted_at=excluded.deleted_at,
                             deleted_root=excluded.deleted_root,
@@ -911,10 +923,17 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                     ("@type", view.Type), ("@config", SanitizePropsJson(view.Config, "view")), ("@sort", SafeSortKey(view.SortKey)));
                 break;
             }
+            case CrdtOpKind.DatabasePropertyDelete:
             case CrdtOpKind.DatabasePropertyUpsert:
             {
                 if (string.IsNullOrEmpty(op.PropertyId) || string.IsNullOrEmpty(op.PageId)) break;
                 var convergedProp = _coordinator.Crdt.GetDatabaseProperty(op.PropertyId);
+                if (convergedProp?.IsDeleted == true)
+                {
+                    conn.Exec("DELETE FROM db_properties WHERE database_id=@db AND id=@id AND type <> 'title'",
+                        ("@db", op.PageId), ("@id", op.PropertyId));
+                    break;
+                }
                 var propName = convergedProp?.Name ?? op.PropertyName ?? "";
                 var propType = convergedProp?.Type ?? op.PropertyType ?? "text";
                 var propConfig = SanitizePropsJson(convergedProp?.ConfigJson ?? op.PropertyConfigJson, "property");
@@ -948,6 +967,12 @@ public sealed partial class CrdtWorkspaceBridge : IDisposable
                 }
                 EnsureRemotePagePlaceholder(conn, op.SectionPageId, op.PageId, now);
                 var convergedCell = _coordinator.Crdt.GetDatabaseCell(op.PageId, op.PropertyId);
+                if (convergedCell?.ValueJson == "null")
+                {
+                    conn.Exec("DELETE FROM db_values WHERE page_id=@pg AND property_id=@pr",
+                        ("@pg", op.PageId), ("@pr", op.PropertyId));
+                    break;
+                }
                 var effectiveVal = SafeValue(convergedCell?.ValueJson ?? op.CellValueJson);
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "INSERT OR REPLACE INTO db_values(page_id, property_id, value) VALUES(@pg, @pr, @v)";

@@ -205,7 +205,7 @@ public sealed class SettingsStore(string path)
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            try { File.Copy(Path, Path + ".bad", overwrite: true); } catch { /* ignore backup error */ }
+            try { Skalda.Core.Storage.CorruptFileBackup.Preserve(Path); } catch { /* ignore backup error */ }
             return new AppSettings();
         }
     }

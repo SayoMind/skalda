@@ -109,7 +109,7 @@ public sealed class Stage2VisualPolishUiTests
             Assert.True(AppSession.WaitUntil(() => s.Find("LeftActivityRail") is not null, 8), "LeftActivityRail visible");
             Thread.Sleep(450);
 
-            // In 1280x720 compact mode, sidebar starts collapsed -> CollapsedPagesRail should already be visible!
+            // Collapse the docked sidebar to exercise the emoji rail.
             var toggleBtn = s.ById("SidebarToggleButton");
             if (s.Find("CollapsedPagesRail") is null)
             {

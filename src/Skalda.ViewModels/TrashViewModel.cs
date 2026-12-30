@@ -42,6 +42,7 @@ public sealed partial class TrashViewModel : ObservableObject
             Items.Add(new TrashItemViewModel(t.Id, title, icon, location, Ago(now - t.DeletedAt)));
         }
         IsEmpty = Items.Count == 0;
+        EmptyTrashCommand.NotifyCanExecuteChanged();
     }
 
     internal static string Ago(long ms)
@@ -78,7 +79,9 @@ public sealed partial class TrashViewModel : ObservableObject
         Refresh();
     }
 
-    [RelayCommand]
+    private bool CanEmptyTrash() => !IsEmpty;
+
+    [RelayCommand(CanExecute = nameof(CanEmptyTrash))]
     private async Task EmptyTrash()
     {
         if (Items.Count == 0) return;

@@ -24,10 +24,7 @@ public class LaunchTests
 
         // the diagnostics left the sidebar: Settings → Storage & Backups shows them, next to "Open database folder"
         Assert.Null(s.MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("Sidebar"))?.FindFirstDescendant(cf => cf.ByAutomationId("StorageStatusText")));
-        s.ById("SettingsButton").AsButton().Invoke();
-        var item = Flaui.Retry(() => s.ById("SettingsNav").FindFirstDescendant(cf => cf.ByName("Storage & Backups")));
-        Assert.NotNull(item);
-        item!.Click();
+        SettingsHub.Category(s, "Storage & Backups", "StorageStatusText");
         var status = s.ById("StorageStatusText");
         Assert.NotNull(s.ById("OpenVaultFolderButton"));
         Assert.StartsWith("Local storage ready", status.Name);
@@ -42,6 +39,25 @@ public class LaunchTests
         Assert.NotNull(s.ByName("Getting started", s.ById("PageTabs")));
         Assert.Equal("Getting started", s.ById("PageTitleBox").AsTextBox().Text);
         Assert.True(File.Exists(Path.Combine(s.VaultDir, "skalda.db")));
+    }
+
+    [Fact]
+    public void DockedSidebarAndCaptionControlsRemainAccessible()
+    {
+        using var s = new AppSession(extraArgs: ["--viewport", "1280x720@1", "--language", "en-US"]);
+        Assert.True(s.ById("VaultSwitcher").BoundingRectangle.Right <= s.ById("PageTabs").BoundingRectangle.Left);
+        s.ById("TrashButton").AsButton().Invoke();
+        Assert.False(s.ById("EmptyTrashButton").IsEnabled);
+        s.ById("CloseTrashButton").AsButton().Invoke();
+        var maximize = s.ById("WindowMaximizeButton");
+        var initial = maximize.Name;
+        maximize.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => maximize.Name != initial));
+        maximize.AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => maximize.Name == initial));
+        var duplicates = s.MainWindow.FindAllDescendants(cf => cf.ByControlType(ControlType.Button))
+            .Where(b => b.AutomationId is "Minimize-Restore" or "Maximize-Restore" or "Close").ToArray();
+        Assert.Empty(duplicates);
     }
 
     [Fact]

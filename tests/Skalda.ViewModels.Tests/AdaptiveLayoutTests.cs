@@ -12,9 +12,9 @@ public class AdaptiveLayoutTests
     }
 
     [Theory]
-    // 720p and below: compact
-    [InlineData("1024x600@100", LayoutMode.Compact), InlineData("1280x720@100", LayoutMode.Compact), InlineData("1366x768@100", LayoutMode.Standard),
-     InlineData("1920x1080@150", LayoutMode.Compact), InlineData("1920x1080@125", LayoutMode.Standard)]
+    // 720p at native scale keeps the sidebar docked
+    [InlineData("1024x600@100", LayoutMode.Compact), InlineData("1280x720@100", LayoutMode.Standard), InlineData("1366x768@100", LayoutMode.Standard),
+     InlineData("1920x1080@150", LayoutMode.Standard), InlineData("1920x1080@125", LayoutMode.Standard)]
     // Full HD, 2K, 4K
     [InlineData("1920x1080@100", LayoutMode.Standard), InlineData("2560x1440@100", LayoutMode.Expanded), InlineData("2560x1440@125", LayoutMode.Standard),
      InlineData("3840x2160@200", LayoutMode.Standard), InlineData("3840x2160@175", LayoutMode.Standard), InlineData("3840x2160@150", LayoutMode.Expanded),
@@ -25,7 +25,7 @@ public class AdaptiveLayoutTests
     public void Mode_FollowsTheEffectiveSize(string viewport, LayoutMode expected) => Assert.Equal(expected, At(viewport).Mode);
 
     [Theory]
-    [InlineData("1280x720@100"), InlineData("1024x600@100"), InlineData("1920x1080@150")]
+    [InlineData("1199x720@100"), InlineData("1024x600@100"), InlineData("1920x1080@175")]
     public void Compact_FloatsTheSidebar_UsesOverflowToolbars_AndFreezesTheFirstColumn(string viewport)
     {
         var m = At(viewport);

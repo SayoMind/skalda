@@ -26,6 +26,25 @@ public sealed class InstallerTests : IDisposable
         try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\SkaldaSetupTests", throwOnMissingSubKey: false); } catch (ArgumentException) { }
     }
 
+    [Theory]
+    [InlineData(5000, 3)]
+    [InlineData(10000, 2)]
+    public void ExtractionLimitsRejectBeforeWriting(long bytes, int entries)
+    {
+        var archive = MakeZip();
+        var target = Dir("limited");
+        Assert.Throws<InstallException>(() => InstallerEngine.Extract(archive, target, null, default, bytes, entries));
+        Assert.Empty(Directory.GetFileSystemEntries(target));
+    }
+
+    [Fact]
+    public void DisposingEngineLeavesInjectedClientAvailable()
+    {
+        using var client = new HttpClient();
+        new InstallerEngine(client).Dispose();
+        client.CancelPendingRequests();
+    }
+
     private string Dir(string name) => Path.Combine(_root, name);
 
     private string MakeZip(string name = "payload.zip", bool withExe = true, string? extraEntry = null, string version = "1")
@@ -80,6 +99,20 @@ public sealed class InstallerTests : IDisposable
         Assert.Equal(1.0, progress.Last().Fraction);
         Assert.Equal(progress.Select(p => p.Fraction).OrderBy(x => x), progress.Select(p => p.Fraction));
         Assert.False(Directory.Exists(app + ".setup-new") || Directory.Exists(app + ".setup-old"), "no leftovers");
+    }
+
+    [Fact]
+    public async Task LockedOldBackupDoesNotPreventUpgrade()
+    {
+        using var engine = new InstallerEngine();
+        await engine.InstallAsync(Options(MakeZip()));
+        var previous = Dir("app.setup-old");
+        Directory.CreateDirectory(previous);
+        using var held = File.Open(Path.Combine(previous, "locked.bin"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+        await engine.InstallAsync(Options(MakeZip("update.zip", version: "2")));
+        Assert.Equal("MZ fake exe v2", File.ReadAllText(Path.Combine(Dir("app"), InstallerEngine.AppExe)));
+        Assert.True(held.CanWrite);
+        Assert.Empty(Directory.GetDirectories(_root, "app.setup-old-*"));
     }
 
     [Fact]

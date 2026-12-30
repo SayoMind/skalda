@@ -30,7 +30,7 @@ public static partial class MarkdownShortcuts
             case "- " or "* " or "+ ": return new(BlockTypes.Bulleted, 2);
             case "[] " or "[ ] ": return new(BlockTypes.Todo, textBeforeCaret.Length, """{"checked":false}""");
             case "[x] " or "[X] ": return new(BlockTypes.Todo, 4, """{"checked":true}""");
-            case "> ": return new(BlockTypes.Toggle, 2);
+            case "> ": return new(BlockTypes.Quote, 2);
             case "\" ": return new(BlockTypes.Quote, 2);
             case "```": return new(BlockTypes.Code, 3, """{"language":"plain"}""");
             case "---": return new(BlockTypes.Divider, 3);

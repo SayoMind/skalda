@@ -326,6 +326,14 @@
             </h:CardGrid>
         </Grid>
     </ScrollViewer>
+    <Border x:Name="PageTopFade" Height="10" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0">
+        <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="{Binding Background.Color, ElementName=PageBodySurfaceBacking}" Offset="0" />
+                <GradientStop Color="Transparent" Offset="1" />
+            </LinearGradientBrush>
+        </Border.Background>
+    </Border>
     </Grid>
 
     <!-- Strictly horizontal page actions capsule anchored in the top-right corner of the cover / page (never stacks vertically). -->

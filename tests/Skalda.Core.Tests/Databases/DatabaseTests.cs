@@ -394,6 +394,12 @@ public class DatabaseTests
         var b = f.Row("b", notes: "yes");
         var c = f.Row("c", notes: "2027-03-04");
 
+        Assert.Equal(2, f.Db.CountClearedValues(f.Notes, PropertyTypes.Number));
+        foreach (var culture in new[] { "ru-RU", "en-US" })
+        {
+            Assert.True(DatabaseService.TryParseFlexibleNumber("1,234", new System.Globalization.CultureInfo(culture), out var value));
+            Assert.Equal(1.234, value);
+        }
         f.Db.ChangePropertyType(f.T.Editor, f.Notes, PropertyTypes.Number);
         Assert.Equal(Value.OfNumber(1250.5), f.Db.GetValue(a, f.Notes));
         Assert.Equal(Value.Null, f.Db.GetValue(b, f.Notes));

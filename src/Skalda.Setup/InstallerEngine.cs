@@ -42,9 +42,15 @@ internal sealed record Progress(double Fraction, string Phase);
 internal sealed class InstallerEngine(
     HttpClient? http = null,
     Func<string, int, bool>? configureFirewall = null,
-    Func<string, bool>? removeFirewall = null)
+    Func<string, bool>? removeFirewall = null) : IDisposable
 {
     public const string AppExe = "Skalda.exe", UninstallerName = "Skalda.Setup.exe";
+    private readonly bool _ownsHttp = http is null;
+    public void Dispose()
+    {
+        if (_ownsHttp) _http.Dispose();
+    }
+
     private readonly HttpClient _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
     private readonly Func<string, int, bool> _configureFirewall = configureFirewall ?? SetupFirewallHelper.TryConfigureRules;
     private readonly Func<string, bool> _removeFirewall = removeFirewall ?? SetupFirewallHelper.TryRemoveRules;
@@ -100,7 +106,15 @@ internal sealed class InstallerEngine(
             if (!File.Exists(Path.Combine(staging, AppExe))) throw new InstallException("badPayload", AppExe + " is missing");
 
             progress?.Report(new Progress(0.95, "finishing"));
-            if (Directory.Exists(backup)) Directory.Delete(backup, true);
+            if (Directory.Exists(backup))
+            {
+                TryDelete(backup);
+                if (Directory.Exists(backup))
+                {
+                    Trace.TraceWarning("Previous installation backup is locked. Using a separate rollback directory.");
+                    backup += "-" + Guid.NewGuid().ToString("N");
+                }
+            }
             try
             {
                 if (Directory.Exists(dir)) Directory.Move(dir, backup);
@@ -113,7 +127,8 @@ internal sealed class InstallerEngine(
                 if (Directory.Exists(backup) && !Directory.Exists(dir)) Directory.Move(backup, dir); // put the old version back
                 throw;
             }
-            if (Directory.Exists(backup)) TryDelete(backup);
+            TryDelete(backup);
+            if (Directory.Exists(backup)) Trace.TraceWarning("Previous installation files remain locked after upgrade.");
 
             // 4. the uninstaller, shortcuts, registry
             if (o.SetupExePath is { } self && File.Exists(self))
@@ -125,7 +140,8 @@ internal sealed class InstallerEngine(
             LastFirewallConfigured = !o.AddFirewallException || _configureFirewall(exe, SetupFirewallHelper.DefaultP2PTcpPort);
             progress?.Report(new Progress(1, "done"));
 
-            if (o.Launch) Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = true });
+            if (o.Launch && !SetupFirewallHelper.IsProcessElevated())
+                Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = true })?.Dispose();
         }
         finally
         {
@@ -227,12 +243,20 @@ internal sealed class InstallerEngine(
     }
 
     /// <summary>Unpacks without trusting entry names: nothing may land outside <paramref name="target"/>.</summary>
-    internal static void Extract(string zipPath, string target, IProgress<Progress>? progress, CancellationToken ct)
+    internal static void Extract(string zipPath, string target, IProgress<Progress>? progress, CancellationToken ct,
+        long maxBytes = 2L * 1024 * 1024 * 1024, int maxEntries = 20000)
     {
         Directory.CreateDirectory(target);
         var root = Path.GetFullPath(target).TrimEnd('\\') + Path.DirectorySeparatorChar;
         var rootNoSlash = root.TrimEnd('\\');
         using var zip = ZipFile.OpenRead(zipPath);
+        if (zip.Entries.Count > maxEntries) throw new InstallException("badPayload", "Too many entries");
+        foreach (var entry in zip.Entries)
+        {
+            if (entry.Length < 0 || entry.Length > maxBytes) throw new InstallException("badPayload", "Archive too large");
+            maxBytes -= entry.Length;
+        }
+        var buffer = new byte[81920];
         var done = 0;
         foreach (var entry in zip.Entries)
         {
@@ -244,7 +268,18 @@ internal sealed class InstallerEngine(
             if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InstallException("badPayload", "unsafe path " + entry.FullName);
             if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(dest); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            entry.ExtractToFile(dest, overwrite: true);
+            using var input = entry.Open();
+            using var output = File.Create(dest);
+            long remaining = entry.Length;
+            int read;
+            while ((read = input.Read(buffer)) != 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (read > remaining) throw new InstallException("badPayload", "Invalid entry size");
+                output.Write(buffer, 0, read);
+                remaining -= read;
+            }
+            if (remaining != 0) throw new InstallException("badPayload", "Truncated entry");
             if (++done % 25 == 0) progress?.Report(new Progress(0.75 + 0.2 * done / Math.Max(1, zip.Entries.Count), "extracting"));
         }
     }

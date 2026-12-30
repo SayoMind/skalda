@@ -356,6 +356,8 @@
     "db.err.advancedFilter":  "Diese Ansicht hat einen erweiterten Filter; setzen Sie ihn zurück, um Filter hier zu bearbeiten.",
     "db.err.formula":  "Formel: {0} (bei {1})",
     "db.err.groupMove":  "Zeilen können nicht zwischen Gruppen einer Eigenschaft vom Typ {0} verschoben werden.",
+    "db.changeType":  "Eigenschaftstyp ändern?",
+    "db.clearValues":  "Zu löschende inkompatible Werte: {0}.",
     "db.confirmProperty.title":  "Eigenschaft löschen?",
     "db.confirmProperty.body":  "„{0}“ und seine Werte in allen Zeilen werden gelöscht. Sie können das rückgängig machen.",
     "cell.searchOptions":  "Optionen suchen oder erstellen",

@@ -171,6 +171,16 @@ public sealed class DatabaseService
         editor.Commit(ops, $"Delete property {p.Name}");
     }
 
+    public int CountClearedValues(string propertyId, string newType)
+    {
+        if (GetProperty(propertyId) is not { } p || p.Type == newType || PropertyTypes.IsComputed(p.Type)) return 0;
+        var ev = new Evaluator(this);
+        var options = p.Options.ToList();
+        return ev.Rows(p.DatabaseId).Select(r => ev.Get(p.DatabaseId, r.PageId, p))
+            .Count(v => !v.IsEmpty && (PropertyTypes.IsComputed(newType) ||
+                newType is PropertyTypes.Relation or PropertyTypes.Files || Convert(v, newType, options) is null));
+    }
+
     /// <summary>
     /// Changes a property's type and converts existing values (e.g. text → select creates options,
     /// select → multi-select keeps choices, anything → text uses the displayed text). Values that cannot be
@@ -568,14 +578,8 @@ public sealed class DatabaseService
             }
             else
             {
-                var afterComma = s[(lastComma + 1)..];
-                var digitsAfter = afterComma.TakeWhile(char.IsDigit).Count();
-                var cultureUsesComma = string.Equals((culture ?? CultureInfo.CurrentCulture).NumberFormat.NumberDecimalSeparator, ",", StringComparison.Ordinal);
-                // A single comma is a decimal separator if the active culture uses ',' OR if there aren't exactly 3 digits after it (e.g. "12,5", "12,50").
-                var treatAsDecimal = cultureUsesComma || digitsAfter != 3 || afterComma.Length != 3;
-                normalized = treatAsDecimal
-                    ? s.Replace(",", ".", StringComparison.Ordinal)
-                    : s.Replace(",", "", StringComparison.Ordinal);
+                // A single separator always denotes decimals, including 1,234 on every peer.
+                normalized = s.Replace(',', '.');
             }
         }
         else if (dotCount > 1)

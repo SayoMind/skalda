@@ -204,7 +204,8 @@ public sealed record CrdtDbPropertyState(
     string Type,
     string ConfigJson,
     CrdtOpId Clock,
-    string? SortKey = null);
+    string? SortKey = null,
+    bool IsDeleted = false);
 
 public sealed record CrdtDbCellState(
     string PageId,
@@ -237,7 +238,7 @@ public sealed class CrdtDocumentEngine
     private readonly Dictionary<(string PageId, string MetaKey), (string? Value, CrdtOpId Clock)> _pageMeta = [];
     private readonly Dictionary<string, CrdtOperation> _dbViews = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CrdtDbPropertyState> _dbProperties = new(StringComparer.Ordinal);
-    private readonly Dictionary<(string PageId, string PropId), CrdtDbCellState> _dbCells = [];
+    private readonly Dictionary<string, Dictionary<string, CrdtDbCellState>> _dbCells = [];
     private readonly Dictionary<string, CrdtCommentState> _comments = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
@@ -502,13 +503,13 @@ public sealed class CrdtDocumentEngine
         string authorName,
         string? authorDomainAccount,
         string? authorPublicKey = null,
-        string? sortKey = null)
+        string? sortKey = null, bool deleted = false)
     {
         CrdtOperation op;
         lock (_gate)
         {
             var id = NextOpId();
-            op = new CrdtOperation(id, CrdtOpKind.DatabasePropertyUpsert, sectionPageId, databaseId, databaseId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            op = new CrdtOperation(id, deleted ? CrdtOpKind.DatabasePropertyDelete : CrdtOpKind.DatabasePropertyUpsert, sectionPageId, databaseId, databaseId, authorId, authorName, authorDomainAccount, authorPublicKey, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
             {
                 SortKey = sortKey,
                 PropertyId = propertyId,
@@ -731,6 +732,7 @@ public sealed class CrdtDocumentEngine
                         _dbViews[view.Id] = op;
                     break;
                 }
+                case CrdtOpKind.DatabasePropertyDelete:
                 case CrdtOpKind.DatabasePropertyUpsert:
                 {
                     if (op.PropertyId is not null)
@@ -743,7 +745,7 @@ public sealed class CrdtDocumentEngine
                                 op.PropertyName ?? "",
                                 op.PropertyType ?? "text",
                                 op.PropertyConfigJson ?? "{}",
-                                op.Id, op.SortKey);
+                                op.Id, op.SortKey, op.Kind == CrdtOpKind.DatabasePropertyDelete);
                         }
                         revision = MakeRevision(op, RevisionAction.PropertyChanged, existing?.Name, op.PropertyName);
                     }
@@ -753,10 +755,11 @@ public sealed class CrdtDocumentEngine
                 {
                     if (op.PropertyId is not null)
                     {
-                        var key = (op.PageId, op.PropertyId);
-                        if (!_dbCells.TryGetValue(key, out var existing) || op.Id >= existing.Clock)
+                        if (!_dbCells.TryGetValue(op.PageId, out var row)) _dbCells[op.PageId] = row = [];
+                        var key = op.PropertyId;
+                        if (!row.TryGetValue(key, out var existing) || op.Id >= existing.Clock)
                         {
-                            _dbCells[key] = new CrdtDbCellState(op.PageId, op.PropertyId, op.CellValueJson ?? "null", op.Id);
+                            row[key] = new CrdtDbCellState(op.PageId, op.PropertyId, op.CellValueJson ?? "null", op.Id);
                         }
                         revision = MakeRevision(op, RevisionAction.PropertyChanged, existing?.ValueJson, op.CellValueJson);
                     }
@@ -820,9 +823,19 @@ public sealed class CrdtDocumentEngine
         lock (_gate) return _dbProperties.TryGetValue(propertyId, out var p) ? p : null;
     }
 
+    internal CrdtDbPropertyState[] LiveProperties(string databaseId)
+    {
+        lock (_gate) return _dbProperties.Values.Where(p => p.DatabaseId == databaseId && !p.IsDeleted).ToArray();
+    }
+
+    internal CrdtDbCellState[] LiveCells(string pageId)
+    {
+        lock (_gate) return _dbCells.GetValueOrDefault(pageId)?.Values.Where(c => c.ValueJson != "null").ToArray() ?? [];
+    }
+
     public CrdtDbCellState? GetDatabaseCell(string pageId, string propertyId)
     {
-        lock (_gate) return _dbCells.TryGetValue((pageId, propertyId), out var c) ? c : null;
+        lock (_gate) return _dbCells.GetValueOrDefault(pageId)?.GetValueOrDefault(propertyId);
     }
 
     public IReadOnlyList<CrdtCommentState> GetComments(string pageId)
@@ -892,11 +905,9 @@ public sealed class CrdtDocumentEngine
                     _dbProperties.Remove(key);
             }
 
-            foreach (var key in _dbCells.Keys.ToList())
-            {
-                if (pageIds.Contains(key.PageId) || propIds.Contains(key.PropId))
-                    _dbCells.Remove(key);
-            }
+            foreach (var pageId in pageIds) _dbCells.Remove(pageId);
+            foreach (var row in _dbCells.Values)
+                foreach (var key in row.Keys.Where(propIds.Contains).ToList()) row.Remove(key);
 
             foreach (var key in _comments.Keys.ToList())
             {

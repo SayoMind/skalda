@@ -40,7 +40,7 @@ public class ResolutionAuditTests
     [Fact]
     public void Audit_CoversEveryScreenOfTheApp()
     {
-        using var report = RunAudit("1280x720@100", "en-US");
+        using var report = RunAudit("1024x600@100", "en-US");
         var names = report.RootElement.GetProperty("scenarios").EnumerateArray().Select(s => s.GetProperty("name").GetString()!).ToList();
         foreach (var expected in new[]
                  {
@@ -56,7 +56,7 @@ public class ResolutionAuditTests
     }
 
     [Theory]
-    [InlineData("1280x720@100", "Compact", 1.0), InlineData("1920x1080@100", "Standard", 1.0), InlineData("3840x2160@150", "Expanded", 1.0),
+    [InlineData("1280x720@100", "Standard", 1.0), InlineData("1920x1080@100", "Standard", 1.0), InlineData("3840x2160@150", "Expanded", 1.0),
      InlineData("3840x2160@100", "Ultra", 1.0), InlineData("7680x4320@250", "Expanded", 1.0), InlineData("15360x8640@100", "Ultra", 4.0), InlineData("15360x8640@400", "Ultra", 1.0)]
     public void LayoutMode_FollowsTheEffectiveSize(string viewport, string mode, double zoom)
     {

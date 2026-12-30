@@ -239,7 +239,14 @@ public static partial class P2PForkService
         int downloadedAssets)
     {
         var idMap = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var b in resp.Blocks) idMap[b.Id] = Ids.New();
+        var byId = resp.Blocks.ToDictionary(b => b.Id, StringComparer.Ordinal);
+        if (!byId.TryGetValue(resp.RootPageId, out var root)) throw new InvalidDataException("Missing fork root.");
+        var children = resp.Blocks.Where(b => b.Id != root.Id).ToLookup(b => b.ParentId);
+        var ordered = new List<SectionForkBlockDto> { root };
+        for (var index = 0; index < ordered.Count; index++)
+            ordered.AddRange(children[ordered[index].Id]);
+        if (ordered.Count != byId.Count) throw new InvalidDataException("Disconnected or cyclic fork.");
+        foreach (var b in ordered) idMap[b.Id] = Ids.New();
         foreach (var p in resp.DbProperties) idMap[p.Id] = Ids.New();
         foreach (var v in resp.DbViews) idMap[v.Id] = Ids.New();
 
@@ -265,7 +272,7 @@ public static partial class P2PForkService
             var conn = destWs.Vault.Connection;
             var rootSortKey = FractionalIndex.Between(destWs.Blocks.GetChildren(targetParentPageId).LastOrDefault()?.SortKey, null);
 
-            foreach (var b in resp.Blocks)
+            foreach (var b in ordered)
             {
                 var newId = RemapId(b.Id);
                 var isRoot = b.Id == resp.RootPageId;

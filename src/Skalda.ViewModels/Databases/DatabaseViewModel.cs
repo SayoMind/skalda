@@ -623,6 +623,15 @@ public sealed partial class DatabaseViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(name)) Run(() => Db.RenameProperty(Editor, propertyId, name.Trim()));
     }
 
+    public async Task ConfirmPropertyChangeAsync(string propertyId, string type)
+    {
+        if (IsReadOnly) return;
+        var count = Db.CountClearedValues(propertyId, type);
+        if (count > 0 && !await _main.Dialogs.ConfirmAsync(L.T("db.changeType"),
+            L.T("db.clearValues", count), L.T("common.ok"))) return;
+        ChangePropertyType(propertyId, type);
+    }
+
     public void ChangePropertyType(string propertyId, string type)
     {
         Run(() =>

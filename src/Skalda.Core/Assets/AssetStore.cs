@@ -194,6 +194,8 @@ public sealed partial class AssetStore
                 "SELECT COALESCE(icon, '') || ' ' || COALESCE(cover, '') FROM pages WHERE instr(COALESCE(icon, '') || COALESCE(cover, ''), 'asset:') > 0",
                 "SELECT value FROM db_values WHERE instr(value, 'asset:') > 0",
                 "SELECT payload FROM db_templates WHERE instr(payload, 'asset:') > 0 OR instr(payload, 'hash') > 0",
+                "SELECT previous_json FROM revisions WHERE previous_json IS NOT NULL AND page_id IN (SELECT id FROM blocks) AND (instr(previous_json, 'asset:') > 0 OR instr(previous_json, 'hash') > 0)",
+                "SELECT new_json FROM revisions WHERE new_json IS NOT NULL AND page_id IN (SELECT id FROM blocks) AND (instr(new_json, 'asset:') > 0 OR instr(new_json, 'hash') > 0)",
                 "SELECT config FROM db_views WHERE instr(config, 'asset:') > 0",
             })
             {

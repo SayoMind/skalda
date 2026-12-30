@@ -71,6 +71,7 @@ public static class OverlayScrollBar
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (_bar is not null) return;
             _bar = FindAncestor<ScrollBar>(_root);
             _scroller = _bar is not null ? FindAncestor<ScrollViewer>(_bar) : null;
             if (_bar is null) return;
@@ -106,7 +107,13 @@ public static class OverlayScrollBar
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
-            _wheelFadeTimer?.Stop();
+            if (_wheelFadeTimer is { } timer)
+            {
+                timer.Stop();
+                timer.Tick -= WheelFadeTick;
+                _wheelFadeTimer = null;
+            }
+            _scrollingActive = false;
             UnhookThumb(_verticalThumb);
             UnhookThumb(_horizontalThumb);
             if (_bar is not null)
@@ -212,12 +219,14 @@ public static class OverlayScrollBar
             var t = dq.CreateTimer();
             t.Interval = TimeSpan.FromMilliseconds(ScrollSettleFadeDelayMs);
             t.IsRepeating = false;
-            t.Tick += (_, _) =>
-            {
-                _scrollingActive = false;
-                UpdateState();
-            };
+            t.Tick += WheelFadeTick;
             return t;
+        }
+
+        private void WheelFadeTick(DispatcherQueueTimer sender, object args)
+        {
+            _scrollingActive = false;
+            UpdateState();
         }
 
         private void SyncOrientation()

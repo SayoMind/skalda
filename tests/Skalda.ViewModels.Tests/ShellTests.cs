@@ -182,7 +182,9 @@ public class ShellTests
         Assert.Single(h.Main.Trash.Items);
 
         h.Dialogs.ConfirmResult = true;
+        Assert.True(h.Main.Trash.EmptyTrashCommand.CanExecute(null));
         await h.Main.Trash.EmptyTrashCommand.ExecuteAsync(null);
+        Assert.False(h.Main.Trash.EmptyTrashCommand.CanExecute(null));
         Assert.Empty(h.Main.Trash.Items);
         Assert.Null(h.Main.Workspace.Blocks.Get(a, includeDeleted: true));
         Assert.Equal(["Delete forever?", "Empty trash?"], h.Dialogs.Confirmations);

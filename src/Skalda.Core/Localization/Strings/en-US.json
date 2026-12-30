@@ -356,6 +356,8 @@
     "db.err.advancedFilter":  "This view has an advanced filter; clear it to edit filters here.",
     "db.err.formula":  "Formula: {0} (at {1})",
     "db.err.groupMove":  "Rows can\u0027t be moved between groups of a {0} property.",
+    "db.changeType":  "Change property type?",
+    "db.clearValues":  "Incompatible values to clear: {0}.",
     "db.confirmProperty.title":  "Delete property?",
     "db.confirmProperty.body":  "\"{0}\" and its values in every row will be deleted. You can undo this.",
     "cell.searchOptions":  "Search or create options",

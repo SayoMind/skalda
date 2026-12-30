@@ -24,18 +24,30 @@ public static class BackupService
         var folder = ResolveFolder(s);
         Directory.CreateDirectory(folder);
         var prefix = "skalda-" + Safe(ws.Vault.Info.Name) + "-";
-        var path = Path.Combine(folder, $"{prefix}{utcNow.ToLocalTime():yyyyMMdd-HHmmss}.zip");
-        var written = Skalda.Core.NotionCompat.SkaldaJson.Export(ws, roots, path).Path;
+        var stem = Path.Combine(folder, $"{prefix}{utcNow.ToLocalTime():yyyyMMdd-HHmmss}");
+        var temp = Path.Combine(folder, $"{Guid.NewGuid():N}.zip");
+        var written = stem + ".zip";
+        try
+        {
+            Skalda.Core.NotionCompat.SkaldaJson.Export(ws, roots, temp);
+            for (var suffix = 2; ; suffix++)
+            {
+                try { File.Move(temp, written); break; }
+                catch (IOException) when (File.Exists(written)) { written = $"{stem}-{suffix}.zip"; }
+            }
+        }
+        finally { File.Delete(temp); }
 
         s.LastBackupUtc = utcNow;
-        Prune(folder, prefix, Math.Max(1, s.Keep));
+        Prune(folder, prefix, Math.Max(1, s.Keep), written);
         return written;
     }
 
-    private static void Prune(string folder, string prefix, int keep)
+    private static void Prune(string folder, string prefix, int keep, string written)
     {
         var old = Directory.EnumerateFiles(folder, prefix + "*.zip")
-            .OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal)
+            .OrderByDescending(f => f == written)
+            .ThenByDescending(File.GetLastWriteTimeUtc)
             .Skip(keep);
         foreach (var f in old)
         {

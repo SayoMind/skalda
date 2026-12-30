@@ -37,6 +37,8 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
     public IReadOnlyList<DiscoveredPeer> Peers => _peers.Values.OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
 
+    private readonly object _lifecycle = new();
+
     public void Start(
         Func<PeerIdentity?> identityProvider,
         Func<int> portProvider,
@@ -44,46 +46,51 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         Func<IReadOnlyList<string>>? sectionTitlesProvider = null,
         Func<string>? deviceNameProvider = null)
     {
-        _identityProvider = identityProvider;
-        _portProvider = portProvider;
-        _sectionsProvider = sectionsProvider;
-        _sectionTitlesProvider = sectionTitlesProvider;
-        _deviceNameProvider = deviceNameProvider;
+        lock (_lifecycle)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            if (_udp is not null) return;
+            _identityProvider = identityProvider;
+            _portProvider = portProvider;
+            _sectionsProvider = sectionsProvider;
+            _sectionTitlesProvider = sectionTitlesProvider;
+            _deviceNameProvider = deviceNameProvider;
 
-        try
-        {
-            _udp = new UdpClient(AddressFamily.InterNetwork);
-            _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            _udp.ExclusiveAddressUse = false;
-            _udp.Client.Bind(new IPEndPoint(IPAddress.Any, MdnsPort));
-            JoinAllLanInterfaces(_udp);
-        }
-        catch
-        {
-            // Fallback to ephemeral port if 5353 is bound exclusively by OS mDNS responder
             try
             {
-                _udp?.Dispose();
                 _udp = new UdpClient(AddressFamily.InterNetwork);
                 _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                _udp.Client.Bind(new IPEndPoint(IPAddress.Any, 0));
+                _udp.ExclusiveAddressUse = false;
+                _udp.Client.Bind(new IPEndPoint(IPAddress.Any, MdnsPort));
                 JoinAllLanInterfaces(_udp);
             }
             catch
             {
-                _udp?.Dispose();
-                _udp = null;
-                return;
+                // Fallback to ephemeral port if 5353 is bound exclusively by OS mDNS responder
+                try
+                {
+                    _udp?.Dispose();
+                    _udp = new UdpClient(AddressFamily.InterNetwork);
+                    _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                    _udp.Client.Bind(new IPEndPoint(IPAddress.Any, 0));
+                    JoinAllLanInterfaces(_udp);
+                }
+                catch
+                {
+                    _udp?.Dispose();
+                    _udp = null;
+                    return;
+                }
             }
-        }
 
-        _listenTask = Task.Run(() => ListenLoopAsync(_cts.Token));
-        _announceTask = Task.Run(() => AnnounceLoopAsync(_cts.Token));
-        if (!_networkHooksAttached)
-        {
-            _networkHooksAttached = true;
-            NetworkChange.NetworkAddressChanged += OnNetworkChanged;
-            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+            _listenTask = Task.Run(() => ListenLoopAsync(_cts.Token));
+            _announceTask = Task.Run(() => AnnounceLoopAsync(_cts.Token));
+            if (!_networkHooksAttached)
+            {
+                _networkHooksAttached = true;
+                NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+                NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+            }
         }
     }
 
@@ -245,8 +252,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
                     var hadPrev = _peers.TryGetValue(parsed.KeyFingerprint, out var prev);
                     var mergedHosts = P2PNetworkInterfaceHelper.OrderCandidateHostsForLan(
-                        (parsed.CandidateHosts ?? [parsed.Host])
-                        .Concat(prev?.CandidateHosts ?? (prev is not null ? [prev.Host] : [])));
+                        parsed.CandidateHosts ?? [parsed.Host]);
                     var bestHost = mergedHosts.Count > 0 ? mergedHosts[0] : parsed.Host;
                     var merged = parsed with { Host = bestHost, CandidateHosts = mergedHosts };
 
@@ -350,7 +356,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         if (advertisedIps.Count > 0)
             txtEntries.Add($"ips={string.Join(',', advertisedIps.Take(6))}");
         if (sectionTitles is { Count: > 0 })
-            txtEntries.Add($"titles={string.Join('|', sectionTitles.Take(4).Select(t => t.Length > 36 ? t[..36] : t))}");
+            txtEntries.Add($"titles={string.Join('|', sectionTitles.Take(4).Select(t => string.Concat(t.EnumerateRunes().Take(36))))}");
 
         using var ms = new MemoryStream();
         Span<byte> hdr = stackalloc byte[12];
@@ -379,7 +385,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         foreach (var entry in txtEntries)
         {
             var bytes = Encoding.UTF8.GetBytes(entry);
-            var len = Math.Min(bytes.Length, 255);
+            var len = Utf8PrefixLength(bytes, 255);
             txtMs.WriteByte((byte)len);
             txtMs.Write(bytes, 0, len);
         }
@@ -406,6 +412,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         var recordCount = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(6, 2))
             + BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(8, 2))
             + BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(10, 2));
+        if (qdCount * 5 + recordCount * 11 > buffer.Length - 12) return null;
         var offset = 12;
 
         for (var i = 0; i < qdCount; i++)
@@ -423,13 +430,13 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         for (var i = 0; i < recordCount; i++)
         {
             var name = ReadDnsName(buffer, ref offset);
-            if (name is null || offset + 10 > buffer.Length) break;
+            if (name is null || offset + 10 > buffer.Length) return null;
             var type = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(offset, 2));
             offset += 4; // type + class
             offset += 4; // ttl
             var rdLen = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(offset, 2));
             offset += 2;
-            if (offset + rdLen > buffer.Length) break;
+            if (offset + rdLen > buffer.Length) return null;
 
             var rdataStart = offset;
             if (type == 12 && name.Equals(ServiceType, StringComparison.OrdinalIgnoreCase))
@@ -558,7 +565,7 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
         foreach (var label in name.Split('.', StringSplitOptions.RemoveEmptyEntries))
         {
             var bytes = Encoding.UTF8.GetBytes(label);
-            var len = Math.Min(bytes.Length, 63);
+            var len = Utf8PrefixLength(bytes, 63);
             s.WriteByte((byte)len);
             s.Write(bytes, 0, len);
         }
@@ -575,6 +582,13 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             offset += 1 + len;
         }
         return false;
+    }
+
+    private static int Utf8PrefixLength(byte[] bytes, int limit)
+    {
+        if (bytes.Length <= limit) return bytes.Length;
+        while (limit > 0 && (bytes[limit] & 0xC0) == 0x80) limit--;
+        return limit;
     }
 
     private static string? ReadDnsName(byte[] buf, ref int offset)
@@ -596,12 +610,14 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
             {
                 if (offset + 1 >= buf.Length) return null;
                 if (!jumped) origOffset = offset + 2;
-                offset = ((len & 0x3F) << 8) | buf[offset + 1];
+                var pointer = ((len & 0x3F) << 8) | buf[offset + 1];
+                if (pointer >= offset) return null;
+                offset = pointer;
                 jumped = true;
                 continue;
             }
             offset++;
-            if (offset + len > buf.Length) return null;
+            if (len > 63 || offset + len > buf.Length) return null;
             if (sb.Length > 0) sb.Append('.');
             sb.Append(Encoding.UTF8.GetString(buf, offset, len));
             offset += len;
@@ -611,16 +627,19 @@ public sealed class MdnsPeerDiscovery : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        if (_networkHooksAttached)
+        lock (_lifecycle)
         {
-            _networkHooksAttached = false;
-            NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
-            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            if (_networkHooksAttached)
+            {
+                _networkHooksAttached = false;
+                NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+                NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+            }
+            _cts.Cancel();
+            _udp?.Dispose();
+            _udp = null;
         }
-        _cts.Cancel();
-        _udp?.Dispose();
-        _udp = null;
         if (_listenTask is not null) { try { await _listenTask.ConfigureAwait(false); } catch { } }
         if (_announceTask is not null) { try { await _announceTask.ConfigureAwait(false); } catch { } }
         _cts.Dispose();

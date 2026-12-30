@@ -356,6 +356,8 @@
     "db.err.advancedFilter":  "Cette vue a un filtre avancé ; effacez-le pour modifier les filtres ici.",
     "db.err.formula":  "Formule : {0} (à {1})",
     "db.err.groupMove":  "Impossible de déplacer des lignes entre les groupes d’une propriété de type {0}.",
+    "db.changeType":  "Modifier le type de propriété ?",
+    "db.clearValues":  "Valeurs incompatibles à effacer : {0}.",
     "db.confirmProperty.title":  "Supprimer la propriété ?",
     "db.confirmProperty.body":  "« {0} » et ses valeurs dans toutes les lignes seront supprimés. Vous pouvez annuler.",
     "cell.searchOptions":  "Rechercher ou créer des options",

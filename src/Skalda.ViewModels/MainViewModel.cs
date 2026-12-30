@@ -1470,6 +1470,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void PrepareForCloseOrSwitch(string reason = "close")
     {
         if (_preparedForClose || _disposed) return;
+        Identity.Stop();
         if (Workspace.IsOpen)
         {
             AutoSave.FlushNow(reason);

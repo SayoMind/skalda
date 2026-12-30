@@ -64,7 +64,10 @@ public class V064PolishUiTests
     public void ShellOuterGap_EqualsContentSheetBottomGap8DipAcrossAllZones()
     {
         using var s = new AppSession();
-        Thread.Sleep(600);
+        // The scroller animates into place. Compare edges only once the whole shell has settled.
+        Assert.True(AppSession.WaitUntilStable(() =>
+            string.Join("|", new[] { "ContentSheet", "PageScroller", "TitleRightPlate", "LeftActivityRail", "WorkspaceTreePane" }
+                .Select(id => R(s, id).ToString())), reads: 5));
         var k = Scale(s);
         var client = ClientRect(s.Hwnd);
         var sheet = R(s, "ContentSheet");

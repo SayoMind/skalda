@@ -128,6 +128,11 @@ public interface IDomainProvider
     /// account is not found; throws <see cref="IdentityException"/> when the directory cannot be reached.
     /// </summary>
     DomainUser? Lookup(string domainAccount) => null;
+    DomainUser? Lookup(string domainAccount, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return Lookup(domainAccount);
+    }
 }
 
 /// <summary>Protects the private key at rest (DPAPI on Windows).</summary>
@@ -181,7 +186,7 @@ public interface IIdentityService
     /// <summary>The picture file the avatar shows, or null for an emoji avatar.</summary>
     string? AvatarImagePath(UserProfile profile, bool small = false);
     /// <summary>Reads a domain profile again from the directory and caches the answer. Throws <see cref="IdentityException"/> when offline.</summary>
-    UserProfile RefreshFromDirectory(string profileId);
+    UserProfile RefreshFromDirectory(string profileId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -370,16 +375,18 @@ public sealed class IdentityService : IIdentityService
         return path is not null && File.Exists(path) ? path : null;
     }
 
-    public UserProfile RefreshFromDirectory(string profileId)
+    public UserProfile RefreshFromDirectory(string profileId, CancellationToken cancellationToken = default)
     {
         var p = Find(profileId);
         if (p.Kind != ProfileKind.Domain || p.DomainAccount is null)
             throw new IdentityException(IdentityException.NotDomainAccount, "Only a domain profile has directory data.");
         if (_domain is null) throw new IdentityException(IdentityException.NotAvailable, "Domain access is not available on this platform.");
         // the network call runs outside the lock; applying the answer and writing the file take turns
-        var user = _domain.Lookup(p.DomainAccount) ?? throw new IdentityException(IdentityException.Rejected, $"The account {p.DomainAccount} was not found in the directory.");
+        cancellationToken.ThrowIfCancellationRequested();
+        var user = _domain.Lookup(p.DomainAccount, cancellationToken) ?? throw new IdentityException(IdentityException.Rejected, $"The account {p.DomainAccount} was not found in the directory.");
         lock (_gate)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             p = Find(profileId);
             ApplyDirectory(p, user);
             if (user.UserPrincipalName is not null) p.UserPrincipalName = user.UserPrincipalName;

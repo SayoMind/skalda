@@ -493,6 +493,10 @@
                         </DataTemplate>
                     </TabView.TabItemTemplate>
                 </TabView>
+                <Canvas x:Name="TabFades" Canvas.ZIndex="4" IsHitTestVisible="False" VerticalAlignment="Top">
+                    <Border x:Name="LeftFade" Width="20" Height="60" Visibility="Collapsed" />
+                    <Border x:Name="RightFade" Width="20" Height="60" Visibility="Collapsed" />
+                </Canvas>
 
                 <!-- Empty state: opaque page surface strictly in front of PageTabs (ZIndex = 2) -->
                 <Border x:Name="EmptyPageSurface" Canvas.ZIndex="2" Margin="0,60,0,0" CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="0" BorderBrush="Transparent"
@@ -551,7 +555,7 @@
 
                         <!-- Top group: Toggle Tree, Search (Ctrl+P), Nearby / P2P (with active green dot), Templates -->
                         <StackPanel x:Name="RailTopGroup" Grid.Row="0" Spacing="4" HorizontalAlignment="Center">
-                            <Button x:Name="SidebarToggleButton" AutomationProperties.AutomationId="SidebarToggleButton"
+                            <Button x:Name="SidebarToggleButton" FocusVisualPrimaryBrush="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="SidebarToggleButton"
                                     Command="{x:Bind ViewModel.ToggleSidebarCommand}"
                                     h:Toolbar.Kind="Shell" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <PathIcon x:Name="SidebarToggleIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -756,8 +760,20 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="WorkspaceHeader" AutomationProperties.AutomationId="WorkspaceHeader" h:Loc.Text="shell.pages" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Button AutomationProperties.AutomationId="VaultSwitcher" Click="VaultSwitcher_Click"
+                                h:Toolbar.Kind="Subtle" Height="32" Padding="4,0" HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind ViewModel.VaultName}">
+                            <Grid ColumnSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="WorkspaceHeader" AutomationProperties.AutomationId="WorkspaceHeader"
+                                           h:Loc.Text="shell.pages" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <PathIcon Grid.Column="1" h:Icons.Name="chevron-down" Width="12" Height="12" />
+                            </Grid>
+                        </Button>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
                             <Button x:Name="NewMenuButton" AutomationProperties.AutomationId="NewMenuButton" h:Loc.AutomationName="new.menu" h:Loc.Tooltip="new.menu"
                                     h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
@@ -812,7 +828,7 @@
                         <TreeView.ItemTemplate>
                             <DataTemplate x:DataType="vm:PageNodeViewModel">
                                 <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
-                                              Loaded="TreeItem_Loaded"
+                                              Loaded="TreeItem_Loaded" FocusVisualPrimaryBrush="{ThemeResource TextFillColorSecondaryBrush}"
                                               AutomationProperties.Name="{x:Bind DisplayTitle, Mode=OneWay}"
                                               Background="Transparent"
                                               BorderBrush="Transparent"
@@ -877,7 +893,7 @@
                                                 Background="{ThemeResource AccentFillColorDefaultBrush}"
                                                 Visibility="{x:Bind h:Bind.Visible(IsActive), Mode=OneWay}"
                                                 IsHitTestVisible="False" />
-                                        <Grid Padding="8,0,0,0" ColumnSpacing="8">
+                                        <Grid Padding="8,0,0,0" ColumnSpacing="8" PointerEntered="TreeRow_Entered" PointerExited="TreeRow_Exited">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
@@ -888,7 +904,7 @@
                                                        FontWeight="{x:Bind h:Bind.HeadingWeight(IsActive), Mode=OneWay}" />
                                             <Button Grid.Column="2" Command="{x:Bind AddSubpageCommand}" h:Loc.AutomationName="shell.addSubpage"
                                                     h:Loc.Tooltip="shell.addPageInside" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0"
-                                                    VerticalAlignment="Center" Opacity="0.72">
+                                                    VerticalAlignment="Center" Visibility="Collapsed">
                                                 <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
                                             </Button>
                                         </Grid>

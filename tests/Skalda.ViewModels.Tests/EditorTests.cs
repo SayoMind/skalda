@@ -131,7 +131,7 @@ public class EditorTests
     [InlineData("## ", BlockTypes.Heading2)]
     [InlineData("1. ", BlockTypes.Numbered)]
     [InlineData("\" ", BlockTypes.Quote)]
-    [InlineData("> ", BlockTypes.Toggle)]
+    [InlineData("> ", BlockTypes.Quote)]
     [InlineData("```", BlockTypes.Code)]
     public void MarkdownShortcuts_ConvertTheBlock(string typed, string type)
     {

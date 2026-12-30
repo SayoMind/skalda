@@ -184,7 +184,7 @@ public class SettingsTests
         Assert.True(h.Main.IsSidebarOpen);
         Assert.False(h.Main.Metrics.SidebarOverlay);
 
-        h.Main.UpdateViewport(1280, 720, 1.0);
+        h.Main.UpdateViewport(1199, 720, 1.0);
         Assert.True(h.Main.Metrics.SidebarOverlay);
         Assert.False(h.Main.IsSidebarOpen); // starts closed over the page
         h.Main.ToggleSidebarCommand.Execute(null);
@@ -277,6 +277,39 @@ public class BackupTests
         Assert.NotNull(result);
         Assert.True(h.Main.Workspace.Blocks.GetPageTree().Count > pagesBefore);
     }
+
+    [Fact]
+    public void RepeatedBackupAndRecoveryPreserveDistinctCopies()
+    {
+        using var h = new Harness();
+        var settings = h.Settings.Backup;
+        settings.Folder = Path.Combine(h.Root, "backups");
+        settings.Keep = 3;
+        var now = DateTime.UtcNow;
+        var first = BackupService.Run(h.Main.Workspace, settings, now);
+        var second = BackupService.Run(h.Main.Workspace, settings, now);
+        Assert.NotEqual(first, second);
+        Assert.True(File.Exists(first) && File.Exists(second));
+        for (var n = 0; n < 5; n++)
+        {
+            File.WriteAllText(h.Store.Path, "broken" + n);
+            h.Store.Load();
+        }
+        Assert.Equal("broken4", File.ReadAllText(h.Store.Path + ".bad"));
+        var previous = Directory.GetFiles(Path.GetDirectoryName(h.Store.Path)!, Path.GetFileName(h.Store.Path) + ".bad-*");
+        Assert.Equal(["broken2", "broken3"], previous.Select(File.ReadAllText).Order());
+    }
+
+    [Theory]
+    [InlineData("[::1]:47820", true)]
+    [InlineData("desk.local:1", true)]
+    [InlineData("[::g]:80", false)]
+    [InlineData("::1:80", false)]
+    [InlineData("bad host:1", false)]
+    [InlineData("999.0.0.1:80", false)]
+    [InlineData("desk:65536", false)]
+    public void DirectAddressesRequireValidHostAndPort(string input, bool valid) =>
+        Assert.Equal(valid, Collaboration.P2PViewModel.TryParseHostPort(input, out _, out _));
 
     [Fact]
     public void Retention_KeepsOnlyTheNewestBackups()

@@ -43,6 +43,28 @@ public class EditorFlowTests
     }
 
     [Fact]
+    public void CaretFormattingAndQuotePersist()
+    {
+        using var s = new AppSession();
+        NewPage(s, "Formats");
+        foreach (var (key, text) in new[] { (VirtualKeyShort.KEY_B, "bold"), (VirtualKeyShort.KEY_I, "italic"), (VirtualKeyShort.KEY_U, "underline") })
+        {
+            s.Shortcut(VirtualKeyShort.CONTROL, key);
+            Kbd.Type(text);
+            s.Shortcut(VirtualKeyShort.CONTROL, key);
+            Kbd.Type(" ");
+        }
+        Kbd.Type(VirtualKeyShort.RETURN);
+        Kbd.Type("> quote");
+        Close(s);
+        var textRuns = VaultReader.FirstContent(s.VaultDir, "Formats", BlockTypes.Paragraph).Spans;
+        Assert.Contains(textRuns, run => run.Text == "bold" && run.EffectiveMarks.Bold);
+        Assert.Contains(textRuns, run => run.Text == "italic" && run.EffectiveMarks.Italic);
+        Assert.Contains(textRuns, run => run.Text == "underline" && run.EffectiveMarks.Underline);
+        Assert.Contains(VaultReader.Page(s.VaultDir, "Formats"), line => line.Type == BlockTypes.Quote && line.Text == "quote");
+    }
+
+    [Fact]
     public void Typing_ShortcutsListsAndMarks_ArePersisted()
     {
         var root = NewRoot();

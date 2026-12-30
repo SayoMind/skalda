@@ -153,7 +153,7 @@ internal static class AccountSwitcher
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var create = Action("", L.T("sw.createProfile"), "SwitcherCreateProfile", () => { flyout.Hide(); id.CreateLocalCommand.Execute(null); });
         var domain = Action("", L.T("sw.signInDomain"), "SwitcherSignInDomain", () => { flyout.Hide(); id.SignInToDomainCommand.Execute(null); });
-        var manage = Toolbar.Subtle(new Button { Content = Skalda.UI.WinUI.Helpers.Icons.FromGlyph("", 14), Width = 32, Padding = new Thickness(0) });
+        var manage = Toolbar.Subtle(new Button { Content = new FontIcon { Glyph = "\uE77B", FontSize = 14 }, Width = 32, Padding = new Thickness(0) });
         AutomationProperties.SetAutomationId(manage, "SwitcherManageAccounts");
         AutomationProperties.SetName(manage, L.T("sw.manage"));
         ToolTipService.SetToolTip(manage, L.T("sw.manage"));
