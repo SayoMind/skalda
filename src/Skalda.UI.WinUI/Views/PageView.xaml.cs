@@ -30,11 +30,12 @@ public sealed partial class PageView : UserControl
     public PageView()
     {
         InitializeComponent();
+        TrackResolution();
         Unloaded += (_, _) => StopLiveTimer();
         Loaded += (_, _) => L.Service.LanguageChanged += OnLanguageChanged;
         Unloaded += (_, _) => L.Service.LanguageChanged -= OnLanguageChanged;
         Loaded += (_, _) => FocusTitleIfNew();
-        Loaded += (_, _) => Helpers.Motion.Enter(Scroller);
+
         // continue where you left off: the scroll position comes back once the blocks are laid out, and is reported while scrolling
         Loaded += (_, _) => BeginScrollRestore();
         Unloaded += (_, _) => StopScrollRestore();
@@ -66,7 +67,9 @@ public sealed partial class PageView : UserControl
         Loaded += (_, _) => { Helpers.ShellGrid.Changed -= ShellGrid_Changed; Helpers.ShellGrid.Changed += ShellGrid_Changed; AlignToShellGrid(); };
         Unloaded += (_, _) => Helpers.ShellGrid.Changed -= ShellGrid_Changed;
         HookHeaderReveal();
-        Helpers.SurfaceDepth.Raise(PageActionsPlate, 8);
+        Helpers.SurfaceDepth.Raise(PageActionsPlate, 12);
+        Helpers.SurfaceDepth.Raise(SidePanelHost, 32);
+        Helpers.SurfaceDepth.Raise(SheetSurface, 12);
         HookPageActionsHover();
     }
 
@@ -191,6 +194,10 @@ public sealed partial class PageView : UserControl
             };
         }
     }
+
+    internal ScrollViewer PaperScroller => Scroller;
+
+    internal void AnimateContents() => Helpers.Motion.ContentSwitch(ContentStack);
 
     private void UpdateActionsVisibility()
     {
@@ -763,6 +770,7 @@ public sealed partial class PageView : UserControl
             var key = Tab!.CoverImagePath ?? Tab.Cover;
             if (_coverSource != key)
             {
+                ReleaseDetail();
                 CoverImage.Source = Helpers.CoverPaint.PictureSource(Tab.Cover, Tab.CoverImagePath, decodeWidth: 1280);
                 _coverSource = key;
             }
@@ -771,6 +779,7 @@ public sealed partial class PageView : UserControl
         }
         else
         {
+            ReleaseDetail();
             CoverImage.Source = null;
             CoverImage.Visibility = Visibility.Collapsed;
             _coverSource = null;
@@ -825,6 +834,7 @@ public sealed partial class PageView : UserControl
         var (w, h) = CoverBox;
         if (w <= 0) return;
         ClipCoverArea(w, h);
+        RequestDetail();
         if (CoverImage.Source is { } src && Helpers.CoverPaint.PixelSize(src) is { W: > 0, H: > 0 } px && Tab is not null)
         {
             var rect = Helpers.CoverPaint.PictureRect(w, h, px, Tab.HasImageCover ? Tab.CoverOffset : 0, (0, 0));
@@ -1107,6 +1117,11 @@ public sealed partial class PageView : UserControl
         };
         SidePanelHost.CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
         SidePanelHost.Visibility = SidePanelHost.Child is null ? Visibility.Collapsed : Visibility.Visible;
+        if (SidePanelHost.Child is not null)
+        {
+            AlignToShellGrid();
+            Helpers.Motion.Enter(SidePanelHost, 4);
+        }
     }
 
     private bool _rowRebuildQueued;

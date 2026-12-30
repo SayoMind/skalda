@@ -98,10 +98,10 @@ internal sealed partial class EmojiPicker : UserControl
 
         _grid = new GridView
         {
-            Height = 7 * 38, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(0),
+            Height = 7 * 40, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(0),
             ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
                 "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">" +
-                "<TextBlock Text=\"{Binding}\" FontSize=\"22\" FontFamily=\"Segoe UI Emoji\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\" /></DataTemplate>"),
+                "<TextBlock Text=\"{Binding}\" FontSize=\"26\" IsColorFontEnabled=\"True\" UseLayoutRounding=\"True\" FontFamily=\"Segoe UI Emoji\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\" /></DataTemplate>"),
         };
         AutomationProperties.SetAutomationId(_grid, "EmojiGrid");
         AutomationProperties.SetName(_grid, L.T("emoji.title"));
@@ -117,16 +117,17 @@ internal sealed partial class EmojiPicker : UserControl
         };
 
         Content = new StackPanel { Spacing = 6, Children = { top, new ScrollViewer { Content = _categoryBar, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Disabled }, _heading, _grid } };
-        Loaded += (_, _) => { Refresh(); Motion.Pop(this); _search.Focus(FocusState.Programmatic); };
+        Loaded += (_, _) => { Refresh(); _search.Focus(FocusState.Programmatic); };
     }
 
     private static Style ItemStyle()
     {
         var style = new Style(typeof(GridViewItem));
-        style.Setters.Add(new Setter(WidthProperty, 38.0));
-        style.Setters.Add(new Setter(HeightProperty, 38.0));
-        style.Setters.Add(new Setter(MinWidthProperty, 38.0));
-        style.Setters.Add(new Setter(MinHeightProperty, 38.0));
+        style.Setters.Add(new Setter(WidthProperty, 40.0));
+        style.Setters.Add(new Setter(HeightProperty, 40.0));
+        style.Setters.Add(new Setter(MinWidthProperty, 40.0));
+        style.Setters.Add(new Setter(MinHeightProperty, 40.0));
+        style.Setters.Add(new Setter(CornerRadiusProperty, Toolbar.Radius));
         style.Setters.Add(new Setter(PaddingProperty, new Thickness(0)));
         style.Setters.Add(new Setter(MarginProperty, new Thickness(0)));
         return style;

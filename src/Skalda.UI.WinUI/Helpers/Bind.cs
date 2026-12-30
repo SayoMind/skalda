@@ -228,14 +228,14 @@ public static class Bind
     private static readonly Dictionary<string, Brush> ConceptACoverFullBrushes = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Brush> ConceptACoverThumbBrushes = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Renders and caches a Concept A procedural art cover (crisp 2560×440 for wide 3440px banners/tabs, or 240×124 for spacious picker swatches).</summary>
+    /// <summary>Renders and caches a Concept A procedural art cover (crisp 2560×440 for wide 3440px banners/tabs, or 480×248 for spacious picker swatches).</summary>
     public static Brush ConceptACoverBrush(string idOrSlug, bool thumbnail = false)
     {
         var def = Skalda.Core.Theming.ConceptACovers.ResolveOrFallback(idOrSlug)
             ?? Skalda.Core.Theming.ConceptACovers.All[0];
         var cache = thumbnail ? ConceptACoverThumbBrushes : ConceptACoverFullBrushes;
         if (cache.TryGetValue(def.Slug, out var cached)) return cached;
-        var (w, h) = thumbnail ? (240, 124) : (2560, 440);
+        var (w, h) = thumbnail ? (480, 248) : (2560, 440);
         var bmp = new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(w, h);
         var pixels = Skalda.Core.Theming.ConceptACovers.Render(def, w, h);
         using (var stream = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsStream(bmp.PixelBuffer))

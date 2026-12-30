@@ -10,9 +10,9 @@
   },
   "windowsLayers": {
     "window": { "gap": 8 },
-    "tools": { "icon": 16, "slot": 36, "step": 40, "inactiveTab": 46, "expander": 24, "treeIndent": 16, "z": 8 },
-    "workspace": { "headerInset": 10, "plainHeaderHeight": 52, "activeTab": 52, "settingsLight": "#ECE5DA", "settingsDark": "#211C19" },
-    "paper": { "coverShadowHeight": 32, "cardLight": "#FCF9F4", "cardDark": "#37302B", "cardZ": 5, "dialogZ": 28 }
+    "tools": { "icon": 16, "slot": 36, "step": 40, "inactiveTab": 46, "expander": 24, "treeIndent": 10, "maxTreeIndent": 60, "z": 8 },
+    "workspace": { "headerInset": 10, "plainHeaderHeight": 52, "activeTab": 52, "rearShadowBlur": 9, "headerShadowBlur": [16, 7], "headerShadowY": [2, 1], "maskScale": 0.25, "settingsLight": "#ECE5DA", "settingsDark": "#211C19" },
+    "paper": { "coverShadowHeight": 32, "cardLight": "#FCF9F4", "cardDark": "#37302B", "cardZ": 5, "dialogZ": 28, "overlayZ": 32, "overlayTop": 56, "overlayRight": 22, "overlayBottom": 12, "emojiCell": 40, "emojiGlyph": 26, "pageEmoji": 68, "coverMaxPixelsWide": 16384, "resizeDelayMs": 220 }
   },
   "componentMetricsDp": {
     "cardRadius": 8,

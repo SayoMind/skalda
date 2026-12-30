@@ -126,7 +126,7 @@ public sealed partial class MainWindow
                 _activePageView = target;
                 target.SyncOuterCorners(EffectiveSheetCorners());
                 if (hadPrevious && _startupTabsSettled)
-                    Helpers.Motion.ContentSwitch(target);
+                    target.AnimateContents();
             }
             return;
         }

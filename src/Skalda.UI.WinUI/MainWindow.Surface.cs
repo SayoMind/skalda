@@ -123,7 +123,9 @@ public sealed partial class MainWindow
     private bool _shadowQueued;
     private Windows.Foundation.Rect _lastSheetRect, _lastTabRect;
     private CornerRadius _lastShadowCorners;
-    private bool _lastShadowDark;
+    private bool _lastShadowDark, _lastCovered;
+    private Helpers.HeaderShadow? _headerShadow;
+    private ScrollViewer? _paperScroller;
 
     private sealed record ShadowCaster(
         Microsoft.UI.Composition.SpriteVisual Sheet,
@@ -131,7 +133,7 @@ public sealed partial class MainWindow
         Microsoft.UI.Composition.DropShadow SheetShadow,
         Microsoft.UI.Composition.DropShadow TabShadow);
 
-    // Transparent visuals cast rectangular DropShadows using Default source policy.
+    // The paper uses a transparent rectangular caster. The header uses its shared mask.
     internal const float ShadowHorizontalInset = 4.0f;
     private const float ShadowTopInset = 4.5f;
     private const float ShadowBottomInset = 4.0f;
@@ -160,8 +162,8 @@ public sealed partial class MainWindow
 
     /// <summary>Ambient elevation behind the active tab spine so the unified front card (active spine + ContentSheet) floats cohesively.</summary>
     internal static (float Opacity, float Blur, float OffsetY)[] TabShadowSpecs(bool dark) => dark
-        ? [(0.29f, 18f, 2f), (0f, 0f, 0f)]
-        : [(0.15f, 18f, 2f), (0f, 0f, 0f)];
+        ? [(0.38f, 16f, 2f), (0.28f, 7f, 1f)]
+        : [(0.23f, 16f, 2f), (0.17f, 7f, 1f)];
 
     /// <summary>Square top-left corner when joined to an active first tab; rounded ShellCornerRadius (10 DIP) on all free corners.</summary>
     internal static CornerRadius SheetCorners => new(0, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);
@@ -228,14 +230,22 @@ public sealed partial class MainWindow
             }
             PlaceTabPaper(tabInWorkArea, sheetInWorkArea);
             UpdateActiveTabFillets(tabInWorkArea, sheetInWorkArea);
-            if (_shadowRoot is not null && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && corners == _lastShadowCorners) return;
+            var covered = ViewModel.SelectedTab?.HasCover == true;
+            var scroller = _activePageView?.PaperScroller;
+            if (_shadowRoot != null) UpdateRearShadows(dark);
+            if (_shadowRoot is not null && _lastCovered == covered && _paperScroller == scroller && sheet == _lastSheetRect && tab == _lastTabRect && dark == _lastShadowDark && corners == _lastShadowCorners) return;
+            var rebind = _paperScroller != scroller || covered != _lastCovered || sheet != _lastSheetRect;
+            _lastCovered = covered;
+            _paperScroller = scroller;
             _lastSheetRect = sheet; _lastTabRect = tab; _lastShadowDark = dark; _lastShadowCorners = corners;
 
             if (_shadowRoot is null)
             {
                 var c = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(ShadowReceiver).Compositor;
+                _headerShadow = new Helpers.HeaderShadow(c);
                 _shadowRoot = c.CreateContainerVisual();
                 _shadowRoot.RelativeSizeAdjustment = Vector2.One;
+                UpdateRearShadows(dark);
                 for (var i = 0; i < 2; i++)
                 {
                     Microsoft.UI.Composition.SpriteVisual Caster(out Microsoft.UI.Composition.DropShadow shadow)
@@ -250,17 +260,19 @@ public sealed partial class MainWindow
                     }
                     var sheetCaster = Caster(out var sheetShadow);
                     var tabCaster = Caster(out var tabShadow);
+                    tabShadow.Mask = _headerShadow.Mask;
                     _shadowCasters.Add(new ShadowCaster(sheetCaster, tabCaster, sheetShadow, tabShadow));
                 }
                 Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(ShadowReceiver, _shadowRoot);
             }
 
+            _headerShadow!.Update(sheet, tab, covered);
             var specs = ShadowSpecs(dark);
             var tabSpecs = TabShadowSpecs(dark);
             for (var i = 0; i < _shadowCasters.Count; i++)
             {
                 var l = _shadowCasters[i];
-                var hInset = i == 0 ? 10.0f : 11.0f;
+
                 l.SheetShadow.Color = Color.FromArgb(255, 0, 0, 0);
                 l.SheetShadow.Opacity = specs[i].Opacity;
                 l.SheetShadow.BlurRadius = specs[i].Blur;
@@ -270,21 +282,33 @@ public sealed partial class MainWindow
                 l.TabShadow.BlurRadius = tabSpecs[i].Blur;
                 l.TabShadow.Offset = new Vector3(0, tabSpecs[i].OffsetY, 0);
 
-                if (specs[i].Opacity <= 0) l.Sheet.Size = Vector2.Zero;
-                else PlaceSafeInsideCorners(l.Sheet, sheet, hInset);
-                if (tabSpecs[i].Opacity <= 0 || tab.IsEmpty) l.Tab.Size = Vector2.Zero;
-                else PlaceSafeInsideCorners(l.Tab, tab, 4.0f);
+                l.Tab.Offset = _headerShadow.Offset;
+                l.Tab.Size = _headerShadow.Size;
+                if (rebind) BindPaperShadow(l.Sheet, sheet, covered, scroller);
             }
         }
         catch (Exception ex) { Skalda.Core.Diagnostics.Log.Info($"Sheet shadow not available: {ex.Message}"); }
     }
 
-    private static void PlaceSafeInsideCorners(Microsoft.UI.Composition.SpriteVisual v, Windows.Foundation.Rect r, float inset = ShadowHorizontalInset)
+    private static void BindPaperShadow(Microsoft.UI.Composition.SpriteVisual visual, Windows.Foundation.Rect sheet, bool covered, ScrollViewer? scroller)
     {
-        var w = Math.Max(0, (float)r.Width - 2 * inset);
-        var h = Math.Max(0, (float)r.Height - ShadowTopInset - ShadowBottomInset);
-        v.Offset = new Vector3((float)r.X + inset, (float)r.Y + ShadowTopInset, 0);
-        v.Size = new Vector2(w, h);
+        visual.StopAnimation("Offset.Y");
+        visual.StopAnimation("Size.Y");
+        var top = (float)sheet.Top + ShadowTopInset + 52;
+        var height = Math.Max(0, (float)sheet.Bottom - top - ShadowBottomInset);
+        visual.Offset = new Vector3((float)sheet.Left + ShadowHorizontalInset, top, 0);
+        visual.Size = new Vector2(Math.Max(0, (float)sheet.Width - 2 * ShadowHorizontalInset), height);
+        if (!covered || scroller == null) return;
+        var scroll = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetScrollViewerManipulationPropertySet(scroller);
+        void Follow(string property, string formula, float value)
+        {
+            var expression = visual.Compositor.CreateExpressionAnimation(formula);
+            expression.SetScalarParameter("rest", value);
+            expression.SetReferenceParameter("scroll", scroll);
+            visual.StartAnimation(property, expression);
+        }
+        Follow("Offset.Y", "rest + Clamp(220 + scroll.Translation.Y, 0, 220)", top);
+        Follow("Size.Y", "Max(0, rest - Clamp(220 + scroll.Translation.Y, 0, 220))", height);
     }
 
     internal static void ClipTopRoundedElement(UIElement element, Windows.Foundation.Size size, double extraBottom = 0)
@@ -465,8 +489,8 @@ public sealed partial class MainWindow
         QueueTabGeometry();
         UpdateTabAdaptiveBounds();
         // Only animate newly created tabs after startup has settled (never on initial window open!)
-        if (_startupTabsSettled && isFreshBind)
-            Helpers.Motion.Grow(item, 0.85, 1, new Windows.Foundation.Point(0, 0.5));
+        if (_startupTabsSettled && isFreshBind && TabContainerOf(item) is { } label)
+            Helpers.Motion.ContentSwitch(label);
     }
 
     private static Grid? TabContainerOf(TabViewItem item) => Descendants(item).OfType<Grid>().FirstOrDefault(g => g.Name == "TabContainer");
@@ -768,7 +792,7 @@ public sealed partial class MainWindow
         var dark = IsResolvedDark;
         var selectedIdx = ViewModel.SelectedTab is { } sel ? ViewModel.Tabs.IndexOf(sel) : -1;
         var bottomAlpha = InactiveContactBottomAlpha(dark);
-        var sideAlpha = dark ? (byte)0x38 : (byte)0x1A;
+        var sideAlpha = dark ? (byte)0x50 : (byte)0x29;
         var shadowTint = dark ? Color.FromArgb(255, 0, 0, 0) : Color.FromArgb(255, 0x36, 0x28, 0x18);
 
         foreach (var (item, tab) in _tabItems)
@@ -987,25 +1011,27 @@ public sealed partial class MainWindow
         }
 
         // Clip strictly to the visible tab strip width so a scrolled tab's fillet never leaks over the '+' button or right plate
-        var stripMaxRight = WorkArea.ActualWidth;
+        var stripLeft = PageTabs.Margin.Left;
+        var stripMaxRight = WorkArea.ActualWidth - PageTabs.Margin.Right;
         UIElement? clipHost = (UIElement?)_tabScrollContent ?? (UIElement?)_tabScroller ?? _tabList;
         if (clipHost is FrameworkElement { ActualWidth: > 0 } fe)
         {
             try
             {
                 var r = fe.TransformToVisual(WorkArea).TransformBounds(new Windows.Foundation.Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
-                stripMaxRight = Math.Min(WorkArea.ActualWidth, r.Right + ActiveTabFilletRadius + 1);
+                stripLeft = Math.Max(stripLeft, r.Left);
+                stripMaxRight = Math.Min(stripMaxRight, r.Right + ActiveTabFilletRadius + 1);
             }
             catch (ArgumentException) { }
         }
         ActiveTabFilletsHost.Clip = new RectangleGeometry
         {
-            Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, stripMaxRight), 62)
+            Rect = new Windows.Foundation.Rect(stripLeft, 0, Math.Max(0, stripMaxRight - stripLeft), 62)
         };
 
         var filletTop = sheetInWorkArea.Top - ActiveTabFilletRadius;
-        var showLeft = !IsFirstTabActiveAtStart() && tabInWorkArea.Left >= WorkAreaRadius;
-        var showRight = tabInWorkArea.Right <= WorkArea.ActualWidth - WorkAreaRadius && tabInWorkArea.Right < stripMaxRight - 0.5;
+        var showLeft = !IsFirstTabActiveAtStart() && tabInWorkArea.Left >= stripLeft + ActiveTabFilletRadius;
+        var showRight = tabInWorkArea.Right <= WorkArea.ActualWidth - WorkAreaRadius && tabInWorkArea.Right <= stripMaxRight - ActiveTabFilletRadius + 0.5;
 
         Brush MakeFilletBrush(double filletX, double filletY)
         {
@@ -1019,7 +1045,7 @@ public sealed partial class MainWindow
                     return Helpers.Bind.CoverBrush(selected.Cover);
                 if (kind == Helpers.CoverPaint.Kind.Picture)
                 {
-                    var src = Helpers.CoverPaint.PictureSource(selected.Cover, imagePath, decodeWidth: 960);
+                    var src = _activePageView?.CoverSource ?? Helpers.CoverPaint.PictureSource(selected.Cover, imagePath, decodeWidth: 1280);
                     var px = Helpers.CoverPaint.PixelSize(src);
                     if (src is not null && px.W > 0 && px.H > 0)
                     {

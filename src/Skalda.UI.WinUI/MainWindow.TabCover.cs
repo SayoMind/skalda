@@ -118,7 +118,7 @@ public sealed partial class MainWindow
             switch (kind)
             {
                 case Helpers.CoverPaint.Kind.Picture:
-                    var src = Helpers.CoverPaint.PictureSource(cover, imagePath, decodeWidth: 960);
+                    var src = Helpers.CoverPaint.PictureSource(cover, imagePath, decodeWidth: 1280);
                     var brush = new ImageBrush { Stretch = Stretch.Fill, ImageSource = src };
                     if (src is BitmapImage bmp)
                     {
@@ -307,7 +307,17 @@ public sealed partial class MainWindow
         if (sender is not Views.PageView page || _windowClosed) return;
         _coverPages[tab] = new WeakReference<Views.PageView>(page);
         foreach (var (item, parts) in _tabCovers.ToList())
-            if (_tabItems.TryGetValue(item, out var t) && ReferenceEquals(t, tab)) PlaceTabCover(item, parts);
+            if (_tabItems.TryGetValue(item, out var t) && ReferenceEquals(t, tab))
+            {
+                if (parts.Fill.Background is ImageBrush image && page.CoverSource is { } source &&
+                    !ReferenceEquals(image.ImageSource, source) && Helpers.CoverPaint.PixelSize(source) is { W: > 0, H: > 0 } size)
+                {
+                    image.ImageSource = source;
+                    (parts.ImageWidth, parts.ImageHeight) = size;
+                    QueueSheetShadow();
+                }
+                PlaceTabCover(item, parts);
+            }
     }
 
     private (double W, double H, (double X, double Y) Origin)? TabCoverFrame(TabViewItem item, TabCoverParts parts)

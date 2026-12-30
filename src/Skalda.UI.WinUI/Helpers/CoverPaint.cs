@@ -21,7 +21,7 @@ public static class CoverPaint
         return cover.StartsWith("asset:", StringComparison.Ordinal) ? Kind.None : Kind.Color;
     }
 
-    private const int MaxBitmapCache = 24;
+    private const int MaxBitmapCache = 8;
     private static readonly object BitmapCacheLock = new();
     private static readonly Dictionary<(string Path, int DecodeWidth, long Ticks), LinkedListNode<(string Path, int DecodeWidth, long Ticks, BitmapImage Image)>> BitmapCache = new();
     private static readonly LinkedList<(string Path, int DecodeWidth, long Ticks, BitmapImage Image)> BitmapLru = new();
@@ -44,7 +44,7 @@ public static class CoverPaint
                 }
             }
             var bmp = new BitmapImage();
-            if (decodeWidth > 0) { bmp.DecodePixelWidth = decodeWidth; bmp.DecodePixelType = DecodePixelType.Logical; }
+            if (decodeWidth > 0) { bmp.DecodePixelWidth = decodeWidth; bmp.DecodePixelType = DecodePixelType.Physical; }
             bmp.UriSource = new Uri(imagePath);
             lock (BitmapCacheLock)
             {

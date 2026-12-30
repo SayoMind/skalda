@@ -43,7 +43,8 @@
    - Hovering an inactive tab softly lifts **only that single tab under the pointer** (`InactiveSpine → InactiveSpineHover`). Group-hovering or shifting brightness/opacity of sibling inactive tabs is strictly prohibited.
    - The `×` close button (`SkaldaTabCloseButtonStyle`) reveals gently on tab hover (`Motion.HoverReveal`), while its rounded `6 DIP` hover pill highlight triggers **strictly when the pointer enters `CloseButton` itself**—never when hovering the rest of the tab spine.
 4. **Four layers on Windows** — window backdrop, tools and inactive tabs, active workspace, paper content. See [the Windows guide](docs/design/windows-ui.md) for action grouping and geometry.
-   - **Workspace above shell** 2-layer Composition `DropShadow` (`Blur = 28, OffsetY = 4` + `Blur = 16, OffsetY = 7`, transparent casters inset `10–11 DIP` with black shadows) hosted in `ShadowReceiver` behind `WorkArea`.
+   - **Header and active spine** share one quarter-scale silhouette. Animate label and content only. Reuse rear shadows by visible slot. Keep history and comments above the page with stable editor bounds. See [Windows motion and resolution](docs/design/windows-ui.md).
+   - **Workspace above shell** 2-layer Composition `DropShadow` (`Blur = 28, OffsetY = 4` + `Blur = 16, OffsetY = 7`, transparent paper casters inset 4 DIP horizontally) hosted in `ShadowReceiver` behind `WorkArea`.
    - **Active card above inactive spines** Adjacent inactive colorless spines separate via subtle left overlap shadow (`InactiveLeftEdgeShadow`) + directional bottom contact occlusion (`InactiveBottomContactShadow`) rather than flat `1 px` dividers.
    - **Covers & Missing-Asset Fallback:** Active covered tabs seamlessly continue the cover's top edge tone with `0` white AA fringe pixels (`CoverTopCornerBacking` `Height = 296 DIP`, `PageBodySurfaceBacking` starting at `Y = 264 DIP`). Unsynced/missing `asset:<sha256>` covers collapse cleanly to sheet color (zero black hole).
 

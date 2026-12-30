@@ -204,11 +204,16 @@ public sealed partial class MainWindow
         QueueEnsureActiveTabInView();
     }
 
+    private bool _ensureQueued;
     internal void QueueEnsureActiveTabInView()
     {
-        if (_tabScroller is null || _windowClosed) return;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        if (_tabScroller is null || _windowClosed || _ensureQueued) return;
+        _ensureQueued = true;
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += AlignBeforeFrame;
+        void AlignBeforeFrame(object? sender, object args)
         {
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= AlignBeforeFrame;
+            _ensureQueued = false;
             if (_windowClosed || _tabScroller is null || ViewModel.SelectedTab is not { } active
                 || PageTabs.ContainerFromItem(active) is not TabViewItem item || item.ActualWidth <= 0 || _tabScroller.ViewportWidth <= 0)
                 return;
@@ -219,14 +224,18 @@ public sealed partial class MainWindow
                 var r = item.TransformToVisual(viewport).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
                 var offset = _tabScroller.HorizontalOffset;
                 if (r.Right > viewportWidth - 0.5)
-                    offset = Math.Min(_tabScroller.ScrollableWidth, offset + (r.Right - viewportWidth) + 2);
+                    offset = Math.Min(_tabScroller.ScrollableWidth, offset + (r.Right - viewportWidth));
                 else if (r.Left < 0.5)
-                    offset = Math.Max(0, offset + r.Left - 2);
+                    offset = Math.Max(0, offset + r.Left);
                 if (Math.Abs(offset - _tabScroller.HorizontalOffset) > 0.5)
-                    _tabScroller.ChangeView(offset, null, null, disableAnimation: !Services.AnimationConfigService.IsEnabled);
+                {
+                    _tabScroller.ChangeView(offset, null, null, disableAnimation: true);
+                    _tabScroller.UpdateLayout();
+                    UpdateSheetShadow();
+                }
             }
             catch (ArgumentException) { }
-        });
+        }
     }
 
     internal void UpdateAllTabCompactHeaders()

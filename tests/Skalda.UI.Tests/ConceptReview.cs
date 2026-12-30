@@ -8,6 +8,69 @@ namespace Skalda.UI.Tests;
 public class ConceptReview
 {
     [Fact]
+    public void WideCover()
+    {
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") != "1") return;
+        using var s = new AppSession(initialSettings: """{"theme":"light","sidebarWidth":268}""", extraArgs: ["--demo", "--language", "ru-RU"]);
+        s.MainWindow.Patterns.Transform.Pattern.Resize(3300, 1100);
+        Thread.Sleep(2600);
+        s.Screenshot("review-wide");
+        var bounds = s.ById("PageScroller").BoundingRectangle;
+        var title = s.ById("PageTitleBox").BoundingRectangle;
+        foreach (var id in new[] {"PageCommentsButton", "PageHistoryButton"})
+        {
+            s.ById(id).AsButton().Invoke();
+            Thread.Sleep(650);
+            Assert.Equal(bounds, s.ById("PageScroller").BoundingRectangle);
+            Assert.Equal(title, s.ById("PageTitleBox").BoundingRectangle);
+            s.Screenshot("review-wide-" + id);
+            s.ById("CloseSidePanelButton").AsButton().Invoke();
+            Thread.Sleep(300);
+        }
+    }
+
+    [Fact]
+    public void StackMotion()
+    {
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") != "1") return;
+        using var s = new AppSession(initialSettings: """{"theme":"light","sidebarWidth":268}""", extraArgs: ["--demo", "--language", "ru-RU"]);
+        s.MainWindow.Patterns.Transform.Pattern.Resize(1320, 820);
+        Thread.Sleep(850);
+        var add = s.ById("AddTabButton").AsButton();
+        var r = s.ById("ContentSheet").BoundingRectangle;
+        var top = s.MainWindow.BoundingRectangle.Top + 8;
+        var seam = s.ById("PageScroller").BoundingRectangle.Top + (int)Math.Round(add.BoundingRectangle.Height * 220.0 / 36);
+        void Record(string name, Action change, bool paper)
+        {
+            var area = new System.Drawing.Rectangle(r.Left, top, r.Width, paper ? seam - top + 32 : 85);
+            const int count = 20;
+            using var strip = new System.Drawing.Bitmap(area.Width, 85 * count);
+            using var g = System.Drawing.Graphics.FromImage(strip);
+            for (var i = 0; i < count; ++i)
+            {
+                if (i == 1) change();
+                using var frame = s.GrabRect(area);
+                g.DrawImage(frame, new System.Drawing.Rectangle(0, i * 85, r.Width, 85),
+                    new System.Drawing.Rectangle(0, area.Height - 85, r.Width, 85), System.Drawing.GraphicsUnit.Pixel);
+                Thread.Sleep(12);
+            }
+            strip.Save(Path.Combine(Path.GetTempPath(), "skalda-ui-screenshots","review-" + name + ".png"),System.Drawing.Imaging.ImageFormat.Png);
+        }
+        Record("leave", () => add.Invoke(), true);
+        for (int i = 0; i < 8; ++i) { add.Invoke(); Thread.Sleep(310); }
+        Record("overflow", () => add.Invoke(), false);
+        Thread.Sleep(500);
+        s.Screenshot("review-many");
+        var first = s.Tree().FindAllDescendants(cf => cf.ByControlType(ControlType.TreeItem))[0];
+        s.MainWindow.SetForeground();
+        FlaUI.Core.Input.Mouse.MoveTo(first.BoundingRectangle.Location + new System.Drawing.Size(135, 15));
+        Record("join", () => FlaUI.Core.Input.Mouse.Click(), true);
+        Thread.Sleep(600);
+        s.Screenshot("review-back");
+        Assert.NotNull(s.Find("CoverFrame"));
+    }
+
+    [Fact]
     public void Flyouts()
     {
         if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") != "1") return;
@@ -32,6 +95,11 @@ public class ConceptReview
         {
             if (id == "VaultSwitcher") s.ById(id).AsButton().Invoke();
             else s.ById(id).Click();
+            if (id is "PageCommentsButton" or "PageHistoryButton")
+            {
+                Thread.Sleep(350);
+                Assert.Equal(sheet.Width, s.ById("ContentSheet").BoundingRectangle.Width);
+            }
             Capture(id);
         }
         s.ById("NewMenuButton").AsButton().Invoke();

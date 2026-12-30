@@ -80,7 +80,8 @@ public class WorkspaceCornerAndTabFlushUiTests
 
         // Real rendered pixel scan above the seam (first.Bottom == 60 DIP) and below the 10 DIP top-left corner arc
         var seamY = first.Bottom;
-        var yAbove = seamY - Math.Max(3, (int)Math.Round(3 * k));
+        // Sample the inactive spine above the 11 DIP contact gradient, which crosses the backdrop tone.
+        var yAbove = seamY - Math.Max(3, (int)Math.Round((firstTabActive ? 3 : 16) * k));
         var yBelow = firstTabActive ? seamY + Math.Max(5, (int)Math.Round(5 * k)) : seamY + Math.Max(14, (int)Math.Ceiling(14 * k));
 
         var scanStart = leftNeighborRight + 1;
@@ -105,7 +106,7 @@ public class WorkspaceCornerAndTabFlushUiTests
         Assert.True(Math.Abs(sheetGapDip - 18.0) <= 1.5, $"{context}: rendered sheet gap to left pane/rail = {sheetGapDip:0.##} DIP (expected 18 DIP)");
 
         if (!firstTabActive)
-            AssertCornerPocketShowsFirstTabTailAndSheetIsOpaque(s, k, tabLeftPixelX, seamY, backdropAbove, tabInterior, context);
+            AssertCornerPocketShowsFirstTabTailAndSheetIsOpaque(s, k, tabLeftPixelX, seamY, backdropAbove, Patch(s, interiorX, seamY - (int)Math.Round(3 * k), 3, 1), context);
     }
 
     /// <summary>

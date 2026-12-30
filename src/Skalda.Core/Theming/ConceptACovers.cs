@@ -238,7 +238,7 @@ public static class ConceptACovers
         return Render(def, width, height);
     }
 
-    public static byte[] Render(ConceptACoverDef def, int width, int height)
+    public static byte[] Render(ConceptACoverDef def, int width, int height, CancellationToken cancellation = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
@@ -262,6 +262,7 @@ public static class ConceptACovers
 
         for (var y = 0; y < height; y++)
         {
+            cancellation.ThrowIfCancellationRequested();
             var ny = y * invH; // 0 = top (tab spine edge), 1 = bottom
             // Keep top 12% very smooth so active tab spine transitions seamlessly into the cover
             var gradT = Math.Clamp(ny, 0, 1);

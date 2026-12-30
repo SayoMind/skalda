@@ -1046,12 +1046,25 @@ public sealed partial class MainWindow : Window
         add.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private sealed class TreeInset : Microsoft.UI.Xaml.Data.IValueConverter
+    {
+        public object Convert(object value, Type type, object parameter, string language) =>
+            new Thickness(value is int depth ? Math.Min(6, Math.Max(0, depth)) * 10 : 0, 0, 0, 0);
+        public object ConvertBack(object value, Type type, object parameter, string language) => throw new NotSupportedException();
+    }
+
     private void TreeItem_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not TreeViewItem tvi) return;
         Helpers.Toolbar.CalmFocus(tvi);
         // Keep the native expander and its input handling, but remove the stock 14 DIP side gutters.
         tvi.Padding = new Thickness(0);
+        if (Descendants(tvi).OfType<Grid>().FirstOrDefault(g => g.Name == "MultiSelectGrid") is { } row)
+            row.SetBinding(Grid.PaddingProperty, new Microsoft.UI.Xaml.Data.Binding
+            {
+                Path = new PropertyPath(nameof(PageNodeViewModel.Depth)),
+                Mode = Microsoft.UI.Xaml.Data.BindingMode.OneWay, Converter = new TreeInset()
+            });
         if (Descendants(tvi).OfType<Grid>().FirstOrDefault(g => g.Name == "ExpandCollapseChevron") is { } expander)
         {
             expander.Padding = new Thickness(0);
@@ -1408,6 +1421,7 @@ public sealed partial class MainWindow : Window
         // with the mouse kept the inactive veil over its cover and the previous tab lost it)
         if (!_syncingTabs && PageTabs.SelectedItem is PageTabViewModel tab) ViewModel.SelectedTab = tab;
         SyncPageHost();
+        QueueEnsureActiveTabInView();
         ApplySheetColour();
         if (ViewModel.SelectedTab is { } active && !_windowClosed)
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -1415,7 +1429,7 @@ public sealed partial class MainWindow : Window
                 if (_windowClosed || !ReferenceEquals(ViewModel.SelectedTab, active)) return;
                 if (PageTabs.ContainerFromItem(active) is TabViewItem item)
                 {
-                    item.StartBringIntoView();
+                    item.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
                     QueueEnsureActiveTabInView();
                     ApplyTabCover(item, active);
                 }
@@ -1424,18 +1438,20 @@ public sealed partial class MainWindow : Window
 
     private void PageTabs_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args) => CloseTabAnimated(args.Item as PageTabViewModel);
 
-    /// <summary>A closing tab shrinks and fades out first; the strip then closes the gap.</summary>
+    /// <summary>Fade the label while the spine stays connected to the header.</summary>
     private void CloseTabAnimated(PageTabViewModel? tab)
     {
         tab ??= ViewModel.SelectedTab;
         if (tab is null) return;
         if (PageTabs.ContainerFromItem(tab) is not TabViewItem item || !_closing.Add(tab)) { if (!_closing.Contains(tab)) ViewModel.CloseTab(tab); return; }
-        Helpers.Motion.ShrinkOut(item, () =>
+        var label = TabContainerOf(item);
+        if (label is null) { _closing.Remove(tab); ViewModel.CloseTab(tab); return; }
+        Helpers.Motion.ShrinkOut(label, () =>
         {
             _closing.Remove(tab);
-            item.Opacity = 1;
-            item.IsHitTestVisible = true;
-            item.RenderTransform = null;
+            label.Opacity = 1;
+            label.IsHitTestVisible = true;
+            label.RenderTransform = null;
             ViewModel.CloseTab(tab);
         });
     }

@@ -8,6 +8,25 @@ namespace Skalda.Core.Tests.Theming;
 /// </summary>
 public class CoverGeometryTests
 {
+    [Fact]
+    public void ProceduralArtCancelsAtRowBoundary()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => ConceptACovers.Render(ConceptACovers.All[0], 512, 88, cts.Token));
+    }
+
+    [Fact]
+    public void UltraWideCoverHasFullBgraBuffer()
+    {
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") != "1") return;
+        const int width = 16384, height = 2816;
+        var pixels = ConceptACovers.Render(ConceptACovers.All[0], width, height);
+        Assert.Equal(width * height * 4, pixels.Length);
+        Assert.Equal(255, pixels[^1]);
+        Assert.False(pixels.AsSpan(0, width * 4).SequenceEqual(pixels.AsSpan(pixels.Length - width * 4)));
+    }
+
     [Theory]
     [InlineData(1200, 252, 1600, 400, 0.5)]
     [InlineData(900, 252, 400, 1600, 0.0)]
