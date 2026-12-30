@@ -17,8 +17,8 @@
                     <SolidColorBrush x:Key="SkaldaPageBackground" Color="#FFFAF7F1" />
                     <SolidColorBrush x:Key="SkaldaInactiveTabBackground" Color="#FFF1EBE1" />
                     <SolidColorBrush x:Key="SkaldaInactiveTabBackgroundPointerOver" Color="#FFF6F1E9" />
-                    <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FFF3EDE3" />
-                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FFF3EDE3" />
+                    <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FFECE5DA" />
+                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FFFCF9F4" />
                     <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="#FFF3EDE3" />
                     <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#FFEFE8DC" />
                     <SolidColorBrush x:Key="SolidBackgroundFillColorTertiaryBrush" Color="#FFFAF7F1" />
@@ -58,7 +58,7 @@
                     <SolidColorBrush x:Key="SkaldaPlateFill" Color="#12362A20" />
                     <SolidColorBrush x:Key="SkaldaPlateFillHover" Color="#1D362A20" />
                     <SolidColorBrush x:Key="SkaldaPlateStroke" Color="#1A362A20" />
-                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#D6E1D8CB" />
+                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#D6F1EBE1" />
                     <!-- Concept A warm Cranberry accent (WCAG AA >= 5.1:1 on paper & fill) -->
                     <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFB3434E" />
                     <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FFA13A44" />
@@ -144,8 +144,8 @@
                     <SolidColorBrush x:Key="SkaldaPageBackground" Color="#FF25201C" />
                     <SolidColorBrush x:Key="SkaldaInactiveTabBackground" Color="#FF1D1815" />
                     <SolidColorBrush x:Key="SkaldaInactiveTabBackgroundPointerOver" Color="#FF241E1A" />
-                    <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FF2F2924" />
-                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FF2F2924" />
+                    <SolidColorBrush x:Key="SkaldaSettingsContentBackground" Color="#FF211C19" />
+                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FF37302B" />
                     <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="#FF2F2924" />
                     <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#FF25201C" />
                     <SolidColorBrush x:Key="SolidBackgroundFillColorTertiaryBrush" Color="#FF1D1815" />
@@ -184,7 +184,7 @@
                     <SolidColorBrush x:Key="SkaldaPlateFill" Color="#14F5E7D4" />
                     <SolidColorBrush x:Key="SkaldaPlateFillHover" Color="#22F5E7D4" />
                     <SolidColorBrush x:Key="SkaldaPlateStroke" Color="#1AF5E7D4" />
-                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#D62A241F" />
+                    <SolidColorBrush x:Key="SkaldaShellPlateBackground" Color="#D62F2924" />
                     <!-- Concept A warm Cranberry accent for Dark (WCAG AA >= 5.1:1 on sheet & fill) -->
                     <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFDB7177" />
                     <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FFE3848A" />

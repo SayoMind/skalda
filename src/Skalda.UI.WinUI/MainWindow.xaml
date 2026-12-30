@@ -237,6 +237,7 @@
                                                         </VisualState>
                                                         <VisualState x:Name="Selected">
                                                             <VisualState.Setters>
+                                                                <Setter Target="TabSpine.Height" Value="52" />
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
@@ -246,6 +247,7 @@
                                                         </VisualState>
                                                         <VisualState x:Name="PointerOverSelected">
                                                             <VisualState.Setters>
+                                                                <Setter Target="TabSpine.Height" Value="52" />
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
@@ -254,6 +256,7 @@
                                                         </VisualState>
                                                         <VisualState x:Name="PressedSelected">
                                                             <VisualState.Setters>
+                                                                <Setter Target="TabSpine.Height" Value="52" />
                                                                 <Setter Target="TabSpine.Background" Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
                                                                 <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
                                                                 <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundSelected}" />
@@ -370,7 +373,7 @@
                                                         Background="Transparent" BorderThickness="0" IsHitTestVisible="False" UseLayoutRounding="True" />
 
                                                 <Grid x:Name="TabSpine" Grid.Column="1"
-                                                      Height="52" VerticalAlignment="Top" Margin="0"
+                                                      Height="46" VerticalAlignment="Bottom" Margin="0"
                                                       Background="{ThemeResource TabViewItemHeaderBackground}"
                                                       BorderBrush="Transparent" BorderThickness="0" BackgroundSizing="InnerBorderEdge"
                                                       CornerRadius="{StaticResource ShellTopCornerRadius}"
@@ -430,14 +433,14 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel x:Name="TabStripActions" Orientation="Horizontal" Spacing="2" Margin="8,14,0,0" VerticalAlignment="Top">
+                            <StackPanel x:Name="TabStripActions" Orientation="Horizontal" Spacing="2" Margin="8,12,0,0" VerticalAlignment="Top">
                                 <Button x:Name="AddTabButton" AutomationProperties.AutomationId="AddTabButton" h:Loc.AutomationName="shell.newPage" h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
-                                        h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                                        h:Toolbar.Kind="Shell">
                                     <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
                                 </Button>
                             </StackPanel>
                             <Grid x:Name="TitleDragArea" Grid.Column="1" MinWidth="32" Background="Transparent" />
-                            <h:CardGrid x:Name="TitleRightPlate" Grid.Column="2" AutomationProperties.AutomationId="TitleRightPlate" h:Loc.AutomationName="shell.rightPlate"
+                            <h:CardGrid x:Name="TitleRightPlate" Loaded="ToolPlate_Loaded" Grid.Column="2" AutomationProperties.AutomationId="TitleRightPlate" h:Loc.AutomationName="shell.rightPlate"
                                         Margin="0,8,0,0" HorizontalAlignment="Right" VerticalAlignment="Top"
                                         Padding="3" CornerRadius="{StaticResource ShellCornerRadius}" BorderThickness="1" BorderBrush="{ThemeResource SkaldaPlateStroke}" BackgroundSizing="InnerBorderEdge" Background="{ThemeResource SkaldaShellPlateBackground}">
                                 <Grid x:Name="TitleRightGrid" ColumnSpacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
@@ -541,7 +544,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Col 0 (48 DIP): Permanent vertical LeftActivityRail (never jumps or rearranges when tree collapses; always highest ZIndex in SidebarRoot) -->
-                <h:CardGrid x:Name="LeftActivityRail" Grid.Column="0" Canvas.ZIndex="10" Width="48"
+                <h:CardGrid x:Name="LeftActivityRail" Loaded="ToolPlate_Loaded" Grid.Column="0" Canvas.ZIndex="10" Width="48"
                             AutomationProperties.AutomationId="LeftActivityRail" h:Loc.AutomationName="shell.activityRail"
                             HorizontalAlignment="Left" VerticalAlignment="Stretch"
                             Padding="5" CornerRadius="{StaticResource ShellCornerRadius}"
@@ -722,7 +725,7 @@
                 <Grid x:Name="WorkspaceTreeClipHost" Grid.Column="1" Canvas.ZIndex="1" Background="{x:Null}" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" SizeChanged="WorkspaceTreeClipHost_SizeChanged">
                 <h:CardGrid x:Name="WorkspaceTreePane" AutomationProperties.AutomationId="WorkspaceTreePane"
                             Background="{x:Null}" BorderThickness="0"
-                            RowSpacing="4" Margin="8,4,0,4" VerticalAlignment="Stretch">
+                            RowSpacing="0" Margin="8,0,0,4" VerticalAlignment="Stretch">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -756,34 +759,35 @@
                     </StackPanel>
 
                     <!-- Workspace header & new-page actions -->
-                    <Grid x:Name="WorkspaceHeaderBar" Grid.Row="1" Margin="0,2,0,4" ColumnSpacing="4">
+                    <Grid x:Name="WorkspaceHeaderBar" Loaded="ToolPlate_Loaded" Grid.Row="1" Height="44" Margin="0,0,0,8"
+                          CornerRadius="{StaticResource ShellCornerRadius}" Padding="3" ColumnSpacing="4"
+                          Background="{ThemeResource SkaldaShellPlateBackground}" BorderBrush="{ThemeResource SkaldaPlateStroke}" BorderThickness="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Button AutomationProperties.AutomationId="VaultSwitcher" Click="VaultSwitcher_Click"
-                                h:Toolbar.Kind="Subtle" Height="32" Padding="4,0" HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind ViewModel.VaultName}">
-                            <Grid ColumnSpacing="4">
+                        <Button x:Name="VaultSwitcher" AutomationProperties.AutomationId="VaultSwitcher" Click="VaultSwitcher_Click"
+                                h:Toolbar.Kind="ShellPill" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.VaultName}" AutomationProperties.Name="{x:Bind ViewModel.VaultName}">
+                            <Grid>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="VaultIconColumn" Width="32" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="WorkspaceHeader" AutomationProperties.AutomationId="WorkspaceHeader"
-                                           h:Loc.Text="shell.pages" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap" MaxLines="1" h:TextTrimmingToolTip.IsEnabled="True"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <PathIcon Grid.Column="1" h:Icons.Name="chevron-down" Width="12" Height="12" />
+                                <PathIcon x:Name="VaultGlyph" h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="1" x:Name="WorkspaceHeader" AutomationProperties.AutomationId="WorkspaceHeader"
+                                           h:Loc.Text="shell.pages" FontSize="12" FontWeight="SemiBold" TextWrapping="NoWrap" MaxLines="1" h:TextTrimmingToolTip.IsEnabled="True"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </Grid>
                         </Button>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
                             <Button x:Name="NewPageButton" AutomationProperties.AutomationId="NewPageButton" h:Loc.AutomationName="shell.newPage"
-                                    h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}"
-                                    h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                                    h:Loc.Tooltip="shell.newPageTip" Command="{x:Bind ViewModel.NewPageCommand}" h:Toolbar.Kind="Shell">
                                 <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
                             </Button>
                             <Button x:Name="NewMenuButton" AutomationProperties.AutomationId="NewMenuButton" h:Loc.AutomationName="new.menu" h:Loc.Tooltip="new.menu"
-                                    h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
-                                <PathIcon h:Icons.Name="chevron-down" Width="16" Height="16" />
+                                    h:Toolbar.Kind="Shell">
+                                <PathIcon h:Icons.Name="more" Width="16" Height="16" />
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                                         <MenuFlyoutItem h:Loc.Text="new.page" AutomationProperties.AutomationId="NewMenu_Page" Command="{x:Bind ViewModel.NewPageCommand}">
@@ -823,7 +827,7 @@
                     </Grid>
 
                     <!-- Virtualized Workspace TreeView: zero false folder cards; quiet 1 px vertical nesting guide line + tactile active-only row pill with 3 px left accent bar -->
-                    <TreeView Grid.Row="2" x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}" Margin="-4,0,0,0"
+                    <TreeView Grid.Row="2" x:Name="PagesTree" AutomationProperties.AutomationId="PagesTree" ItemsSource="{x:Bind ViewModel.Sidebar.Pages}" Margin="0"
                               SelectionMode="None" CanDragItems="True" CanReorderItems="False" AllowDrop="True"
                               Expanding="PagesTree_Expanding" Collapsed="PagesTree_Collapsed"
                               ItemInvoked="PagesTree_ItemInvoked" DragItemsStarting="PagesTree_DragItemsStarting">
@@ -839,7 +843,7 @@
                                               Margin="0,1,0,1"
                                               AllowDrop="True" DragOver="Node_DragOver" Drop="Node_Drop" DragLeave="Node_DragLeave">
                                     <TreeViewItem.Resources>
-                                        <Thickness x:Key="TreeViewItemPresenterMargin">4,0</Thickness>
+                                        <Thickness x:Key="TreeViewItemPresenterMargin">0,0</Thickness>
                                         <Thickness x:Key="TreeViewItemPresenterPadding">0,1,0,1</Thickness>
                                     </TreeViewItem.Resources>
                                     <TreeViewItem.ContextFlyout>
@@ -895,16 +899,15 @@
                                                 Background="{ThemeResource AccentFillColorDefaultBrush}"
                                                 Visibility="{x:Bind h:Bind.Visible(IsActive), Mode=OneWay}"
                                                 IsHitTestVisible="False" />
-                                        <Grid Padding="8,0,0,0" ColumnSpacing="4" PointerEntered="TreeRow_Entered" PointerExited="TreeRow_Exited">
+                                        <Grid Padding="4,0,4,0" Background="Transparent" PointerEntered="TreeRow_Entered" PointerExited="TreeRow_Exited" PointerCanceled="TreeRow_Exited">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="32" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource SkaldaEmojiFont}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind DisplayIcon, Mode=OneWay}" FontFamily="{StaticResource SkaldaEmojiFont}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" h:TextTrimmingToolTip.IsEnabled="True"
                                                        FontWeight="{x:Bind h:Bind.HeadingWeight(IsActive), Mode=OneWay}" />
-                                            <Button Grid.Column="2" Command="{x:Bind AddSubpageCommand}" h:Loc.AutomationName="shell.addSubpage"
+                                            <Button Grid.Column="0" Command="{x:Bind AddSubpageCommand}" h:Loc.AutomationName="shell.addSubpage"
                                                     h:Loc.Tooltip="shell.addPageInside" h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0"
                                                     VerticalAlignment="Center" Visibility="Collapsed">
                                                 <PathIcon h:Icons.Name="plus" Width="16" Height="16" />
@@ -1054,7 +1057,7 @@
             <Grid x:Name="SearchOverlay" AutomationProperties.AutomationId="SearchOverlay"
                   Visibility="Collapsed"
                   Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="Overlay_Tapped">
-                <Border x:Name="SearchPanelBorder" MaxWidth="640" MaxHeight="520" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="16,56,16,24"
+                <Border x:Name="SearchPanelBorder" Loaded="FloatingPanel_Loaded" MaxWidth="640" MaxHeight="520" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="16,56,16,24"
                         CornerRadius="{StaticResource ShellCornerRadius}" Padding="12"
                         Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1"
                         Tapped="Panel_Tapped">
@@ -1115,7 +1118,7 @@
             <Grid x:Name="TrashOverlay" AutomationProperties.AutomationId="TrashPanel"
                   Visibility="Collapsed"
                   Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="Overlay_Tapped">
-                <Border x:Name="TrashPanelBorder" MaxWidth="560" MaxHeight="560" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="16,24,16,24"
+                <Border x:Name="TrashPanelBorder" Loaded="FloatingPanel_Loaded" MaxWidth="560" MaxHeight="560" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="16,24,16,24"
                         CornerRadius="{StaticResource ShellCornerRadius}" Padding="16"
                         Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1"
                         Tapped="Panel_Tapped">

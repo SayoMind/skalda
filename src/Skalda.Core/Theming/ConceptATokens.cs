@@ -60,9 +60,9 @@ public static class ConceptATokens
 
     public static readonly ConceptASurfaceLadder Light = new(
         WindowBackdrop: new(0xE9, 0xE2, 0xD7),
-        RailPlateGlass: new(0xE1, 0xD8, 0xCB),
+        RailPlateGlass: new(0xF1, 0xEB, 0xE1),
         RailPlateGlassAlpha: 214, // ~84%
-        RailPlateMatte: new(0xDF, 0xD6, 0xC9),
+        RailPlateMatte: new(0xF1, 0xEB, 0xE1),
         InactiveTabSpine: new(0xF1, 0xEB, 0xE1),
         InactiveTabHover: new(0xF6, 0xF1, 0xE9),
         Sheet: new(0xFA, 0xF7, 0xF1),
@@ -81,9 +81,9 @@ public static class ConceptATokens
 
     public static readonly ConceptASurfaceLadder Dark = new(
         WindowBackdrop: new(0x14, 0x11, 0x0F),
-        RailPlateGlass: new(0x2A, 0x24, 0x1F),
+        RailPlateGlass: new(0x2F, 0x29, 0x24),
         RailPlateGlassAlpha: 214, // ~84%
-        RailPlateMatte: new(0x24, 0x1F, 0x1B),
+        RailPlateMatte: new(0x2F, 0x29, 0x24),
         InactiveTabSpine: new(0x1D, 0x18, 0x15),
         InactiveTabHover: new(0x24, 0x1E, 0x1A),
         Sheet: new(0x25, 0x20, 0x1C),

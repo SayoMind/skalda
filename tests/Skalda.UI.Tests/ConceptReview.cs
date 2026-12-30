@@ -8,6 +8,39 @@ namespace Skalda.UI.Tests;
 public class ConceptReview
 {
     [Fact]
+    public void WorkspaceCommandsShareOneGrid()
+    {
+        using var s = new AppSession(initialSettings: """{"theme":"light","sidebarWidth":244}""", extraArgs: ["--demo", "--language", "ru-RU"]);
+        var plus = s.ById("NewPageButton");
+        var more = s.ById("NewMenuButton");
+        Assert.True(AppSession.WaitUntilStable(() => plus.BoundingRectangle.ToString()));
+        var rect = plus.BoundingRectangle;
+        Assert.Equal(rect.Size, more.BoundingRectangle.Size);
+        Assert.Equal(rect.Top, more.BoundingRectangle.Top);
+        Assert.Equal(rect.Top, s.ById("UndoButton").BoundingRectangle.Top);
+        Assert.Equal(rect.Size, s.ById("UndoButton").BoundingRectangle.Size);
+        Assert.InRange((more.BoundingRectangle.Left - rect.Left) * 36.0 / rect.Width, 39, 41);
+        Assert.True(s.ById("VaultSwitcher").BoundingRectangle.Right < rect.Left);
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") != "1") return;
+        var tree = s.Tree();
+        tree.FindAllDescendants(cf => cf.ByControlType(ControlType.TreeItem))[^1].Patterns.ExpandCollapse.Pattern.Expand();
+        Thread.Sleep(500);
+        tree.FindAllDescendants(cf => cf.ByControlType(ControlType.TreeItem))[^1].Click();
+        Thread.Sleep(800);
+        s.ById("PageTitleBox").Patterns.Value.Pattern.SetValue("Календарь и план на месяц");
+        Thread.Sleep(800);
+        s.Screenshot("review-narrow-tree");
+        more.Click();
+        s.ById("NewMenu_Database");
+        Thread.Sleep(450);
+        var bounds = s.MainWindow.BoundingRectangle;
+        bounds.Inflate(-10, -10);
+        using var capture = s.GrabRect(bounds);
+        capture.Save(Path.Combine(Path.GetTempPath(), "skalda-ui-screenshots", "review-create-menu.png"), System.Drawing.Imaging.ImageFormat.Png);
+        Kbd.Type(VirtualKeyShort.ESCAPE);
+    }
+
+    [Fact]
     public void Sections()
     {
         if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") != "1") return;

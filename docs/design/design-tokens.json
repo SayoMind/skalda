@@ -8,6 +8,12 @@
     "nameRu": "Тактильная картотека",
     "platforms": ["windows-winui3", "android-compose-oneui95"]
   },
+  "windowsLayers": {
+    "window": { "gap": 8 },
+    "tools": { "icon": 16, "slot": 36, "step": 40, "inactiveTab": 46, "expander": 24, "treeIndent": 16, "z": 8 },
+    "workspace": { "activeTab": 52, "settingsLight": "#ECE5DA", "settingsDark": "#211C19" },
+    "paper": { "coverShadowHeight": 32, "cardLight": "#FCF9F4", "cardDark": "#37302B", "cardZ": 5, "dialogZ": 28 }
+  },
   "componentMetricsDp": {
     "cardRadius": 8,
     "cardGap": 8,
@@ -23,8 +29,8 @@
       "windowBackdrop": { "hex": "#E9E2D7", "oklch": [0.916, 0.015, 78] },
       "windowBackdropGradient": ["#ECE5DA", "#E2D9CB"],
       "activityRailPlate": {
-        "glass": { "hex": "#E1D8CB", "alpha": 0.84, "blurPx": 18, "oklch": [0.882, 0.017, 76] },
-        "matte": { "hex": "#DFD6C9", "alpha": 1.0, "blurPx": 0, "oklch": [0.876, 0.017, 76] }
+        "glass": { "hex": "#F1EBE1", "alpha": 0.84, "blurPx": 18, "oklch": [0.942, 0.013, 80] },
+        "matte": { "hex": "#F1EBE1", "alpha": 1.0, "blurPx": 0, "oklch": [0.942, 0.013, 80] }
       },
       "inactiveTabSpine": { "hex": "#F1EBE1", "oklch": [0.942, 0.013, 80] },
       "inactiveTabHover": { "hex": "#F6F1E9", "oklch": [0.959, 0.010, 82] },
@@ -45,8 +51,8 @@
       "windowBackdrop": { "hex": "#14110F", "oklch": [0.178, 0.008, 52] },
       "windowBackdropGradient": ["#201A16", "#14110F"],
       "activityRailPlate": {
-        "glass": { "hex": "#2A241F", "alpha": 0.84, "blurPx": 18, "oklch": [0.242, 0.011, 55] },
-        "matte": { "hex": "#241F1B", "alpha": 1.0, "blurPx": 0, "oklch": [0.240, 0.011, 55] }
+        "glass": { "hex": "#2F2924", "alpha": 0.84, "blurPx": 18, "oklch": [0.286, 0.012, 58] },
+        "matte": { "hex": "#2F2924", "alpha": 1.0, "blurPx": 0, "oklch": [0.286, 0.012, 58] }
       },
       "inactiveTabSpine": { "hex": "#1D1815", "oklch": [0.214, 0.010, 54] },
       "inactiveTabHover": { "hex": "#241E1A", "oklch": [0.238, 0.011, 55] },
@@ -199,17 +205,17 @@
     "indexCardOverlap": {
       "lightSideAlpha": 0.09,
       "darkSideAlpha": 0.26,
-      "lightBottomContactAlpha": 0.12,
-      "darkBottomContactAlpha": 0.24
+      "lightBottomContactAlpha": 0.173,
+      "darkBottomContactAlpha": 0.329
     },
     "sheetElevation": {
       "light": [
-        { "blur": 28, "offsetY": 3, "opacity": 0.09 },
-        { "blur": 16, "offsetY": 6, "opacity": 0.12 }
+        { "blur": 28, "offsetY": 4, "opacity": 0.16 },
+        { "blur": 16, "offsetY": 7, "opacity": 0.23 }
       ],
       "dark": [
-        { "blur": 28, "offsetY": 3, "opacity": 0.22 },
-        { "blur": 16, "offsetY": 6, "opacity": 0.28 }
+        { "blur": 28, "offsetY": 4, "opacity": 0.33 },
+        { "blur": 16, "offsetY": 7, "opacity": 0.44 }
       ]
     }
   },

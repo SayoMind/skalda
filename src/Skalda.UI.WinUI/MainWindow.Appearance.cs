@@ -135,6 +135,8 @@ public sealed partial class MainWindow
         TitleRightPlate.Background = _topRightPlateColor is { } trc ? new SolidColorBrush(trc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
         TitleRightPlate.BorderBrush = _topRightPlateBorderColor is { } trbc ? new SolidColorBrush(trbc) : Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
         TitleRightPlate.BorderThickness = new Thickness(1);
+        WorkspaceHeaderBar.Background = TitleRightPlate.Background;
+        WorkspaceHeaderBar.BorderBrush = TitleRightPlate.BorderBrush;
 
         var railControls = RailButtons();
         if (_railPlatePalette is { } rpp)
@@ -160,12 +162,12 @@ public sealed partial class MainWindow
         }
         ConfigureCloseButtonPalette();
 
-        var sidebarTreeControls = new Microsoft.UI.Xaml.Controls.Button[] { NewMenuButton, NewPageButton };
+        var sidebarTreeControls = new Microsoft.UI.Xaml.Controls.Button[] { VaultSwitcher, NewMenuButton, NewPageButton };
         foreach (var b in sidebarTreeControls) Helpers.Toolbar.ClearCustomSurface(b, dark);
         var secBrush = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
         var priBrush = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         FavoritesHeader.Foreground = secBrush;
-        WorkspaceHeader.Foreground = secBrush;
+        WorkspaceHeader.Foreground = priBrush;
         RemoteSectionsHeader.Foreground = secBrush;
         PagesTree.Foreground = priBrush;
         FavoritesList.Foreground = priBrush;

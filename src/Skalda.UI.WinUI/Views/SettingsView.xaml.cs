@@ -17,6 +17,7 @@ public sealed partial class SettingsView : UserControl
         InitializeComponent();
         Loaded += (_, _) => RefreshTheme();
         ActualThemeChanged += (_, _) => RefreshTheme();
+        Helpers.SurfaceDepth.Raise(Panel, 28);
         NavList.ContainerContentChanging += (_, e) => ApplyNavContainerPalette(e.ItemContainer);
     }
 

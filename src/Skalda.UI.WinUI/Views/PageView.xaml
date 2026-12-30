@@ -129,11 +129,12 @@
             <!-- Over the cover: 220 DIP window onto the cover area (total 296 = 52 top bar + 220 spacer + 24 behind sheet) -->
             <Grid x:Name="CoverSpacer" AutomationProperties.AutomationId="CoverSpacer" h:Loc.AutomationName="cover.sectionTitle" Height="220" Background="Transparent" Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}">
                 <!-- the sheet's soft shadow, cast upwards onto the cover -->
-                <Rectangle Height="18" VerticalAlignment="Bottom" Margin="0,0,0,-6" IsHitTestVisible="False">
+                <Rectangle Height="32" VerticalAlignment="Bottom" Margin="0,0,0,-2" IsHitTestVisible="False">
                     <Rectangle.Fill>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                             <GradientStop Offset="0" Color="#00000000" />
-                            <GradientStop Offset="1" Color="#26000000" />
+                            <GradientStop Offset="0.62" Color="#13000000" />
+                            <GradientStop Offset="1" Color="#59000000" />
                         </LinearGradientBrush>
                     </Rectangle.Fill>
                 </Rectangle>
@@ -146,6 +147,8 @@
                 <Border x:Name="SheetSurface" Background="{StaticResource ActivePageSurfaceBrush}"
                         BorderThickness="0" BorderBrush="Transparent"
                         CornerRadius="{x:Bind h:Bind.SheetCorners(Tab.HasCover), Mode=OneWay}" IsHitTestVisible="False" />
+                <Border CornerRadius="10,10,0,0" BorderThickness="0,1,0,0" BorderBrush="#42FFFFFF" IsHitTestVisible="False"
+                        Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}" />
                 <!-- Paper: a faint procedural texture over the content sheet (never over the cover); Settings → Appearance turns it off -->
                 <Grid x:Name="PaperClipHost" IsHitTestVisible="False">
                     <local:PaperLayer x:Name="Paper" IsHitTestVisible="False" />

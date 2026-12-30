@@ -24,7 +24,7 @@
 
 ### 1.2. Two-Column Left Zone (`LeftActivityRail` + `WorkspaceTreePane`), Toolbars & Action Bars
 - **Permanent `LeftActivityRail` (`48 DIP`):** Single vertical tonal capsule anchored at the far left of the window (`X = 8..56 DIP`, `CornerRadius = 10 DIP`, `1 DIP` tonal rim). Holds all 7 utility actions in two groups—**Top:** `SidebarToggleButton`, `SidebarSearchButton` (`Ctrl+P`), `RailP2PButton` (with live green dot when a P2P host/session is active), `TemplatesButton` (`Ctrl+Shift+N`); **Bottom:** `TrashButton`, `SettingsButton` (`Ctrl+,`), `ProfileButton` (avatar). When `WorkspaceTreePane` collapses or expands, `LeftActivityRail` and all 7 buttons remain completely stationary (`ΔX = 0, ΔY = 0`).
-- **100%-Height `WorkspaceTreePane`:** Sits right of `LeftActivityRail` inside `SidebarRoot` (`Layer 1 / ShellLayer`, `ZIndex = 10`, strictly beneath `Layer 2 / OverlayHost` `ZIndex = 100`) and dedicates 100% of window height to Favorites, the Workspace tree, and Shared over network (`RemoteSectionsPanel`), with zero top or bottom utility plates.
+- **100%-Height `WorkspaceTreePane`:** Sits right of `LeftActivityRail` inside `SidebarRoot` (`Layer 1 / ShellLayer`, `ZIndex = 10`, strictly beneath `Layer 2 / OverlayHost` `ZIndex = 100`) and dedicates 100% of window height to Favorites, the Workspace tree, and Shared over network (`RemoteSectionsPanel`), with one 44 DIP workspace header and no footer plate.
 - **Shell Icon Slots (`36×36 DIP`):** Window caption buttons, `Undo` / `Redo`, all 7 `LeftActivityRail` buttons, and right-aligned page actions use `Toolbar.Kind="Shell"` (`ShellGrid.DefaultSlot = 36`, `ShellGrid.ColumnSpacing = 4`, `CornerRadius = 6`).
 - **Standard Toolbar Controls (`32 DIP`):** Inline/popover/editor buttons use `32 DIP` height (`Toolbar.Kind="Subtle|Accent|Field"`, `Toolbar.Height = 32`, `CornerRadius = 6`). No clickable control may be smaller than `32×32 DIP` (`UiHygieneTests`).
 - **Horizontal Page Actions (`PageActionsPlate`):** Strictly horizontal capsule (`Height = 44 DIP`, 5 × `36×36 DIP` slots + `4 DIP` spacing, never stacking vertically) anchored in the top-right corner of the cover / `PageTopBar` (`12 DIP` trailing inset), hidden at rest and revealed on live pointer hover/focus via `Motion.HoverReveal` with guaranteed WCAG AA `>= 4.5:1` icon contrast.
@@ -42,25 +42,25 @@
 3. **Strictly Isolated Single-Tab Hover & Close Button Rule:**
    - Hovering an inactive tab softly lifts **only that single tab under the pointer** (`InactiveSpine → InactiveSpineHover`). Group-hovering or shifting brightness/opacity of sibling inactive tabs is strictly prohibited.
    - The `×` close button (`SkaldaTabCloseButtonStyle`) reveals gently on tab hover (`Motion.HoverReveal`), while its rounded `6 DIP` hover pill highlight triggers **strictly when the pointer enters `CloseButton` itself**—never when hovering the rest of the tab spine.
-4. **2-Tier Floating Card Stack & Non-White Cover Corner Backing:**
-   - **Tier 1 (Workspace Above Shell):** 2-layer Composition `DropShadow` (`Blur = 28, OffsetY = 3` + `Blur = 16, OffsetY = 6`, pure black `#FF000000` casters inset `4.0–5.0 DIP > 2.93 DIP` chord) hosted in `ShadowReceiver` behind `WorkArea`.
-   - **Tier 2 (Active Card Above Inactive Spines):** Adjacent inactive colorless spines separate via subtle left overlap shadow (`InactiveLeftEdgeShadow`) + directional bottom contact occlusion (`InactiveBottomContactShadow`) rather than flat `1 px` dividers.
+4. **Four layers on Windows** — window backdrop, tools and inactive tabs, active workspace, paper content. See [the Windows guide](docs/design/windows-ui.md) for action grouping and geometry.
+   - **Workspace above shell** 2-layer Composition `DropShadow` (`Blur = 28, OffsetY = 4` + `Blur = 16, OffsetY = 7`, pure black `#FF000000` casters inset `4.0–5.0 DIP > 2.93 DIP` chord) hosted in `ShadowReceiver` behind `WorkArea`.
+   - **Active card above inactive spines** Adjacent inactive colorless spines separate via subtle left overlap shadow (`InactiveLeftEdgeShadow`) + directional bottom contact occlusion (`InactiveBottomContactShadow`) rather than flat `1 px` dividers.
    - **Covers & Missing-Asset Fallback:** Active covered tabs seamlessly continue the cover's top edge tone with `0` white AA fringe pixels (`CoverTopCornerBacking` `Height = 296 DIP`, `PageBodySurfaceBacking` starting at `Y = 264 DIP`). Unsynced/missing `asset:<sha256>` covers collapse cleanly to sheet color (zero black hole).
 
 ---
 
 ## 2. Concept A Color System, OKLCH & `AdaptiveContrastEngine`
 
-### 2.1. Warm Tactile Paper 6-Level Surface Ladder (Zero Glare, Zero Halation)
-All default tokens live in `ConceptATokens.cs` (mirroring `docs/design/design-tokens.json`):
+### 2.1. Surface colors within the four layers
+For Windows settings, cards and panel elevation use the windowsLayers section of the token file. Shared theme defaults live in `ConceptATokens.cs` (mirroring `docs/design/design-tokens.json`):
 
 | Level | Surface | Light (`Mica/Glass` / `Matte`) | Dark (`Mica/Glass` / `Matte`) |
 |---|---|---|---|
 | **L0** | `WindowBackdrop` | `#E9E2D7` | `#14110F` |
-| **L1** | `ActivityRail / FloatingPlate` | `#E1D8CB` `84%` / `#DFD6C9` `100%` | `#2A241F` `84%` / `#241F1B` `100%` |
+| **L1** | `ActivityRail / FloatingPlate` | `#F1EBE1` `84%` / `#F1EBE1` `100%` | `#2F2924` `84%` / `#2F2924` `100%` |
 | **L2** | `InactiveTabSpine` (`Hover`) | `#F1EBE1` (`#F6F1E9`) | `#1D1815` (`#241E1A`) |
 | **L3** | `ActiveContentSheet` | `#FAF7F1` | `#25201C` |
-| **L4** | `ElevatedCard / Banner / Settings` | `#F3EDE3` | `#2F2924` |
+| **L4** | `ElevatedCard / Banner` | `#F3EDE3` | `#2F2924` |
 | **L5** | `RecessedWell (Code / Input)` | `#EFE8DC` | `#1B1714` |
 | — | `InkPrimary` / `InkSecondary` | `#241E1A` (`15.4:1`) / `#635A52` (`6.3:1`) | `#EDE6DC` (`13.0:1`) / `#B2A89C` (`6.9:1`) |
 

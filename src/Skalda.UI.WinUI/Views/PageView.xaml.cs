@@ -66,6 +66,7 @@ public sealed partial class PageView : UserControl
         Loaded += (_, _) => { Helpers.ShellGrid.Changed -= ShellGrid_Changed; Helpers.ShellGrid.Changed += ShellGrid_Changed; AlignToShellGrid(); };
         Unloaded += (_, _) => Helpers.ShellGrid.Changed -= ShellGrid_Changed;
         HookHeaderReveal();
+        Helpers.SurfaceDepth.Raise(PageActionsPlate, 8);
         HookPageActionsHover();
     }
 

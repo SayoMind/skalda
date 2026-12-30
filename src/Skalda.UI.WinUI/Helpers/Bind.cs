@@ -129,7 +129,7 @@ public static class Bind
         if (!isActive) return new SolidColorBrush(Colors.Transparent);
         var dark = PageSurface.IsDark;
         var ladder = Skalda.Core.Theming.ConceptATokens.ForTheme(dark);
-        var bg = dark ? ladder.ElevatedCard : ladder.ElevatedCard;
+        var bg = dark ? ladder.ElevatedCard : ladder.Sheet;
         return new SolidColorBrush(Color.FromArgb(dark ? (byte)238 : (byte)242, bg.R, bg.G, bg.B));
     }
 

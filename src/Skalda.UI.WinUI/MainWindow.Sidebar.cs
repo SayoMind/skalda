@@ -8,7 +8,7 @@ namespace Skalda.UI.WinUI;
 /// Monolithic two-column left shell zone (<see cref="SidebarRoot"/>):
 /// Col 0 (48 DIP): permanent vertical <c>LeftActivityRail</c> (Top: Toggle, Search, P2P with active green dot, Templates;
 /// Bottom: Trash, Settings, Profile/Avatar) on one tonal capsule (<c>ShellCornerRadius = 10 DIP</c>, 1 DIP tonal rim);
-/// Col 1 (*): 100%-height <c>WorkspaceTreePane</c> (Favorites, Workspace tree, Shared over network) with zero top/bottom chrome plates.
+/// Col 1 (*): 100%-height <c>WorkspaceTreePane</c> (Favorites, Workspace tree, Shared over network) with a single workspace header.
 /// When the tree collapses, <c>WorkspaceTreePane</c> smoothly folds to 0 DIP while <c>LeftActivityRail</c> stays rock-solid at X = 8..56 DIP.
 /// </summary>
 public sealed partial class MainWindow
@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         LeftActivityRail.Padding = new Thickness(Math.Max(0, Skalda.Core.Theming.CoverGeometry.ActivityRailPadding - 1));
         LeftActivityRail.CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
         LeftActivityRail.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
-        LeftActivityRail.Shadow = null;
+
 
         if (_railState == rail)
         {
@@ -104,8 +104,18 @@ public sealed partial class MainWindow
     private void ClipSidebar(Windows.Foundation.Size size) =>
         SidebarRoot.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, size.Width), Math.Max(0, size.Height)) };
 
-    private void WorkspaceTreeClipHost_SizeChanged(object sender, SizeChangedEventArgs e) =>
+    private void ToolPlate_Loaded(object sender, RoutedEventArgs e) => Helpers.SurfaceDepth.Raise((UIElement)sender, 8);
+
+    private void FloatingPanel_Loaded(object sender, RoutedEventArgs e) => Helpers.SurfaceDepth.Raise((UIElement)sender, 28);
+
+    private void WorkspaceTreeClipHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        VaultSwitcher.Padding = new Thickness(0);
+        bool showIcon = e.NewSize.Width >= 212;
+        VaultIconColumn.Width = new GridLength(showIcon ? 32 : 8);
+        VaultGlyph.Visibility = showIcon ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceTreeClipHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, e.NewSize.Width), Math.Max(0, e.NewSize.Height)) };
+    }
 
     /// <summary>For the UI tests: the horizontal centres (window DIPs) of LeftActivityRail's vertical axis and of every rail button.</summary>
     internal (double Axis, double[] Plates)? RailCentres()

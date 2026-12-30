@@ -1029,18 +1029,31 @@ public sealed partial class MainWindow : Window
 
     private void TreeRow_Entered(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is Grid row && row.Children.LastOrDefault() is Button add) add.Visibility = Visibility.Visible;
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse)
+            ShowTreeAction(sender, true);
     }
 
-    private void TreeRow_Exited(object sender, PointerRoutedEventArgs e)
+    private void TreeRow_Exited(object sender, PointerRoutedEventArgs e) => ShowTreeAction(sender, false);
+
+    private static void ShowTreeAction(object sender, bool show)
     {
-        if (sender is Grid row && row.Children.LastOrDefault() is Button add) add.Visibility = Visibility.Collapsed;
+        if (sender is not Grid row || row.Children.FirstOrDefault() is not TextBlock icon ||
+            row.Children.LastOrDefault() is not Button add) return;
+        icon.Opacity = show ? 0 : 1;
+        add.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void TreeItem_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not TreeViewItem tvi) return;
         Helpers.Toolbar.CalmFocus(tvi);
+        // Keep the native expander and its input handling, but remove the stock 14 DIP side gutters.
+        tvi.Padding = new Thickness(0);
+        if (Descendants(tvi).OfType<Grid>().FirstOrDefault(g => g.Name == "ExpandCollapseChevron") is { } expander)
+        {
+            expander.Padding = new Thickness(0);
+            expander.Width = 24;
+        }
         var recentExpand = _expandingBranchId is not null
             && (System.Diagnostics.Stopwatch.GetTimestamp() - _expandingBranchTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency < 250
             && tvi.DataContext is PageNodeViewModel child

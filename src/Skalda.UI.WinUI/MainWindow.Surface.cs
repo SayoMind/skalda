@@ -153,17 +153,17 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// Two-layer Tier-1 workspace levitation DropShadow behind ContentSheet:
-    /// Layer 0 = wide soft ambient halo (Blur = 34, OffsetY = 4) fading smoothly across left/right/bottom ShellOuterGap;
-    /// Layer 1 = focused downward key shadow (Blur = 26, OffsetY = 10).
+    /// Layer 0 = wide soft ambient halo (Blur = 28, OffsetY = 4) fading smoothly across left/right/bottom ShellOuterGap;
+    /// Layer 1 = focused downward key shadow (Blur = 16, OffsetY = 7).
     /// </summary>
     internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
-        ? [(0.22f, 28f, 3f), (0.28f, 16f, 6f)]
-        : [(0.09f, 28f, 3f), (0.12f, 16f, 6f)];
+        ? [(0.33f, 28f, 4f), (0.44f, 16f, 7f)]
+        : [(0.16f, 28f, 4f), (0.23f, 16f, 7f)];
 
     /// <summary>Ambient elevation behind the active tab spine so the unified front card (active spine + ContentSheet) floats cohesively.</summary>
     internal static (float Opacity, float Blur, float OffsetY)[] TabShadowSpecs(bool dark) => dark
-        ? [(0.14f, 22f, 2f), (0f, 0f, 0f)]
-        : [(0.07f, 22f, 2f), (0f, 0f, 0f)];
+        ? [(0.29f, 18f, 2f), (0f, 0f, 0f)]
+        : [(0.15f, 18f, 2f), (0f, 0f, 0f)];
 
     /// <summary>Square top-left corner when joined to an active first tab; rounded ShellCornerRadius (10 DIP) on all free corners.</summary>
     internal static CornerRadius SheetCorners => new(0, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);
@@ -481,7 +481,7 @@ public sealed partial class MainWindow
     /// Creates a pure Composition <see cref="Microsoft.UI.Composition.SpriteVisual"/> extending +16 DIP below the 52 DIP tab spine
     /// (Y = 50..68 inside the tab, i.e. Y = 58..76 in WorkArea behind opaque PageHost) without adding any XAML/UIA bounding-box height.
     /// </summary>
-    private static byte InactiveContactBottomAlpha(bool dark) => dark ? (byte)0x3C : (byte)0x1E;
+    private static byte InactiveContactBottomAlpha(bool dark) => dark ? (byte)0x54 : (byte)0x2C;
 
     private static Color BlendShadowOver(Color src, byte blackAlpha)
     {

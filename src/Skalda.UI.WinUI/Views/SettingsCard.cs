@@ -54,7 +54,7 @@ public sealed partial class SettingsCard : CardGrid
         CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
         BorderThickness = new Thickness(1);
         BackgroundSizing = BackgroundSizing.InnerBorderEdge;
-        Loaded += (_, _) => SyncOwnTheme();
+        Loaded += (_, _) => { SyncOwnTheme(); SurfaceDepth.Raise(this, 5); };
         ActualThemeChanged += (_, _) => SyncOwnTheme();
 
         HorizontalAlignment = HorizontalAlignment.Stretch;
