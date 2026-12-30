@@ -44,7 +44,7 @@ internal static class DbUi
         return t;
     }
 
-    public static PathIcon Glyph(string glyph, double size = 12) => Helpers.Icons.FromGlyph(glyph, size);
+    public static PathIcon Glyph(string glyph, double size = 16) => Helpers.Icons.FromGlyph(glyph, size);
 
     public static Button Button(object content, RoutedEventHandler click, string? name = null, string? id = null, bool subtle = true)
     {

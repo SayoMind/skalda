@@ -34,7 +34,8 @@ public sealed partial class MainWindow
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
         if (_tabList is not null)
         {
-            _tabList.ItemContainerTransitions = null;
+            if (_tabList.ItemContainerTransitions is not { Count: 0 })
+                _tabList.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
             _tabList.Transitions = null;
             _tabList.ApplyTemplate();
         }
@@ -128,14 +129,9 @@ public sealed partial class MainWindow
         Microsoft.UI.Composition.SpriteVisual Sheet,
         Microsoft.UI.Composition.SpriteVisual Tab,
         Microsoft.UI.Composition.DropShadow SheetShadow,
-        Microsoft.UI.Composition.DropShadow TabShadow,
-        Microsoft.UI.Composition.CompositionColorBrush Fill);
+        Microsoft.UI.Composition.DropShadow TabShadow);
 
-    /// <summary>
-    /// Shadow casters use pure black (#FF000000) with Default DropShadow SourcePolicy and >= 4.0 DIP inset
-    /// (strictly greater than the 10 * (1 - cos 45°) = 2.93 DIP chord inset of a 10 DIP rounded corner!),
-    /// so DropShadow casts a rich soft dark halo while ZERO caster pixels ever protrude outside any 10 DIP corner arc!
-    /// </summary>
+    // Transparent visuals cast rectangular DropShadows using Default source policy.
     internal const float ShadowHorizontalInset = 4.0f;
     private const float ShadowTopInset = 4.5f;
     private const float ShadowBottomInset = 4.0f;
@@ -144,11 +140,13 @@ public sealed partial class MainWindow
     {
         if (_shadowQueued || _windowClosed) return;
         _shadowQueued = true;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        CompositionTarget.Rendering += BeforeFrame;
+        void BeforeFrame(object? sender, object args)
         {
+            CompositionTarget.Rendering -= BeforeFrame;
             _shadowQueued = false;
             if (!_windowClosed) UpdateSheetShadow();
-        });
+        }
     }
 
     /// <summary>
@@ -210,7 +208,7 @@ public sealed partial class MainWindow
                 tabInWorkArea = item.TransformToVisual(WorkArea).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
 
                 // Clamp the active tab shadow caster strictly inside the visible _tabList/_tabScroller viewport
-                // so a scrolled tab's #000000 caster can never spill into the transparent TabStripFooter behind "+".
+                // so a scrolled tab's shadow can never spill into the transparent TabStripFooter behind "+".
                 UIElement? clipHost = (UIElement?)_tabScrollContent ?? (UIElement?)_tabScroller ?? _tabList;
                 if (clipHost is FrameworkElement { ActualWidth: > 0 } fe)
                 {
@@ -240,12 +238,10 @@ public sealed partial class MainWindow
                 _shadowRoot.RelativeSizeAdjustment = Vector2.One;
                 for (var i = 0; i < 2; i++)
                 {
-                    // Strictly pure #FF000000 black caster & DropShadow — zero light/white/cover tint can ever mix with Mica!
-                    var fill = c.CreateColorBrush(Color.FromArgb(255, 0, 0, 0));
                     Microsoft.UI.Composition.SpriteVisual Caster(out Microsoft.UI.Composition.DropShadow shadow)
                     {
                         var v = c.CreateSpriteVisual();
-                        v.Brush = fill;
+                        v.Brush = c.CreateColorBrush(Microsoft.UI.Colors.Transparent);
                         shadow = c.CreateDropShadow();
                         shadow.Color = Color.FromArgb(255, 0, 0, 0);
                         v.Shadow = shadow;
@@ -254,7 +250,7 @@ public sealed partial class MainWindow
                     }
                     var sheetCaster = Caster(out var sheetShadow);
                     var tabCaster = Caster(out var tabShadow);
-                    _shadowCasters.Add(new ShadowCaster(sheetCaster, tabCaster, sheetShadow, tabShadow, fill));
+                    _shadowCasters.Add(new ShadowCaster(sheetCaster, tabCaster, sheetShadow, tabShadow));
                 }
                 Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(ShadowReceiver, _shadowRoot);
             }
@@ -264,7 +260,7 @@ public sealed partial class MainWindow
             for (var i = 0; i < _shadowCasters.Count; i++)
             {
                 var l = _shadowCasters[i];
-                var hInset = i == 0 ? 4.0f : 5.0f;
+                var hInset = i == 0 ? 10.0f : 11.0f;
                 l.SheetShadow.Color = Color.FromArgb(255, 0, 0, 0);
                 l.SheetShadow.Opacity = specs[i].Opacity;
                 l.SheetShadow.BlurRadius = specs[i].Blur;
@@ -273,7 +269,7 @@ public sealed partial class MainWindow
                 l.TabShadow.Opacity = tabSpecs[i].Opacity;
                 l.TabShadow.BlurRadius = tabSpecs[i].Blur;
                 l.TabShadow.Offset = new Vector3(0, tabSpecs[i].OffsetY, 0);
-                l.Fill.Color = Color.FromArgb(255, 0, 0, 0);
+
                 if (specs[i].Opacity <= 0) l.Sheet.Size = Vector2.Zero;
                 else PlaceSafeInsideCorners(l.Sheet, sheet, hInset);
                 if (tabSpecs[i].Opacity <= 0 || tab.IsEmpty) l.Tab.Size = Vector2.Zero;
@@ -733,7 +729,7 @@ public sealed partial class MainWindow
         // Never paint PageHost's full-height background with the cover's dark/brown top color (which reached down behind the bottom 10 DIP corners!).
         // PageHost itself stays Transparent while PageView's top-aligned CoverArea (Height=296, top-rounded) paints the top cover zone
         // and bottom-rounded PageBodySurfaceBacking + SheetSurface paint the lower page body cleanly inside the 10 DIP Composition clip!
-        PageHost.Background = ViewModel.SelectedTab is { HasCover: true } ? ClearBrush : PageSurface.Active;
+        PageHost.Background = ClearBrush;
         foreach (var item in _tabItems.Keys)
         {
             SyncTabTailBrush(item);
@@ -859,7 +855,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Keeps the tab strip and ContentSheet on the exact same structural X = 0 left boundary inside WorkArea (zero negative margins)
+    /// Keeps the tab strip aligned with the inset page header (zero negative margins)
     /// and syncs dynamic top-left sheet rounding.
     /// </summary>
     private void UpdateTabGeometry()
@@ -886,12 +882,13 @@ public sealed partial class MainWindow
         UpdateInactiveTabsDepthOcclusion();
         SyncSheetCorners();
         PlaceTabCovers();
+        QueueSheetShadow();
     }
 
     /// <summary>
     /// Structurally zeroes WinUI's internal leading template spacers on TabContainerGrid, TabScrollViewer,
-    /// ScrollContentPresenter, and TabsItemsPresenter so TabListView, TabViewItem[0], PageHost, and ContentSheet
-    /// all share X = 0 inside WorkArea with zero negative margins.
+    /// ScrollContentPresenter, and TabsItemsPresenter so TabListView, TabViewItem[0], PageTopBar, and CoverArea
+    /// all share the same left edge with zero negative margins.
     /// </summary>
     private void FlushTabStripStart()
     {
@@ -924,7 +921,8 @@ public sealed partial class MainWindow
         var wantPad = new Thickness(0, topPad, 0, TabTailHeight);
         if (_tabList is not null)
         {
-            _tabList.ItemContainerTransitions = null;
+            if (_tabList.ItemContainerTransitions is not { Count: 0 })
+                _tabList.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
             _tabList.BorderThickness = new Thickness(0);
             if (_tabList.Padding != wantPad) _tabList.Padding = wantPad;
             _tabScroller ??= Descendants(_tabList).OfType<ScrollViewer>().FirstOrDefault();
@@ -1025,11 +1023,11 @@ public sealed partial class MainWindow
                     var px = Helpers.CoverPaint.PixelSize(src);
                     if (src is not null && px.W > 0 && px.H > 0)
                     {
-                        var pageW = Math.Max(1, PageHost.ActualWidth);
+                        var pageW = Math.Max(1, PageHost.ActualWidth - 20);
                         var pageH = Views.PageView.CoverHeight;
                         var offset = selected.HasImageCover ? selected.CoverOffset : 0;
                         // Fillet coordinates relative to PageRoot origin (0, sheetInWorkArea.Top)
-                        var originX = filletX - sheetInWorkArea.Left;
+                        var originX = filletX - sheetInWorkArea.Left - 10;
                         var originY = filletY - sheetInWorkArea.Top;
                         var imgBrush = new ImageBrush { ImageSource = src, Stretch = Stretch.Fill };
                         Helpers.CoverPaint.PlacePicture(

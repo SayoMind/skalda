@@ -71,7 +71,8 @@ public class WorkspaceCornerAndTabFlushUiTests
     {
         var leftNeighborRight = LeftWorkspaceNeighborRight(s);
         var first = Tabs(s)[0].BoundingRectangle;
-        var sheet = s.ById("ContentSheet").BoundingRectangle;
+        var paper = s.ById("ContentSheet").BoundingRectangle;
+        var sheet = Rectangle.Inflate(paper, -(int)Math.Round(10 * k), 0);
 
         // UIA layout bounds check
         Assert.True(Math.Abs(first.Left - sheet.Left) <= Math.Max(1.0, 0.5 * k),
@@ -97,11 +98,11 @@ public class WorkspaceCornerAndTabFlushUiTests
         Assert.True(pixelDelta == 0,
             $"{context}: rendered pixel seam mismatch |TabLeftPixelX ({tabLeftPixelX}) - SheetLeftPixelX ({sheetLeftPixelX})| = {pixelDelta} px (expected 0 px)");
 
-        // ShellOuterGap (8 DIP) between left pane/rail right edge and first tab's rendered left pixel matches ContentSheet's gap
+        // 8 DIP outer gap plus 10 DIP paper overhang.
         var tabGapDip = (tabLeftPixelX - leftNeighborRight) / k;
         var sheetGapDip = (sheetLeftPixelX - leftNeighborRight) / k;
-        Assert.True(Math.Abs(tabGapDip - 8.0) <= 1.5, $"{context}: rendered tab gap to left pane/rail = {tabGapDip:0.##} DIP (expected 8 DIP)");
-        Assert.True(Math.Abs(sheetGapDip - 8.0) <= 1.5, $"{context}: rendered sheet gap to left pane/rail = {sheetGapDip:0.##} DIP (expected 8 DIP)");
+        Assert.True(Math.Abs(tabGapDip - 18.0) <= 1.5, $"{context}: rendered tab gap to left pane/rail = {tabGapDip:0.##} DIP (expected 18 DIP)");
+        Assert.True(Math.Abs(sheetGapDip - 18.0) <= 1.5, $"{context}: rendered sheet gap to left pane/rail = {sheetGapDip:0.##} DIP (expected 18 DIP)");
 
         if (!firstTabActive)
             AssertCornerPocketShowsFirstTabTailAndSheetIsOpaque(s, k, tabLeftPixelX, seamY, backdropAbove, tabInterior, context);
@@ -217,7 +218,7 @@ public class WorkspaceCornerAndTabFlushUiTests
             first = Tabs(s)[0].BoundingRectangle;
             contentLeft = s.ById("ContentSheet").BoundingRectangle.Left;
             var top = first.Bottom + 1;
-            var corner = Patch(s, contentLeft + 1, top + 1, 1, 1);
+            var corner = Patch(s, contentLeft + (int)Math.Round(10 * k) + 1, top + 1, 1, 1);
             var page = Patch(s, contentLeft + (int)(24 * k), top + (int)(24 * k), 5, 3);
             Assert.True(MaxDelta(corner, page) <= 2, $"the joined top-left corner is square ({corner} vs page {page})");
 

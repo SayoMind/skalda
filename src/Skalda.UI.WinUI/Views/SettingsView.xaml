@@ -34,7 +34,9 @@
                     <ListView x:Name="NavList" AutomationProperties.AutomationId="SettingsNav" h:Loc.AutomationName="settings.categories"
                               ItemsSource="{x:Bind Vm.Categories, Mode=OneWay}" SelectionMode="Single" SelectionChanged="NavList_SelectionChanged">
                         <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="Margin" Value="0,2" />
+                                <Setter Property="Padding" Value="10,0" />
                                 <Setter Property="UseSystemFocusVisuals" Value="True" />
                                 <Setter Property="CornerRadius" Value="6" />
                             </Style>

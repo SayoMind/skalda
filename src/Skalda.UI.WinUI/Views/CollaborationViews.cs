@@ -281,9 +281,23 @@ public sealed class HistoryPanel : Grid
         AutomationProperties.SetName(_to, L.T("his.to"));
         _from.DateChanged += (_, e) => { if (!_syncing) _vm.FromDate = e.NewDate; };
         _to.DateChanged += (_, e) => { if (!_syncing) _vm.ToDate = e.NewDate; };
-        var clear = DbUi.Button(DbUi.Text(L.T("his.clearDates"), 12, DbUi.Secondary), (_, _) => { _from.Date = null; _to.Date = null; _vm.ClearDates(); }, id: "HistoryClearDates");
-        head.Children.Add(DbUi.Row(6, _from, _to, clear));
-        head.Children.Add(DbUi.Text(L.T("his.legend"), 11, DbUi.Tertiary, trim: false));
+        var clear = DbUi.Button(DbUi.Text(L.T("his.clearDates"), 13, DbUi.Secondary), (_, _) => { _from.Date = null; _to.Date = null; _vm.ClearDates(); }, id: "HistoryClearDates");
+        var dates = new Grid { ColumnSpacing = 8 };
+        dates.ColumnDefinitions.Add(new ColumnDefinition());
+        dates.ColumnDefinitions.Add(new ColumnDefinition());
+        _from.MinWidth = _to.MinWidth = 0;
+        _from.HorizontalAlignment = _to.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _from.CornerRadius = _to.CornerRadius = Toolbar.Radius;
+        SetColumn(_to, 1);
+        dates.Children.Add(_from);
+        dates.Children.Add(_to);
+        head.Children.Add(dates);
+        clear.HorizontalAlignment = HorizontalAlignment.Right;
+        clear.IsEnabled = _from.Date.HasValue || _to.Date.HasValue;
+        _from.DateChanged += (_, _) => clear.IsEnabled = _from.Date.HasValue || _to.Date.HasValue;
+        _to.DateChanged += (_, _) => clear.IsEnabled = _from.Date.HasValue || _to.Date.HasValue;
+        head.Children.Add(clear);
+        head.Children.Add(DbUi.Text(L.T("his.legend"), 12, DbUi.Secondary, trim: false));
         Children.Add(head);
 
         AutomationProperties.SetAutomationId(_list, "HistoryList");
@@ -334,10 +348,10 @@ public sealed class HistoryPanel : Grid
         var sig = i.Signature switch { SignatureStatus.Valid => "", SignatureStatus.Invalid => "", _ => "" };
         var stack = new StackPanel
         {
-            Spacing = 1, Children =
+            Spacing = 3, Children =
             {
                 DbUi.Row(6, DbUi.Text(i.ActionText, 13, bold: true), DbUi.Text(i.AuthorText, 12, DbUi.Secondary, trim: false)),
-                DbUi.Text(i.TimeText, 11, DbUi.Tertiary, trim: false),
+                DbUi.Text(i.TimeText, 12, DbUi.Secondary, trim: false),
             },
         };
         if (i.Preview.Length > 0) stack.Children.Add(DbUi.Text(i.Preview, 12, DbUi.Secondary));
@@ -353,7 +367,13 @@ public sealed class HistoryPanel : Grid
             SetColumn(g, 1);
             line.Children.Add(g);
         }
-        var item = new ListViewItem { Content = line, Tag = i };
+        var item = new ListViewItem
+        {
+            Content = line, Tag = i, Margin = new Thickness(0, 3, 0, 3),
+            CornerRadius = Toolbar.Radius, Padding = new Thickness(12, 8, 12, 8),
+            Background = DbUi.Card, BorderBrush = DbUi.CardStroke, BorderThickness = new Thickness(1),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
         AutomationProperties.SetName(item, $"{i.ActionText}, {i.AuthorText}, {i.TimeText}");
         return item;
     }

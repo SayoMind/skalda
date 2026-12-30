@@ -129,10 +129,10 @@ public sealed partial class MainWindow
     /// <summary>Updates tonal shell plate fills + 1 DIP tonal rims and adapts all rail, top-bar, and tree foregrounds for WCAG AA contrast.</summary>
     private void ApplyChromeContrast(AppearanceSettings ap, bool dark)
     {
-        LeftActivityRail.Background = _railPlateColor is { } rc ? new SolidColorBrush(rc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
+        LeftActivityRail.Background = Helpers.SurfaceDepth.Plate(_railPlateColor is { } rc ? new SolidColorBrush(rc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark));
         LeftActivityRail.BorderBrush = _railPlateBorderColor is { } rbc ? new SolidColorBrush(rbc) : Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
         LeftActivityRail.BorderThickness = new Thickness(1);
-        TitleRightPlate.Background = _topRightPlateColor is { } trc ? new SolidColorBrush(trc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark);
+        TitleRightPlate.Background = Helpers.SurfaceDepth.Plate(_topRightPlateColor is { } trc ? new SolidColorBrush(trc) : Helpers.ThemeResolver.Brush("SkaldaShellPlateBackground", dark));
         TitleRightPlate.BorderBrush = _topRightPlateBorderColor is { } trbc ? new SolidColorBrush(trbc) : Helpers.ThemeResolver.Brush("SkaldaPlateStroke", dark);
         TitleRightPlate.BorderThickness = new Thickness(1);
         WorkspaceHeaderBar.Background = TitleRightPlate.Background;
@@ -223,7 +223,7 @@ public sealed partial class MainWindow
             ? new AcrylicBrush
             {
                 TintColor = dark ? Color.FromArgb(255, 0x2A, 0x24, 0x1F) : Color.FromArgb(255, 0xF3, 0xED, 0xE3),
-                TintOpacity = 0.62, TintLuminosityOpacity = 0.84, FallbackColor = cardColor,
+                TintOpacity = 0.83, TintLuminosityOpacity = 0.94, FallbackColor = cardColor,
             }
             : new SolidColorBrush(cardColor);
     }

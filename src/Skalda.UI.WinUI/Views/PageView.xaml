@@ -21,23 +21,29 @@
         <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <Border x:Name="CoverTopCornerBacking" Grid.RowSpan="2" Height="296" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
+    <h:CardGrid x:Name="CoverTopCornerBacking" AutomationProperties.AutomationId="CoverFrame" Margin="10,0" Grid.RowSpan="2" Height="296" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
     <Border x:Name="PageBodySurfaceBacking" Grid.RowSpan="2" Background="{StaticResource ActivePageSurfaceBrush}" CornerRadius="0,0,10,10" IsHitTestVisible="False" />
 
     <!-- Cover layer: from the very top of the sheet (y = 0, right under the active tab) down behind the top bar and the cover area,
          so the tab, the top bar and the cover read as one surface. -->
-    <h:CardGrid x:Name="CoverArea" Grid.RowSpan="2" AutomationProperties.AutomationId="CoverArea" h:Loc.AutomationName="cover.sectionTitle" Height="296" VerticalAlignment="Top"
+    <h:CardGrid x:Name="CoverArea" Margin="10,0" Grid.RowSpan="2" AutomationProperties.AutomationId="CoverArea" h:Loc.AutomationName="cover.sectionTitle" Height="296" VerticalAlignment="Top"
           BorderThickness="0" BorderBrush="Transparent"
           Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}" SizeChanged="CoverArea_SizeChanged">
         <!-- a Canvas: the picture is larger than the box (it reaches up under the tab and past the sides) and must not be layout-clipped -->
-        <Canvas><Image x:Name="CoverImage" Stretch="Fill" ImageOpened="CoverImage_ImageOpened" ImageFailed="CoverImage_ImageFailed" /></Canvas>
+        <Canvas x:Name="CoverArtwork"><Image x:Name="CoverImage" Stretch="Fill" ImageOpened="CoverImage_ImageOpened" ImageFailed="CoverImage_ImageFailed" /></Canvas>
     </h:CardGrid>
 
     <!-- Paper over the fixed top bar (only when the page has no cover; a cover replaces the paper on the top area) -->
-    <local:PaperLayer x:Name="TopBarPaper" Grid.Row="0" IsHitTestVisible="False" />
+    <Border x:Name="PlainHeader" Margin="10,0" Background="{StaticResource ActivePageSurfaceBrush}" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasCover), Mode=OneWay}" IsHitTestVisible="False">
+
+        <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#00000000" Offset="0.56" /><GradientStop Color="#07000000" Offset="0.82" /><GradientStop Color="#16000000" Offset="1" />
+        </LinearGradientBrush></Rectangle.Fill></Rectangle>
+    </Border>
+    <local:PaperLayer x:Name="TopBarPaper" Margin="10,0" Grid.Row="0" IsHitTestVisible="False" />
 
             <!-- Top bar: breadcrumbs and optional SMB badge. Transparent over a cover so the cover paints right up to the tab strip. -->
-            <Grid x:Name="PageTopBar" AutomationProperties.AutomationId="PageTopBar" Padding="12,4,12,4" Height="52" SizeChanged="PageTopBar_SizeChanged">
+            <Grid x:Name="PageTopBar" Margin="10,0" AutomationProperties.AutomationId="PageTopBar" Padding="12,4,12,4" Height="52" SizeChanged="PageTopBar_SizeChanged">
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -129,7 +135,7 @@
             <!-- Over the cover: 220 DIP window onto the cover area (total 296 = 52 top bar + 220 spacer + 24 behind sheet) -->
             <Grid x:Name="CoverSpacer" AutomationProperties.AutomationId="CoverSpacer" h:Loc.AutomationName="cover.sectionTitle" Height="220" Background="Transparent" Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}">
                 <!-- the sheet's soft shadow, cast upwards onto the cover -->
-                <Rectangle Height="32" VerticalAlignment="Bottom" Margin="0,0,0,-2" IsHitTestVisible="False">
+                <Rectangle Height="32" VerticalAlignment="Bottom" Margin="10,0,10,-2" IsHitTestVisible="False">
                     <Rectangle.Fill>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                             <GradientStop Offset="0" Color="#00000000" />
@@ -146,7 +152,7 @@
                 <!-- the sheet's surface is its own layer, so the rounded corners never clip the icon that rises onto the cover -->
                 <Border x:Name="SheetSurface" Background="{StaticResource ActivePageSurfaceBrush}"
                         BorderThickness="0" BorderBrush="Transparent"
-                        CornerRadius="{x:Bind h:Bind.SheetCorners(Tab.HasCover), Mode=OneWay}" IsHitTestVisible="False" />
+                        CornerRadius="10,10,0,0" IsHitTestVisible="False" />
                 <Border CornerRadius="10,10,0,0" BorderThickness="0,1,0,0" BorderBrush="#42FFFFFF" IsHitTestVisible="False"
                         Visibility="{x:Bind h:Bind.Visible(Tab.HasCover), Mode=OneWay}" />
                 <!-- Paper: a faint procedural texture over the content sheet (never over the cover); Settings → Appearance turns it off -->
@@ -463,7 +469,7 @@
     </Grid>
 
     <!-- Side panel: comments or version history (built in code) -->
-    <Border x:Name="SidePanelHost" Grid.Column="1" Grid.RowSpan="2" Width="380" BorderThickness="1,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+    <Border x:Name="SidePanelHost" Grid.Column="1" Grid.RowSpan="2" Width="380" Margin="8,0,0,0" BorderThickness="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
             Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="Collapsed" />
     </Grid>
 </UserControl>

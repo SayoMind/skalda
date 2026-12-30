@@ -8,6 +8,82 @@ namespace Skalda.UI.Tests;
 public class ConceptReview
 {
     [Fact]
+    public void Flyouts()
+    {
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") != "1") return;
+        using var s = new AppSession(initialSettings: """{"theme":"light","sidebarWidth":268}""", extraArgs: ["--demo", "--language", "ru-RU"]);
+        var bounds = s.MainWindow.BoundingRectangle;
+        bounds.Inflate(-10, -10);
+        void Capture(string name)
+        {
+            Thread.Sleep(700);
+            using var frame = s.GrabRect(bounds);
+            frame.Save(Path.Combine(Path.GetTempPath(), "skalda-ui-screenshots","review-" + name + ".png"),System.Drawing.Imaging.ImageFormat.Png);
+            Kbd.Type(VirtualKeyShort.ESCAPE);
+            Thread.Sleep(450);
+        }
+        Thread.Sleep(750);
+        var sheet = s.ById("ContentSheet").BoundingRectangle;
+        var cover = s.ById("CoverFrame").BoundingRectangle;
+
+        s.Tree().FindAllDescendants(cf => cf.ByControlType(ControlType.TreeItem))[0].RightClick();
+        Capture("context");
+        foreach (var id in new[] {"VaultSwitcher","PageIconButton","PageMenuButton","PageColorButton","PageCommentsButton","PageHistoryButton"})
+        {
+            if (id == "VaultSwitcher") s.ById(id).AsButton().Invoke();
+            else s.ById(id).Click();
+            Capture(id);
+        }
+        s.ById("NewMenuButton").AsButton().Invoke();
+        s.ById("NewMenu_Database").AsMenuItem().Expand();
+        s.ById("NewMenu_table").AsMenuItem().Invoke();
+        Thread.Sleep(950);
+        foreach (var id in new[] {"FilterButton","SortButton","PropertiesButton"})
+        {
+            if (id == "VaultSwitcher") s.ById(id).AsButton().Invoke();
+            else s.ById(id).Click();
+            Capture(id);
+        }
+        Assert.True(sheet.Left < cover.Left && sheet.Right > cover.Right, $"Sheet {sheet}, cover {cover}");
+    }
+
+    [Fact]
+    public void TabFrames()
+    {
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") != "1") return;
+        using var s = new AppSession(initialSettings: """{"theme":"light","sidebarWidth":268}""", extraArgs: ["--demo", "--language", "ru-RU"]);
+        var add = s.ById("AddTabButton").AsButton();
+        Thread.Sleep(850);
+        var r = s.MainWindow.BoundingRectangle;
+        r.X = add.BoundingRectangle.Left - 195;
+        r.Y += 8;
+        r.Width = 560;
+        r.Height = 90;
+        using var strip = new System.Drawing.Bitmap(r.Width, r.Height * 16);
+        using var g = System.Drawing.Graphics.FromImage(strip);
+        for (int i = 0; i < 16; i++)
+        {
+            if (i == 1) add.Invoke();
+            using var frame = s.GrabRect(r);
+            g.DrawImageUnscaled(frame, 0, i * r.Height);
+            Thread.Sleep(16);
+        }
+        strip.Save(Path.Combine(Path.GetTempPath(), "skalda-ui-screenshots","review-frames.png"),System.Drawing.Imaging.ImageFormat.Png);
+        s.Screenshot("review-blank");
+        // A stale solid shadow used to expose long black horizontal runs above the old tab.
+        for (var y = 0; y < strip.Height; y++)
+        {
+            var run = 0;
+            for (var x = 0; x < strip.Width; x++)
+            {
+                var pixel = strip.GetPixel(x, y);
+                run = pixel.R < 15 && pixel.G < 15 && pixel.B < 15 ? run + 1 : 0;
+                Assert.True(run < 64, $"Black flash in frame {y / r.Height} at row {y % r.Height}");
+            }
+        }
+    }
+
+    [Fact]
     public void WorkspaceCommandsShareOneGrid()
     {
         using var s = new AppSession(initialSettings: """{"theme":"light","sidebarWidth":244}""", extraArgs: ["--demo", "--language", "ru-RU"]);

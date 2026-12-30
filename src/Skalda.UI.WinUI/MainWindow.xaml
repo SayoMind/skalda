@@ -59,7 +59,7 @@
             <!-- ============ Work area (Col 2, X = 0): 2-Tier Index Card Stack (PageTabs=1 < PageHost=2 < TabPaper=3) ============ -->
             <Grid x:Name="WorkArea" Grid.Column="2" Canvas.ZIndex="1" Background="Transparent" Margin="{StaticResource SkaldaWorkAreaMargin}" UseLayoutRounding="True">
                 <Border x:Name="ContentVeil" Canvas.ZIndex="0" Height="{StaticResource SkaldaTitleBarHeight}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
-                <TabView x:Name="PageTabs" Canvas.ZIndex="1" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
+                <TabView x:Name="PageTabs" Margin="10,0" Canvas.ZIndex="1" AutomationProperties.AutomationId="PageTabs" TabItemsSource="{x:Bind ViewModel.Tabs}"
                          SelectionChanged="PageTabs_SelectionChanged" TabCloseRequested="PageTabs_TabCloseRequested"
                          IsAddTabButtonVisible="False" CanReorderTabs="True" TabWidthMode="SizeToContent" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
                          Background="Transparent" BorderThickness="0" BorderBrush="Transparent"

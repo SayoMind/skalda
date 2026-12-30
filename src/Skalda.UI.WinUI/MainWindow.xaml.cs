@@ -1024,7 +1024,10 @@ public sealed partial class MainWindow : Window
         }
         if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(new MenuFlyoutItem { Text = L.T("sto.openVault"), Command = ViewModel.OpenVaultCommand });
-        menu.ShowAt((Button)sender);
+        menu.ShowAt((Button)sender, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+        {
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft
+        });
     }
 
     private void TreeRow_Entered(object sender, PointerRoutedEventArgs e)

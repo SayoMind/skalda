@@ -37,7 +37,7 @@ internal sealed class SearchSpec(string text, Func<bool> isOpen, Action<bool> se
 /// </summary>
 internal sealed partial class ResponsiveDatabaseToolbar : Grid
 {
-    private const double Spacing = 4, GroupGap = 12, SearchWidth = 200, IconSize = 14;
+    private const double Spacing = 4, GroupGap = 12, SearchWidth = 200, IconSize = 16;
     private const double NaturalWidthSafetyBuffer = 4;
 
     private readonly List<FrameworkElement> _tabs = [];

@@ -154,7 +154,7 @@ public sealed partial class MainWindow
                                     RemoveTabCover(item);
                                     ApplyTabColour(item, curTab);
                                     if (ReferenceEquals(curTab, ViewModel.SelectedTab))
-                                        PageHost.Background = Helpers.PageSurface.Active;
+                                        PageHost.Background = ClearBrush;
                                 }
                             };
                             parts.HookedBitmap = bmp;
@@ -322,7 +322,7 @@ public sealed partial class MainWindow
                 if (w > 0) return (w, h, (o.X, o.Y));
             }
             var s = parts.Layer.TransformToVisual(PageHost).TransformPoint(new Windows.Foundation.Point(0, 0));
-            return (Math.Max(1, PageHost.ActualWidth), Views.PageView.CoverHeight, (s.X, s.Y));
+            return (Math.Max(1, PageHost.ActualWidth - 20), Views.PageView.CoverHeight, (s.X - 10, s.Y));
         }
         catch (ArgumentException) { return null; }
     }

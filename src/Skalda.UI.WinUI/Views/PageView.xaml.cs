@@ -106,14 +106,14 @@ public sealed partial class PageView : UserControl
             if (Math.Abs(SidePanelHost.Width - targetSideW) > 0.5) SidePanelHost.Width = targetSideW;
         }
 
-        const double rightMargin = 12;
+        const double rightMargin = 22;
         var topOffset = Math.Max(4, (PageTopBar.Height - plateHeight) / 2.0); // vertically centered inside 52 DIP top bar -> 4 DIP
         var targetMargin = new Thickness(0, topOffset, rightMargin, 0);
         if (PageActionsScrollAnchor.Margin != targetMargin) PageActionsScrollAnchor.Margin = targetMargin;
         if (PageActionsGrid.Margin != default) PageActionsGrid.Margin = new Thickness(0);
 
         // Keep Presence avatars + SMB badge strictly clear to the left of horizontal PageActionsPlate so they never collide
-        var topBarRightClearance = Math.Max(0, rightMargin + plateWidth + 8 - PageTopBar.Padding.Right);
+        var topBarRightClearance = Math.Max(0, rightMargin - PageTopBar.Margin.Right + plateWidth + 8 - PageTopBar.Padding.Right);
         var wantRightHostMargin = new Thickness(0, 0, topBarRightClearance, 0);
         if (PageTopBarRightHost.Margin != wantRightHostMargin)
             PageTopBarRightHost.Margin = wantRightHostMargin;
@@ -194,11 +194,11 @@ public sealed partial class PageView : UserControl
 
     private void UpdateActionsVisibility()
     {
-        var show = _colorFlyoutOpen || _pageMenuFlyoutOpen || _actionsFocus;
+        var show = Scroller.VerticalOffset <= 1 || _colorFlyoutOpen || _pageMenuFlyoutOpen || _actionsFocus;
         if (!show && _lastPointerInPageRoot is { } pt && PageRoot.ActualWidth > 0)
         {
             var col0Width = SidePanelHost.Visibility == Visibility.Visible
-                ? Math.Max(1, PageRoot.ActualWidth - SidePanelHost.ActualWidth)
+                ? Math.Max(1, PageRoot.ActualWidth - SidePanelHost.ActualWidth - SidePanelHost.Margin.Left)
                 : PageRoot.ActualWidth;
             if (pt.X >= 0 && pt.X <= col0Width && pt.Y >= 0)
             {
@@ -691,7 +691,7 @@ public sealed partial class PageView : UserControl
     internal (double Width, double Height) CoverBox => (CoverArea.ActualWidth > 0 ? CoverArea.ActualWidth : PageRoot.ActualWidth, CoverArea.Height);
 
     /// <summary>The page's top-left (the cover's origin), for the tab that continues the cover.</summary>
-    internal FrameworkElement CoverOrigin => PageRoot;
+    internal FrameworkElement CoverOrigin => CoverArea;
 
     /// <summary>Raised when the cover's layout changes (size, picture, position), so the tab above can follow.</summary>
     internal static event EventHandler<PageTabViewModel>? CoverLayoutChanged;
@@ -709,6 +709,7 @@ public sealed partial class PageView : UserControl
         _outerCorners = outerCorners;
         var hasCover = Tab is { HasCover: true };
         var topCorners = new CornerRadius(outerCorners.TopLeft, outerCorners.TopRight, 0, 0);
+        PlainHeader.CornerRadius = topCorners;
         CoverTopCornerBacking.CornerRadius = topCorners;
         CoverArea.CornerRadius = topCorners;
         PageBodySurfaceBacking.CornerRadius = hasCover
@@ -744,13 +745,14 @@ public sealed partial class PageView : UserControl
         var dark = ResolveEffectiveDark();
         // Keep top cover backing strictly inside the upper 296 DIP cover region (NEVER stretching down behind the bottom 10 DIP corners!)
         // and keep opaque white/page backing strictly below the visible cover window so neither top nor bottom corner arcs ever bleed!
+        PlainHeader.Visibility = hasCover ? Visibility.Collapsed : Visibility.Visible;
         CoverTopCornerBacking.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         CoverTopCornerBacking.Background = hasCover ? new Microsoft.UI.Xaml.Media.SolidColorBrush(ComputeCoverBackingColor(Tab, dark)) : null;
         CoverTopCornerBacking.CornerRadius = new CornerRadius(_outerCorners.TopLeft, _outerCorners.TopRight, 0, 0);
         if (hasCover) PageTopFade.Opacity = 0;
         CoverArea.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         CoverSpacer.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
-        PageBodySurfaceBacking.Margin = hasCover ? new Thickness(0, 264, 0, 0) : new Thickness(0);
+        PageBodySurfaceBacking.Margin = hasCover ? new Thickness(0, 282, 0, 0) : new Thickness(0, 62, 0, 0);
         PageBodySurfaceBacking.CornerRadius = hasCover
             ? new CornerRadius(0, 0, _outerCorners.BottomRight, _outerCorners.BottomLeft)
             : _outerCorners;
@@ -808,7 +810,8 @@ public sealed partial class PageView : UserControl
         CoverTopCornerBacking.Visibility = Visibility.Collapsed;
         CoverArea.Visibility = Visibility.Collapsed;
         CoverSpacer.Visibility = Visibility.Collapsed;
-        PageBodySurfaceBacking.Margin = new Thickness(0);
+        PlainHeader.Visibility = Visibility.Visible;
+        PageBodySurfaceBacking.Margin = new Thickness(0, 62, 0, 0);
         PageBodySurfaceBacking.CornerRadius = _outerCorners;
         _coverSource = null;
         UpdateContentSheetMinHeight();
@@ -877,7 +880,7 @@ public sealed partial class PageView : UserControl
         {
             var c = Skalda.Core.Theming.HeaderPlates.ScrimColor(dark);
             var alpha = Skalda.Core.Theming.HeaderPlates.ScrimOpacity(dark);
-            PageActionsPlate.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * alpha), c.R, c.G, c.B));
+            PageActionsPlate.Background = Helpers.SurfaceDepth.Plate(new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * alpha), c.R, c.G, c.B)));
             var (rimRgb, rimAlpha) = Skalda.Core.Theming.AdaptiveContrastEngine.ComputeTonalPlateBorder(c, dark);
             PageActionsPlate.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(rimAlpha, rimRgb.R, rimRgb.G, rimRgb.B));
             PageActionsPlate.BorderThickness = new Thickness(1);
@@ -897,7 +900,7 @@ public sealed partial class PageView : UserControl
             var disableTransparency = Tab?.Main.Appearance.DisableTransparency ?? false;
             var (plateRgb, plateAlpha, platePalette) = Skalda.Core.Theming.AdaptiveContrastEngine.ComputeTonalShellPlate([pageRgb], dark, disableTransparency);
             var (rimRgb, rimAlpha) = Skalda.Core.Theming.AdaptiveContrastEngine.ComputeTonalPlateBorder(plateRgb, dark);
-            PageActionsPlate.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(plateAlpha, plateRgb.R, plateRgb.G, plateRgb.B));
+            PageActionsPlate.Background = Helpers.SurfaceDepth.Plate(new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(plateAlpha, plateRgb.R, plateRgb.G, plateRgb.B)));
             PageActionsPlate.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(rimAlpha, rimRgb.R, rimRgb.G, rimRgb.B));
             PageActionsPlate.BorderThickness = new Thickness(1);
             activeActionPalette = platePalette;
@@ -1102,7 +1105,7 @@ public sealed partial class PageView : UserControl
             { IsHistoryOpen: true } t => new HistoryPanel(t),
             _ => null,
         };
-        SidePanelHost.CornerRadius = new CornerRadius(0, Tab is { HasCover: true } ? 0 : _outerCorners.TopRight, _outerCorners.BottomRight, 0);
+        SidePanelHost.CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
         SidePanelHost.Visibility = SidePanelHost.Child is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -1380,7 +1383,7 @@ public sealed partial class PageView : UserControl
             PaperClipHost.Clip = null;
             var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(PaperClipHost);
             var r = new System.Numerics.Vector2((float)Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
-            var top = Tab is { HasCover: true } ? r : System.Numerics.Vector2.Zero;
+            var top = r;
             visual.Clip = visual.Compositor.CreateRectangleClip(0, 0, (float)ContentSheet.ActualWidth, (float)ContentSheet.ActualHeight,
                 top, top, r, r);
         }
@@ -1398,8 +1401,8 @@ public sealed partial class PageView : UserControl
         {
             var factor = Services.AnimationConfigService.IsEnabled ? 0.35f : 0f;
             var scroll = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetScrollViewerManipulationPropertySet(Scroller);
-            var cover = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CoverArea);
-            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(CoverArea, true);
+            var cover = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CoverArtwork);
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(CoverArtwork, true);
             // never further up than the cover's height minus the top bar: the top bar always has cover behind it
             var expression = cover.Compositor.CreateExpressionAnimation("Vector3(0, Max(scroll.Translation.Y * factor, -limit), 0)");
             expression.SetReferenceParameter("scroll", scroll);
