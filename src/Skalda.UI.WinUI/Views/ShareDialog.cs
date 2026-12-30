@@ -49,6 +49,7 @@ public sealed class ShareDialog : ContentDialog
         var hasPage = !string.IsNullOrWhiteSpace(sectionPageId);
         Title = hasPage ? L.T("p2p.panelTitleWithPage", sectionTitle ?? L.T("common.untitled")) : L.T("p2p.panelTitle");
         CloseButtonText = L.T("common.close");
+        Services.DialogService.EnableScrimDismiss(this);
         Opened += (_, _) =>
         {
             if (GetTemplateChild("CloseButton") is Button close && close.Parent is Grid grid)
@@ -180,7 +181,7 @@ public sealed class ShareDialog : ContentDialog
         var hasPage = !string.IsNullOrWhiteSpace(sectionPageId);
         var pageTitle = string.IsNullOrWhiteSpace(sectionTitle) ? L.T("common.untitled") : sectionTitle;
 
-        var root = new StackPanel { Spacing = 10, MinWidth = 440, MaxWidth = 520 };
+        var root = new StackPanel { Spacing = 12, MinWidth = 440, MaxWidth = 520 };
 
         // 0. Anonymous profile guard
         if (p2p.IsAnonymousBlocked)
@@ -200,7 +201,11 @@ public sealed class ShareDialog : ContentDialog
                 Foreground = secondaryBrush,
                 TextWrapping = TextWrapping.Wrap
             });
-            var signInBtn = Toolbar.Accent(new Button { Content = L.T("p2p.signInAction") });
+            var signInBtn = Toolbar.Accent(new Button
+            {
+                Content = L.T("p2p.signInAction"), HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 4, 0, 0),
+            });
             AutomationProperties.SetAutomationId(signInBtn, "ShareDialogSignInButton");
             signInBtn.Click += (_, _) =>
             {

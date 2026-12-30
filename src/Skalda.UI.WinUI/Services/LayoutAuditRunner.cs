@@ -76,6 +76,7 @@ internal sealed class LayoutAuditRunner(MainWindow window, MainViewModel vm, str
         }
         finally
         {
+            window.DetachOverlayTransitions();
             Write();
             Application.Current.Exit();
         }

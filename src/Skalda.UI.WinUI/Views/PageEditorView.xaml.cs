@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Skalda.Core.Localization;
+using Skalda.Core.Theming;
 using Skalda.ViewModels.BlockEditor;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
@@ -271,7 +272,7 @@ public sealed partial class PageEditorView : UserControl
         if (!PickerPopup.IsOpen && Editor is not { Slash.IsOpen: true } and not { Mention.IsOpen: true }) return;
         var p = view.CaretPosition(Root);
         var popupW = PickerBorder.ActualWidth > 0 ? PickerBorder.ActualWidth : 340.0;
-        var estimatedItemsH = PickerList.Items.Count > 0 ? Math.Min(360.0, Math.Max(64.0, PickerList.Items.Count * 46.0 + 12.0)) : 260.0;
+        var estimatedItemsH = PickerList.Items.Count > 0 ? Math.Min(ConceptATokens.PickerMaxHeight, Math.Max(64.0, PickerList.Items.Count * ConceptATokens.PickerRowHeight + 10)) : 260.0;
         var popupH = PickerBorder.ActualHeight > 0 ? PickerBorder.ActualHeight : estimatedItemsH;
 
         if (Root.XamlRoot is { Content: UIElement windowRoot } xamlRoot && xamlRoot.Size.Width > 0 && xamlRoot.Size.Height > 0)
@@ -306,7 +307,7 @@ public sealed partial class PageEditorView : UserControl
         double viewportHeight,
         double lineHeight = 28.0,
         double margin = 12.0,
-        double defaultMaxHeight = 340.0)
+        double defaultMaxHeight = ConceptATokens.PickerMaxHeight)
     {
         var clampedX = Math.Clamp(caretWinX, margin, Math.Max(margin, viewportWidth - margin - popupWidth));
         var spaceBelow = Math.Max(0, viewportHeight - margin - caretWinY);

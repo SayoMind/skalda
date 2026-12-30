@@ -225,14 +225,14 @@ public sealed partial class BlockView : UserControl
                 BlockCardBacking.Visibility = Visibility.Visible;
                 BlockCardBacking.Background = ThemeResolver.ToBrush(cardRgb, dark ? (byte)238 : (byte)242);
                 BlockCardBacking.BorderBrush = ThemeResolver.ToBrush(rimRgb, dark ? (byte)26 : (byte)24);
-                ContentGrid.Padding = new Thickness(10, 8, 12, 8);
+                ContentGrid.Padding = new Thickness(8, 12, 12, 12);
             }
             else if (Block.IsToggle)
             {
                 BlockCardBacking.Visibility = Visibility.Visible;
                 BlockCardBacking.Background = ThemeResolver.ToBrush(cardRgb, dark ? (byte)165 : (byte)175);
                 BlockCardBacking.BorderBrush = ThemeResolver.ToBrush(rimRgb, dark ? (byte)20 : (byte)18);
-                ContentGrid.Padding = new Thickness(6, 5, 12, 5);
+                ContentGrid.Padding = new Thickness(6, 8, 12, 8);
                 if (ToggleButton is not null)
                     ToggleButton.Foreground = secondaryBrush;
             }

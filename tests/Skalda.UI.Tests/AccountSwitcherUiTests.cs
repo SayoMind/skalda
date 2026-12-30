@@ -17,6 +17,21 @@ public class AccountSwitcherUiTests
         Assert.True(AppSession.WaitUntil(() => s.Find("AccountSwitcher") is not null || s.Find("SwitcherCreateProfile") is not null), "the account switcher opens");
     }
 
+    [Fact]
+    public void AnonymousSwitcher_HasOneCreateActionAndExplicitDismissal()
+    {
+        using var s = new AppSession();
+        OpenSwitcher(s);
+        var create = s.ById("SwitcherCreateProfile");
+        Assert.Single(s.MainWindow.FindAllDescendants(cf => cf.ByName(create.Name)
+            .And(cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button))));
+        s.ById("SwitcherClose").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("SwitcherStatus") is null));
+        s.ById("SidebarSearchButton").AsButton().Invoke();
+        s.ById("CloseSearchButton").AsButton().Invoke();
+        Assert.True(AppSession.WaitUntil(() => s.Find("SearchBox") is null));
+    }
+
     private static void CreateProfile(AppSession s, string name)
     {
         OpenSwitcher(s);

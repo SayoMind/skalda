@@ -98,7 +98,7 @@ internal sealed partial class EmojiPicker : UserControl
 
         _grid = new GridView
         {
-            Height = 288, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(0),
+            Height = 7 * 38, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(0),
             ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
                 "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">" +
                 "<TextBlock Text=\"{Binding}\" FontSize=\"22\" FontFamily=\"Segoe UI Emoji\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\" /></DataTemplate>"),

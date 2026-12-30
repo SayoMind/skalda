@@ -248,6 +248,28 @@ internal sealed class DialogService : IDialogService
         return new ProfileForm(name.Text.Trim(), nick.Text.Trim(), grid.SelectedItem as string ?? avatars[0], pin.Password.Length == 0 ? null : pin.Password);
     }
 
+    // Only opt in panels whose dismissal has no destructive or confirmation semantics.
+    internal static void EnableScrimDismiss(ContentDialog dialog)
+    {
+        dialog.Opened += (_, _) =>
+        {
+            for (var node = dialog.Content as DependencyObject; node is not null;
+                 node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
+            {
+                if (node is not Grid { Name: "LayoutRoot" } layout) continue;
+                if (layout.FindName("SmokeLayerBackground") is UIElement scrim)
+                {
+                    scrim.Tapped += (_, args) =>
+                    {
+                        args.Handled = true;
+                        dialog.Hide();
+                    };
+                    return;
+                }
+            }
+        };
+    }
+
     public async Task<string?> ChooseTemplateAsync(IReadOnlyList<Skalda.Core.Content.StarterTemplate> templates)
     {
         var list = new GridView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 480, SelectedIndex = -1 };
@@ -317,6 +339,7 @@ internal sealed class DialogService : IDialogService
             list.Items.Add(item);
         }
         var dialog = Dialog(L.T("tpl.gallery"), list, L.T("tpl.use"));
+        EnableScrimDismiss(dialog);
         dialog.Resources["ContentDialogMaxWidth"] = 720.0;
         dialog.IsPrimaryButtonEnabled = false;
         list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is not null;

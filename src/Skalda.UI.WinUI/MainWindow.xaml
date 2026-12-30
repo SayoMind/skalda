@@ -494,8 +494,8 @@
                     </TabView.TabItemTemplate>
                 </TabView>
                 <Canvas x:Name="TabFades" Canvas.ZIndex="4" IsHitTestVisible="False" VerticalAlignment="Top">
-                    <Border x:Name="LeftFade" Width="20" Height="60" Visibility="Collapsed" />
-                    <Border x:Name="RightFade" Width="20" Height="60" Visibility="Collapsed" />
+                    <Border x:Name="LeftFade" Height="60" Visibility="Collapsed" />
+                    <Border x:Name="RightFade" Height="60" Visibility="Collapsed" />
                 </Canvas>
 
                 <!-- Empty state: opaque page surface strictly in front of PageTabs (ZIndex = 2) -->
@@ -1062,9 +1062,17 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <TextBox x:Name="SearchBox" AutomationProperties.AutomationId="SearchBox" h:Loc.AutomationName="common.search"
-                                 h:Loc.Placeholder="search.placeholder" Text="{x:Bind ViewModel.Search.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 PreviewKeyDown="SearchBox_PreviewKeyDown" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBox x:Name="SearchBox" AutomationProperties.AutomationId="SearchBox" h:Loc.AutomationName="common.search"
+                                     h:Loc.Placeholder="search.placeholder" Text="{x:Bind ViewModel.Search.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     PreviewKeyDown="SearchBox_PreviewKeyDown" />
+                            <Button Grid.Column="1" AutomationProperties.AutomationId="CloseSearchButton" h:Loc.AutomationName="common.close"
+                                    h:Loc.Tooltip="common.close" Command="{x:Bind ViewModel.Search.CloseCommand}"
+                                    h:Toolbar.Kind="Subtle" Width="32" Height="32" Padding="0">
+                                <PathIcon h:Icons.Name="close" Width="16" Height="16" />
+                            </Button>
+                        </Grid>
                         <Grid Grid.Row="1" ColumnSpacing="12" MinHeight="32">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock Text="{x:Bind ViewModel.Search.Heading, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -490,10 +490,16 @@ public class WorkspaceCornerAndTabFlushUiTests
             var sheetRight = pageTabs.Right;
             var sheetBottom = pageTabs.Bottom;
 
+            // Compare all four corners with the same app frame. Desktop popups can
+            // otherwise cover a reference patch between independent screen reads.
+            var bounds = s.MainWindow.BoundingRectangle;
+            using var frame = s.CaptureWindow();
+            Color Sample(int x, int y, int width, int height) =>
+                AppSession.AverageColor(frame, new Rectangle(x - bounds.Left, y - bounds.Top, width, height));
             // Sample reference colors: pure window backdrop, Tab 0 tail in upper pocket (including Tier-2 contact occlusion), sheet interior, and brown cover interior
-            var cleanBackdrop = Patch(s, sheetLeft + sheet.Width / 2, pageTabs.Top + (int)(20 * k), 6, 3);
-            var tab0Upper = Patch(s, sheetLeft + (int)(18 * k), seamY - (int)Math.Round(18 * k), 3, 2);
-            var bodyInterior = Patch(s, sheetLeft + (int)(40 * k), sheetBottom - (int)(40 * k), 5, 5);
+            var cleanBackdrop = Sample(sheetLeft + sheet.Width / 2, pageTabs.Top + (int)(20 * k), 6, 3);
+            var tab0Upper = Sample(sheetLeft + (int)(18 * k), seamY - (int)Math.Round(18 * k), 3, 2);
+            var bodyInterior = Sample(sheetLeft + (int)(40 * k), sheetBottom - (int)(40 * k), 5, 5);
             var brownCover = Color.FromArgb(0x6E, 0x47, 0x2B);
 
             // At 1 px inside the 90° bounding-box corner (outside the 10 DIP rounded arc, where arc chord inset is ~2.93 DIP at 45°):
@@ -501,10 +507,10 @@ public class WorkspaceCornerAndTabFlushUiTests
             // - Top-Right (sheetRight - 2, seamY + 1) must match clean window backdrop/shadow (never cover brown or white sheet!)
             // - Bottom-Left (sheetLeft + 1, sheetBottom - 2) must match window backdrop / dark shadow (NEVER brown cover or white sheet!)
             // - Bottom-Right (sheetRight - 2, sheetBottom - 2) must match window backdrop / dark shadow (NEVER brown cover or white sheet!)
-            var tl = Patch(s, sheetLeft + 1, seamY + 1, 1, 1);
-            var tr = Patch(s, sheetRight - 2, seamY + 1, 1, 1);
-            var bl = Patch(s, sheetLeft + 1, sheetBottom - 2, 1, 1);
-            var br = Patch(s, sheetRight - 2, sheetBottom - 2, 1, 1);
+            var tl = Sample(sheetLeft + 1, seamY + 1, 1, 1);
+            var tr = Sample(sheetRight - 2, seamY + 1, 1, 1);
+            var bl = Sample(sheetLeft + 1, sheetBottom - 2, 1, 1);
+            var br = Sample(sheetRight - 2, sheetBottom - 2, 1, 1);
 
             if (withBrownCover)
             {

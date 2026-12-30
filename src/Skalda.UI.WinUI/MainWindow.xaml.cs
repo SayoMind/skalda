@@ -1089,6 +1089,7 @@ public sealed partial class MainWindow : Window
     internal void PrepareForClose(string reason = "close")
     {
         _windowClosed = true;
+        DetachOverlayTransitions();
         ViewModel.PrepareForCloseOrSwitch(reason);
         DisposePageHost();
     }
@@ -1148,6 +1149,13 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The app's visual root (for the layout audit).</summary>
     internal FrameworkElement AuditRoot => RootGrid;
+
+    internal void DetachOverlayTransitions()
+    {
+        Helpers.Motion.DetachOverlay(SettingsOverlay);
+        Helpers.Motion.DetachOverlay(SearchOverlay);
+        Helpers.Motion.DetachOverlay(TrashOverlay);
+    }
 
     // ------------------------------------------------------------------ theme
 
@@ -1244,6 +1252,7 @@ public sealed partial class MainWindow : Window
 
     private void SyncSettingsOverlay()
     {
+        if (_windowClosed) return;
         var open = ViewModel.Settings.IsOpen;
         if (open)
         {
@@ -1260,6 +1269,7 @@ public sealed partial class MainWindow : Window
 
     private void SyncTrashOverlay()
     {
+        if (_windowClosed) return;
         var open = ViewModel.Trash.IsOpen;
         if (open)
         {
@@ -1275,6 +1285,7 @@ public sealed partial class MainWindow : Window
 
     private void SyncSearchOverlay()
     {
+        if (_windowClosed) return;
         var open = ViewModel.Search.IsOpen;
         if (open)
         {
@@ -1422,8 +1433,11 @@ public sealed partial class MainWindow : Window
         if (e.PropertyName == nameof(SearchViewModel.SelectedIndex) && ViewModel.Search.SelectedIndex >= 0)
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (ViewModel.Search.SelectedIndex < SearchResults.Items.Count)
-                    SearchResults.ScrollIntoView(SearchResults.Items[ViewModel.Search.SelectedIndex]);
+                // Filtering or dismissing search can invalidate the selection before dispatch.
+                if (_windowClosed || !ViewModel.Search.IsOpen) return;
+                var index = ViewModel.Search.SelectedIndex;
+                if (index >= 0 && index < SearchResults.Items.Count)
+                    SearchResults.ScrollIntoView(SearchResults.Items[index]);
             });
     }
 
@@ -1589,8 +1603,9 @@ public sealed partial class MainWindow : Window
 
     private void Overlay_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        ViewModel.Search.Close();
-        ViewModel.Trash.IsOpen = false;
+        e.Handled = true;
+        if (ReferenceEquals(sender, SearchOverlay)) ViewModel.Search.Close();
+        else if (ReferenceEquals(sender, TrashOverlay)) ViewModel.Trash.IsOpen = false;
     }
 
     private void Panel_Tapped(object sender, TappedRoutedEventArgs e) => e.Handled = true; // clicks inside the panel don't close it

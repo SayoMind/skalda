@@ -26,6 +26,20 @@ public sealed class Stage1CleanupAndThemingUiTests
     }
 
     [Fact]
+    public void GalleryAndNetwork_DismissFromCaptionScrim()
+    {
+        using var s = new AppSession();
+        foreach (var (button, marker) in new[] { ("TemplatesButton", "TemplateGallery"), ("RailP2PButton", "UnifiedNetworkPanel") })
+        {
+            s.ById(button).AsButton().Invoke();
+            SettingsHub.Settled(s, marker);
+            var bounds = s.MainWindow.BoundingRectangle;
+            FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(bounds.Left + 110, bounds.Top + 22));
+            Assert.True(AppSession.WaitUntil(() => s.Find(marker) is null, 5), marker);
+        }
+    }
+
+    [Fact]
     public void SettingsAndSearch_ReopenAndCloseReliably_Across3ConsecutiveCycles_InAnyCombination()
     {
         using var s = new AppSession();

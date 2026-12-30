@@ -28,13 +28,14 @@
 
         <!-- Slash menu / mention picker (concentric 10 DIP outer / 4 DIP padding -> 6 DIP inner rows & icons; generous 340 DIP width prevents Russian block title wrapping) -->
         <Popup x:Name="PickerPopup" IsLightDismissEnabled="False" ShouldConstrainToRootBounds="False" Closed="PickerPopup_Closed">
-            <Border x:Name="PickerBorder" Width="340" MinWidth="300" MaxHeight="360" SizeChanged="PickerBorder_SizeChanged" CornerRadius="{StaticResource ShellCornerRadius}" Padding="4" BorderThickness="1"
+            <Border x:Name="PickerBorder" Width="340" MinWidth="300" MaxHeight="310" SizeChanged="PickerBorder_SizeChanged" CornerRadius="{StaticResource ShellCornerRadius}" Padding="4" BorderThickness="1"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                 <ListView x:Name="PickerList" AutomationProperties.AutomationId="BlockPicker" SelectionMode="Single" IsItemClickEnabled="True"
                           ItemClick="PickerList_ItemClick">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="CornerRadius" Value="{StaticResource ShellInnerCornerRadius}" />
+                            <Setter Property="MinHeight" Value="48" />
                             <Setter Property="Margin" Value="0,1" />
                             <Setter Property="Padding" Value="8,2" />
                         </Style>
@@ -47,8 +48,8 @@
                                     <TextBlock Text="{x:Bind Icon}" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe UI, Segoe UI Emoji" />
                                 </Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                    <TextBlock Text="{x:Bind Label}" FontWeight="Medium" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind Description}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Label}" h:TextTrimmingToolTip.IsEnabled="True" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Description}" h:TextTrimmingToolTip.IsEnabled="True" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>

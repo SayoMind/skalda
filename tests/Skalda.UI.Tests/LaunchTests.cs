@@ -31,6 +31,22 @@ public class LaunchTests
         Assert.Contains("FTS5 on", status.Name);
     }
 
+    [Theory]
+    [InlineData("SettingsButton", "SettingsTitle", "SettingsClose")]
+    [InlineData("SidebarSearchButton", "SearchBox", "CloseSearchButton")]
+    [InlineData("TrashButton", "TrashFilter", "CloseTrashButton")]
+    public void ClosingDuringOverlayExit_TerminatesNormally(string open, string marker, string dismiss)
+    {
+        using var s = new AppSession();
+        s.ById(open).AsButton().Invoke();
+        SettingsHub.Settled(s, marker);
+        s.ById(dismiss).AsButton().Invoke();
+        s.MainWindow.Close();
+        var exitCode = s.WaitForExitCode(10000);
+        Assert.True(exitCode.HasValue, "Skalda did not exit within 10 seconds during the transition");
+        Assert.Equal(0, exitCode.Value);
+    }
+
     [Fact]
     public void NewVault_ShowsWelcomePage_InTreeAndTab()
     {

@@ -701,6 +701,15 @@ public static class Motion
 
     private static readonly ConditionalWeakTable<FrameworkElement, Microsoft.UI.Dispatching.DispatcherQueueTimer> OverlayTimers = new();
 
+    // Invalidate queued completions before the window releases its native XAML targets.
+    // The animation belongs to the departing visual tree, so do not call Storyboard.Stop here.
+    internal static void DetachOverlay(FrameworkElement overlay)
+    {
+        if (OverlayTimers.Remove(overlay, out var timer)) timer.Stop();
+        Running.Remove(overlay);
+        RunningCancelCallbacks.Remove(overlay);
+    }
+
     /// <summary>One XAML timeline owns the scrim and panel. Stopping it restores the visible base values,
     /// even when the previous transition was interrupted by a collapse or a reopen.</summary>
     public static void Overlay(FrameworkElement overlay, FrameworkElement? panel, bool show, Action? onHidden = null)
@@ -757,8 +766,9 @@ public static class Motion
             if (!OverlayTimers.TryGetValue(overlay, out var current) || !ReferenceEquals(current, timer)) return;
             OverlayTimers.Remove(overlay);
             timer.Stop();
-            Stop(overlay);
-            if (!show) Hide();
+            // FillBehavior.Stop restores the base values. The watchdog may fire while
+            // XAML is tearing down, when stopping a native storyboard is no longer safe.
+            if (!show && overlay.IsLoaded) Hide();
         }
         OverlayTimers.Add(overlay, timer);
         timer.Tick += (_, _) => Complete();

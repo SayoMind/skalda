@@ -15,6 +15,8 @@ namespace Skalda.UI.Tests;
 public sealed class AppSession : IDisposable
 {
     private readonly bool _ownsRoot;
+    private Process? _process;
+    private bool _disposed;
 
     public Application App { get; }
     public UIA3Automation Automation { get; } = new() { ConnectionTimeout = TimeSpan.FromSeconds(60), TransactionTimeout = TimeSpan.FromSeconds(60) };
@@ -56,7 +58,6 @@ public sealed class AppSession : IDisposable
 
     public AppSession(string? root = null, string? exePath = null, IReadOnlyList<string>? extraArgs = null, string? initialSettings = null)
     {
-        Current = this;
         _ownsRoot = root is null;
         Root = root ?? Path.Combine(Path.GetTempPath(), "skalda-ui-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
@@ -77,21 +78,35 @@ public sealed class AppSession : IDisposable
         // A small, predictable vault: the example pages are only created when a test asks for them with "--demo".
         if (!(extraArgs ?? []).Contains("--demo")) psi.ArgumentList.Add("--no-demo");
         foreach (var a in (extraArgs ?? []).Where(a => a != "--demo")) psi.ArgumentList.Add(a);
-        App = Application.Launch(psi);
-        Window? main = null;
-        // Only query the process this fixture started. Enumerating all desktop windows
-        // can block on unrelated UI automation providers.
-        using var process = Process.GetProcessById(App.ProcessId);
-        WaitUntil(() =>
+        // Keep the original process handle through exit. A PID lookup can observe a
+        // running window but loses the ability to read its exit code after teardown.
+        try
         {
-            process.Refresh();
-            if (process.MainWindowHandle == IntPtr.Zero || process.MainWindowTitle != "Skalda") return false;
-            main = Automation.FromHandle(process.MainWindowHandle).AsWindow();
-            return main != null;
-        }, 30);
-        MainWindow = main ?? throw new InvalidOperationException("Skalda main window did not appear within 30s");
-        Hwnd = MainWindow.Properties.NativeWindowHandle.Value;
-        MainWindow.SetForeground();
+            var process = Process.Start(psi) ?? throw new InvalidOperationException("Skalda did not start");
+            _process = process;
+            App = Application.Attach(process);
+            Window? main = null;
+            WaitUntil(() =>
+            {
+                if (process.HasExited) return true;
+                process.Refresh();
+                var hwnd = process.MainWindowHandle;
+                if (hwnd == IntPtr.Zero || process.MainWindowTitle != "Skalda") return false;
+                main = Automation.FromHandle(hwnd).AsWindow();
+                return main != null;
+            }, 30);
+            if (process.HasExited)
+                throw new InvalidOperationException($"Skalda exited during startup with code {process.ExitCode}");
+            MainWindow = main ?? throw new InvalidOperationException("Skalda main window did not appear within 30s");
+            Hwnd = MainWindow.Properties.NativeWindowHandle.Value;
+            MainWindow.SetForeground();
+            Current = this;
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     /// <summary>Waits for an element by automation id.</summary>
@@ -164,8 +179,15 @@ public sealed class AppSession : IDisposable
         var dir = Path.Combine(Path.GetTempPath(), "skalda-ui-screenshots");
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, name + ".png");
+        using var bmp = CaptureWindow();
+        bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        return file;
+    }
+
+    internal System.Drawing.Bitmap CaptureWindow()
+    {
         var r = MainWindow.BoundingRectangle;
-        using var bmp = new System.Drawing.Bitmap(Math.Max(1, r.Width), Math.Max(1, r.Height));
+        var bmp = new System.Drawing.Bitmap(Math.Max(1, r.Width), Math.Max(1, r.Height));
         using (var g = System.Drawing.Graphics.FromImage(bmp))
         {
             var hdc = g.GetHdc();
@@ -179,8 +201,7 @@ public sealed class AppSession : IDisposable
             using var g = System.Drawing.Graphics.FromImage(bmp);
             g.CopyFromScreen(r.Left, r.Top, 0, 0, new System.Drawing.Size(bmp.Width, bmp.Height));
         }
-        bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
-        return file;
+        return bmp;
     }
 
     /// <summary>
@@ -221,9 +242,14 @@ public sealed class AppSession : IDisposable
     public System.Drawing.Color SampleRect(System.Drawing.Rectangle screenRect)
     {
         using var bmp = GrabRect(screenRect);
+        return AverageColor(bmp, new System.Drawing.Rectangle(System.Drawing.Point.Empty, bmp.Size));
+    }
+
+    internal static System.Drawing.Color AverageColor(System.Drawing.Bitmap bmp, System.Drawing.Rectangle area)
+    {
         int r = 0, g = 0, b = 0, n = 0;
-        for (var y = 0; y < bmp.Height; y++)
-            for (var x = 0; x < bmp.Width; x++)
+        for (var y = area.Top; y < area.Bottom; y++)
+            for (var x = area.Left; x < area.Right; x++)
             {
                 var c = bmp.GetPixel(x, y);
                 r += c.R; g += c.G; b += c.B; n++;
@@ -269,28 +295,43 @@ public sealed class AppSession : IDisposable
         return dir?.FullName ?? throw new DirectoryNotFoundException("Skalda.sln not found above test output");
     }
 
+    /// <summary>Observe a normal exit without allowing cleanup to mask a timeout or crash.</summary>
+    internal int? WaitForExitCode(int timeoutMs)
+    {
+        if (_process is not { } process || !process.WaitForExit(timeoutMs)) return null;
+        return process.ExitCode;
+    }
+
     /// <summary>Closes the app (like the user would) but keeps the session folder.</summary>
     public void Close()
     {
-        try
+        if (_process is not { } process || process.HasExited) return;
+        if (Hwnd != IntPtr.Zero)
         {
             try { MainWindow.Close(); }
-            catch (Exception) { App.Close(); }
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (!App.HasExited && DateTime.UtcNow < deadline) Thread.Sleep(100);
+            catch (Exception) when (process.HasExited) { return; }
+            catch (Exception) { process.CloseMainWindow(); }
+            if (process.WaitForExit(10000)) return;
         }
-        finally
+        if (!process.HasExited)
         {
-            if (!App.HasExited) App.Kill();
+            process.Kill();
+            process.WaitForExit(5000);
         }
     }
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+        if (ReferenceEquals(Current, this)) Current = null;
         try { Close(); }
         finally
         {
-            App.Dispose();
+            var process = _process;
+            _process = null;
+            App?.Dispose();
+            process?.Dispose();
             Automation.Dispose();
             if (_ownsRoot)
             {

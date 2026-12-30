@@ -53,6 +53,7 @@ public sealed partial class MainWindow
         _tabScroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
         NeutralizeTabStripLeadingInsets();
         _tabScroller.ViewChanged += TabViewportChanged;
+        LeftFade.Width = RightFade.Width = Skalda.Core.Theming.ConceptATokens.TabFadeWidth;
         _tabScroller.LayoutUpdated += UpdateTabFades;
 
         foreach (var b in Descendants(_tabScroller).OfType<RepeatButton>()
@@ -104,6 +105,16 @@ public sealed partial class MainWindow
         if (_windowClosed || _tabScroller is not { IsLoaded: true } view || !TabFades.IsLoaded) return;
         var left = view.HorizontalOffset > 0.5;
         var right = view.ScrollableWidth - view.HorizontalOffset > 0.5;
+        // ScrollViewer includes trailing template space. Only shade real hidden content,
+        // and never paint across the selected tab’s close glyph or leading icon.
+        if ((left || right) && ViewModel.SelectedTab is { } tab &&
+            PageTabs.ContainerFromItem(tab) is TabViewItem { IsLoaded: true } item)
+        {
+            var start = item.TransformToVisual(view).TransformPoint(default).X;
+            var endOfTab = start + item.ActualWidth;
+            if (start >= -0.5 && start < LeftFade.Width) left = false;
+            if (endOfTab <= view.ActualWidth + 0.5 && endOfTab > view.ActualWidth - RightFade.Width) right = false;
+        }
         LeftFade.Visibility = left ? Visibility.Visible : Visibility.Collapsed;
         RightFade.Visibility = right ? Visibility.Visible : Visibility.Collapsed;
         if (!left && !right) return;

@@ -48,6 +48,16 @@ public sealed record ConceptASemanticPalette(
 /// </summary>
 public static class ConceptATokens
 {
+    // Logical pixels. Keep these shared component measures in sync with design-tokens.json.
+    public const double CardRadius = 8;
+    public const double CardGap = 8;
+    public const double BoardLanePadding = 8;
+    public const double BoardLaneWidth = 212;
+    public const double BoardLaneGap = 12;
+    public const double PickerRowHeight = 50;
+    public const double PickerMaxHeight = 6 * PickerRowHeight + 10;
+    public const double TabFadeWidth = 12;
+
     public static readonly ConceptASurfaceLadder Light = new(
         WindowBackdrop: new(0xE9, 0xE2, 0xD7),
         RailPlateGlass: new(0xE1, 0xD8, 0xCB),

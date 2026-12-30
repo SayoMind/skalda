@@ -40,7 +40,7 @@ internal static class AccountSwitcher
     private static FrameworkElement Build(IdentityViewModel id, Flyout flyout)
     {
         var dark = ThemeResolver.IsDark;
-        var root = new StackPanel { Width = 340, RequestedTheme = ThemeResolver.EffectiveElementTheme };
+        var root = new StackPanel { Width = 380, RequestedTheme = ThemeResolver.EffectiveElementTheme };
         var primaryBrush = ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         AutomationProperties.SetAutomationId(root, "AccountSwitcher");
         var current = id.Service.Current;
@@ -54,7 +54,22 @@ internal static class AccountSwitcher
         };
         AutomationProperties.SetAutomationId(status, "SwitcherStatus");
         AutomationProperties.SetName(status, status.Text);
-        root.Children.Add(status);
+        var header = new Grid { ColumnSpacing = 4 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(status);
+        var close = Toolbar.Subtle(new Button
+        {
+            Content = Icons.Create("close", 16), Width = 32, Height = 32, Padding = new Thickness(0),
+            Margin = new Thickness(0, 6, 8, 0), VerticalAlignment = VerticalAlignment.Top,
+        });
+        AutomationProperties.SetAutomationId(close, "SwitcherClose");
+        AutomationProperties.SetName(close, L.T("common.close"));
+        ToolTipService.SetToolTip(close, L.T("common.close"));
+        close.Click += (_, _) => flyout.Hide();
+        Grid.SetColumn(close, 1);
+        header.Children.Add(close);
+        root.Children.Add(header);
 
         // ---- the person signed in
         var card = new Grid { ColumnSpacing = 14, Padding = new Thickness(16, 10, 16, 12) };
@@ -87,14 +102,13 @@ internal static class AccountSwitcher
         card.Children.Add(info);
         root.Children.Add(card);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new Thickness(16, 0, 16, 14) };
         if (current is not null)
         {
+            var actions = new WrapPanel { HorizontalSpacing = 6, Margin = new Thickness(16, 0, 16, 14) };
             actions.Children.Add(Action("", L.T("sw.editProfile"), "SwitcherEditProfile", () => { flyout.Hide(); id.EditProfileCommand.Execute(null); }, accent: true));
             actions.Children.Add(Action("", L.T("sw.signOut"), "SwitcherSignOut", () => { flyout.Hide(); id.SignOutCommand.Execute(null); }));
+            root.Children.Add(actions);
         }
-        else actions.Children.Add(Action("", L.T("sw.createProfile"), "SwitcherCreateFirst", () => { flyout.Hide(); id.CreateLocalCommand.Execute(null); }, accent: true));
-        root.Children.Add(actions);
 
         // ---- other profiles
         var others = id.Profiles.Where(p => !p.IsCurrent).ToList();
@@ -151,7 +165,7 @@ internal static class AccountSwitcher
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var create = Action("", L.T("sw.createProfile"), "SwitcherCreateProfile", () => { flyout.Hide(); id.CreateLocalCommand.Execute(null); });
+        var create = Action("", L.T("sw.createProfile"), "SwitcherCreateProfile", () => { flyout.Hide(); id.CreateLocalCommand.Execute(null); }, accent: current is null);
         var domain = Action("", L.T("sw.signInDomain"), "SwitcherSignInDomain", () => { flyout.Hide(); id.SignInToDomainCommand.Execute(null); });
         var manage = Toolbar.Subtle(new Button { Content = new FontIcon { Glyph = "\uE77B", FontSize = 14 }, Width = 32, Padding = new Thickness(0) });
         AutomationProperties.SetAutomationId(manage, "SwitcherManageAccounts");
@@ -173,10 +187,17 @@ internal static class AccountSwitcher
 
     private static Button Action(string glyph, string text, string automationId, Action click, bool accent = false)
     {
-        var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        TextTrimmingToolTip.Enable(label);
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Skalda.UI.WinUI.Helpers.Icons.FromGlyph(glyph, 14), label } };
+        var label = new TextBlock { Text = text, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        var content = new Grid { ColumnSpacing = 6 };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.Children.Add(Icons.FromGlyph(glyph, 14));
+        Grid.SetColumn(label, 1);
+        content.Children.Add(label);
         var b = accent ? Toolbar.Accent(new Button { Content = content }) : Toolbar.Subtle(new Button { Content = content });
+        b.Height = double.NaN;
+        b.MaxHeight = double.PositiveInfinity;
+        b.Padding = new Thickness(8, 4, 8, 4);
         AutomationProperties.SetAutomationId(b, automationId);
         AutomationProperties.SetName(b, text);
         b.Click += (_, _) => click();

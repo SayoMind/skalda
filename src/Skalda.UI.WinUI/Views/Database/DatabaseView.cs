@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Skalda.Core.Localization;
+using Skalda.Core.Theming;
 using Skalda.ViewModels;
 using System.Globalization;
 using Skalda.Core.Databases;
@@ -898,11 +899,10 @@ public sealed partial class DatabaseView : UserControl
             var col = columns[i];
             var text = calcs.GetValueOrDefault(col.Id) ?? "";
             var label = col.CalcFunction.Length == 0 ? "" : CalcLabel(col);
-            var b = DbUi.Button(DbUi.Text(text.Length == 0 && label.Length == 0 ? L.T("db.calculate") : $"{label} {text}".Trim(), 12, DbUi.Tertiary), (_, _) => { }, L.T("db.calculateCol", col.Name));
+            var b = DbUi.Button(DbUi.Text(text.Length == 0 && label.Length == 0 ? L.T("db.calculate") : $"{label} {text}".Trim(), 12, DbUi.Secondary), (_, _) => { }, L.T("db.calculateCol", col.Name));
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment = HorizontalAlignment.Right;
             b.Padding = new Thickness(4, 0, 4, 0);
-            b.Opacity = text.Length == 0 ? 0.6 : 1;
             var menu = new MenuFlyout();
             menu.Items.Add(DbUi.Toggle(L.T("common.none"), col.CalcFunction.Length == 0, _ => Vm.SetCalculation(col.Id, null)));
             foreach (var (fn, name) in DatabaseViewModel.CalculationsFor(col.Property.Type))
@@ -971,18 +971,19 @@ public sealed partial class DatabaseView : UserControl
 
     private UIElement Board()
     {
-        const double laneWidth = 206;
-        var lanes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Padding = new Thickness(0, 0, 24, 16) };
+        const double laneWidth = ConceptATokens.BoardLaneWidth;
+        const double inset = ConceptATokens.BoardLanePadding;
+        var lanes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = ConceptATokens.BoardLaneGap, Padding = new Thickness(0, 0, 24, 16) };
         AutomationProperties.SetAutomationId(lanes, "DatabaseBoard");
         IReadOnlyList<GroupViewModel> groups = Vm.HasGroups ? Vm.Groups : [new GroupViewModel("", L.T("common.all"), "default", Vm.Rows, new Dictionary<string, string>())];
         if (!Vm.HasGroups && Vm.Group is null)
             lanes.Children.Add(DbUi.Text(L.T("db.boardHint"), 13, DbUi.Secondary));
         foreach (var g in groups)
         {
-            var lane = new StackPanel { Width = laneWidth, Spacing = 6, Padding = new Thickness(6), CornerRadius = new CornerRadius(8), Background = DbUi.Res("LayerOnAcrylicFillColorDefaultBrush") };
+            var lane = new StackPanel { Width = laneWidth, Spacing = ConceptATokens.CardGap, Padding = new Thickness(inset), CornerRadius = new CornerRadius(ConceptATokens.CardRadius + inset), Background = DbUi.Res("SubtleFillColorSecondaryBrush") };
             AutomationProperties.SetName(lane, g.Label.Length == 0 ? L.T("common.noValue") : g.Label);
             lane.Children.Add(DbUi.Row(8, DbUi.Chip(g.Label.Length == 0 ? L.T("common.noValue") : g.Label, g.Color, 13), DbUi.Text(g.Count.ToString(CultureInfo.InvariantCulture), 13, DbUi.Tertiary)));
-            foreach (var row in Vm.Visible(g.Rows)) lane.Children.Add(CardFor(row, g.Key, laneWidth - 12, showCover: false));
+            foreach (var row in Vm.Visible(g.Rows)) lane.Children.Add(CardFor(row, g.Key, laneWidth - 2 * inset, showCover: false));
             if (Vm.HiddenCount(g.Rows) is > 0 and var laneHidden) lane.Children.Add(LoadMoreButton(laneHidden));
             if (!ReadOnly)
             {
@@ -1037,14 +1038,17 @@ public sealed partial class DatabaseView : UserControl
             var coverHeight = Vm.CardSize switch { "small" => 90, "large" => 200, _ => 140 };
             stack.Children.Add(new Border
             {
-                Height = coverHeight, CornerRadius = new CornerRadius(4, 4, 0, 0), Margin = new Thickness(-10, -8, -10, 0),
+                Height = coverHeight, CornerRadius = new CornerRadius(7, 7, 0, 0), Margin = new Thickness(-10, -10, -10, 4),
                 Background = row.CoverImagePath is { } path && File.Exists(path)
                     ? new ImageBrush { ImageSource = new BitmapImage(new Uri(path)), Stretch = Stretch.UniformToFill }
                     : row.Cover is { } c && !c.StartsWith("asset:", StringComparison.Ordinal) ? Helpers.Bind.CoverBrush(c) : DbUi.Res("ControlAltFillColorSecondaryBrush"),
             });
         }
         var title = string.IsNullOrWhiteSpace(row.Title) ? L.T("common.untitled") : row.Title;
-        stack.Children.Add(DbUi.Text((row.Icon ?? "📄") + " " + title, 14, bold: true));
+        var heading = DbUi.Text((row.Icon ?? "📄") + " " + title, 14, bold: true);
+        heading.TextWrapping = TextWrapping.Wrap;
+        heading.MaxLines = 2;
+        stack.Children.Add(heading);
         foreach (var col in Vm.Columns.Where(c => !c.IsTitle))
         {
             var cell = row.Cell(col.Id);
@@ -1053,8 +1057,10 @@ public sealed partial class DatabaseView : UserControl
         }
         var card = new Button
         {
-            Content = stack, Width = width, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8, 10, 8),
-            Background = DbUi.Card, BorderBrush = DbUi.CardStroke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Content = stack, Width = width, MinHeight = showCover ? 80 : 44,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
+            Padding = new Thickness(10, 10, 10, 10),
+            Background = DbUi.Card, BorderBrush = DbUi.CardStroke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(ConceptATokens.CardRadius),
         };
         AutomationProperties.SetName(card, title);
         AutomationProperties.SetAutomationId(card, "DatabaseCard");

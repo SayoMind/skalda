@@ -58,7 +58,7 @@
 
         <!-- Tactile Concept A card backing for Callout and Toggle blocks (soft warm fill, concentric 8 DIP radius, quiet rim; never a bare full-width wireframe) -->
         <Border x:Name="BlockCardBacking" Grid.Column="1" Grid.Row="1" Grid.RowSpan="2"
-                CornerRadius="8" BorderThickness="1" Margin="-4,2,0,2"
+                CornerRadius="8" BorderThickness="1" Margin="-4,4,0,4"
                 Visibility="Collapsed" IsHitTestVisible="False" />
 
         <!-- Gutter (column 0, fixed width): + and drag handle, shown strictly on single-row cursor bounds hover.
@@ -120,7 +120,7 @@
                     </Flyout>
                 </Button.Flyout>
             </Button>
-            <Rectangle x:Name="QuoteBar" x:Load="{x:Bind Block.IsQuote, Mode=OneWay}" Width="3" Margin="2,2,12,2" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+            <Rectangle x:Name="QuoteBar" x:Load="{x:Bind Block.IsQuote, Mode=OneWay}" Width="3" RadiusX="1.5" RadiusY="1.5" Margin="2,3,12,3" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
 
             <!-- Text blocks -->
             <RichEditBox x:Name="TextEditor" Grid.Column="1" Visibility="{x:Bind h:Bind.Visible(Block.IsText), Mode=OneWay}"
@@ -145,7 +145,7 @@
 
             <!-- Code (Concept A recessed paper well, concentric 8 DIP outer / 6 DIP inner buttons) -->
             <Border x:Name="CodePanel" Grid.Column="1" x:Load="{x:Bind Block.IsCode, Mode=OneWay}" Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="6,8">
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Margin="-4,4,0,4" Padding="10,10">
                 <StackPanel Spacing="4">
                     <!-- Header: language, then Copy and Run on the right; one height (32 DIP, the app-wide minimum click target) for all three -->
                     <Grid x:Name="CodeHeader" ColumnSpacing="4">
