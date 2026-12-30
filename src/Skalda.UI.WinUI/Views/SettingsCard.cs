@@ -63,7 +63,7 @@ public sealed partial class SettingsCard : CardGrid
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         SyncOwnTheme();
 
-        var topGrid = new Grid { ColumnSpacing = 14, MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
+        var topGrid = new Grid { ColumnSpacing = 12, MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -107,6 +107,20 @@ public sealed partial class SettingsCard : CardGrid
         };
         SetColumn(_actionHost, 2);
         topGrid.Children.Add(_actionHost);
+        topGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        topGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // Keep a useful reading width when the category pane is narrow.
+        topGrid.SizeChanged += (_, e) =>
+        {
+            var stacked = e.NewSize.Width < 520;
+            if (GetRow(_actionHost) == (stacked ? 1 : 0)) return;
+            SetRow(_actionHost, stacked ? 1 : 0);
+            SetColumn(_actionHost, stacked ? 0 : 2);
+            SetColumnSpan(_actionHost, stacked ? 3 : 1);
+            SetColumnSpan(textStack, stacked ? 2 : 1);
+            _actionHost.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            _actionHost.Margin = stacked ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+        };
 
         Children.Add(topGrid);
 

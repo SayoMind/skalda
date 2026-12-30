@@ -99,6 +99,39 @@ public class DatabaseFlowTests
     }
 
     [Fact]
+    public void Calendar_OverflowOpensTheRemainingRows()
+    {
+        var root = NewRoot();
+        try
+        {
+            var id = DatabaseProbe.SeedTasks(root);
+            using (var ws = Workspace.Open(Path.Combine(root, "vault")))
+            {
+                var due = ws.Databases.GetProperties(id).Single(p => p.Name == "Due");
+                var editor = ws.CreateEditor();
+                for (int i = 1; i <= 6; i++)
+                    ws.Databases.CreateRow(editor, id, $"Meeting {i}", new Dictionary<string, System.Text.Json.Nodes.JsonNode?>
+                    {
+                        [due.Id] = Cells.Date(DateTime.Today, DateTime.Today),
+                    });
+            }
+            using var s = new AppSession(root);
+            OpenTasks(s);
+            s.ById("AddViewButton").AsButton().Invoke();
+            s.ByName("Calendar").AsMenuItem().Invoke();
+            var more = s.ById("CalendarMore");
+            more.AsButton().Invoke();
+            var item = Flaui.Retry(() => s.MainWindow.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.MenuItem))
+                .FirstOrDefault(e => e.Name.StartsWith("Meeting ")));
+            Assert.NotNull(item);
+            var title = item.Name;
+            item.AsMenuItem().Invoke();
+            Assert.True(AppSession.WaitUntil(() => s.Find("PageTitleBox")?.AsTextBox().Text == title));
+        }
+        finally { Cleanup(root); }
+    }
+
+    [Fact]
     public void Views_BoardCalendarTimeline_RenderSeededRows()
     {
         var root = NewRoot();

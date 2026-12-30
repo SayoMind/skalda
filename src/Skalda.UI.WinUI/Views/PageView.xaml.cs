@@ -625,7 +625,9 @@ public sealed partial class PageView : UserControl
 
     private void Scroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
-        PageTopFade.Opacity = Math.Clamp(Scroller.VerticalOffset / 10, 0, 1);
+        // The fixed header is still part of the picture while the sheet travels over it.
+        var paperOffset = Scroller.VerticalOffset - (Tab is { HasCover: true } ? CoverSpacer.ActualHeight : 0);
+        PageTopFade.Opacity = Math.Clamp(paperOffset / 10, 0, 1);
         SyncActionsScrollTransform();
         UpdateActionsVisibility();
         if (_restoring || Tab is null || !IsLoaded) return;
@@ -744,6 +746,7 @@ public sealed partial class PageView : UserControl
         CoverTopCornerBacking.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         CoverTopCornerBacking.Background = hasCover ? new Microsoft.UI.Xaml.Media.SolidColorBrush(ComputeCoverBackingColor(Tab, dark)) : null;
         CoverTopCornerBacking.CornerRadius = new CornerRadius(_outerCorners.TopLeft, _outerCorners.TopRight, 0, 0);
+        if (hasCover) PageTopFade.Opacity = 0;
         CoverArea.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         CoverSpacer.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         PageBodySurfaceBacking.Margin = hasCover ? new Thickness(0, 264, 0, 0) : new Thickness(0);

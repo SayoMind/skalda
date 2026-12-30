@@ -36,6 +36,7 @@ public sealed partial class PageTabViewModel : ObservableObject
         _main = main;
         PageId = pageId;
         Editor = new BlockEditor.PageEditorViewModel(main, pageId);
+        Editor.BlocksRefreshed += (_, _) => HasInlineDatabase = Editor.Blocks.Any(b => b.IsInlineDatabase);
         Refresh();
         // auto-save: typing in the blocks and in the title is written 350 ms after a pause (2 s at the latest)
         _saveSources =
@@ -318,6 +319,7 @@ public sealed partial class PageTabViewModel : ObservableObject
         SetMeta(m => m with { Background = normalized }, "Page background");
         Background = normalized;
     }
+    [ObservableProperty] public partial bool HasInlineDatabase { get; private set; }
     [ObservableProperty] public partial bool FullWidth { get; set; }
     [ObservableProperty] public partial bool SmallText { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsReadOnlyEffective))] public partial bool Locked { get; set; }

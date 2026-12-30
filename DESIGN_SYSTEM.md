@@ -1,5 +1,7 @@
 # Skalda — Design System (`DESIGN_SYSTEM.md`)
 
+> [Дизайн-код Windows и проверка экранов](docs/design/windows-ui.md)
+>
 > **Design Direction:** **Concept A — Warm Tactile Paper & Index Stack («Тактильная картотека»)**
 > **Machine-Readable Contract (Windows + Android):** [`docs/design/design-tokens.json`](docs/design/design-tokens.json)
 > **Mandatory Rule:** Every UI component, dialog, flyout, settings section, overlay, or visual indicator in `Skalda.UI.WinUI` MUST conform to this document and `docs/design/design-tokens.json`.
@@ -41,7 +43,7 @@
    - Hovering an inactive tab softly lifts **only that single tab under the pointer** (`InactiveSpine → InactiveSpineHover`). Group-hovering or shifting brightness/opacity of sibling inactive tabs is strictly prohibited.
    - The `×` close button (`SkaldaTabCloseButtonStyle`) reveals gently on tab hover (`Motion.HoverReveal`), while its rounded `6 DIP` hover pill highlight triggers **strictly when the pointer enters `CloseButton` itself**—never when hovering the rest of the tab spine.
 4. **2-Tier Floating Card Stack & Non-White Cover Corner Backing:**
-   - **Tier 1 (Workspace Above Shell):** 2-layer Composition `DropShadow` (`Blur = 34, OffsetY = 4` + `Blur = 26, OffsetY = 10`, pure black `#FF000000` casters inset `4.0–5.0 DIP > 2.93 DIP` chord) hosted in `ShadowReceiver` behind `WorkArea`.
+   - **Tier 1 (Workspace Above Shell):** 2-layer Composition `DropShadow` (`Blur = 28, OffsetY = 3` + `Blur = 16, OffsetY = 6`, pure black `#FF000000` casters inset `4.0–5.0 DIP > 2.93 DIP` chord) hosted in `ShadowReceiver` behind `WorkArea`.
    - **Tier 2 (Active Card Above Inactive Spines):** Adjacent inactive colorless spines separate via subtle left overlap shadow (`InactiveLeftEdgeShadow`) + directional bottom contact occlusion (`InactiveBottomContactShadow`) rather than flat `1 px` dividers.
    - **Covers & Missing-Asset Fallback:** Active covered tabs seamlessly continue the cover's top edge tone with `0` white AA fringe pixels (`CoverTopCornerBacking` `Height = 296 DIP`, `PageBodySurfaceBacking` starting at `Y = 264 DIP`). Unsynced/missing `asset:<sha256>` covers collapse cleanly to sheet color (zero black hole).
 

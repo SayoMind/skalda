@@ -157,13 +157,13 @@ public sealed partial class MainWindow
     /// Layer 1 = focused downward key shadow (Blur = 26, OffsetY = 10).
     /// </summary>
     internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
-        ? [(0.30f, 34f, 4f), (0.42f, 26f, 10f)]
-        : [(0.16f, 34f, 4f), (0.22f, 26f, 10f)];
+        ? [(0.22f, 28f, 3f), (0.28f, 16f, 6f)]
+        : [(0.09f, 28f, 3f), (0.12f, 16f, 6f)];
 
     /// <summary>Ambient elevation behind the active tab spine so the unified front card (active spine + ContentSheet) floats cohesively.</summary>
     internal static (float Opacity, float Blur, float OffsetY)[] TabShadowSpecs(bool dark) => dark
-        ? [(0.20f, 22f, 2f), (0f, 0f, 0f)]
-        : [(0.10f, 22f, 2f), (0f, 0f, 0f)];
+        ? [(0.14f, 22f, 2f), (0f, 0f, 0f)]
+        : [(0.07f, 22f, 2f), (0f, 0f, 0f)];
 
     /// <summary>Square top-left corner when joined to an active first tab; rounded ShellCornerRadius (10 DIP) on all free corners.</summary>
     internal static CornerRadius SheetCorners => new(0, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);

@@ -77,6 +77,37 @@ public class LaunchTests
     }
 
     [Fact]
+    public void Caption_MinimizeAndCloseRespondToClicks()
+    {
+        using var s = new AppSession();
+        var window = s.MainWindow.Patterns.Window.Pattern;
+        s.ById("WindowMinimizeButton").Click();
+        Assert.True(AppSession.WaitUntil(() => window.WindowVisualState.Value == WindowVisualState.Minimized));
+        window.SetWindowVisualState(WindowVisualState.Normal);
+        Assert.True(AppSession.WaitUntil(() => window.WindowVisualState.Value == WindowVisualState.Normal));
+        s.MainWindow.SetForeground();
+        Assert.True(AppSession.WaitUntilStable(() => s.ById("WindowCloseButton").BoundingRectangle.ToString()));
+        s.ById("WindowCloseButton").Click();
+        Assert.Equal(0, s.WaitForExitCode(8000));
+    }
+
+    [Fact]
+    public void Caption_PointerAndKeyboardRemainUsable()
+    {
+        using var s = new AppSession();
+        var window = s.MainWindow.Patterns.Window.Pattern;
+        var maximize = s.ById("WindowMaximizeButton");
+        maximize.Click();
+        Assert.True(AppSession.WaitUntil(() => window.WindowVisualState.Value == WindowVisualState.Maximized));
+        Assert.True(AppSession.WaitUntilStable(() => maximize.BoundingRectangle.ToString()));
+        maximize.Click();
+        Assert.True(AppSession.WaitUntil(() => window.WindowVisualState.Value == WindowVisualState.Normal));
+        Assert.True(AppSession.WaitUntilStable(() => maximize.BoundingRectangle.ToString()));
+        Kbd.TypeSimultaneously(VirtualKeyShort.ALT, VirtualKeyShort.F4);
+        Assert.Equal(0, s.WaitForExitCode(8000));
+    }
+
+    [Fact]
     public void App_Window_CanBeMaximizedAndRestored()
     {
         using var s = new AppSession();

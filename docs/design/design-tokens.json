@@ -204,12 +204,12 @@
     },
     "sheetElevation": {
       "light": [
-        { "blur": 34, "offsetY": 4, "opacity": 0.15 },
-        { "blur": 26, "offsetY": 10, "opacity": 0.20 }
+        { "blur": 28, "offsetY": 3, "opacity": 0.09 },
+        { "blur": 16, "offsetY": 6, "opacity": 0.12 }
       ],
       "dark": [
-        { "blur": 34, "offsetY": 4, "opacity": 0.30 },
-        { "blur": 26, "offsetY": 10, "opacity": 0.42 }
+        { "blur": 28, "offsetY": 3, "opacity": 0.22 },
+        { "blur": 16, "offsetY": 6, "opacity": 0.28 }
       ]
     }
   },

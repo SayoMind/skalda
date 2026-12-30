@@ -136,7 +136,7 @@ public sealed class Stage2VisualPolishUiTests
             Assert.True(AppSession.WaitUntil(() => s.Find("WorkspaceTreePane") is not null, 5), "Sidebar expanded");
             Thread.Sleep(250);
             var tree = s.Tree();
-            var demoNode = tree.FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem).And(cf.ByName("Примеры возможностей Skalda")));
+            var demoNode = tree.FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem).And(cf.ByName("Примеры Skalda")));
             Assert.NotNull(demoNode);
             if (demoNode!.Patterns.ExpandCollapse.IsSupported)
                 demoNode.Patterns.ExpandCollapse.Pattern.Expand();
@@ -149,7 +149,7 @@ public sealed class Stage2VisualPolishUiTests
             Assert.True(plate.Width > plate.Height * 3, $"PageActionsPlate must stay horizontal ({plate})");
 
             // Open the Task Tracker database from the expanded demo branch
-            var trackerNode = tree.FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem).And(cf.ByName("Трекер задач (пример базы данных)")));
+            var trackerNode = tree.FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem).And(cf.ByName("Трекер задач")));
             Assert.NotNull(trackerNode);
             trackerNode!.Patterns.Invoke.Pattern.Invoke();
             Assert.True(AppSession.WaitUntil(() => s.Find("AddViewButton") is not null, 6), "DatabaseView loaded");
@@ -212,13 +212,13 @@ public sealed class Stage2VisualPolishUiTests
 
                 // Expand demo folder while Tab 0 ("Начало работы", with cover:fjord-mist) is active
                 var tree = s.Tree();
-                var demoNode = tree.FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem).And(cf.ByName("Примеры возможностей Skalda")));
+                var demoNode = tree.FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem).And(cf.ByName("Примеры Skalda")));
                 if (demoNode is not null && demoNode.Patterns.ExpandCollapse.IsSupported)
                     demoNode.Patterns.ExpandCollapse.Pattern.Expand();
                 Thread.Sleep(300);
 
                 // Open Welcome page (has Callout, Toggle, Code, Quote, Columns) as Tab 2 (coverless)
-                var welcomeNode = tree.FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem).And(cf.ByName("Добро пожаловать в Skalda")));
+                var welcomeNode = tree.FindFirstDescendant(cf => cf.ByControlType(ControlType.TreeItem).And(cf.ByName("Редактор")));
                 welcomeNode?.Patterns.Invoke.Pattern.Invoke();
                 Thread.Sleep(400);
 

@@ -151,7 +151,7 @@
                     <local:PaperLayer x:Name="Paper" IsHitTestVisible="False" />
                 </Grid>
             <StackPanel x:Name="ContentStack" Padding="{x:Bind h:Bind.PagePadding(Tab.Main.Metrics), Mode=OneWay}" HorizontalAlignment="Stretch"
-                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.Main.Metrics), Mode=OneWay}">
+                        MaxWidth="{x:Bind h:Bind.ContentMaxWidth(Tab.FullWidth, Tab.IsDatabase, Tab.HasInlineDatabase, Tab.Main.Metrics), Mode=OneWay}">
 
                 <!-- Remote shared page banner: adaptive Concept A card so Save Copy & Disconnect never clip at >= 900 px -->
                 <Border x:Name="RemotePageBanner" AutomationProperties.AutomationId="RemotePageBanner"
@@ -199,6 +199,11 @@
                 <!-- Header: icon, "Add icon" / "Add cover" and the title. The add buttons stay hidden until the pointer is over the header
                      (or the keyboard reaches them), then fade in with a small rise. -->
                 <StackPanel x:Name="PageHeader" Background="Transparent">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                 <!-- Icon -->
                 <Button x:Name="IconButton" AutomationProperties.AutomationId="PageIconButton" h:Loc.AutomationName="page.icon"
                         Visibility="{x:Bind h:Bind.Visible(Tab.HasIcon), Mode=OneWay}"
@@ -220,7 +225,7 @@
                 </Button>
 
                 <!-- Add icon / add cover -->
-                <StackPanel x:Name="HeaderActions" AutomationProperties.AutomationId="HeaderActions" Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0" Opacity="0" IsHitTestVisible="False">
+                <StackPanel x:Name="HeaderActions" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="HeaderActions" Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0" Opacity="0" IsHitTestVisible="False">
                     <Button x:Name="AddIconButton" AutomationProperties.AutomationId="AddIconButton" h:Loc.AutomationName="page.addIcon" Visibility="{x:Bind h:Bind.Collapsed(Tab.HasIcon), Mode=OneWay}"
                             IsEnabled="{x:Bind h:Bind.Not(Tab.IsReadOnlyEffective), Mode=OneWay}"
                             Command="{x:Bind Tab.RandomIconCommand, Mode=OneWay}" h:Toolbar.Kind="Subtle">
@@ -233,8 +238,9 @@
                     </Button>
                 </StackPanel>
 
+                </Grid>
                 <!-- Title with live P2P Presence contour + WCAG AA author/device badge -->
-                <Grid x:Name="TitlePresenceHost" Margin="0,4,0,16">
+                <Grid x:Name="TitlePresenceHost" Margin="0,4,0,12">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />

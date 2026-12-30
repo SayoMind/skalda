@@ -9,7 +9,7 @@ namespace Skalda.UI.WinUI;
 
 /// <summary>
 /// The single title strip: the sidebar/search pill, the page tabs, +, a free drag area, and the right-hand pill holding
-/// Undo / Redo and unified 36×36 PathIcon window caption buttons (Minimize / Maximize / Close) on one 56 DIP line.
+/// Undo / Redo and unified 36×36 PathIcon window caption buttons (Minimize / Maximize / Close) on one 60 DIP line.
 /// <para>
 /// The strip is the window caption; controls are marked <see cref="NonClientRegionKind.Passthrough"/> and the custom
 /// window buttons are registered as <see cref="NonClientRegionKind.Minimize"/>, <see cref="NonClientRegionKind.Maximize"/>,
@@ -102,12 +102,12 @@ public sealed partial class MainWindow
         WindowCloseButton.SizeChanged += (_, _) => QueueTitleBarRegions();
         RootGrid.Loaded += (_, _) =>
         {
-            // Extending content restores WS_CAPTION even with a collapsed title bar. Remove just
-            // that style after setup so UI Automation exposes only the custom caption controls.
-            const int styleIndex = -16, caption = 0x00C00000;
+            // Keep WS_CAPTION so the compositor extends the client area to the top edge.
+            // Suppress the second set of native caption buttons exposed through UI Automation.
+            const int styleIndex = -16, systemMenu = 0x00080000;
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
             var style = GetWindowLongW(hwnd, styleIndex);
-            if ((style & caption) != 0) SetWindowLongW(hwnd, styleIndex, style & ~caption);
+            if ((style & systemMenu) != 0) SetWindowLongW(hwnd, styleIndex, style & ~systemMenu);
 
             if (RootGrid.XamlRoot is { } root)
             {

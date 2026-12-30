@@ -133,7 +133,9 @@ public sealed class AccountsPanel : StackPanel
         Place(formGrid, login, 0, 0);
         Place(formGrid, _password, 1, 0);
         Place(formGrid, server, 0, 1);
-        _domainButton.HorizontalAlignment = HorizontalAlignment.Right;
+        _domainButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _domainButton.CornerRadius = new CornerRadius(6);
+        _password.CornerRadius = new CornerRadius(6);
         Place(formGrid, _domainButton, 1, 1);
 
         var domainBottom = new StackPanel

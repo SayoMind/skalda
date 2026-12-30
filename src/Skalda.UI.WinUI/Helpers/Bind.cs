@@ -44,15 +44,13 @@ public static class Bind
     public static GridLength SidebarColumn(double width, bool open, Skalda.ViewModels.Layout.LayoutMetrics m) =>
         new(open && !m.SidebarOverlay ? Math.Min(width, m.MaxSidebarWidth) : MainWindow.RailWidth); // closed: the rail
     public static bool IsSidebarOverlay(Skalda.ViewModels.Layout.LayoutMetrics m) => m.SidebarOverlay;
-    public static Thickness PagePadding(Skalda.ViewModels.Layout.LayoutMetrics m) => new(m.PagePadding, 16, m.PagePadding, 64);
+    public static Thickness PagePadding(Skalda.ViewModels.Layout.LayoutMetrics m) => new(Math.Max(m.PagePadding, Views.BlockView.GutterColumnWidth), 16, m.PagePadding, 64);
 
     /// <summary>
-    /// The editor reaches left into the page padding so the block gutter (+ and drag handle) hangs outside the text column,
-    /// but never further than the padding: on narrow windows the gutter takes part of the content width instead of
-    /// leaving the window.
+    /// The block controls occupy the left page inset. Text and the title share the same origin at all widths.
     /// </summary>
     public static Thickness EditorMargin(Skalda.ViewModels.Layout.LayoutMetrics m) =>
-        new(-Math.Min(Skalda.UI.WinUI.Views.BlockView.GutterColumnWidth, m.PagePadding), 0, 0, 0);
+        new(-Skalda.UI.WinUI.Views.BlockView.GutterColumnWidth, 0, 0, 0);
 
     public static FontFamily Font(string font) => (FontFamily)Application.Current.Resources[font switch
     {
@@ -64,7 +62,7 @@ public static class Bind
     public static double TitleSize(bool small) => small ? 32 : 40;
     public static double BodySize(double size, bool small) => small ? size * 0.875 : size;
     /// <summary>Text pages are 900 px wide unless "full width"; full-page databases always use the full width.</summary>
-    public static double ContentMaxWidth(bool fullWidth, bool isDatabase, Skalda.ViewModels.Layout.LayoutMetrics m) => fullWidth || isDatabase ? double.PositiveInfinity : m.MaxTextWidth;
+    public static double ContentMaxWidth(bool fullWidth, bool isDatabase, bool hasInlineDatabase, Skalda.ViewModels.Layout.LayoutMetrics m) => fullWidth || isDatabase || hasInlineDatabase ? double.PositiveInfinity : m.MaxTextWidth;
     public static Thickness Indent(double left) => new(left, 2, 0, 2);
     public static string FavoriteText(bool isFavorite) => isFavorite ? L.T("shell.removeFavorite") : L.T("shell.addFavorite");
     public static Windows.UI.Text.FontWeight HeadingWeight(bool heading) => heading ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;

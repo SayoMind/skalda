@@ -25,23 +25,23 @@
                 BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" Tapped="Panel_Tapped">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="NavColumn" Width="252" />
+                    <ColumnDefinition x:Name="NavColumn" Width="268" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Left navigation rail of the 6 functional categories -->
-                <Border x:Name="NavPane" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="10,0,0,10" Padding="8,12">
+                <Border x:Name="NavPane" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="9,0,0,9" Padding="8,16" BorderThickness="0,0,1,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                     <ListView x:Name="NavList" AutomationProperties.AutomationId="SettingsNav" h:Loc.AutomationName="settings.categories"
                               ItemsSource="{x:Bind Vm.Categories, Mode=OneWay}" SelectionMode="Single" SelectionChanged="NavList_SelectionChanged">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
-                                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                                <Setter Property="UseSystemFocusVisuals" Value="True" />
                                 <Setter Property="CornerRadius" Value="6" />
                             </Style>
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="set:SettingsCategory">
-                                <Grid ColumnSpacing="12" MinHeight="36" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+                                <Grid ColumnSpacing="8" MinHeight="40" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -55,7 +55,7 @@
                 </Border>
 
                 <!-- Right content sheet -->
-                <Grid x:Name="CategoryContent" Grid.Column="1" Padding="24,18,16,18" RowSpacing="12">
+                <Grid x:Name="CategoryContent" Grid.Column="1" Padding="20,16,12,16" RowSpacing="12">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -501,7 +501,7 @@
                                                 <TextBlock AutomationProperties.AutomationId="StorageCachePathText" Text="{x:Bind Vm.StorageCachePath, Mode=OneWay}"
                                                            FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>
-                                            <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6" Margin="0,4,0,0">
+                                            <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" Margin="0,4,0,0">
                                                 <Button AutomationProperties.AutomationId="OpenVaultFolderButton" Command="{x:Bind Vm.OpenVaultFolderCommand}" h:Loc.AutomationName="sto.openFolder" Height="32">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                                         <PathIcon h:Icons.Name="folder" Width="16" Height="16" VerticalAlignment="Center" />
@@ -568,7 +568,7 @@
                                 <views:SettingsCard Icon="folder" TitleKey="sto.folder" CustomDescription="{x:Bind Vm.BackupFolder, Mode=OneWay}">
                                     <views:SettingsCard.BottomContent>
                                         <StackPanel Spacing="8">
-                                            <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                            <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                                 <Button AutomationProperties.AutomationId="OpenBackupFolderButton" Command="{x:Bind Vm.OpenBackupFolderCommand}" Height="32">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                                         <PathIcon h:Icons.Name="external" Width="16" Height="16" />
@@ -596,7 +596,7 @@
                                 <!-- Import / Export Databases, Markdown & Archives -->
                                 <views:SettingsCard Icon="table" TitleKey="dbx.settingsTitle" DescriptionKey="dbx.settingsDesc">
                                     <views:SettingsCard.BottomContent>
-                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                        <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                             <Button AutomationProperties.AutomationId="SettingsImportDatabaseButton" Command="{x:Bind Vm.ImportDatabaseCommand}" h:Loc.AutomationName="dbx.importMenu" Height="32">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <PathIcon h:Icons.Name="upload" Width="16" Height="16" />
@@ -615,7 +615,7 @@
 
                                 <views:SettingsCard Icon="page" TitleKey="sto.markdown" DescriptionKey="sto.markdownDesc">
                                     <views:SettingsCard.BottomContent>
-                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                        <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                             <Button AutomationProperties.AutomationId="SettingsImportMarkdownFiles" h:Loc.AutomationName="md.importFiles" Command="{x:Bind Vm.Main.ImportMarkdownFilesCommand}" Height="32">
                                                 <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon h:Icons.Name="page" Width="16" Height="16" /><TextBlock h:Loc.Text="md.importFiles" /></StackPanel>
                                             </Button>
@@ -793,7 +793,7 @@
 
                                 <views:SettingsCard Icon="terminal" TitleKey="about.logs" CustomDescription="{x:Bind Vm.LogsFolder}">
                                     <views:SettingsCard.ActionContent>
-                                        <h:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                                        <h:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                             <Button AutomationProperties.AutomationId="OpenLogsButton" h:Loc.Content="about.openLogs" Command="{x:Bind Vm.OpenLogsFolderCommand}" Height="32" />
                                             <Button AutomationProperties.AutomationId="CopyLastErrorButton" h:Loc.Content="about.copyError" Command="{x:Bind Vm.CopyLastErrorCommand}" Height="32" />
                                         </h:WrapPanel>

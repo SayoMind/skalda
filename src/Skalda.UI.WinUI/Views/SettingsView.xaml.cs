@@ -428,7 +428,7 @@ public sealed partial class SettingsView : UserControl
     {
         var narrow = e.NewSize.Width < NarrowBelow;
         NavPane.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
-        NavColumn.Width = narrow ? new GridLength(0) : new GridLength(252);
+        NavColumn.Width = narrow ? new GridLength(0) : new GridLength(268);
         NavCombo.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
         SectionTitle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         Panel.Margin = narrow ? new Thickness(0) : new Thickness(24);

@@ -1165,43 +1165,66 @@ public sealed partial class DatabaseView : UserControl
         for (var i = 0; i < 7; i++)
         {
             var h = DbUi.Text(names[i], 12, DbUi.Secondary);
-            h.Margin = new Thickness(6, 0, 0, 4);
+            h.Margin = new Thickness(8, 6, 0, 6);
             Place(grid, h, 0, i);
         }
         for (var w = 0; w < Vm.Weeks.Count; w++)
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Auto) });
-            for (var d = 0; d < 7; d++) Place(grid, DayCell(Vm.Weeks[w][d]), w + 1, d);
+            for (var d = 0; d < 7; d++) Place(grid, DayCell(Vm.Weeks[w][d], d == 6), w + 1, d);
         }
-        root.Children.Add(grid);
+        root.Children.Add(new Border
+        {
+            Child = grid, BorderBrush = DbUi.Divider, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(CoverGeometry.ShellCornerRadius),
+        });
+
         return root;
     }
 
-    private FrameworkElement DayCell(CalendarDay day)
+    private FrameworkElement DayCell(CalendarDay day, bool lastColumn)
     {
         var stack = new StackPanel { Spacing = 2, MinHeight = 96, Padding = new Thickness(4) };
         var number = DbUi.Text(day.DayText, 12, day.IsCurrentMonth ? null : DbUi.Tertiary, day.IsToday);
         var head = new Grid();
         head.Children.Add(number);
-        if (day.IsToday) number.Foreground = DbUi.Res("AccentTextFillColorPrimaryBrush");
+        number.Margin = new Thickness(4, 0, 0, 0);
+        if (day.IsToday)
+        {
+            number.Foreground = DbUi.Res("AccentTextFillColorPrimaryBrush");
+            number.FontSize = 14;
+        }
         if (!ReadOnly)
         {
             var add = DbUi.Button(DbUi.Glyph("", 10), (_, _) => Vm.AddRow(date: day.Date), L.T("db.newOn", L.Service.FormatDate(day.Date, DateStyle.DayMonthShort)));
             add.HorizontalAlignment = HorizontalAlignment.Right;
             add.Padding = new Thickness(4, 0, 4, 0);
-            add.Opacity = 0.5;
+            add.Foreground = DbUi.Secondary;
+            add.Opacity = 0.6;
+            bool over = false;
+            void RevealAdd() => add.Opacity = add.FocusState != FocusState.Unfocused || over ? 1 : 0.6;
+            stack.PointerEntered += (_, _) => { over = true; RevealAdd(); };
+            stack.PointerExited += (_, _) => { over = false; RevealAdd(); };
+            add.GotFocus += (_, _) => RevealAdd();
+            add.LostFocus += (_, _) => RevealAdd();
+            add.Width = 32;
             head.Children.Add(add);
         }
         stack.Children.Add(head);
         foreach (var row in day.Rows.Take(4))
         {
-            var chip = DbUi.Button(DbUi.Text(row.Title, 12), (_, _) => Vm.OpenRow(row.PageId), row.Title, "CalendarItem");
+            var label = DbUi.Text(row.Title, 12);
+            label.TextWrapping = TextWrapping.Wrap;
+            label.MaxLines = 2;
+            var chip = DbUi.Button(label, (_, _) => Vm.OpenRow(row.PageId), row.Title, "CalendarItem", subtle: false);
+            chip.Height = double.NaN;
+            chip.CornerRadius = new CornerRadius(CoverGeometry.ShellInnerCornerRadius);
             chip.Background = DbUi.Card;
             chip.BorderBrush = DbUi.CardStroke;
             chip.BorderThickness = new Thickness(1);
             chip.HorizontalAlignment = HorizontalAlignment.Stretch;
             chip.HorizontalContentAlignment = HorizontalAlignment.Left;
-            chip.Padding = new Thickness(6, 1, 6, 1);
+            chip.Padding = new Thickness(6, 4, 6, 4);
             if (!ReadOnly)
             {
                 chip.CanDrag = true;
@@ -1209,11 +1232,26 @@ public sealed partial class DatabaseView : UserControl
             }
             stack.Children.Add(chip);
         }
-        if (day.Rows.Count > 4) stack.Children.Add(DbUi.Text(L.T("db.moreCount", day.Rows.Count - 4), 11, DbUi.Secondary));
+        if (day.Rows.Count > 4)
+        {
+            var count = L.T("db.moreCount", day.Rows.Count - 4);
+            var menu = new MenuFlyout();
+            foreach (var row in day.Rows.Skip(4))
+            {
+                var item = new MenuFlyoutItem { Text = row.Title };
+                item.Click += (_, _) => Vm.OpenRow(row.PageId);
+                menu.Items.Add(item);
+            }
+            var more = new Button { Content = DbUi.Text(count, 12, DbUi.Secondary), Flyout = menu, MinWidth = 32 };
+            Helpers.Toolbar.Subtle(more);
+            AutomationProperties.SetAutomationId(more, "CalendarMore");
+            AutomationProperties.SetName(more, count);
+            stack.Children.Add(more);
+        }
         var border = new Border
         {
-            Child = stack, BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 1, 1, 0),
-            Background = day.IsCurrentMonth ? DbUi.Transparent : DbUi.Res("ControlAltFillColorSecondaryBrush"),
+            Child = stack, BorderBrush = DbUi.Divider, BorderThickness = new Thickness(0, 1, lastColumn ? 0 : 1, 0),
+            Background = day.IsToday ? DbUi.Res("SubtleFillColorSecondaryBrush") : day.IsCurrentMonth ? DbUi.Transparent : DbUi.Res("ControlAltFillColorSecondaryBrush"),
             AllowDrop = !ReadOnly,
         };
         AutomationProperties.SetName(border, day.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
