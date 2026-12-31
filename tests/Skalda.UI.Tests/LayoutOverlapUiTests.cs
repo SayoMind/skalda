@@ -238,7 +238,7 @@ public class LayoutOverlapUiTests
         {
             using var s = new AppSession(root);
             Resize(s, 1600); // a docked sidebar (narrower windows float it and close it)
-            var railButtons = Rects(s, ["SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton"]);
+            var railButtons = Rects(s, ["SidebarToggleButton", "SidebarSearchButton", "TemplatesButton", "TrashButton", "RailP2PButton", "SettingsButton", "ProfileButton"]);
             Assert.Equal(7, railButtons.Count);
             AssertNoOverlap(railButtons, "left activity rail");
             var icons = railButtons.Select(x => x.R).ToList();

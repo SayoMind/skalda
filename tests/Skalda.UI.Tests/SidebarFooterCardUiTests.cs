@@ -16,7 +16,7 @@ public class SidebarFooterCardUiTests
     private static double Scale(AppSession s) => GetDpiForWindow(s.Hwnd) / 96.0;
     private static Rectangle R(AppSession s, string id) => s.ById(id).BoundingRectangle;
     private static readonly string[] Buttons =
-        ["SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton"];
+        ["SidebarToggleButton", "SidebarSearchButton", "TemplatesButton", "TrashButton", "RailP2PButton", "SettingsButton", "ProfileButton"];
 
     private static bool Inside(Rectangle outer, Rectangle inner) =>
         inner.Left >= outer.Left && inner.Top >= outer.Top && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;

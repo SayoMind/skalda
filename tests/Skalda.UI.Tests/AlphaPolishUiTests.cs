@@ -132,7 +132,7 @@ public class AlphaPolishUiTests
         using var s = new AppSession();
         Thread.Sleep(800);
         var k = Scale(s);
-        string[] ids = ["SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton"];
+        string[] ids = ["SidebarToggleButton", "SidebarSearchButton", "TemplatesButton", "TrashButton", "RailP2PButton", "SettingsButton", "ProfileButton"];
         var rail = R(s, "LeftActivityRail");
         var open = ids.Select(id => R(s, id)).ToArray();
         Assert.True(open.All(r => Math.Abs(r.Left - open[0].Left) <= 1), "open: one vertical column of seven");

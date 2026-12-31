@@ -245,7 +245,7 @@ public class UiPolishRegressionTests
 
         // LeftActivityRail: all 7 buttons aligned vertically with symmetric 6 DIP horizontal padding inside the 48 DIP rail.
         var rail = R(s, "LeftActivityRail");
-        var btns = new[] { "SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton" }
+        var btns = new[] { "SidebarToggleButton", "SidebarSearchButton", "TemplatesButton", "TrashButton", "RailP2PButton", "SettingsButton", "ProfileButton" }
             .Select(id => R(s, id)).ToArray();
         Assert.True(btns.All(b => Math.Abs(b.Left - btns[0].Left) <= 1), "vertical column alignment in LeftActivityRail");
         Assert.True(Math.Abs((btns[0].Left - rail.Left) - (rail.Right - btns[0].Right)) <= 2 * k, "symmetric horizontal margins in LeftActivityRail");

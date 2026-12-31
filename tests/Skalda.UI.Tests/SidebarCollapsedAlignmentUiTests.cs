@@ -28,7 +28,7 @@ public class SidebarCollapsedAlignmentUiTests
     }
 
     private static readonly string[] Centred =
-        ["LeftActivityRail", "SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton"];
+        ["LeftActivityRail", "SidebarToggleButton", "SidebarSearchButton", "TemplatesButton", "TrashButton", "RailP2PButton", "SettingsButton", "ProfileButton"];
 
     private static bool Inside(Rectangle outer, Rectangle inner) =>
         inner.Left >= outer.Left && inner.Top >= outer.Top && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
@@ -72,7 +72,7 @@ public class SidebarCollapsedAlignmentUiTests
     }
 
     [Fact]
-    public void ManyTabs_ShrinkTo68Dip_ScrollWithMouseWheel_WithoutScrollArrowsOrScrollbar()
+    public void ManyTabs_SnapToWholeSlots_WithArrowsAndWheel()
     {
         using var s = new AppSession();
         var k = Scale(s);
@@ -81,12 +81,14 @@ public class SidebarCollapsedAlignmentUiTests
 
         for (var i = 0; i < 20; i++)
         {
-            s.ById("NewPageButton").AsButton().Invoke();
+            s.ById("AddTabButton").AsButton().Invoke();
             Thread.Sleep(80);
         }
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", s.ById("PageTabs").FindAllDescendants(cf => cf.ByControlType(ControlType.TabItem)).Where(t => !t.IsOffscreen).Select(t => t.BoundingRectangle.ToString())), 5), "tabs settled");
 
-        // No custom or built-in scroll arrows and no visible horizontal scrollbar
+        Assert.True(s.ById("PreviousTabs").IsEnabled);
+        Assert.False(s.ById("NextTabs").IsEnabled);
+        // No duplicate controls from the platform template
         Assert.Null(s.Find("TabScrollLeftButton"));
         Assert.Null(s.Find("TabScrollRightButton"));
         Assert.DoesNotContain(s.ById("PageTabs").FindAllDescendants(cf => cf.ByAutomationId("ScrollDecreaseButton")), e => !e.IsOffscreen && e.BoundingRectangle.Width > 0);
@@ -100,16 +102,16 @@ public class SidebarCollapsedAlignmentUiTests
         var activeRect = active.BoundingRectangle;
         var allWidths = string.Join(",", visible.Select(v => Math.Round(v.BoundingRectangle.Width / k)));
         foreach (var interior in visible.Skip(1).Take(visible.Length - 2))
-            Assert.True(interior.BoundingRectangle.Width / k is >= 110.0 and <= 124.0,
+            Assert.True(Math.Abs(interior.BoundingRectangle.Width - activeRect.Width) <= 1,
                 $"interior compact tab width {interior.BoundingRectangle.Width / k:0.#} DIP (all=[{allWidths}])");
         var minTabWidthDip = activeRect.Width / k;
         var closeBtn = active.FindFirstDescendant(cf => cf.ByAutomationId("CloseButton"));
         Assert.NotNull(closeBtn);
         var closeSpanDip = (closeBtn!.BoundingRectangle.Right - prev.BoundingRectangle.Right) / k;
-        Assert.True(minTabWidthDip is >= 110.0 and <= 128.0 && closeSpanDip is >= 96.0 and <= 124.0,
+        Assert.True(minTabWidthDip >= 111.0 && closeSpanDip >= 96.0 && closeSpanDip <= minTabWidthDip,
             $"compact tab width {minTabWidthDip:0.#} DIP, closeSpan={closeSpanDip:0.#} DIP (all=[{allWidths}])");
 
-        // Mouse wheel over tabs scrolls horizontally without arrows (scroll up shifts right-scrolled strip back left -> tab moves right)
+        // Mouse wheel over tabs scrolls horizontally by whole slots (scroll up shifts right-scrolled strip back left -> tab moves right)
         var target = visible[Math.Min(1, visible.Length - 1)];
         var targetBefore = target.BoundingRectangle.Left;
         var rect = target.BoundingRectangle;
@@ -117,5 +119,7 @@ public class SidebarCollapsedAlignmentUiTests
         FlaUI.Core.Input.Mouse.Scroll(2);
         Assert.True(AppSession.WaitUntil(() => target.BoundingRectangle.Left > targetBefore + 10, 4),
             "mouse wheel scrolls the tab strip horizontally");
+        var slots = (target.BoundingRectangle.Left - targetBefore) / (double)activeRect.Width;
+        Assert.InRange(Math.Abs(slots - Math.Round(slots)), 0, 0.02);
     }
 }

@@ -102,7 +102,7 @@ public class WorkspaceGeometrySymmetryUiTests
         using var s = new AppSession();
         Thread.Sleep(800);
         var k = Scale(s);
-        var railIds = new[] { "SidebarToggleButton", "SidebarSearchButton", "RailP2PButton", "TemplatesButton", "TrashButton", "SettingsButton", "ProfileButton" };
+        var railIds = new[] { "SidebarToggleButton", "SidebarSearchButton", "TemplatesButton", "TrashButton", "RailP2PButton", "SettingsButton", "ProfileButton" };
         Rectangle[] Icons() => railIds.Select(id => R(s, id)).ToArray();
         var open = Icons();
         var railOpen = R(s, "LeftActivityRail");
