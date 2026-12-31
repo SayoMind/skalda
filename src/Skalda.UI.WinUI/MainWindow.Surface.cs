@@ -157,7 +157,7 @@ public sealed partial class MainWindow
     /// Layer 1 = focused downward key shadow (Blur = 16, OffsetY = 7).
     /// </summary>
     internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
-        ? [(0.19f, 26f, 0f), (0.66f, 14f, 6f)]
+        ? [(0.17f, 26f, -10f), (0.76f, 14f, 8f)]
         : [(0.22f, 26f, 3f), (0.28f, 14f, 5f)];
 
     /// <summary>Ambient elevation behind the active tab spine so the unified front card (active spine + ContentSheet) floats cohesively.</summary>
