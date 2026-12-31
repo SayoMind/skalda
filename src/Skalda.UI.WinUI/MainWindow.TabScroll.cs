@@ -96,7 +96,7 @@ public sealed partial class MainWindow
     {
         if (!args.IsIntermediate && _slot > 0 && _tabScroller is { } view)
         {
-            var aligned = Math.Clamp(Math.Round(view.HorizontalOffset / _slot) * _slot, 0, view.ScrollableWidth);
+            var aligned = SlotOffset(view, FirstSlot(view));
             if (Math.Abs(view.HorizontalOffset - aligned) > 0.5)
                 view.ChangeView(aligned, null, null, disableAnimation: true);
         }
@@ -109,8 +109,9 @@ public sealed partial class MainWindow
     private void UpdateTabFades(object? sender, object args)
     {
         if (_windowClosed || _tabScroller is not { IsLoaded: true } view || !TabFades.IsLoaded) return;
-        var left = view.HorizontalOffset > 0.5;
-        var right = view.ScrollableWidth - view.HorizontalOffset > 0.5;
+        var first = FirstSlot(view);
+        var left = _slot > 0 ? first > 0 : view.HorizontalOffset > 0.5;
+        var right = _slot > 0 ? first < LastStart : view.ScrollableWidth - view.HorizontalOffset > 0.5;
         PreviousTabs.IsEnabled = left;
         NextTabs.IsEnabled = right;
         PreviousTabs.Opacity = left ? 1 : 0.32;
@@ -196,12 +197,33 @@ public sealed partial class MainWindow
     }
 
     private double _slot;
+    private int _visibleSlots;
+    private int LastStart => Math.Max(0, ViewModel.Tabs.Count - _visibleSlots);
+    private int FirstSlot(ScrollViewer view) => _slot <= 0 ? 0 :
+        Math.Clamp((int)Math.Round(view.HorizontalOffset / _slot), 0, LastStart);
+
+    // ItemsStackPanel estimates off-screen extents. Anchor to a realized spine
+    // so a few pixels of estimation error cannot expose the preceding tab.
+    private double SlotOffset(ScrollViewer view, int index)
+    {
+        index = Math.Clamp(index, 0, LastStart);
+        if (index == 0) return 0;
+        var target = index * _slot;
+        if (PageTabs.ContainerFromItem(ViewModel.Tabs[index]) is TabViewItem { IsLoaded: true } item &&
+            Math.Abs(item.ActualWidth - _slot) < 1)
+        {
+            var x = item.TransformToVisual(_tabScrollContent ?? (UIElement)view).TransformPoint(default).X;
+            if (Math.Abs(view.HorizontalOffset + x - target) < _slot / 2)
+                target = view.HorizontalOffset + x;
+        }
+        return Math.Clamp(target, 0, view.ScrollableWidth);
+    }
     private void PageStrip_Click(object sender, RoutedEventArgs args) => ShiftStrip(ReferenceEquals(sender, PreviousTabs) ? -1 : 1);
 
     private void ShiftStrip(int direction)
     {
         if (_tabScroller is not { } view || _slot <= 0) return;
-        var target = (Math.Round(view.HorizontalOffset / _slot) + direction) * _slot;
+        var target = SlotOffset(view, FirstSlot(view) + direction);
         view.ChangeView(Math.Clamp(target, 0, view.ScrollableWidth), null, null, disableAnimation: true);
     }
 
@@ -217,6 +239,7 @@ public sealed partial class MainWindow
             var overflow = count * MinTabWidth > budget;
             var available = Math.Max(MinTabWidth, budget - (overflow ? 80 : 0));
             var slots = Math.Max(1, Math.Floor(available / MinTabWidth));
+            _visibleSlots = (int)slots;
             _slot = overflow ? Math.Min(MaxTabWidth, Math.Floor(available / slots)) : 0;
             PreviousTabs.Visibility = NextTabs.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
             if (overflow) available = slots * _slot;
@@ -262,7 +285,14 @@ public sealed partial class MainWindow
                     offset = Math.Min(_tabScroller.ScrollableWidth, offset + (r.Right - viewportWidth));
                 else if (r.Left < 0.5)
                     offset = Math.Max(0, offset + r.Left);
-                if (_slot > 0) offset = Math.Clamp(Math.Round(offset / _slot) * _slot, 0, _tabScroller.ScrollableWidth);
+                if (_slot > 0)
+                {
+                    var selected = ViewModel.Tabs.IndexOf(active);
+                    var start = FirstSlot(_tabScroller);
+                    if (selected >= 0)
+                        start = Math.Clamp(start, selected - _visibleSlots + 1, selected);
+                    offset = SlotOffset(_tabScroller, start);
+                }
                 if (Math.Abs(offset - _tabScroller.HorizontalOffset) > 0.5)
                 {
                     _tabScroller.ChangeView(offset, null, null, disableAnimation: true);

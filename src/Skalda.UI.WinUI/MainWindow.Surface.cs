@@ -153,8 +153,8 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// Two-layer Tier-1 workspace levitation DropShadow behind ContentSheet:
-    /// Layer 0 = wide soft ambient halo (Blur = 28, OffsetY = 4) fading smoothly across left/right/bottom ShellOuterGap;
-    /// Layer 1 = focused downward key shadow (Blur = 16, OffsetY = 7).
+    /// Layer 0 = wide ambient shadow in light mode, warm overhead light in dark mode.
+    /// Layer 1 = focused downward contact shadow.
     /// </summary>
     internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
         ? [(0.17f, 26f, -10f), (0.76f, 14f, 8f)]
@@ -172,7 +172,7 @@ public sealed partial class MainWindow
     {
         if (ViewModel.SelectedTab is not { } tab) return false;
         if (_slot > 0 && _tabScroller is { } view)
-            return Math.Abs(ViewModel.Tabs.IndexOf(tab) * _slot - view.HorizontalOffset) < 1;
+            return ViewModel.Tabs.IndexOf(tab) == FirstSlot(view);
         return IsFirstTab(tab) && (_tabScroller is null || _tabScroller.HorizontalOffset <= 0.5);
     }
 
