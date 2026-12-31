@@ -74,7 +74,9 @@ public class SidebarCollapsedAlignmentUiTests
     [Fact]
     public void ManyTabs_SnapToWholeSlots_WithArrowsAndWheel()
     {
-        using var s = new AppSession();
+        var theme = Environment.GetEnvironmentVariable("SKALDA_REVIEW_THEME") == "light" ? "light" : "dark";
+        var prefix = theme == "light" ? "review-" : "review-dark-";
+        using var s = new AppSession(initialSettings: System.Text.Json.JsonSerializer.Serialize(new { theme }));
         var k = Scale(s);
         Assert.Null(s.Find("TabScrollLeftButton"));
         Assert.Null(s.Find("TabScrollRightButton"));
@@ -86,7 +88,7 @@ public class SidebarCollapsedAlignmentUiTests
         }
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", s.ById("PageTabs").FindAllDescendants(cf => cf.ByControlType(ControlType.TabItem)).Where(t => !t.IsOffscreen).Select(t => t.BoundingRectangle.ToString())), 5), "tabs settled");
 
-        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") == "1") s.Screenshot("review-stress-end");
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") == "1") s.Screenshot(prefix + "stress-end");
         Assert.True(s.ById("PreviousTabs").IsEnabled);
         Assert.False(s.ById("NextTabs").IsEnabled);
         // No duplicate controls from the platform template
@@ -152,13 +154,13 @@ public class SidebarCollapsedAlignmentUiTests
                 g.DrawImageUnscaled(frame, 0, i * area.Height);
                 Thread.Sleep(12);
             }
-            frames.Save(Path.Combine(Path.GetTempPath(), "skalda-ui-screenshots", "review-stress-motion.png"), System.Drawing.Imaging.ImageFormat.Png);
+            frames.Save(Path.Combine(Path.GetTempPath(), "skalda-ui-screenshots", prefix + "stress-motion.png"), System.Drawing.Imaging.ImageFormat.Png);
         }
         else FlaUI.Core.Input.Mouse.Scroll(2);
         Assert.True(AppSession.WaitUntil(() => target.BoundingRectangle.Left > targetBefore + 10, 4),
             "mouse wheel scrolls the tab strip horizontally");
         Assert.True(AppSession.WaitUntilStable(() => target.BoundingRectangle.ToString(), 5, reads: 6));
-        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") == "1") s.Screenshot("review-stress-wheel");
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") == "1") s.Screenshot(prefix + "stress-wheel");
         var slots = (target.BoundingRectangle.Left - targetBefore) / (double)pitch;
         Assert.InRange(Math.Abs(slots - Math.Round(slots)), 0, 0.02);
         CheckSpines();
