@@ -636,6 +636,7 @@ public sealed partial class PageView : UserControl
         // The fixed header is still part of the picture while the sheet travels over it.
         var paperOffset = Scroller.VerticalOffset - (Tab is { HasCover: true } ? CoverSpacer.ActualHeight : 0);
         PageTopFade.Opacity = Math.Clamp(paperOffset / 10, 0, 1);
+        PaperRim.Opacity = paperOffset >= 0 ? 1 : 0;
         SyncActionsScrollTransform();
         UpdateActionsVisibility();
         if (_restoring || Tab is null || !IsLoaded) return;
@@ -737,7 +738,7 @@ public sealed partial class PageView : UserControl
     private void ClipPageBody(Windows.Foundation.Size size)
     {
         if (size.Width <= 0 || size.Height <= 0) return;
-        MainWindow.ClipRoundedElement(PageBody, size, new CornerRadius(0, 0, _outerCorners.BottomRight, _outerCorners.BottomLeft));
+        MainWindow.ClipRoundedElement(PageBody, size, new CornerRadius(10, 10, _outerCorners.BottomRight, _outerCorners.BottomLeft));
     }
 
     private void ClipCoverArea(double width, double height)
@@ -757,6 +758,8 @@ public sealed partial class PageView : UserControl
         CoverTopCornerBacking.Background = hasCover ? new Microsoft.UI.Xaml.Media.SolidColorBrush(ComputeCoverBackingColor(Tab, dark)) : null;
         CoverTopCornerBacking.CornerRadius = new CornerRadius(_outerCorners.TopLeft, _outerCorners.TopRight, 0, 0);
         if (hasCover) PageTopFade.Opacity = 0;
+        PaperRim.Opacity = hasCover && Scroller.VerticalOffset < CoverSpacer.Height ? 0 : 1;
+        NightTint.Background = Helpers.CoverPaint.Night(Tab?.Cover, dark);
         CoverArea.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         CoverSpacer.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
         PageBodySurfaceBacking.Margin = hasCover ? new Thickness(0, 282, 0, 0) : new Thickness(0, 62, 0, 0);
@@ -884,6 +887,10 @@ public sealed partial class PageView : UserControl
         var targetTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         if (RequestedTheme != targetTheme) RequestedTheme = targetTheme;
 
+        NightTint.Background = Helpers.CoverPaint.Night(Tab?.Cover, dark);
+        var paper = Helpers.PageSurface.ColorFor(Tab?.Palette, dark);
+        PaperFadeEnd.Color = Windows.UI.Color.FromArgb(0, paper.R, paper.G, paper.B);
+        PaperRim.BorderBrush = dark ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(37, 255, 237, 211)) : null;
         var actionButtons = new Button[] { PageColorButton, PageCommentsButton, PageHistoryButton, SaveButton, PageMenuButton };
         Skalda.Core.Theming.AdaptiveControlPalette activeActionPalette;
         if (Tab?.HasCover == true)
@@ -996,7 +1003,7 @@ public sealed partial class PageView : UserControl
                     ? Skalda.Core.Theming.CoverToneAnalyzer.Cached(cov[6..])
                     : Skalda.Core.Theming.CoverToneAnalyzer.ForValue(cov))
                 : null;
-            var style = Skalda.Core.Theming.TabCoverStyles.Compute(tone ?? Skalda.Core.Theming.CoverTone.Uniform(dark ? 0.18 : 0.72));
+            var style = Skalda.Core.Theming.TabCoverStyles.Compute(dark ? Skalda.Core.Theming.CoverTone.Uniform(0.10) : tone ?? Skalda.Core.Theming.CoverTone.Uniform(dark ? 0.18 : 0.72));
             var fg = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, style.Text.R, style.Text.G, style.Text.B));
             var hoverFill = new Microsoft.UI.Xaml.Media.SolidColorBrush(style.LightText
                 ? Windows.UI.Color.FromArgb(0x28, 255, 255, 255)

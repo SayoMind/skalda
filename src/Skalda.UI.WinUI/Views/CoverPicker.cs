@@ -158,6 +158,7 @@ internal static class CoverPicker
             Width = 100,
             Height = 58,
         });
+        if (dark) inner.Children.Add(new Border { Background = CoverPaint.Night("cover:" + id["CoverPreset_".Length..], true), CornerRadius = new CornerRadius(5) });
         if (selected)
         {
             var badgeBg = ThemeResolver.Brush("AccentFillColorDefaultBrush", dark);

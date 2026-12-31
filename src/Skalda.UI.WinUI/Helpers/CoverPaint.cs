@@ -10,6 +10,15 @@ namespace Skalda.UI.WinUI.Helpers;
 /// </summary>
 public static class CoverPaint
 {
+    // Share the same tint across the artwork, its tab, the scoops and swatches.
+    public static SolidColorBrush? Night(string? value, bool dark)
+    {
+        if (!dark || string.IsNullOrEmpty(value)) return null;
+        var alpha = value.StartsWith("asset:", StringComparison.Ordinal) ? 158 :
+            (int)Math.Clamp(48 + Math.Sqrt(CoverToneAnalyzer.ForValue(value)?.High ?? 0.4) * 144, 58, 174);
+        return new SolidColorBrush(Windows.UI.Color.FromArgb((byte)alpha, 13, 16, 23));
+    }
+
     public enum Kind { None, Color, Picture }
 
     /// <summary>What kind of paint a cover value needs (uploaded images and Concept A procedural art covers are pictures).</summary>

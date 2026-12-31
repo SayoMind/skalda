@@ -9,7 +9,7 @@ namespace Skalda.UI.WinUI;
 /// <summary>
 /// Browser-style tab strip scrolling and adaptive compact headers:
 /// hides built-in arrow buttons and scrollbar track completely, scrolls horizontally via vertical/horizontal mouse wheel
-/// or trackpad gesture, and hides tab titles smoothly when narrowed down to the 68 DIP emoji + × minimum.
+/// or trackpad gesture, and aligns the viewport to whole spines at rest.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -94,6 +94,12 @@ public sealed partial class MainWindow
 
     private void TabViewportChanged(object? sender, ScrollViewerViewChangedEventArgs args)
     {
+        if (!args.IsIntermediate && _slot > 0 && _tabScroller is { } view)
+        {
+            var aligned = Math.Clamp(Math.Round(view.HorizontalOffset / _slot) * _slot, 0, view.ScrollableWidth);
+            if (Math.Abs(view.HorizontalOffset - aligned) > 0.5)
+                view.ChangeView(aligned, null, null, disableAnimation: true);
+        }
         UpdateTabFades(sender, args);
         SyncSheetCorners();
         PlaceTabCovers();
@@ -105,6 +111,15 @@ public sealed partial class MainWindow
         if (_windowClosed || _tabScroller is not { IsLoaded: true } view || !TabFades.IsLoaded) return;
         var left = view.HorizontalOffset > 0.5;
         var right = view.ScrollableWidth - view.HorizontalOffset > 0.5;
+        PreviousTabs.IsEnabled = left;
+        NextTabs.IsEnabled = right;
+        PreviousTabs.Opacity = left ? 1 : 0.32;
+        NextTabs.Opacity = right ? 1 : 0.32;
+        if (_slot > 0 && args is not ScrollViewerViewChangedEventArgs { IsIntermediate: true })
+        {
+            LeftFade.Visibility = RightFade.Visibility = Visibility.Collapsed;
+            return;
+        }
         // ScrollViewer includes trailing template space. Only shade real hidden content,
         // and never paint across the selected tab’s close glyph or leading icon.
         if ((left || right) && ViewModel.SelectedTab is { } tab &&
@@ -168,10 +183,26 @@ public sealed partial class MainWindow
         var props = pt.Properties;
         var delta = props.MouseWheelDelta;
         if (delta == 0) return;
+        if (_slot > 0)
+        {
+            ShiftStrip(Math.Sign(props.IsHorizontalMouseWheel ? delta : -delta));
+            e.Handled = true;
+            return;
+        }
         var step = (props.IsHorizontalMouseWheel ? delta : -delta) * 0.75;
         var target = Math.Clamp(_tabScroller.HorizontalOffset + step, 0, _tabScroller.ScrollableWidth);
         _tabScroller.ChangeView(target, null, null, disableAnimation: !Services.AnimationConfigService.IsEnabled);
         e.Handled = true;
+    }
+
+    private double _slot;
+    private void PageStrip_Click(object sender, RoutedEventArgs args) => ShiftStrip(ReferenceEquals(sender, PreviousTabs) ? -1 : 1);
+
+    private void ShiftStrip(int direction)
+    {
+        if (_tabScroller is not { } view || _slot <= 0) return;
+        var target = (Math.Round(view.HorizontalOffset / _slot) + direction) * _slot;
+        view.ChangeView(Math.Clamp(target, 0, view.ScrollableWidth), null, null, disableAnimation: true);
     }
 
     internal void UpdateTabAdaptiveBounds()
@@ -182,16 +213,20 @@ public sealed partial class MainWindow
         if (stripWidth > 0)
         {
             var rightW = TitleRightPlate.ActualWidth > 0 ? TitleRightPlate.ActualWidth : 204;
-            var actionsW = TabStripActions.ActualWidth > 0 ? TabStripActions.ActualWidth : 36;
-            var reserved = Math.Max(272, actionsW + rightW + 40);
-            var available = Math.Max(MinTabWidth, stripWidth - reserved);
+            var budget = Math.Max(MinTabWidth, stripWidth - rightW - 84);
+            var overflow = count * MinTabWidth > budget;
+            var available = Math.Max(MinTabWidth, budget - (overflow ? 80 : 0));
+            var slots = Math.Max(1, Math.Floor(available / MinTabWidth));
+            _slot = overflow ? Math.Min(MaxTabWidth, Math.Floor(available / slots)) : 0;
+            PreviousTabs.Visibility = NextTabs.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
+            if (overflow) available = slots * _slot;
             if (_tabList is not null && Math.Abs(_tabList.MaxWidth - available) > 0.5)
                 _tabList.MaxWidth = available;
             if (count > 0)
-                targetMax = Math.Clamp(Math.Floor(available / count), MinTabWidth, MaxTabWidth);
+                targetMax = overflow ? _slot : Math.Clamp(Math.Floor(available / count), MinTabWidth, MaxTabWidth);
         }
         _isTabStripCompact = targetMax < CompactTabTitleCutoff;
-        var targetMin = _isTabStripCompact ? MinTabWidth : Math.Min(targetMax, ComfortableMinTabWidth);
+        var targetMin = _slot > 0 ? _slot : _isTabStripCompact ? MinTabWidth : Math.Min(targetMax, ComfortableMinTabWidth);
 
         foreach (var item in _tabItems.Keys)
         {
@@ -227,6 +262,7 @@ public sealed partial class MainWindow
                     offset = Math.Min(_tabScroller.ScrollableWidth, offset + (r.Right - viewportWidth));
                 else if (r.Left < 0.5)
                     offset = Math.Max(0, offset + r.Left);
+                if (_slot > 0) offset = Math.Clamp(Math.Round(offset / _slot) * _slot, 0, _tabScroller.ScrollableWidth);
                 if (Math.Abs(offset - _tabScroller.HorizontalOffset) > 0.5)
                 {
                     _tabScroller.ChangeView(offset, null, null, disableAnimation: true);

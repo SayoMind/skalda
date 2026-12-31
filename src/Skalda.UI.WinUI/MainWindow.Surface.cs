@@ -157,24 +157,27 @@ public sealed partial class MainWindow
     /// Layer 1 = focused downward key shadow (Blur = 16, OffsetY = 7).
     /// </summary>
     internal static (float Opacity, float Blur, float OffsetY)[] ShadowSpecs(bool dark) => dark
-        ? [(0.33f, 28f, 4f), (0.44f, 16f, 7f)]
-        : [(0.16f, 28f, 4f), (0.23f, 16f, 7f)];
+        ? [(0.19f, 26f, 0f), (0.66f, 14f, 6f)]
+        : [(0.22f, 26f, 3f), (0.28f, 14f, 5f)];
 
     /// <summary>Ambient elevation behind the active tab spine so the unified front card (active spine + ContentSheet) floats cohesively.</summary>
     internal static (float Opacity, float Blur, float OffsetY)[] TabShadowSpecs(bool dark) => dark
-        ? [(0.38f, 16f, 2f), (0.28f, 7f, 1f)]
+        ? [(0.18f, 19f, 0f), (0.60f, 8f, 2f)]
         : [(0.23f, 16f, 2f), (0.17f, 7f, 1f)];
 
     /// <summary>Square top-left corner when joined to an active first tab; rounded ShellCornerRadius (10 DIP) on all free corners.</summary>
     internal static CornerRadius SheetCorners => new(0, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius);
 
-    internal bool IsFirstTabActiveAtStart() =>
-        ViewModel.Tabs.Count > 0
-        && ReferenceEquals(ViewModel.SelectedTab, ViewModel.Tabs[0])
-        && (_tabScroller is null || _tabScroller.HorizontalOffset <= 0.5);
+    internal bool IsFirstTabActiveAtStart()
+    {
+        if (ViewModel.SelectedTab is not { } tab) return false;
+        if (_slot > 0 && _tabScroller is { } view)
+            return Math.Abs(ViewModel.Tabs.IndexOf(tab) * _slot - view.HorizontalOffset) < 1;
+        return IsFirstTab(tab) && (_tabScroller is null || _tabScroller.HorizontalOffset <= 0.5);
+    }
 
     internal CornerRadius EffectiveSheetCorners() =>
-        IsFirstTabActiveAtStart()
+        (_slot > 0 || IsFirstTabActiveAtStart())
             ? new CornerRadius(0, WorkAreaRadius, WorkAreaRadius, WorkAreaRadius)
             : new CornerRadius(WorkAreaRadius);
 
@@ -273,11 +276,11 @@ public sealed partial class MainWindow
             {
                 var l = _shadowCasters[i];
 
-                l.SheetShadow.Color = Color.FromArgb(255, 0, 0, 0);
+                l.SheetShadow.Color = dark && i == 0 ? Color.FromArgb(255, 185, 157, 125) : Color.FromArgb(255, 0, 0, 0);
                 l.SheetShadow.Opacity = specs[i].Opacity;
                 l.SheetShadow.BlurRadius = specs[i].Blur;
                 l.SheetShadow.Offset = new Vector3(0, specs[i].OffsetY, 0);
-                l.TabShadow.Color = Color.FromArgb(255, 0, 0, 0);
+                l.TabShadow.Color = dark && i == 0 ? Color.FromArgb(255, 185, 157, 125) : Color.FromArgb(255, 0, 0, 0);
                 l.TabShadow.Opacity = tabSpecs[i].Opacity;
                 l.TabShadow.BlurRadius = tabSpecs[i].Blur;
                 l.TabShadow.Offset = new Vector3(0, tabSpecs[i].OffsetY, 0);
@@ -802,6 +805,8 @@ public sealed partial class MainWindow
 
             var idx = ViewModel.Tabs.IndexOf(tab);
             var isSelected = idx >= 0 && idx == selectedIdx;
+            if (Descendants(item).OfType<Border>().FirstOrDefault(b => b.Name == "SpineRim") is { } rim)
+                rim.BorderBrush = dark ? new SolidColorBrush(Color.FromArgb((byte)(isSelected ? 43 : 24), 255, 236, 212)) : null;
             if (isSelected)
             {
                 layer.Visibility = Visibility.Collapsed;
@@ -1003,6 +1008,7 @@ public sealed partial class MainWindow
     private void UpdateActiveTabFillets(Windows.Foundation.Rect tabInWorkArea, Windows.Foundation.Rect sheetInWorkArea)
     {
         if (ActiveTabFilletsHost is null) return;
+        ActiveTabLeftTint.Visibility = ActiveTabRightTint.Visibility = Visibility.Collapsed;
         if (ViewModel.SelectedTab is not { } selected || tabInWorkArea.IsEmpty || tabInWorkArea.Width < 4 || sheetInWorkArea.Width < 4)
         {
             ActiveTabLeftFillet.Visibility = Visibility.Collapsed;
@@ -1077,6 +1083,13 @@ public sealed partial class MainWindow
             Canvas.SetTop(ActiveTabLeftFillet, filletTop);
             ActiveTabLeftFillet.Fill = MakeFilletBrush(leftX, filletTop);
             ActiveTabLeftFillet.Visibility = Visibility.Visible;
+            if (selected.HasCover && Helpers.CoverPaint.Night(selected.Cover, IsResolvedDark) is { } tint)
+            {
+                Canvas.SetLeft(ActiveTabLeftTint, Canvas.GetLeft(ActiveTabLeftFillet));
+                Canvas.SetTop(ActiveTabLeftTint, filletTop);
+                ActiveTabLeftTint.Fill = tint;
+                ActiveTabLeftTint.Visibility = Visibility.Visible;
+            }
         }
         else
         {
@@ -1090,6 +1103,13 @@ public sealed partial class MainWindow
             Canvas.SetTop(ActiveTabRightFillet, filletTop);
             ActiveTabRightFillet.Fill = MakeFilletBrush(rightX, filletTop);
             ActiveTabRightFillet.Visibility = Visibility.Visible;
+            if (selected.HasCover && Helpers.CoverPaint.Night(selected.Cover, IsResolvedDark) is { } tint)
+            {
+                Canvas.SetLeft(ActiveTabRightTint, Canvas.GetLeft(ActiveTabRightFillet));
+                Canvas.SetTop(ActiveTabRightTint, filletTop);
+                ActiveTabRightTint.Fill = tint;
+                ActiveTabRightTint.Visibility = Visibility.Visible;
+            }
         }
         else
         {

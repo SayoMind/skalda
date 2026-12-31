@@ -767,6 +767,13 @@ public sealed partial class MainWindow : Window
 
     private void RootGrid_DismissPickersOnOutsidePress(object sender, PointerRoutedEventArgs e)
     {
+        bool Inside(FrameworkElement element)
+        {
+            var p = e.GetCurrentPoint(element).Position;
+            return p.X >= 0 && p.Y >= 0 && p.X < element.ActualWidth && p.Y < element.ActualHeight;
+        }
+        if (ViewModel.Search.IsOpen && !Inside(SearchPanelBorder) && !Inside(SidebarSearchButton)) ViewModel.Search.Close();
+        if (ViewModel.Trash.IsOpen && !Inside(TrashPanelBorder) && !Inside(TrashButton)) ViewModel.Trash.IsOpen = false;
         foreach (var ed in Descendants(PageHost).OfType<Views.PageEditorView>())
             ed.DismissPickerIfPointerOutside(e);
     }
@@ -1068,7 +1075,7 @@ public sealed partial class MainWindow : Window
         if (Descendants(tvi).OfType<Grid>().FirstOrDefault(g => g.Name == "ExpandCollapseChevron") is { } expander)
         {
             expander.Padding = new Thickness(0);
-            expander.Width = 24;
+            expander.Width = 16;
         }
         var recentExpand = _expandingBranchId is not null
             && (System.Diagnostics.Stopwatch.GetTimestamp() - _expandingBranchTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency < 250
@@ -1232,14 +1239,14 @@ public sealed partial class MainWindow : Window
         var primary = Helpers.ThemeResolver.Brush("TextFillColorPrimaryBrush", dark);
         var secondary = Helpers.ThemeResolver.Brush("TextFillColorSecondaryBrush", dark);
         NoTabsText.Foreground = primary;
-        SearchOverlay.Background = Helpers.ThemeResolver.Brush("SmokeFillColorDefaultBrush", dark);
+        SearchOverlay.Background = null;
         SearchPanelBorder.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
         SearchBox.Foreground = primary;
         SearchBox.Resources["TextControlForeground"] = Helpers.ThemeResolver.CloneBrush(primary);
         SearchBox.Resources["TextControlPlaceholderForeground"] = Helpers.ThemeResolver.CloneBrush(secondary);
         IncludeTrashBox.Foreground = primary;
         SearchResults.Foreground = primary;
-        TrashOverlay.Background = Helpers.ThemeResolver.Brush("SmokeFillColorDefaultBrush", dark);
+        TrashOverlay.Background = null;
         TrashList.Foreground = primary;
         TrashPanelBorder.BorderBrush = Helpers.ThemeResolver.Brush("SurfaceStrokeColorDefaultBrush", dark);
         ProfileBadge.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(SolidBase(dark));
@@ -1296,10 +1303,13 @@ public sealed partial class MainWindow : Window
         QueueTitleBarRegions(force: true);
     }
 
+    private void ToggleTrash_Click(object sender, RoutedEventArgs e) => ViewModel.Trash.IsOpen = !ViewModel.Trash.IsOpen;
+
     private void SyncTrashOverlay()
     {
         if (_windowClosed) return;
         var open = ViewModel.Trash.IsOpen;
+        TrashButton.Background = open ? ThemeResolver.Brush("SubtleFillColorTertiaryBrush", IsResolvedDark) : ClearBrush;
         if (open)
         {
             if (ViewModel.Search.IsOpen) ViewModel.Search.Close();
@@ -1316,6 +1326,7 @@ public sealed partial class MainWindow : Window
     {
         if (_windowClosed) return;
         var open = ViewModel.Search.IsOpen;
+        SidebarSearchButton.Background = open ? ThemeResolver.Brush("SubtleFillColorTertiaryBrush", IsResolvedDark) : ClearBrush;
         if (open)
         {
             if (ViewModel.Settings.IsOpen) ViewModel.Settings.Close();

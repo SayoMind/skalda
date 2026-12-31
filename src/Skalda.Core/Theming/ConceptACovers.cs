@@ -327,7 +327,7 @@ public static class ConceptACovers
                         {
                             var crestMist = Math.Exp(-Math.Pow((ny - r1) * 14.0, 2)) * 0.13;
                             Blend(ref r, ref g, ref b, accAR, accAG, accAB, m1 * 0.28);
-                            Blend(ref r, ref g, ref b, glowR, glowG, glowB, crestMist);
+                            Blend(ref r, ref g, ref b, glowR, glowG, glowB, crestMist * m1);
                         }
 
                         // Mid ridge 2 with valley mist
@@ -337,7 +337,7 @@ public static class ConceptACovers
                         {
                             var rim2 = Math.Exp(-Math.Pow((ny - r2) * 18.0, 2)) * 0.09;
                             Blend(ref r, ref g, ref b, accBR, accBG, accBB, m2 * 0.40);
-                            Blend(ref r, ref g, ref b, accAR, accAG, accAB, rim2);
+                            Blend(ref r, ref g, ref b, accAR, accAG, accAB, rim2 * m2);
                         }
 
                         // Foreground silhouette 3

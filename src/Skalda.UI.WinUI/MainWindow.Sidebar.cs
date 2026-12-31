@@ -51,6 +51,7 @@ public sealed partial class MainWindow
             : new CornerRadius(0);
 
         LeftActivityRail.Width = ActivityRailWidth;
+        LeftActivityRail.VerticalAlignment = rail ? VerticalAlignment.Stretch : VerticalAlignment.Top;
         LeftActivityRail.Padding = new Thickness(Math.Max(0, Skalda.Core.Theming.CoverGeometry.ActivityRailPadding - 1));
         LeftActivityRail.CornerRadius = new CornerRadius(Skalda.Core.Theming.CoverGeometry.ShellCornerRadius);
         LeftActivityRail.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
@@ -104,7 +105,7 @@ public sealed partial class MainWindow
     private void ClipSidebar(Windows.Foundation.Size size) =>
         SidebarRoot.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, Math.Max(0, size.Width), Math.Max(0, size.Height)) };
 
-    private void ToolPlate_Loaded(object sender, RoutedEventArgs e) => Helpers.SurfaceDepth.Raise((UIElement)sender, 8);
+    private void ToolPlate_Loaded(object sender, RoutedEventArgs e) => Helpers.SurfaceDepth.Raise((UIElement)sender, 12);
 
     private void FloatingPanel_Loaded(object sender, RoutedEventArgs e) => Helpers.SurfaceDepth.Raise((UIElement)sender, 28);
 

@@ -218,7 +218,7 @@ public sealed partial class MainWindow
     }
 
     private bool IsAnyOverlayOpen =>
-        ViewModel.Settings.IsOpen || ViewModel.Search.IsOpen || ViewModel.Trash.IsOpen ||
+        ViewModel.Settings.IsOpen ||
         (RootGrid.XamlRoot is { } root && Services.DialogService.StateFor(root).IsOpen);
 
     /// <summary>The interactive controls in the caption strip (other than custom min/max/close regions).</summary>
@@ -235,6 +235,8 @@ public sealed partial class MainWindow
             yield return WorkspaceTreePane;
         _tabList ??= Descendants(PageTabs).OfType<ListView>().FirstOrDefault(l => l.Name == "TabListView");
         if (_tabList is not null) yield return _tabList;
+        yield return PreviousTabs;
+        yield return NextTabs;
         yield return AddTabButton;
         yield return UndoButton;
         yield return RedoButton;

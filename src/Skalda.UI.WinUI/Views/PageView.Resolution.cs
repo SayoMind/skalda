@@ -16,9 +16,12 @@ public sealed partial class PageView
 
     private void TrackResolution()
     {
+        PageEmoji.RegisterPropertyChangedCallback(Microsoft.UI.Xaml.Controls.TextBlock.TextProperty, (_, _) => RefreshEmoji());
+        PageEmoji.SizeChanged += (_, _) => RefreshEmoji();
         Loaded += (_, _) =>
         {
             _resolutionRoot = XamlRoot;
+            RefreshEmoji();
             if (_resolutionRoot != null) _resolutionRoot.Changed += OnDisplayChanged;
             RequestDetail();
         };
@@ -26,6 +29,7 @@ public sealed partial class PageView
         {
             if (_resolutionRoot != null) _resolutionRoot.Changed -= OnDisplayChanged;
             _resolutionRoot = null;
+            _emojiKey = default;
             ReleaseDetail();
         };
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
@@ -35,7 +39,37 @@ public sealed partial class PageView
         });
     }
 
-    private void OnDisplayChanged(XamlRoot root, XamlRootChangedEventArgs args) => RequestDetail();
+    private void OnDisplayChanged(XamlRoot root, XamlRootChangedEventArgs args)
+    {
+        RequestDetail();
+        RefreshEmoji();
+    }
+
+    private (string Text, int Width, int Height) _emojiKey;
+    // Render just the large glyph at twice the device resolution. Linear reduction
+    // averages four samples per pixel without a GPU readback or a per-frame effect.
+    private async void RefreshEmoji()
+    {
+        if (_resolutionRoot == null || SmoothEmoji == null) return;
+        var dpi = _resolutionRoot.RasterizationScale;
+        var width = (int)Math.Round(PageEmoji.ActualWidth * dpi);
+        var height = (int)Math.Round(PageEmoji.ActualHeight * dpi);
+        var key = (PageEmoji.Text, width, height);
+        if (_emojiKey == key) return;
+        _emojiKey = key;
+        PageEmoji.Opacity = 1;
+        SmoothEmoji.ImageSource = null;
+        if (width <= 0 || height <= 0 || width > 256 || height > 256 || string.IsNullOrEmpty(PageEmoji.Text)) return;
+        try
+        {
+            var bitmap = new RenderTargetBitmap();
+            await bitmap.RenderAsync(PageEmoji, width * 2, height * 2);
+            if (_emojiKey != key || bitmap.PixelWidth == 0 || _resolutionRoot == null) return;
+            SmoothEmoji.ImageSource = bitmap;
+            PageEmoji.Opacity = 0;
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } // Native glyph stays visible.
+    }
 
     private void ReleaseDetail()
     {

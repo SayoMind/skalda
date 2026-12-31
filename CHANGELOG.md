@@ -7,6 +7,13 @@ Skalda is developed with AI assistance. It is public beta software: keep regular
 
 ## [Unreleased]
 
+## [0.4.0-beta.14] - 2026-12-31
+
+- Windows displays whole tabs at overflow with one-slot navigation and a continuous cover edge.
+- Grouped sidebar tools, reduced tree insets and moved search and trash to left overlays.
+- Rounded scrolling paper, deeper layered shadows and warm dark-mode edge lighting.
+- Matched dark tints across uploaded artwork, solid covers, presets and active tabs. Smoothed ridge highlights and large page emoji.
+
 ## [0.4.0-beta.13] - 2026-12-30
 
 ### Интерфейс Windows

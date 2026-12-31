@@ -22,9 +22,9 @@ internal static class SurfaceDepth
             EndPoint = new Windows.Foundation.Point(0, 1),
             GradientStops =
             {
-                new GradientStop { Color = Shift(9), Offset = 0 },
+                new GradientStop { Color = Shift(c.R < 100 ? 14 : 10), Offset = 0 },
                 new GradientStop { Color = c, Offset = 0.58 },
-                new GradientStop { Color = Shift(-5), Offset = 1 }
+                new GradientStop { Color = Shift(-7), Offset = 1 }
             }
         };
     }

@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     {
         public required Grid Layer { get; init; }
         public required Border Fill { get; init; }
+        public required Border Night { get; init; }
         public required Border Veil { get; init; }
         public required Border Scrim { get; init; }
         public bool PointerOver { get; set; }
@@ -188,6 +189,7 @@ public sealed partial class MainWindow
 
         PlaceTabCover(item, parts);
 
+        parts.Night.Background = Helpers.CoverPaint.Night(cover, dark);
         var veilOpacity = selected ? 0 : parts.PointerOver ? TabCoverStyles.InactiveVeilHover : TabCoverStyles.InactiveVeil;
         var veilColor = TabCoverStyles.VeilColor(dark);
         var veilBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * veilOpacity), veilColor.R, veilColor.G, veilColor.B));
@@ -213,6 +215,7 @@ public sealed partial class MainWindow
             bool? textured = kind == Helpers.CoverPaint.Kind.Color ? false : null;
             style = TabCoverStyles.Compute(tone, veilOpacity, veilColor, textured: textured);
         }
+        if (dark) style = TabCoverStyles.Compute(CoverTone.Uniform(0.10));
         parts.Scrim.Background = ScrimBrush(style, selected);
         AutomationHelpText(item, tab, style, selected);
 
@@ -281,6 +284,7 @@ public sealed partial class MainWindow
     {
         var topCorners = new CornerRadius(WorkAreaRadius, WorkAreaRadius, 0, 0);
         var fill = new Border { CornerRadius = topCorners };
+        var night = new Border { CornerRadius = topCorners };
         var veil = new Border { CornerRadius = topCorners };
         var scrim = new Border { CornerRadius = topCorners };
         var layer = new Grid
@@ -292,12 +296,13 @@ public sealed partial class MainWindow
         };
         layer.SizeChanged += (_, e) => ClipTopRoundedElement(layer, e.NewSize, extraBottom: 0);
         layer.Children.Add(fill);
+        layer.Children.Add(night);
         layer.Children.Add(veil);
         layer.Children.Add(scrim);
         Grid.SetColumnSpan(layer, Math.Max(1, host.ColumnDefinitions.Count));
         Grid.SetRowSpan(layer, Math.Max(1, host.RowDefinitions.Count));
         host.Children.Insert(0, layer);
-        return new TabCoverParts { Layer = layer, Fill = fill, Veil = veil, Scrim = scrim };
+        return new TabCoverParts { Layer = layer, Fill = fill, Night = night, Veil = veil, Scrim = scrim };
     }
 
     private readonly Dictionary<PageTabViewModel, WeakReference<Views.PageView>> _coverPages = [];
