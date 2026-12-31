@@ -74,9 +74,11 @@ public sealed partial class MainWindow
             HideScrollElement(c);
         }
 
-        // Hook wheel scrolling on _tabList only (bubbles from every TabViewItem and _tabScroller exactly once; attaching to both doubled every wheel step)
+        // Consume wheel input before ScrollViewer can start a second, pixel-based
+        // animation. Leave touch manipulation available and snap it at rest.
+        UIElement wheelHost = _tabScrollContent ?? (UIElement)_tabList;
         var wheelHandler = new PointerEventHandler(TabStrip_PointerWheelChanged);
-        _tabList.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
+        wheelHost.AddHandler(UIElement.PointerWheelChangedEvent, wheelHandler, handledEventsToo: true);
 
         PageTabs.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();
         TabStripActions.SizeChanged += (_, _) => UpdateTabAdaptiveBounds();

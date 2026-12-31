@@ -86,6 +86,7 @@ public class SidebarCollapsedAlignmentUiTests
         }
         Assert.True(AppSession.WaitUntilStable(() => string.Join(";", s.ById("PageTabs").FindAllDescendants(cf => cf.ByControlType(ControlType.TabItem)).Where(t => !t.IsOffscreen).Select(t => t.BoundingRectangle.ToString())), 5), "tabs settled");
 
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") == "1") s.Screenshot("review-stress-end");
         Assert.True(s.ById("PreviousTabs").IsEnabled);
         Assert.False(s.ById("NextTabs").IsEnabled);
         // No duplicate controls from the platform template
@@ -97,29 +98,69 @@ public class SidebarCollapsedAlignmentUiTests
         var visible = s.ById("PageTabs").FindAllDescendants(cf => cf.ByControlType(ControlType.TabItem))
             .Where(t => !t.IsOffscreen && t.BoundingRectangle.Width > 0).ToArray();
         Assert.True(visible.Length >= 3, $"expected multiple compact visible tabs (got {visible.Length})");
-        var prev = visible[^2];
-        var active = visible[^1];
-        var activeRect = active.BoundingRectangle;
-        var allWidths = string.Join(",", visible.Select(v => Math.Round(v.BoundingRectangle.Width / k)));
+        var pitch = visible[visible.Length / 2].BoundingRectangle.Width;
+        var allWidths = string.Join(",", visible.Select(v => v.BoundingRectangle.Width));
         foreach (var interior in visible.Skip(1).Take(visible.Length - 2))
-            Assert.True(Math.Abs(interior.BoundingRectangle.Width - activeRect.Width) <= 1,
-                $"interior compact tab width {interior.BoundingRectangle.Width / k:0.#} DIP (all=[{allWidths}])");
-        var minTabWidthDip = activeRect.Width / k;
-        var closeBtn = active.FindFirstDescendant(cf => cf.ByAutomationId("CloseButton"));
-        Assert.NotNull(closeBtn);
-        var closeSpanDip = (closeBtn!.BoundingRectangle.Right - prev.BoundingRectangle.Right) / k;
-        Assert.True(minTabWidthDip >= 111.0 && closeSpanDip >= 96.0 && closeSpanDip <= minTabWidthDip,
-            $"compact tab width {minTabWidthDip:0.#} DIP, closeSpan={closeSpanDip:0.#} DIP (all=[{allWidths}])");
+            Assert.InRange(Math.Abs(interior.BoundingRectangle.Width - pitch), 0, 1);
+        Assert.True(pitch / k >= 111, $"slot width {pitch / k} DIP");
+        var selected = visible.Single(t => t.Patterns.SelectionItem.PatternOrDefault?.IsSelected.ValueOrDefault == true);
+        Assert.NotNull(selected.FindFirstDescendant(cf => cf.ByAutomationId("CloseButton")));
+
+        // Automation peers can report clipped virtual bounds. Check both edges of
+        // the actual painted strip and the glyph in every slot on the same frame.
+        void CheckSpines()
+        {
+            var strip = R(s, "PageTabs");
+            var arrow = R(s, "PreviousTabs");
+            var left = strip.Left;
+            var width = arrow.Left - (int)Math.Round(8 * k) - left;
+            int slots = (int)Math.Round((double)width / pitch);
+            Assert.True(slots >= 3 && Math.Abs(width - slots * pitch) <= 2,
+                $"viewport {width}, pitch {pitch}, peers [{allWidths}], strip {strip}, arrow {arrow}");
+            using var frame = s.GrabRect(new Rectangle(left, arrow.Top, width, arrow.Height));
+            for (int i = 0; i < slots; i++)
+            {
+                var min = 255;
+                var max = 0;
+                for (int x = i * pitch + (int)(6 * k); x < i * pitch + (int)(24 * k); x++)
+                    for (int y = frame.Height / 4; y < frame.Height * 3 / 4; y++)
+                    {
+                        var red = (int)frame.GetPixel(x, y).R;
+                        min = Math.Min(min, red);
+                        max = Math.Max(max, red);
+                    }
+                Assert.True(max - min > 18, $"missing page icon at slot {i}, contrast {max - min}");
+            }
+        }
+        CheckSpines();
 
         // Mouse wheel over tabs scrolls horizontally by whole slots (scroll up shifts right-scrolled strip back left -> tab moves right)
         var target = visible[Math.Min(1, visible.Length - 1)];
         var targetBefore = target.BoundingRectangle.Left;
         var rect = target.BoundingRectangle;
         FlaUI.Core.Input.Mouse.Position = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
-        FlaUI.Core.Input.Mouse.Scroll(2);
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") == "1")
+        {
+            var strip = R(s, "PageTabs");
+            var area = new Rectangle(strip.Left, R(s, "PreviousTabs").Top - 8, strip.Width, 64);
+            using var frames = new Bitmap(area.Width, area.Height * 16);
+            using var g = Graphics.FromImage(frames);
+            for (int i = 0; i < 16; ++i)
+            {
+                if (i == 1) FlaUI.Core.Input.Mouse.Scroll(2);
+                using var frame = s.GrabRect(area);
+                g.DrawImageUnscaled(frame, 0, i * area.Height);
+                Thread.Sleep(12);
+            }
+            frames.Save(Path.Combine(Path.GetTempPath(), "skalda-ui-screenshots", "review-stress-motion.png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+        else FlaUI.Core.Input.Mouse.Scroll(2);
         Assert.True(AppSession.WaitUntil(() => target.BoundingRectangle.Left > targetBefore + 10, 4),
             "mouse wheel scrolls the tab strip horizontally");
-        var slots = (target.BoundingRectangle.Left - targetBefore) / (double)activeRect.Width;
+        Assert.True(AppSession.WaitUntilStable(() => target.BoundingRectangle.ToString(), 5, reads: 6));
+        if (Environment.GetEnvironmentVariable("SKALDA_REVIEW") == "1") s.Screenshot("review-stress-wheel");
+        var slots = (target.BoundingRectangle.Left - targetBefore) / (double)pitch;
         Assert.InRange(Math.Abs(slots - Math.Round(slots)), 0, 0.02);
+        CheckSpines();
     }
 }
