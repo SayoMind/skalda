@@ -229,7 +229,7 @@ impl Tracker {
             "Список",
             "Таймлайн",
         ];
-        let width = room.min(474.);
+        let width = room.min(440.);
         let old = self.view;
         s.picker_strip(ui, r(x, y, width, 36.), &labels, &mut self.view);
         changed |= old != self.view;
@@ -731,12 +731,12 @@ impl Tracker {
                                     let t = &self.tasks[i];
                                     let galley = ui.painter().layout(
                                         t.name.clone(),
-                                        bold(13.),
+                                        FontId::proportional(13.),
                                         s.ink,
                                         ui.available_width() - 26.,
                                     );
                                     let (b, hit) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), galley.size().y + 57.),
+                                        vec2(ui.available_width(), galley.size().y + 55.),
                                         Sense::click(),
                                     );
                                     if ui.is_rect_visible(b) {
@@ -752,7 +752,15 @@ impl Tracker {
                                         p.rect_filled(
                                             b,
                                             R_CONTROL,
-                                            tint(s.elev, s.paper, 0.12 * hover),
+                                            tint(
+                                                s.elev,
+                                                s.paper,
+                                                if s.dark {
+                                                    0.36 - 0.18 * hover
+                                                } else {
+                                                    0.12 * hover
+                                                },
+                                            ),
                                         );
                                         rim(
                                             p,
@@ -816,7 +824,7 @@ impl Tracker {
                                 }
                                 let b = Rect::from_min_size(
                                     ui.next_widget_position(),
-                                    vec2(ui.available_width(), 32.),
+                                    vec2(ui.available_width().min(142.), 32.),
                                 );
                                 if s.button(ui, b, "+  Добавить задачу", "Добавить задачу", false)
                                 {

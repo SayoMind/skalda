@@ -18,7 +18,7 @@ pub fn motion_allowed() -> bool {
     }
     enabled != 0
 }
-pub fn mica(frame: &eframe::Frame, dark: bool) -> bool {
+pub fn backdrop(frame: &eframe::Frame, dark: bool, mode: i32) -> bool {
     let Ok(handle) = frame.window_handle() else {
         return false;
     };
@@ -30,22 +30,29 @@ pub fn mica(frame: &eframe::Frame, dark: bool) -> bool {
     unsafe {
         DwmSetWindowAttribute(hwnd, 20, &i32::from(dark), 4);
         DwmSetWindowAttribute(hwnd, 33, &2, 4);
-        (DwmSetWindowAttribute(hwnd, 38, &4, 4) >= 0 || DwmSetWindowAttribute(hwnd, 38, &2, 4) >= 0)
-            && DwmExtendFrameIntoClientArea(hwnd, &[-1; 4]) >= 0
+        (DwmSetWindowAttribute(hwnd, 38, &mode, 4) >= 0
+            || (mode != 1 && DwmSetWindowAttribute(hwnd, 38, &2, 4) >= 0))
+            // Extending the non-client area also composites a second set of caption buttons.
+            && DwmExtendFrameIntoClientArea(hwnd, &[0; 4]) >= 0
     }
 }
 #[derive(Default)]
 pub struct Materials {
-    pub backdrop: Option<(bool, bool)>,
+    pub backdrop: Option<(bool, i32, bool)>,
     tiles: std::collections::HashMap<Color32, TextureHandle>,
     pub covers: [Option<(TextureHandle, Color32)>; 6],
 }
 impl Materials {
     pub fn base(&self, s: Skin) -> Color32 {
-        if self.backdrop == Some((s.dark, true)) {
-            alpha(if s.dark { 0x121110 } else { 0xeeeae2 }, 138. / 255.)
-        } else {
-            s.base
+        match self.backdrop {
+            // Acrylic already has a system tint. Compensate before applying the 54% veil.
+            Some((dark, 3, true)) if dark == s.dark => {
+                alpha(if dark { 0x050403 } else { 0xbdb9b2 }, 138. / 255.)
+            }
+            Some((dark, 4, true)) if dark == s.dark => {
+                alpha(if dark { 0x121110 } else { 0xeeeae2 }, 138. / 255.)
+            }
+            _ => s.base,
         }
     }
     pub fn paper(&mut self, p: &Painter, b: Rect, s: Skin, grain: bool) {

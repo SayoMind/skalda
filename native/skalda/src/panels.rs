@@ -168,7 +168,12 @@ impl Client {
         } else {
             usize::from(s.dark)
         };
-        let mut matte = usize::from(self.book.matte);
+        let current = if self.book.matte {
+            2
+        } else {
+            usize::from(self.book.mica)
+        };
+        let mut backdrop = current;
         for (ic, title, labels, value) in [
             (
                 Icon::Palette,
@@ -179,8 +184,8 @@ impl Client {
             (
                 Icon::Templates,
                 "Фон окна",
-                &["Mica", "Матовый"][..],
-                &mut matte,
+                &["Стекло", "Mica", "Матовый"][..],
+                &mut backdrop,
             ),
         ] {
             journal::card(ui, s, |ui| {
@@ -201,12 +206,11 @@ impl Client {
         }
         let system = dark == 2;
         let new_dark = if system { s.dark } else { dark == 1 };
-        if (system, new_dark, matte != 0)
-            != (self.book.system_theme, self.book.dark, self.book.matte)
-        {
+        if (system, new_dark, backdrop) != (self.book.system_theme, self.book.dark, current) {
             self.book.system_theme = system;
             self.book.dark = new_dark;
-            self.book.matte = matte != 0;
+            self.book.matte = backdrop == 2;
+            self.book.mica = backdrop == 1;
             self.change();
             ctx.request_repaint();
         }

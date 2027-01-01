@@ -50,6 +50,8 @@ pub struct Book {
     #[serde(default)]
     pub matte: bool,
     #[serde(default)]
+    pub mica: bool,
+    #[serde(default)]
     pub smooth_paper: bool,
     pub dark: bool,
     #[serde(default)]
@@ -76,6 +78,7 @@ impl Default for Book {
             active: 0,
             tabs: vec![0, 1, 2],
             matte: false,
+            mica: false,
             smooth_paper: false,
             dark: false,
             system_theme: false,

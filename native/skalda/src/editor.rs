@@ -422,7 +422,12 @@ pub fn preview(
         }
         if let Some(t) = line.strip_prefix("> ") {
             let frame = Frame::NONE
-                .inner_margin(14)
+                .inner_margin(Margin {
+                    left: 44,
+                    right: 14,
+                    top: 14,
+                    bottom: 14,
+                })
                 .corner_radius(R_CONTROL)
                 .fill(s.accent.gamma_multiply(if s.dark { 0.12 } else { 0.08 }))
                 .show(ui, |ui| {
@@ -430,6 +435,13 @@ pub fn preview(
                     ui.label(inline(t, s));
                 });
             let b = frame.response.rect;
+            crate::icons::draw_icon(
+                ui.painter(),
+                b.left_top() + vec2(22., 25.),
+                crate::icons::Icon::Bulb,
+                s.accent,
+                false,
+            );
             ui.painter()
                 .rect_filled(r(b.left(), b.top(), 3., b.height()), 0, s.accent);
             continue;
@@ -443,7 +455,7 @@ pub fn preview(
             if s.check(ui, &mut checked, &line[6..], true).changed() {
                 *go = Some(Click::Toggle(i))
             }
-            ui.add_space(6.);
+            ui.add_space(8.);
             continue;
         }
         if links(line).next().is_some() {

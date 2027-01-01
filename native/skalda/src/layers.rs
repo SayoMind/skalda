@@ -150,9 +150,9 @@ impl Skin {
         shadow(p, b, radius, [0, cy], cb, alpha(c, ca));
         if depth >= 16 {
             if dark {
-                shadow(p, b, radius, [-5, 0], 22, alpha(0, 0.42))
+                shadow(p, b, radius, [-6, 0], 34, alpha(0, 0.50))
             } else {
-                shadow(p, b, radius, [-4, 0], 18, alpha(c, 0.09))
+                shadow(p, b, radius, [-5, 0], 30, alpha(c, 0.15))
             }
         }
     }

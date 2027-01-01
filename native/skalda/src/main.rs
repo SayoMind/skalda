@@ -130,6 +130,7 @@ struct Client {
     installer: Option<setup::Setup>,
     runner: runner::Runner,
     shots: Option<PathBuf>,
+    live_scene: Option<String>,
     force_bar: bool,
     word_count: Option<(usize, usize)>,
     frame: usize,
@@ -167,6 +168,7 @@ impl Client {
             runner: Default::default(),
             force_bar: false,
             word_count: None,
+            live_scene: std::env::var("SKALDA_RUST_SCENE").ok(),
             shots: std::env::var_os("SKALDA_RUST_SHOTS").map(PathBuf::from),
             frame: 0,
             insert_menu: false,
@@ -702,7 +704,7 @@ impl Client {
                 .fade_in(crate::skin::duration(0.18) > 0.)
                 .frame(
                     Frame::window(&ctx.style())
-                        .fill(s.paper)
+                        .fill(s.paper.gamma_multiply(0.97))
                         .inner_margin(16)
                         .corner_radius(12)
                         .stroke(Stroke::NONE),
@@ -1122,6 +1124,20 @@ impl Client {
             "small850",
             "appearance",
         ];
+        if let Some(scene) = &self.live_scene {
+            if self.frame != 0 {
+                return;
+            }
+            let dark = scene.starts_with("dark-");
+            let Some(i) = names
+                .iter()
+                .position(|&n| n == scene.trim_start_matches("dark-"))
+            else {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+                return;
+            };
+            self.frame = 12 * (i + usize::from(dark) * names.len());
+        }
         let index = self.frame / 12;
         if index >= names.len() * 2 {
             ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -1560,13 +1576,13 @@ impl Client {
         v.window_corner_radius = CornerRadius::same(12);
         v.window_fill = s.elev;
         v.window_shadow = epaint::Shadow {
-            offset: [0, 12],
-            blur: 34,
+            offset: [0, 16],
+            blur: 48,
             spread: 0,
             color: if s.dark {
                 alpha(0, 0.65)
             } else {
-                alpha(0x281910, 0.24)
+                alpha(0x281910, 0.32)
             },
         };
         ctx.style_mut(|v| {
@@ -1743,8 +1759,20 @@ impl eframe::App for Client {
         {
             self.book.dark = theme == Theme::Dark;
         }
-        if self.shots.is_none() && self.materials.backdrop.map(|v| v.0) != Some(self.book.dark) {
-            self.materials.backdrop = Some((self.book.dark, material::mica(frame, self.book.dark)));
+        if self.shots.is_none() || self.live_scene.is_some() {
+            // DWMSBT_TRANSIENTWINDOW blurs live content behind the window. Mica samples only wallpaper.
+            let mode = if self.book.matte {
+                1
+            } else if self.book.mica {
+                4
+            } else {
+                3
+            };
+            let dark = self.book.dark;
+            if self.materials.backdrop.map(|(d, m, _)| (d, m)) != Some((dark, mode)) {
+                self.materials.backdrop = Some((dark, mode, material::backdrop(frame, dark, mode)));
+                ctx.request_repaint();
+            }
         }
         self.draw(ctx)
     }
@@ -1772,7 +1800,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             [1376., 856.]
         })
         .with_min_inner_size([850., 540.])
-        .with_transparent(std::env::var_os("SKALDA_RUST_SHOTS").is_none())
+        .with_transparent(
+            std::env::var_os("SKALDA_RUST_SHOTS").is_none()
+                || std::env::var_os("SKALDA_RUST_SCENE").is_some(),
+        )
         .with_decorations(false)
         .with_resizable(true);
     if let Ok(img) = image::load_from_memory(include_bytes!(

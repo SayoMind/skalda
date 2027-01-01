@@ -106,7 +106,7 @@ impl Skin {
         let color = if task && *state { self.muted } else { self.ink };
         let text = ui.painter().layout(
             label.to_owned(),
-            FontId::proportional(14.),
+            FontId::proportional(if task { 15. } else { 14. }),
             color,
             (ui.available_width() - 28.).max(40.),
         );

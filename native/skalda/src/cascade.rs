@@ -105,24 +105,22 @@ impl Client {
             .min(n - count)
             .clamp((selected + 1).saturating_sub(count), selected);
         let active = selected - self.first;
-        let fill =
-            (available + 7. * (count - 1) as f32 - (if active > 0 { 7. } else { 0. }) - 3. - 26.)
-                / (count as f32 + 0.25);
+        // CSS flex bases 138/112, growth 1.25/1. Only the free space is weighted.
+        let rear_count = (count - 1) as f32;
+        let overlap = 7. * rear_count
+            - if active > 0 { 7. } else { 0. }
+            - if active + 1 < count { 3. } else { 0. };
+        let total = available + overlap;
+        let extra = (total - 138. - 112. * rear_count) / (1.25 + rear_count);
+        let front = (138. + 1.25 * extra).min(215.).min(available);
+        let fill = (total - front) / rear_count.max(1.);
         let mut x = canvas.left();
         let mut tabs = Vec::with_capacity(count);
         for j in 0..count {
             if j > 0 && j != active {
                 x -= if j == active + 1 { 4. } else { 7. };
             }
-            let width = if j == active {
-                if count == 1 {
-                    available.min(215.)
-                } else {
-                    (1.25 * fill + 26.).min(215.)
-                }
-            } else {
-                fill.min(196.)
-            };
+            let width = if j == active { front } else { fill.min(196.) };
             let y = if j == active { 10. } else { 18. };
             tabs.push(r(x, y, width.floor(), 60. - y));
             x += width.floor();
@@ -269,7 +267,15 @@ impl Client {
                     .allocate_rect(close, Sense::click())
                     .on_hover_text("Закрыть вкладку");
                 if hit.hovered() {
-                    p.rect_filled(close, R_INNER, s.hover);
+                    p.rect_filled(
+                        close,
+                        R_INNER,
+                        if on && covered {
+                            alpha(0xffffff, 0.2)
+                        } else {
+                            s.hover
+                        },
+                    );
                 }
                 if on || hit.hovered() || resp.hovered() {
                     draw_icon(&p, close.center(), Icon::CloseSm, text, false)

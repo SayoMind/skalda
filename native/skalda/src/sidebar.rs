@@ -230,6 +230,11 @@ impl Client {
             self.rail(ui, s, h);
             return;
         }
+        // Preserve text contrast even over a black or white desktop.
+        let s = Skin {
+            muted: tint(s.muted, s.ink, if s.dark { 0.32 } else { 0.57 }),
+            ..s
+        };
         let p = ui.painter().clone();
         let x = 12.;
         let width = w - 24.;
@@ -484,6 +489,14 @@ impl Client {
                             }
                         }
                         if active {
+                            shadow(
+                                painter,
+                                b,
+                                R_CONTROL,
+                                [0, 4],
+                                14,
+                                alpha(0x16100a, if s.dark { 0.09 } else { 0.035 }),
+                            );
                             painter.rect_filled(b, R_CONTROL, s.active);
                             rim(
                                 painter,
@@ -495,7 +508,7 @@ impl Client {
                             painter.rect_filled(b, R_CONTROL, s.hover);
                         }
                         let page = &self.book.pages[i];
-                        let dx = b.left() + 38. + (d.min(4) * 16) as f32;
+                        let dx = b.left() + 38. + (d.min(4) * 12) as f32;
                         if branch {
                             let arrow = r(dx - 36., b.top(), 18., 36.);
                             let expanded = !self.folded.contains(&i);
@@ -564,7 +577,7 @@ impl Client {
                             } else {
                                 FontId::proportional(13.)
                             },
-                            s.ink,
+                            if active { s.ink } else { s.muted },
                         );
                         if let Some(snippet) = tree.snippets.get(&i) {
                             s.text(
