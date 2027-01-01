@@ -240,7 +240,7 @@ impl Page {
                     }
                 });
             }
-            Frame::NONE
+            let input = Frame::NONE
                 .fill(s.well)
                 .corner_radius(crate::skin::R_CONTROL)
                 .inner_margin(8)
@@ -258,6 +258,7 @@ impl Page {
                         editor.scroll_to_me(Some(Align::Center));
                     }
                 });
+            s.inner_light(ui.painter(), input.response.rect);
             if !draft.text.trim().is_empty() {
                 let send =
                     Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), 34.));

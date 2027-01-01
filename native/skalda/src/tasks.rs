@@ -115,7 +115,7 @@ impl Tracker {
     }
     pub fn recalculate(&mut self) {
         for t in &mut self.tasks {
-            crate::formula::update_task(&self.formulas, t);
+            crate::formula::update_task(&self.formulas, &self.schema.property_types, t);
         }
     }
     pub fn valid(&self) -> bool {
@@ -902,7 +902,11 @@ impl Tracker {
                             .changed()
                         {
                             t.stage = if done { 2 } else { 0 };
-                            crate::formula::update_task(&self.formulas, t);
+                            crate::formula::update_task(
+                                &self.formulas,
+                                &self.schema.property_types,
+                                t,
+                            );
                             changed = true
                         }
                         let (b, resp) =
@@ -1154,7 +1158,7 @@ impl Tracker {
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(
                     Frame::window(&ui.ctx().style())
-                        .fill(s.paper)
+                        .fill(s.overlay())
                         .inner_margin(20)
                         .stroke(Stroke::NONE)
                         .corner_radius(12),
@@ -1183,7 +1187,11 @@ impl Tracker {
                             .id_salt("fields")
                             .show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 6.;
-                                crate::formula::update_task(&self.formulas, &mut task);
+                                crate::formula::update_task(
+                                    &self.formulas,
+                                    &self.schema.property_types,
+                                    &mut task,
+                                );
                                 for f in &self.fields {
                                     ui.horizontal(|ui| {
                                         ui.add_sized([128., 32.], Label::new(f).truncate());
@@ -1284,7 +1292,7 @@ impl Tracker {
                     }
                 });
             if commit {
-                crate::formula::update_task(&self.formulas, &mut task);
+                crate::formula::update_task(&self.formulas, &self.schema.property_types, &mut task);
                 self.month = task.date.with_day(1).unwrap();
                 if let Some(i) = id {
                     self.tasks[i] = task

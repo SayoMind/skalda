@@ -708,13 +708,13 @@ impl Client {
                 .fade_in(crate::skin::duration(0.18) > 0.)
                 .frame(
                     Frame::window(&ctx.style())
-                        .fill(s.paper.gamma_multiply(0.99))
-                        .inner_margin(16)
+                        .fill(s.overlay())
+                        .inner_margin(14)
                         .corner_radius(12)
                         .stroke(Stroke::NONE),
                 )
                 .show(ctx, |ui| {
-                    ui.set_width(274.);
+                    ui.set_width(278.);
                     let count = self.book.pages[id]
                         .threads
                         .iter()
@@ -729,7 +729,7 @@ impl Client {
                     ScrollArea::vertical()
                         .max_height(ctx.content_rect().height() - 156.)
                         .show(ui, |ui| {
-                            ui.set_width(274.);
+                            ui.set_width(278.);
                             match self.panel {
                                 Panel::Comments => {
                                     changed = self.book.pages[id].comments_panel(
@@ -799,7 +799,7 @@ impl Client {
                 .collapsible(false)
                 .frame(
                     Frame::window(&ctx.style())
-                        .fill(s.paper)
+                        .fill(s.overlay())
                         .inner_margin(16)
                         .corner_radius(12)
                         .stroke(Stroke::NONE),
@@ -854,7 +854,7 @@ impl Client {
             .anchor(Align2::RIGHT_TOP, [-21., 116.])
             .frame(
                 Frame::window(&ctx.style())
-                    .fill(s.paper)
+                    .fill(s.overlay())
                     .inner_margin(if appearance {
                         Margin::symmetric(16, 12)
                     } else {
@@ -1584,16 +1584,7 @@ impl Client {
         v.window_stroke = Stroke::NONE;
         v.window_corner_radius = CornerRadius::same(12);
         v.window_fill = s.elev;
-        v.window_shadow = epaint::Shadow {
-            offset: [0, 16],
-            blur: 48,
-            spread: 0,
-            color: if s.dark {
-                alpha(0, 0.65)
-            } else {
-                alpha(0x281910, 0.32)
-            },
-        };
+        v.window_shadow = s.overlay_shadow();
         ctx.style_mut(|v| {
             v.animation_time = duration(0.18);
             v.text_styles.insert(TextStyle::Heading, bold(14.));
@@ -1741,7 +1732,7 @@ impl Client {
                 .resizable(false)
                 .frame(
                     Frame::window(&ctx.style())
-                        .fill(s.paper)
+                        .fill(s.overlay())
                         .inner_margin(16)
                         .corner_radius(12)
                         .stroke(Stroke::NONE),

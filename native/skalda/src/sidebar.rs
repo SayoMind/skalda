@@ -290,10 +290,13 @@ impl Client {
         let results = !self.query.is_empty() && self.mode != 3;
         let w = if results { 308. } else { w };
         if results {
-            let area = r(10., 56., w - 20., h - 68.);
+            let area = r(10., 54., w - 20., h - 66.);
             ui.interact(area, Id::new("search-backdrop"), Sense::click_and_drag());
-            s.shade(&p, area, R_SHEET, 17);
-            p.rect_filled(area, R_SHEET, s.paper.gamma_multiply(0.96));
+            p.add(
+                s.overlay_shadow()
+                    .as_shape(area, CornerRadius::same(R_SHEET)),
+            );
+            p.rect_filled(area, R_SHEET, s.overlay());
             rim(
                 &p,
                 area,
@@ -322,7 +325,7 @@ impl Client {
             }
         }
         let search = if results {
-            r(24., 107., w - 48., 36.)
+            r(24., 105., w - 48., 36.)
         } else {
             r(x, 60., width - 84., 36.)
         };

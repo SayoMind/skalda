@@ -18,6 +18,16 @@ pub fn chip(ui: &mut Ui, label: &str, c: Color32) {
     ui.painter()
         .text(b.center(), Align2::CENTER_CENTER, label, font, c);
 }
+fn setting_card(ui: &mut Ui, s: Skin, content: impl FnOnce(&mut Ui)) {
+    Frame::NONE
+        .fill(s.plate)
+        .corner_radius(R_CONTROL)
+        .inner_margin(Margin::symmetric(16, 14))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            content(ui);
+        });
+}
 impl Client {
     pub(super) fn appearance(&mut self, ui: &mut Ui, s: Skin) {
         let id = self.book.active;
@@ -155,8 +165,8 @@ impl Client {
     pub(super) fn preferences(&mut self, ui: &mut Ui, s: Skin, sheet: Rect) {
         let width = (sheet.width() - 72.).min(840.);
         let area = r(
-            sheet.center().x - width * 0.5,
-            sheet.top() + 24.,
+            sheet.center().x - width * 0.5 + 6.,
+            sheet.top() + 20.,
             width,
             sheet.height() - 48.,
         );
@@ -169,7 +179,7 @@ impl Client {
     fn preference_cards(&mut self, ui: &mut Ui, s: Skin, area: Rect, width: f32) {
         let ctx = ui.ctx().clone();
         ui.set_width(width - 12.);
-        ui.spacing_mut().item_spacing.y = 9.;
+        ui.spacing_mut().item_spacing.y = 10.;
         ui.horizontal(|ui| {
             ui.label(RichText::new(tr("Настройки")).font(bold(30.)));
             let b = r(area.right() - 46., ui.cursor().min.y, 32., 32.);
@@ -179,8 +189,8 @@ impl Client {
                 self.panel = Panel::None
             }
         });
-        ui.label(RichText::new("Выберите тему, настройте фон окна и вид страниц.").color(s.muted));
-        ui.add_space(6.);
+        ui.label(RichText::new("Здесь можно изменить вид окна и страниц, выбрать язык и сохранить резервную копию.").size(14.).color(s.muted));
+        ui.add_space(if width > 740. { 25. } else { 6. });
 
         let mut dark = if self.book.system_theme {
             2
@@ -193,7 +203,7 @@ impl Client {
             usize::from(self.book.mica)
         };
         let mut backdrop = current;
-        for (ic, title, labels, value) in [
+        for (i, (ic, title, labels, value)) in [
             (
                 Icon::Palette,
                 "Тема",
@@ -206,11 +216,21 @@ impl Client {
                 &["Стекло", "Mica", "Матовый"][..],
                 &mut backdrop,
             ),
-        ] {
-            journal::card(ui, s, |ui| {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            setting_card(ui, s, |ui| {
                 let detail = ui.available_width() > 580.;
                 let b = ui
-                    .allocate_space(vec2(ui.available_width(), if detail { 50. } else { 36. }))
+                    .allocate_space(vec2(
+                        ui.available_width(),
+                        if detail {
+                            if i == 0 { 53. } else { 37. }
+                        } else {
+                            36.
+                        },
+                    ))
                     .1;
                 let icon = r(b.left(), b.center().y - 17., 34., 34.);
                 s.plate_surface(ui.painter(), icon, false);
@@ -218,8 +238,12 @@ impl Client {
                 ui.painter().text(
                     b.left_center() + vec2(48., if detail { -10. } else { 0. }),
                     Align2::LEFT_CENTER,
-                    title,
-                    medium(14.),
+                    if detail && i == 0 {
+                        "Тема приложения"
+                    } else {
+                        title
+                    },
+                    bold(14.),
                     s.ink,
                 );
                 if detail {
@@ -241,31 +265,22 @@ impl Client {
                 }
                 s.picker_strip(
                     ui,
-                    r(b.right() - 228., b.center().y - 18., 228., 36.),
+                    r(b.right() - 216., b.center().y - 18., 216., 36.),
                     labels,
                     value,
                 );
             });
-        }
-        let system = dark == 2;
-        let new_dark = if system { s.dark } else { dark == 1 };
-        if (system, new_dark, backdrop) != (self.book.system_theme, self.book.dark, current) {
-            self.book.system_theme = system;
-            self.book.dark = new_dark;
-            self.book.matte = backdrop == 2;
-            self.book.mica = backdrop == 1;
-            self.change();
-            ctx.request_repaint();
-        }
-        journal::card(ui, s, |ui| {
-            for (i, label, on) in [
-                (0, "Фактура хлопковой бумаги", !self.book.smooth_paper),
-                (1, tr("Во всю ширину"), self.book.wide),
-            ] {
+
+            let (label, on) = if i == 0 {
+                ("Фактура хлопковой бумаги", !self.book.smooth_paper)
+            } else {
+                (tr("Во всю ширину"), self.book.wide)
+            };
+            setting_card(ui, s, |ui| {
                 let (b, mut hit) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::click());
+                    ui.allocate_exact_size(vec2(ui.available_width(), 37.), Sense::click());
                 let p = ui.painter();
-                s.plate_surface(p, r(b.left(), b.top(), 34., 34.), false);
+                s.plate_surface(p, r(b.left(), b.center().y - 17., 34., 34.), false);
                 draw_icon(
                     p,
                     b.left_center() + vec2(17., 0.),
@@ -274,12 +289,25 @@ impl Client {
                     false,
                 );
                 p.text(
-                    b.left_center() + vec2(48., 0.),
+                    b.left_center() + vec2(48., if b.width() > 520. { -9. } else { 0. }),
                     Align2::LEFT_CENTER,
                     label,
-                    bold(13.),
+                    bold(14.),
                     s.ink,
                 );
+                if b.width() > 520. {
+                    s.text(
+                        p,
+                        r(b.left() + 48., b.center().y, b.width() - 106., 20.),
+                        if i == 0 {
+                            "Лёгкое зерно на фоне страницы."
+                        } else {
+                            "Использовать всю ширину страницы для текста и таблиц."
+                        },
+                        FontId::proportional(12.5),
+                        s.muted,
+                    );
+                }
                 let t = fade(ui.ctx(), hit.id.with("setting"), on, 0.18);
                 let track = r(b.right() - 42., b.center().y - 11., 42., 22.);
                 if on {
@@ -309,74 +337,98 @@ impl Client {
                     self.change();
                     hit.mark_changed();
                 }
-            }
-        });
-        journal::card(ui, s, |ui| {
-            ui.label(RichText::new(tr("Акцентный цвет")).font(bold(14.)));
-            ui.horizontal_wrapped(|ui| {
-                for (i, label) in ACCENTS.iter().enumerate() {
-                    let theme = Skin::new(s.dark, i);
-                    let (b, hit) = ui.allocate_exact_size(vec2(37., 36.), Sense::click());
-                    ui.painter().circle_filled(
-                        b.center(),
-                        15.,
-                        if hit.hovered() {
-                            theme.accent_hover
-                        } else {
-                            theme.accent
-                        },
-                    );
-                    if i == self.book.accent {
-                        draw_icon(
-                            ui.painter(),
-                            b.center(),
-                            Icon::Check,
-                            theme.on_accent,
-                            false,
-                        );
-                    }
-                    if hit.on_hover_text(*label).clicked() {
-                        self.book.accent = i;
-                        self.change()
-                    }
-                }
             });
-        });
-        ui.horizontal(|ui| {
-            relations::controls(ui, s);
-            let old = self.book.language;
-            ComboBox::from_id_salt("language")
-                .width(300.)
-                .selected_text(format!(
-                    "{}    ·    {}",
-                    tr("Язык интерфейса"),
-                    locale::visual(locale::NAMES[old])
-                ))
-                .show_ui(ui, |ui| {
-                    for (i, name) in locale::NAMES.iter().enumerate() {
-                        ui.selectable_value(&mut self.book.language, i, locale::visual(name));
+        }
+        let system = dark == 2;
+        let new_dark = if system { s.dark } else { dark == 1 };
+        if (system, new_dark, backdrop) != (self.book.system_theme, self.book.dark, current) {
+            self.book.system_theme = system;
+            self.book.dark = new_dark;
+            self.book.matte = backdrop == 2;
+            self.book.mica = backdrop == 1;
+            self.change();
+            ctx.request_repaint();
+        }
+        setting_card(ui, s, |ui| {
+            let palette = |ui: &mut Ui, client: &mut Client| {
+                ui.label(RichText::new(tr("Акцентный цвет")).font(bold(14.)));
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.;
+                    for (i, label) in ACCENTS.iter().enumerate() {
+                        let theme = Skin::new(s.dark, i);
+                        let (b, hit) = ui.allocate_exact_size(vec2(37., 36.), Sense::click());
+                        ui.painter().circle_filled(
+                            b.center(),
+                            15.,
+                            if hit.hovered() {
+                                theme.accent_hover
+                            } else {
+                                theme.accent
+                            },
+                        );
+                        if i == client.book.accent {
+                            draw_icon(
+                                ui.painter(),
+                                b.center(),
+                                Icon::Check,
+                                theme.on_accent,
+                                false,
+                            );
+                        }
+                        if hit.on_hover_text(*label).clicked() {
+                            client.book.accent = i;
+                            client.change()
+                        }
                     }
                 });
-            if old != self.book.language {
-                self.change();
-                ctx.request_repaint();
+            };
+            let language = |ui: &mut Ui, client: &mut Client| {
+                ui.label(RichText::new(tr("Язык интерфейса")).font(bold(14.)));
+                relations::controls(ui, s);
+                let old = client.book.language;
+                ComboBox::from_id_salt("language")
+                    .width(ui.available_width().min(300.))
+                    .height(260.)
+                    .selected_text(locale::visual(locale::NAMES[old]))
+                    .show_ui(ui, |ui| {
+                        for (i, name) in locale::NAMES.iter().enumerate() {
+                            ui.selectable_value(&mut client.book.language, i, locale::visual(name));
+                        }
+                    });
+                if old != client.book.language {
+                    client.change();
+                    ctx.request_repaint();
+                }
+            };
+            if ui.available_width() >= 702. {
+                ui.columns(2, |cols| {
+                    palette(&mut cols[0], self);
+                    language(&mut cols[1], self);
+                });
+            } else {
+                palette(ui, self);
+                language(ui, self);
             }
         });
         ui.label(RichText::new(crate::locale::tr("Хранилище")).font(bold(15.)));
-        ui.add_space(4.);
-        if journal::action(ui, s, "Создать резервную копию", false) {
-            self.status = match backup::write(&self.book, &self.path) {
-                Ok(p) => format!("Сохранено в {p}"),
-                Err(e) => e.to_string(),
+        ui.horizontal(|ui| {
+            let origin = ui.cursor().min;
+            let b = Rect::from_min_size(origin, vec2(215., 36.));
+            if primary(ui, s, b, "Создать резервную копию") {
+                self.status = match backup::write(&self.book, &self.path) {
+                    Ok(p) => format!("Сохранено в {p}"),
+                    Err(e) => e.to_string(),
+                }
             }
-        }
-        ui.add_space(5.);
-        if journal::action(ui, s, "Открыть папку копий", false) {
-            let dir = self.path.parent().unwrap().join("Backups");
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
-        }
-        ui.add_space(10.);
+            let b = Rect::from_min_size(origin + vec2(225., 0.), vec2(184., 36.));
+            s.raised(ui.painter(), b, s.plate);
+            if s.button(ui, b, "Открыть папку копий", "Открыть папку копий", false)
+            {
+                let dir = self.path.parent().unwrap().join("Backups");
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
+            }
+        });
         ui.label(RichText::new(crate::locale::tr("Перетащите архив копии в окно, чтобы открыть его отдельно. Для импорта перетащите базу Skalda, таблицу или текстовый файл.")).size(13.).color(s.muted));
     }
 }

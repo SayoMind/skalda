@@ -248,7 +248,7 @@ impl Runner {
         }
         let mut open = true;
         let mut launch = None;
-        Window::new(if self.pending.is_some(){"Запуск кода"}else{"Результат"}).id(Id::new("run")).open(&mut open).fade_in(crate::skin::duration(0.18)>0.).collapsible(false).resizable(false).anchor(Align2::RIGHT_TOP,[-20.,122.]).frame(Frame::window(&ctx.style()).fill(s.paper).inner_margin(16).corner_radius(12).stroke(Stroke::NONE)).show(ctx,|ui|{
+        Window::new(if self.pending.is_some(){"Запуск кода"}else{"Результат"}).id(Id::new("run")).open(&mut open).fade_in(crate::skin::duration(0.18)>0.).collapsible(false).resizable(false).anchor(Align2::RIGHT_TOP,[-20.,122.]).frame(Frame::window(&ctx.style()).fill(s.overlay()).inner_margin(16).corner_radius(12).stroke(Stroke::NONE)).show(ctx,|ui|{
  ui.set_width(380.);
  if let Some((lang,code))=&self.pending{
  ui.label(RichText::new(lang).font(bold(15.)));

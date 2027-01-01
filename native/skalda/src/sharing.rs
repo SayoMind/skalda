@@ -445,7 +445,7 @@ impl Sharing {
     }
     pub fn show(&mut self, ctx: &Context, s: Skin, book: &Book) {
         if self.confirm {
-            Window::new("Входящее приглашение").title_bar(false).anchor(Align2::RIGHT_BOTTOM,[-18.,-18.]).collapsible(false).resizable(false).fade_in(duration(0.18)>0.).frame(Frame::window(&ctx.style()).fill(if s.dark {s.paper}else{col(0xfcfaf7)}).inner_margin(15).corner_radius(R_SHEET).stroke(Stroke::NONE)).show(ctx,|ui|{
+            Window::new("Входящее приглашение").title_bar(false).anchor(Align2::RIGHT_BOTTOM,[-18.,-18.]).collapsible(false).resizable(false).fade_in(duration(0.18)>0.).frame(Frame::window(&ctx.style()).fill(s.overlay()).inner_margin(15).corner_radius(R_SHEET).stroke(Stroke::NONE)).show(ctx,|ui|{
  ui.set_width(290.);if crate::panels::heading(ui,s,crate::Icon::Wifi,"Входящее приглашение"){self.confirm=false;self.token.clear();return}
  if self.example{
 let mut text=text::LayoutJob::default();text.append("Мария · Планшет",0.,TextFormat::simple(medium(13.),s.ink));text.append(" делится страницей «План релиза v1.0» по локальной сети. Открыть в новой заметке?",0.,TextFormat::simple(FontId::proportional(13.),s.muted));
@@ -472,7 +472,7 @@ ui.label(text);
             .resizable(false)
             .frame(
                 Frame::window(&ctx.style())
-                    .fill(s.paper)
+                    .fill(s.overlay())
                     .inner_margin(16)
                     .corner_radius(12)
                     .stroke(Stroke::NONE),

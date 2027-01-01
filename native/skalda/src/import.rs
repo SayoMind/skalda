@@ -398,6 +398,11 @@ fn details(db: Db, data: &mut Rows) -> Result<(), String> {
         let Some(&i) = ids.get(r[0].as_str()) else {
             return;
         };
+        schemas
+            .entry(i)
+            .or_default()
+            .property_types
+            .insert(r[2].clone(), r[3].clone());
         if r[3] == "title" {
             column_names.insert(r[1].clone(), "Название".to_string());
             matrices
@@ -448,7 +453,7 @@ fn details(db: Db, data: &mut Rows) -> Result<(), String> {
         }
     })?;
     let mut prev = None;
-    let sql=c"SELECT b.page_id,b.id,p.title,d.id,v.value FROM blocks b JOIN pages p ON p.id=b.id JOIN blocks a ON a.id=b.page_id AND a.type='database' LEFT JOIN db_properties d ON d.database_id=a.id AND d.type!='title' LEFT JOIN db_values v ON v.page_id=b.id AND v.property_id=d.id WHERE b.deleted_at IS NULL ORDER BY b.page_id,b.sort_key,b.id,d.sort_key,d.id";
+    let sql=c"SELECT b.page_id,b.id,p.title,d.id,v.value,d.type FROM blocks b JOIN pages p ON p.id=b.id JOIN blocks a ON a.id=b.page_id AND a.type='database' LEFT JOIN db_properties d ON d.database_id=a.id AND d.type!='title' LEFT JOIN db_values v ON v.page_id=b.id AND v.property_id=d.id WHERE b.deleted_at IS NULL ORDER BY b.page_id,b.sort_key,b.id,d.sort_key,d.id";
     query(db, sql, |r| {
         let Some(&i) = ids.get(r[0].as_str()) else {
             return;
@@ -472,7 +477,34 @@ fn details(db: Db, data: &mut Rows) -> Result<(), String> {
                 .cloned()
                 .unwrap_or_else(|| s.to_owned())
         };
-        let value = if let Some(s) = val.as_str() {
+        let value = if r[5] == "text"
+            && let Some(spans) = val.as_array()
+        {
+            spans
+                .iter()
+                .filter_map(|v| v["t"].as_str())
+                .collect::<String>()
+        } else if r[5] == "date"
+            && let (Some(a), Some(b)) = (val["start"].as_str(), val["end"].as_str())
+        {
+            format!("{a} → {b}")
+        } else if r[5] == "multi_select"
+            && let Some(items) = val.as_array()
+        {
+            let labels = items
+                .iter()
+                .filter_map(|v| v.as_str())
+                .map(label)
+                .collect::<Vec<_>>();
+            if labels
+                .iter()
+                .any(|s| s.contains(',') || s.starts_with('[') || s.is_empty())
+            {
+                serde_json::to_string(&labels).unwrap_or_default()
+            } else {
+                labels.join(", ")
+            }
+        } else if let Some(s) = val.as_str() {
             label(s)
         } else if let Some(s) = val["start"].as_str().filter(|_| val["end"].is_null()) {
             s.to_owned()
@@ -772,4 +804,38 @@ mod tests {
             );
         }
     }
+}
+
+#[test]
+fn c7_database_types_survive_reopen() {
+    let mut raw = ptr::null_mut();
+    assert_eq!(
+        unsafe { sqlite3_open_v2(c":memory:".as_ptr(), &mut raw, 6, ptr::null()) },
+        0
+    );
+    let db = Connection(raw);
+    query(db.0, cr#"
+        CREATE TABLE pages(id,title,favorite_key,cover);
+        CREATE TABLE blocks(id,page_id,type,content,props,parent_id,sort_key,deleted_at);
+        CREATE TABLE db_properties(database_id,id,name,type,config,sort_key);
+        CREATE TABLE db_values(page_id,property_id,value);
+        INSERT INTO pages VALUES('a','База',NULL,NULL),('b','Строка',NULL,NULL);
+        INSERT INTO blocks VALUES('a',NULL,'database',NULL,NULL,NULL,0,NULL),('b','a','page',NULL,NULL,NULL,1,NULL);
+        INSERT INTO db_properties VALUES
+        ('a','title','Name','title','{}',0),
+        ('a','code','Код','text','{}',1),
+        ('a','tags','Метки','multi_select','{"options":[{"id":"x","name":"А, Б"},{"id":"y","name":"Тест"}]}',2),
+        ('a','dates','Период','date','{}',3),
+        ('a','expr','Итог','formula','{"expression":"prop(\"Name\") + prop(\"Код\") + prop(\"Метки\").first() + prop(\"Период\").end().formatDate(\"DD.MM\")"}',4);
+        INSERT INTO db_values VALUES ('b','code','[{"t":"00"},{"t":"3","marks":{"b":true}}]'),
+        ('b','tags','["x","y"]'),('b','dates','{"start":"2024-02-01","end":"2024-02-29"}');
+    "#,|_|{}).unwrap();
+    let pages = read_connection(db.0, Path::new("memory.db"), None).unwrap();
+    let tracker = pages.iter().find_map(|p| p.tracker.as_ref()).unwrap();
+    assert_eq!(tracker.tasks[0].fields["Итог"], "Строка003А, Б29.02");
+    let mut reopened: crate::tasks::Tracker =
+        serde_json::from_slice(&serde_json::to_vec(tracker).unwrap()).unwrap();
+    reopened.tasks[0].name = "Задача".into();
+    reopened.recalculate();
+    assert_eq!(reopened.tasks[0].fields["Итог"], "Задача003А, Б29.02");
 }

@@ -26,6 +26,8 @@ pub struct Rollup {
 }
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Schema {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub property_types: BTreeMap<String, String>,
     #[serde(default)]
     pub mirrors: BTreeMap<String, String>,
     pub targets: BTreeMap<String, String>,

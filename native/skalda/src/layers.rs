@@ -155,6 +155,27 @@ impl Skin {
             },
         }
     }
+    // The native window shadow also covers the interior. Keep the
+    // foreground translucent and independent of the page's paper colour.
+    pub fn overlay(self) -> Color32 {
+        if self.dark {
+            alpha(0x272521, 0.90)
+        } else {
+            alpha(0xfffdf9, 0.92)
+        }
+    }
+    pub fn overlay_shadow(self) -> epaint::Shadow {
+        epaint::Shadow {
+            offset: [0, if self.dark { 36 } else { 34 }],
+            blur: if self.dark { 78 } else { 74 },
+            spread: 0,
+            color: if self.dark {
+                alpha(0, 0.80)
+            } else {
+                alpha(0x120e08, 0.28)
+            },
+        }
+    }
     pub fn shade(self, p: &Painter, b: Rect, radius: u8, depth: u8) {
         let dark = self.dark;
         let (y, blur, a, cy, cb, ca) = match (depth, dark) {
@@ -223,6 +244,9 @@ impl Skin {
     }
     pub fn recess(self, p: &Painter, b: Rect) {
         p.rect_filled(b, R_CONTROL, self.well);
+        self.inner_light(p, b);
+    }
+    pub fn inner_light(self, p: &Painter, b: Rect) {
         let shadow_color = if self.dark {
             alpha(0, 0.52)
         } else {

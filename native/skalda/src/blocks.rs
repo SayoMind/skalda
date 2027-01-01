@@ -372,7 +372,7 @@ impl Blocks {
                 .open(&mut open)
                 .frame(
                     Frame::window(ui.style())
-                        .fill(s.paper)
+                        .fill(s.overlay())
                         .inner_margin(16)
                         .corner_radius(12)
                         .stroke(Stroke::NONE),

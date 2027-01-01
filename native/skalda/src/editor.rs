@@ -215,7 +215,7 @@ pub fn edit(ui: &mut Ui, s: Skin, id: usize, body: &mut String, menu: &mut bool)
             .fade_in(crate::skin::duration(0.18) > 0.)
             .frame(
                 Frame::window(ui.style())
-                    .fill(s.paper)
+                    .fill(s.overlay())
                     .inner_margin(12)
                     .stroke(Stroke::NONE)
                     .corner_radius(10),

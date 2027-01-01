@@ -363,7 +363,8 @@ impl Client {
                             .unwrap_or_default()
                     })
             };
-        let t = fade(ui.ctx(), Id::new(("pagebar", id)), show, 0.18);
+        let obscured = matches!(self.panel, Panel::Comments | Panel::History | Panel::Links);
+        let t = fade(ui.ctx(), Id::new(("pagebar", id)), show && !obscured, 0.18);
         if !covered {
             let parent = self.book.pages[id]
                 .parent
