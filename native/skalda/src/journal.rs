@@ -1,0 +1,278 @@
+use crate::{model::Page, skin::*, tasks::Tracker};
+use chrono::Local;
+use eframe::egui::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Revision {
+    pub stamp: String,
+    title: String,
+    text: String,
+    cover: usize,
+    #[serde(default)]
+    assets: Vec<crate::media::Asset>,
+    #[serde(default)]
+    drawing: Option<crate::ink::Drawing>,
+    #[serde(default)]
+    photo: Option<usize>,
+    tracker: Option<Tracker>,
+}
+impl Revision {
+    pub fn from(p: &Page) -> Self {
+        Self {
+            stamp: now(),
+            title: p.title.clone(),
+            text: p.text.clone(),
+            cover: p.cover,
+            assets: p.assets.clone(),
+            drawing: p.drawing.clone(),
+            photo: p.photo,
+            tracker: p.tracker.clone(),
+        }
+    }
+    pub fn valid(&self) -> bool {
+        self.cover <= 3 && self.tracker.as_ref().is_none_or(Tracker::valid)
+    }
+}
+fn now() -> String {
+    Local::now().format("%d.%m.%Y  ·  %H:%M:%S").to_string()
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Message {
+    pub author: String,
+    pub stamp: String,
+    pub body: String,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Thread {
+    pub messages: Vec<Message>,
+    pub resolved: bool,
+    pub quote: String,
+}
+impl Thread {
+    pub fn reply(&mut self, body: &str) {
+        self.messages.push(Message {
+            author: std::env::var("USERNAME").unwrap_or("Я".into()),
+            stamp: now(),
+            body: body.trim().into(),
+        })
+    }
+}
+#[derive(Default)]
+pub struct Draft {
+    pub text: String,
+    pub reply: Option<usize>,
+    pub resolved: bool,
+    pub quote: String,
+}
+impl Page {
+    pub fn checkpoint(&mut self, revision: Revision) {
+        self.history.insert(0, revision);
+        self.history.truncate(30);
+    }
+    pub fn restore(&mut self, i: usize) {
+        let old = self.history[i].clone();
+        self.checkpoint(Revision::from(self));
+        self.title = old.title;
+        self.text = old.text;
+        self.cover = old.cover;
+        self.assets = old.assets;
+        self.drawing = old.drawing;
+        self.photo = old.photo;
+        self.tracker = old.tracker;
+    }
+    pub fn history_panel(&mut self, ui: &mut Ui, s: Skin) -> bool {
+        let mut changed = false;
+        if action(ui, s, "Сохранить версию", true) {
+            self.checkpoint(Revision::from(self));
+            changed = true
+        }
+        ui.add_space(10.);
+        let mut restore = None;
+        if self.history.is_empty() {
+            ui.label(crate::locale::tr(
+                "Изменения страницы будут появляться здесь.",
+            ));
+        }
+        for (i, snap) in self.history.iter().enumerate() {
+            ui.push_id(i, |ui| {
+                card(ui, s, |ui| {
+                    ui.label(RichText::new(&snap.stamp).size(12.).color(s.muted));
+                    ui.label(RichText::new(&snap.title).font(bold(15.)));
+                    let body = snap.tracker.as_ref().map(Tracker::markdown);
+                    ui.add(
+                        Label::new(
+                            body.as_deref()
+                                .unwrap_or(&snap.text)
+                                .chars()
+                                .take(185)
+                                .collect::<String>(),
+                        )
+                        .wrap(),
+                    );
+                    if action(ui, s, "Восстановить", false) {
+                        restore = Some(i)
+                    }
+                });
+            });
+            ui.add_space(6.);
+        }
+        if let Some(i) = restore {
+            self.restore(i);
+            changed = true
+        }
+        changed
+    }
+    pub fn comments_panel(&mut self, ui: &mut Ui, s: Skin, draft: &mut Draft) -> bool {
+        let mut changed = false;
+        let mut filters = draft.resolved as usize;
+        segments(ui, s, &["Открытые", "Завершённые"], &mut filters);
+        if draft.resolved != (filters != 0) {
+            *draft = Draft {
+                resolved: filters != 0,
+                ..Default::default()
+            }
+        }
+        ui.add_space(8.);
+        if !draft.resolved {
+            if draft.reply.is_some() || !draft.quote.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.label(if draft.reply.is_some() {
+                        "Ответ в обсуждении"
+                    } else {
+                        "К выделенному тексту"
+                    });
+                    if ui.small_button(crate::locale::tr("Отмена")).clicked() {
+                        *draft = Default::default()
+                    }
+                });
+            }
+            Frame::NONE
+                .fill(s.well)
+                .corner_radius(8)
+                .inner_margin(10)
+                .show(ui, |ui| {
+                    ui.add(
+                        TextEdit::multiline(&mut draft.text)
+                            .frame(false)
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(3)
+                            .hint_text(crate::locale::tr("Напишите комментарий…"))
+                            .font(FontId::proportional(15.)),
+                    );
+                });
+            if action(ui, s, "Отправить", true) && !draft.text.trim().is_empty() {
+                if let Some(t) = draft.reply.and_then(|i| self.threads.get_mut(i)) {
+                    t.reply(&draft.text)
+                } else {
+                    let mut t = Thread {
+                        quote: draft.quote.clone(),
+                        ..Default::default()
+                    };
+                    t.reply(&draft.text);
+                    self.threads.insert(0, t);
+                }
+                *draft = Default::default();
+                changed = true
+            }
+            ui.add_space(10.);
+        }
+        for (i, t) in self.threads.iter_mut().enumerate() {
+            if t.resolved != draft.resolved {
+                continue;
+            }
+            ui.push_id(i, |ui| {
+                card(ui, s, |ui| {
+                    if !t.quote.is_empty() {
+                        ui.add(Label::new(RichText::new(&t.quote).italics().color(s.muted)).wrap());
+                        ui.separator();
+                    }
+                    for msg in &t.messages {
+                        ui.label(RichText::new(&msg.author).font(bold(14.)));
+                        ui.label(RichText::new(&msg.stamp).size(12.).color(s.muted));
+                        ui.add(Label::new(RichText::new(&msg.body).size(15.)).wrap());
+                        ui.add_space(5.);
+                    }
+                    if !t.resolved && action(ui, s, "Ответить", false) {
+                        draft.reply = Some(i);
+                        draft.quote.clear();
+                    }
+                    if action(
+                        ui,
+                        s,
+                        if t.resolved {
+                            "Открыть снова"
+                        } else {
+                            "Завершить обсуждение"
+                        },
+                        false,
+                    ) {
+                        t.resolved ^= true;
+                        draft.reply = None;
+                        changed = true
+                    }
+                })
+            });
+            ui.add_space(6.);
+        }
+        changed
+    }
+}
+pub fn card(ui: &mut Ui, s: Skin, content: impl FnOnce(&mut Ui)) {
+    Frame::NONE
+        .fill(s.plate)
+        .corner_radius(10)
+        .inner_margin(12)
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            content(ui);
+        });
+}
+pub fn action(ui: &mut Ui, s: Skin, name: &str, active: bool) -> bool {
+    let b = r(
+        ui.next_widget_position().x,
+        ui.next_widget_position().y,
+        ui.available_width(),
+        34.,
+    );
+    if !active {
+        s.raised(ui.painter(), b, s.plate)
+    }
+    s.button(ui, b, name, name, active)
+}
+pub fn segments(ui: &mut Ui, s: Skin, names: &[&str], selected: &mut usize) {
+    let pos = ui.next_widget_position();
+    let w = ui.available_width();
+    ui.painter().rect_filled(r(pos.x, pos.y, w, 36.), 9, s.well);
+    let slot = (w - 6.) / names.len() as f32;
+    for (i, name) in names.iter().enumerate() {
+        if s.button(
+            ui,
+            r(pos.x + 3. + slot * i as f32, pos.y + 3., slot, 30.),
+            name,
+            name,
+            i == *selected,
+        ) {
+            *selected = i
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restoration_is_reversible_and_keeps_threads() {
+        let mut p = Page {
+            title: "До".into(),
+            ..Default::default()
+        };
+        p.checkpoint(Revision::from(&p));
+        p.title = "После".into();
+        p.threads.push(Thread::default());
+        p.restore(0);
+        assert_eq!(p.title, "До");
+        p.restore(0);
+        assert_eq!(p.title, "После");
+        assert_eq!(p.threads.len(), 1)
+    }
+}

@@ -1,0 +1,26 @@
++  Задача|+ Task|+ Tarea|+ Aufgabe|+ Tâche|+ Attività|+ Tarefa|+ Görev|+ 任务|+ タスク|+ 작업|+ مهمة
+Блок|Block|Bloque|Block|Bloc|Blocco|Bloco|Blok|块|ブロック|블록|كتلة
+Выше|Move up|Subir|Nach oben|Monter|Sposta su|Mover acima|Yukarı|上移|上へ|위로|لأعلى
+Ниже|Move down|Bajar|Nach unten|Descendre|Sposta giù|Mover abaixo|Aşağı|下移|下へ|아래로|لأسفل
+Без группировки|No grouping|Sin agrupar|Keine Gruppe|Sans groupe|Nessun gruppo|Sem grupo|Grup yok|不分组|グループなし|그룹 없음|بدون تجميع
+Интерфейс|Interface|Interfaz|Oberfläche|Interface|Interfaccia|Interface|Arayüz|界面|画面|인터페이스|الواجهة
+Тёмная тема|Dark mode|Modo oscuro|Dunkelmodus|Mode sombre|Tema scuro|Modo escuro|Koyu tema|深色模式|ダークモード|다크 모드|الوضع الداكن
+Хранилище|Storage|Almacenamiento|Speicher|Stockage|Archiviazione|Armazenamento|Depolama|存储|ストレージ|저장소|التخزين
+Открыть папку копий|Open backup folder|Abrir carpeta de copias|Sicherungsordner öffnen|Ouvrir les sauvegardes|Apri cartella di backup|Abrir pasta de backups|Yedek klasörünü aç|打开备份文件夹|バックアップを開く|백업 폴더 열기|فتح النسخ الاحتياطية
+Срок|Due date|Fecha límite|Frist|Échéance|Scadenza|Prazo|Son tarih|截止日期|期限|기한|الموعد
+Без срока|No due date|Sin fecha|Ohne Frist|Sans date|Senza data|Sem data|Tarihsiz|无期限|期限なし|기한 없음|دون تاريخ
+Ссылки|Links|Enlaces|Links|Liens|Collegamenti|Links|Bağlantılar|链接|リンク|링크|الروابط
+Выполнить|Run|Ejecutar|Ausführen|Exécuter|Esegui|Executar|Çalıştır|运行|実行|실행|تشغيل
+Добавить ниже|Insert below|Insertar debajo|Darunter einfügen|Insérer après|Inserisci sotto|Inserir abaixo|Alta ekle|下方插入|下に挿入|아래에 추가|إدراج أدناه
+Скопировать как Markdown|Copy as Markdown|Copiar como Markdown|Als Markdown kopieren|Copier en Markdown|Copia come Markdown|Copiar como Markdown|Markdown olarak kopyala|复制为 Markdown|Markdown でコピー|Markdown 복사|نسخ بتنسيق Markdown
+Добавить рисунок|Add drawing|Añadir dibujo|Zeichnung hinzufügen|Ajouter un dessin|Aggiungi disegno|Adicionar desenho|Çizim ekle|添加绘图|描画を追加|그림 추가|إضافة رسم
+Перетащите архив копии в окно, чтобы открыть его отдельно. Для импорта перетащите базу Skalda, таблицу или текстовый файл.|Drop a backup to open it separately. Drop a Skalda database, spreadsheet or text file to import it.|Arrastra una copia para abrirla por separado o una base, tabla o texto para importarlos.|Eine Sicherung separat öffnen oder Datenbanken, Tabellen und Texte per Drag & Drop importieren.|Déposez une sauvegarde pour l’ouvrir séparément, ou une base, un tableau ou un texte pour l’importer.|Trascina un backup per aprirlo separatamente o un database, un foglio o un testo da importare.|Arraste um backup para abri-lo separadamente ou importe uma base, planilha ou texto.|Yedeği ayrı açmak veya tablo, metin ve veritabanı içe aktarmak için buraya sürükleyin.|拖入备份以单独打开。拖入数据库、表格或文本文件即可导入。|バックアップをドロップすると別に開きます。表やテキストをドロップして取り込めます。|백업을 끌어 별도로 열거나 데이터베이스, 표, 텍스트를 끌어 가져옵니다.|اسحب نسخة احتياطية لفتحها بشكل منفصل أو اسحب قاعدة بيانات أو جدولا أو نصا للاستيراد.
+Название|Name|Nombre|Name|Nom|Nome|Nome|Ad|名称|名前|이름|الاسم
+Статус|Status|Estado|Status|Statut|Stato|Status|Durum|状态|状態|상태|الحالة
+Вставить блок|Insert block|Insertar bloque|Block einfügen|Insérer un bloc|Inserisci blocco|Inserir bloco|Blok ekle|插入块|ブロックを挿入|블록 삽입|إدراج كتلة
+Загол.|Heading|Título|Titel|Titre|Titolo|Título|Başlık|标题|見出し|제목|عنوان
+Ж|B|N|F|G|G|N|K|B|B|B|B
+К|I|C|K|I|C|I|İ|I|I|I|I
+Начните писать или введите / для выбора блока|Start writing or type / to insert a block|Escribe o pulsa / para insertar|Tippen oder / für einen Block eingeben|Écrivez ou tapez / pour insérer un bloc|Scrivi o digita / per inserire un blocco|Escreva ou digite / para inserir|Yazın veya / ile blok ekleyin|开始书写或输入 / 插入块|入力するか / でブロックを挿入|작성하거나 / 로 블록 삽입|ابدأ الكتابة أو أدخل / لإضافة كتلة
+
+Создать обратное поле в связанной базе|Create a reciprocal field in the linked database|Crear campo inverso en la base vinculada|Gegenfeld in der verknüpften Datenbank erstellen|Créer un champ inverse dans la base liée|Crea campo inverso nel database collegato|Criar campo inverso na base vinculada|Bağlı veritabanında ters alan oluştur|在关联数据库中创建反向字段|リンク先のデータベースに逆参照を追加|연결된 데이터베이스에 역방향 필드 추가|إنشاء حقل عكسي في قاعدة البيانات المرتبطة
