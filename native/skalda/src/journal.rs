@@ -10,6 +10,10 @@ pub struct Revision {
     text: String,
     cover: usize,
     #[serde(default)]
+    background: usize,
+    #[serde(default)]
+    emoji: Option<char>,
+    #[serde(default)]
     assets: Vec<crate::media::Asset>,
     #[serde(default)]
     drawing: Option<crate::ink::Drawing>,
@@ -24,6 +28,8 @@ impl Revision {
             title: p.title.clone(),
             text: p.text.clone(),
             cover: p.cover,
+            background: p.background,
+            emoji: p.emoji,
             assets: p.assets.clone(),
             drawing: p.drawing.clone(),
             photo: p.photo,
@@ -31,7 +37,7 @@ impl Revision {
         }
     }
     pub fn valid(&self) -> bool {
-        self.cover <= 3 && self.tracker.as_ref().is_none_or(Tracker::valid)
+        self.background < 12 && self.cover <= 3 && self.tracker.as_ref().is_none_or(Tracker::valid)
     }
 }
 fn now() -> String {
@@ -76,6 +82,8 @@ impl Page {
         self.title = old.title;
         self.text = old.text;
         self.cover = old.cover;
+        self.background = old.background;
+        self.emoji = old.emoji;
         self.assets = old.assets;
         self.drawing = old.drawing;
         self.photo = old.photo;
@@ -149,19 +157,28 @@ impl Page {
             }
             Frame::NONE
                 .fill(s.well)
-                .corner_radius(8)
+                .corner_radius(crate::skin::R_CONTROL)
                 .inner_margin(10)
                 .show(ui, |ui| {
                     ui.add(
                         TextEdit::multiline(&mut draft.text)
                             .frame(false)
                             .desired_width(f32::INFINITY)
-                            .desired_rows(3)
+                            .desired_rows(1)
                             .hint_text(crate::locale::tr("Напишите комментарий…"))
                             .font(FontId::proportional(15.)),
                     );
                 });
-            if action(ui, s, "Отправить", true) && !draft.text.trim().is_empty() {
+            let send =
+                Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), 34.));
+            let enabled = !draft.text.trim().is_empty();
+            if ui
+                .add_enabled_ui(enabled, |ui| {
+                    crate::panels::primary(ui, s, send, "Отправить")
+                })
+                .inner
+                && enabled
+            {
                 if let Some(t) = draft.reply.and_then(|i| self.threads.get_mut(i)) {
                     t.reply(&draft.text)
                 } else {
@@ -188,9 +205,11 @@ impl Page {
                         ui.separator();
                     }
                     for msg in &t.messages {
-                        ui.label(RichText::new(&msg.author).font(bold(14.)));
-                        ui.label(RichText::new(&msg.stamp).size(12.).color(s.muted));
-                        ui.add(Label::new(RichText::new(&msg.body).size(15.)).wrap());
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(&msg.author).font(bold(13.)));
+                            ui.label(RichText::new(&msg.stamp).size(11.).color(s.muted));
+                        });
+                        ui.add(Label::new(RichText::new(&msg.body).size(13.)).wrap());
                         ui.add_space(5.);
                     }
                     if !t.resolved && action(ui, s, "Ответить", false) {
@@ -243,19 +262,7 @@ pub fn action(ui: &mut Ui, s: Skin, name: &str, active: bool) -> bool {
 pub fn segments(ui: &mut Ui, s: Skin, names: &[&str], selected: &mut usize) {
     let pos = ui.next_widget_position();
     let w = ui.available_width();
-    ui.painter().rect_filled(r(pos.x, pos.y, w, 36.), 9, s.well);
-    let slot = (w - 6.) / names.len() as f32;
-    for (i, name) in names.iter().enumerate() {
-        if s.button(
-            ui,
-            r(pos.x + 3. + slot * i as f32, pos.y + 3., slot, 30.),
-            name,
-            name,
-            i == *selected,
-        ) {
-            *selected = i
-        }
-    }
+    s.picker_strip(ui, r(pos.x, pos.y, w, 36.), names, selected);
 }
 #[cfg(test)]
 mod tests {

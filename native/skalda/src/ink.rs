@@ -130,7 +130,8 @@ impl Drawing {
                 self.tool = i
             }
             if self.tool == i {
-                ui.painter().rect_filled(chip, 8, s.active);
+                ui.painter()
+                    .rect_filled(chip, crate::skin::R_CONTROL, s.active);
             }
             ui.painter().circle_filled(chip.center(), 6., *c);
         }

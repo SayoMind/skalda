@@ -13,6 +13,10 @@ pub struct Page {
     pub deleted: bool,
     pub cover: usize,
     #[serde(default)]
+    pub background: usize,
+    #[serde(default)]
+    pub emoji: Option<char>,
+    #[serde(default)]
     pub assets: Vec<crate::media::Asset>,
     #[serde(default)]
     pub drawing: Option<crate::ink::Drawing>,
@@ -43,7 +47,13 @@ pub struct Book {
     pub pages: Vec<Page>,
     pub active: usize,
     pub tabs: Vec<usize>,
+    #[serde(default)]
+    pub matte: bool,
+    #[serde(default)]
+    pub smooth_paper: bool,
     pub dark: bool,
+    #[serde(default)]
+    pub system_theme: bool,
     #[serde(default)]
     pub language: usize,
     pub wide: bool,
@@ -60,11 +70,15 @@ impl Default for Book {
             tracker: Some(crate::tasks::Tracker::new(true)),
             ..Default::default()
         });
+        pages[0].emoji = Some('👋');
         Self {
             pages,
             active: 0,
             tabs: vec![0, 1, 2],
+            matte: false,
+            smooth_paper: false,
             dark: false,
+            system_theme: false,
             language: 0,
             wide: false,
             accent: 0,
@@ -231,7 +245,8 @@ impl Book {
                 .iter()
                 .any(|&i| book.pages.get(i).is_none_or(|p| p.deleted))
             || book.language >= 12
-            || book.accent >= 4
+            || book.accent >= 8
+            || book.pages.iter().any(|p| p.background >= 12)
             || book.pages.iter().any(|p| {
                 p.cover > 3
                     || p.history.iter().any(|r| !r.valid())

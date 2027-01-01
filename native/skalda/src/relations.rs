@@ -304,7 +304,7 @@ fn command(ui: &mut Ui, s: Skin, title: &str, enabled: bool) -> bool {
     if enabled {
         return s.button(ui, b, title, title, true);
     }
-    ui.painter().rect_filled(b, 8, s.well);
+    ui.painter().rect_filled(b, crate::skin::R_CONTROL, s.well);
     ui.painter().text(
         b.center(),
         Align2::CENTER_CENTER,

@@ -94,6 +94,9 @@ struct Session {
 #[derive(Default)]
 pub struct Sharing {
     pub visible: bool,
+    confirm: bool,
+    example: bool,
+    last_remote: Option<Instant>,
     pub folder: String,
     pub mode: usize,
     ip: String,
@@ -219,6 +222,7 @@ impl Sharing {
             self.token.clear();
             wire
         };
+        self.last_remote = None;
         self.state = Some(Session {
             replica,
             page: if host { book.active } else { usize::MAX },
@@ -250,6 +254,7 @@ impl Sharing {
         } else {
             None
         };
+        self.last_remote = None;
         self.state = Some(Session {
             replica,
             page: if create { book.active } else { usize::MAX },
@@ -296,6 +301,7 @@ impl Sharing {
                             p.checkpoint(crate::journal::Revision::from(p));
                             state.checkpoint = true
                         }
+                        self.last_remote = Some(Instant::now());
                         p.text = state.replica.text.clone();
                         changed = true
                     }
@@ -336,7 +342,105 @@ impl Sharing {
             }
         }
     }
+
+    pub fn dismiss(&mut self) -> bool {
+        let was = self.confirm || self.visible;
+        self.confirm = false;
+        self.visible = false;
+        was
+    }
+    pub fn preview(&mut self) {
+        self.example = true;
+        self.confirm = true;
+        self.mode = 1;
+    }
+    pub fn banner(&mut self, ui: &mut Ui, s: Skin, id: usize) -> bool {
+        if !self.example
+            && !self
+                .state
+                .as_ref()
+                .is_some_and(|session| session.page == id)
+        {
+            return false;
+        }
+        let mut clicked = false;
+        crate::journal::card(ui, s, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                crate::panels::chip(
+                    ui,
+                    if self.mode == 1 {
+                        "LAN P2P"
+                    } else {
+                        "Общая папка"
+                    },
+                    if s.dark { col(0x71c28b) } else { col(0x2e7747) },
+                );
+                ui.label(if self.example {
+                    "Общая страница · Алексей · Ноутбук"
+                } else if self
+                    .state
+                    .as_ref()
+                    .is_some_and(|v| v.ready && v.pending == 0)
+                {
+                    "Обмен включён"
+                } else {
+                    "Синхронизация…"
+                });
+                if self
+                    .last_remote
+                    .is_some_and(|t| t.elapsed() < Duration::from_secs(3))
+                {
+                    crate::panels::chip(ui, "Получены правки", s.accent);
+                }
+            });
+            ui.add_space(6.);
+            let at = ui.next_widget_position();
+            for (i, (x, w, label)) in [
+                (0., 134., "Сохранить копию"),
+                (142., 112., "Отключиться"),
+                (262., 110., "Управление"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let b = r(at.x + x, at.y, w, 34.);
+                let enabled = i != 1
+                    || self
+                        .state
+                        .as_ref()
+                        .is_none_or(|v| v.pending == 0 || !v.ready);
+                ui.add_enabled_ui(enabled, |ui| {
+                    s.plate_surface(ui.painter(), b, false);
+                    if s.button(ui, b, label, label, false) {
+                        match i {
+                            0 => clicked = true,
+                            1 => {
+                                self.state = None;
+                                self.last_remote = None;
+                            }
+                            _ => self.visible = true,
+                        }
+                    }
+                });
+            }
+        });
+        ui.add_space(12.);
+        clicked
+    }
     pub fn show(&mut self, ctx: &Context, s: Skin, book: &Book) {
+        if self.confirm {
+            Window::new("Входящее приглашение").title_bar(false).anchor(Align2::RIGHT_BOTTOM,[-12.,-12.]).collapsible(false).resizable(false).fade_in(duration(0.18)>0.).frame(Frame::window(&ctx.style()).fill(s.elev).inner_margin(15).corner_radius(R_SHEET).stroke(Stroke::NONE)).show(ctx,|ui|{
+ ui.set_width(290.);if crate::panels::heading(ui,s,crate::Icon::Wifi,"Входящее приглашение"){self.confirm=false;self.token.clear();return}
+ ui.label(if self.example{"Мария · Планшет делится страницей «План релиза v1.0» по локальной сети."}else{"Открыть текст в новой заметке и включить совместное редактирование? Принимайте приглашения только от знакомых участников."});
+ ui.add_space(10.);
+ let pos=ui.next_widget_position();
+ let cancel=r(pos.x+113.,pos.y,90.,34.);
+ s.plate_surface(ui.painter(),cancel,false);
+ if s.button(ui,cancel,"Отклонить","Отклонить",false){self.token.clear();self.confirm=false}
+ if crate::panels::primary(ui,s,r(pos.x+211.,pos.y,79.,34.),"Принять"){self.confirm=false;if !self.example&&let Err(e)=self.network(book,false){self.message=e.to_string();self.visible=true}}
+ });
+            return;
+        }
         if !self.visible {
             return;
         }
@@ -344,7 +448,7 @@ impl Sharing {
         let sheet = Window::new("Совместная работа")
             .open(&mut open)
             .anchor(Align2::RIGHT_TOP, [-20., 122.])
-            .fade_in(false)
+            .fade_in(crate::skin::duration(0.18) > 0.)
             .collapsible(false)
             .resizable(false)
             .frame(
@@ -407,7 +511,7 @@ impl Sharing {
                     ui.label("Оба участника смогут менять текст этой страницы. Вложения и комментарии останутся локально.");
                     Frame::NONE
                         .fill(s.well)
-                        .corner_radius(8)
+                        .corner_radius(crate::skin::R_CONTROL)
                         .inner_margin(9)
                         .show(ui, |ui| {
                             ui.add(
@@ -427,7 +531,7 @@ impl Sharing {
                     ui.label(RichText::new("Присоединиться").font(bold(16.)));
                     Frame::NONE
                         .fill(s.well)
-                        .corner_radius(8)
+                        .corner_radius(crate::skin::R_CONTROL)
                         .inner_margin(9)
                         .show(ui, |ui| {
                             ui.add(
@@ -440,9 +544,8 @@ impl Sharing {
                         });
                     if action(ui, s, "Открыть в новой заметке", false) {
                         self.message.clear();
-                        if let Err(e) = self.network(book, false) {
-                            self.message = e.to_string()
-                        }
+                        self.confirm = true;
+                        self.visible = false;
                     }
                 } else {
                     ui.label(RichText::new("Общая папка Windows или SMB").font(bold(16.)));
@@ -450,7 +553,7 @@ impl Sharing {
                     ui.add_space(8.);
                     Frame::NONE
                         .fill(s.well)
-                        .corner_radius(8)
+                        .corner_radius(crate::skin::R_CONTROL)
                         .inner_margin(9)
                         .show(ui, |ui| {
                             ui.add(

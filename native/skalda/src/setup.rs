@@ -135,10 +135,10 @@ impl Setup {
         v.override_text_color = Some(s.ink);
         ctx.set_visuals(v);
         CentralPanel::default().frame(Frame::NONE.fill(s.base)).show(ctx,|ui|{
- let b=Rect::from_center_size(ui.max_rect().center(),vec2(512.,392.));s.shade(ui.painter(),b,16,16);ui.painter().rect_filled(b,16,s.paper);
+ let b=Rect::from_center_size(ui.max_rect().center(),vec2(512.,392.));s.shade(ui.painter(),b,R_SHEET,16);ui.painter().rect_filled(b,R_SHEET,s.paper);
  let bar=r(b.left(),b.top(),512.,88.);
- ui.painter().rect_filled(bar,CornerRadius{nw:16,ne:16,sw:0,se:0},if s.dark{col(0x243b35)}else{col(0x315649)});
- s.text(ui.painter(),bar.shrink2(vec2(26.,0.)),NAME,bold(27.),Color32::WHITE);
+ ui.painter().rect_filled(bar,CornerRadius{nw:R_SHEET,ne:R_SHEET,sw:0,se:0},s.accent);
+ s.text(ui.painter(),bar.shrink2(vec2(26.,0.)),NAME,bold(27.),s.on_accent);
  let toggle=r(bar.right()-62.,bar.top()+26.,36.,36.);s.raised(ui.painter(),toggle,s.plate);
  if s.button(ui,toggle,if self.dark{""}else{""},"Сменить тему",false){self.dark^=true}
  ui.scope_builder(UiBuilder::new().max_rect(r(b.left()+26.,b.top()+110.,460.,216.)),|ui|{

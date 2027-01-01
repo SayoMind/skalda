@@ -143,6 +143,61 @@ impl Tracker {
             })
             .collect()
     }
+
+    pub fn demo_board(&mut self) {
+        self.fields = vec!["Метка".into()];
+        self.tasks = [
+            (
+                "Перенести 3 радиуса (12/10/6) и концентрические плашки 40 px",
+                "skin.rs",
+                0,
+                15,
+            ),
+            (
+                "Реализовать 18 векторных значков 20×20 → 16 px",
+                "icons.rs",
+                0,
+                18,
+            ),
+            (
+                "Проверить узкое окно 850×600 (SKALDA_RUST_SMALL=1)",
+                "QA",
+                0,
+                22,
+            ),
+            (
+                "Каскад вкладок (−7 px) + вуаль цветных/обложечных корешков",
+                "main.rs",
+                1,
+                0,
+            ),
+            (
+                "Единое полотно обложки + выкружки shoulder() 10 px",
+                "material.rs",
+                1,
+                7,
+            ),
+            (
+                "Утверждён эталон 4A «Шёлковый Каскад» (HTML + Spec)",
+                "Эталон",
+                2,
+                3,
+            ),
+            ("Сравнительный визуальный цикл для Codex", "Процесс", 2, 2),
+        ]
+        .into_iter()
+        .map(|(name, tag, stage, day)| Task {
+            key: crate::relations::uid(),
+            links: Default::default(),
+            fields: [("Метка".into(), tag.into())].into(),
+            name: name.into(),
+            stage,
+            date: NaiveDate::from_ymd_opt(2027, 1, day)
+                .unwrap_or_else(|| Local::now().date_naive()),
+            undated: false,
+        })
+        .collect();
+    }
     pub fn inspect(&mut self, i: usize) {
         self.editing = Some((Some(i), self.tasks[i].clone()))
     }
@@ -174,31 +229,32 @@ impl Tracker {
             "Список",
             "Таймлайн",
         ];
-        let step = ((room - 6.) / 6.).min(95.);
-        let width = step * 6. + 6.;
-        ui.painter().rect_filled(r(x, y, width, 36.), 9, s.well);
-        for (i, label) in labels.iter().enumerate() {
-            if s.button(
-                ui,
-                r(x + 3. + step * i as f32, y + 3., step, 30.),
-                label,
-                label,
-                self.view == i,
-            ) {
-                self.view = i;
-                changed = true
-            }
-        }
+        let width = room.min(474.);
+        let old = self.view;
+        s.picker_strip(ui, r(x, y, width, 36.), &labels, &mut self.view);
+        changed |= old != self.view;
         let y = if room - width < 345. { y + 44. } else { y };
         let size = if y > pos.y {
             (room - 222.).min(255.)
         } else {
-            (room - width - 227.).min(205.)
+            (room - width - 227.).min(154.)
         };
         let search = r(x + room - size - 221., y, size, 36.);
-        ui.painter().rect_filled(search, 8, s.well);
+        s.recess(ui.painter(), search);
+        crate::draw_icon(
+            ui.painter(),
+            search.left_center() + vec2(17., 0.),
+            crate::Icon::Search,
+            s.icon,
+            false,
+        );
         ui.place(
-            search.shrink2(vec2(9., 6.)),
+            r(
+                search.left() + 31.,
+                search.top() + 5.,
+                search.width() - 39.,
+                26.,
+            ),
             TextEdit::singleline(&mut self.query)
                 .font(FontId::proportional(14.))
                 .frame(false)
@@ -209,15 +265,69 @@ impl Tracker {
         if s.button(
             ui,
             settings,
-            "Параметры",
+            "",
             "Фильтр, сортировка и свойства",
             self.options || self.filter != 0 || self.order != 0,
         ) {
             self.options ^= true
         }
+        s.text(
+            ui.painter(),
+            r(
+                settings.left() + 29.,
+                settings.top(),
+                settings.width() - 33.,
+                settings.height(),
+            ),
+            crate::tr("Параметры"),
+            FontId::proportional(12.5),
+            s.ink,
+        );
+        crate::draw_icon(
+            ui.painter(),
+            settings.left_center() + vec2(16., 0.),
+            crate::Icon::Sliders,
+            s.icon,
+            false,
+        );
         let plus = r(x + room - 96., y, 96., 36.);
-        s.raised(ui.painter(), plus, s.plate);
-        if s.button(ui, plus, "+  Задача", "Добавить задачу", false) {
+
+        let add = ui
+            .allocate_rect(plus, Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        shadow(
+            ui.painter(),
+            plus,
+            R_CONTROL,
+            [0, 3],
+            9,
+            s.accent.gamma_multiply(0.24),
+        );
+        ui.painter().rect_filled(
+            plus,
+            R_CONTROL,
+            if add.hovered() {
+                s.accent_hover
+            } else {
+                s.accent
+            },
+        );
+        rim(ui.painter(), plus, R_CONTROL, alpha(0xffffff, 0.22));
+        crate::draw_icon(
+            ui.painter(),
+            plus.left_center() + vec2(17., 0.),
+            crate::Icon::Plus,
+            s.on_accent,
+            false,
+        );
+        ui.painter().text(
+            plus.center() + vec2(9., 0.),
+            Align2::CENTER_CENTER,
+            crate::tr("Задача"),
+            bold(13.),
+            s.on_accent,
+        );
+        if add.clicked() {
             self.add(Local::now().date_naive())
         }
         ui.add_space(15.);
@@ -293,7 +403,7 @@ impl Tracker {
                         && !["Название", "Статус", "Срок", "id"].contains(&key.as_str());
                     let b = r(origin.x + width - 166., origin.y, 166., 32.);
                     if !can_add {
-                        ui.painter().rect_filled(b, 8, s.well);
+                        ui.painter().rect_filled(b, R_CONTROL, s.well);
                         s.text(
                             ui.painter(),
                             b.shrink2(vec2(19., 0.)),
@@ -458,19 +568,23 @@ impl Tracker {
                                 let p = ui.painter();
                                 p.rect_filled(
                                     b.shrink2(vec2(0., 4.)),
-                                    8,
+                                    R_CONTROL,
                                     if response.hovered() {
                                         s.active
                                     } else {
                                         s.plate
                                     },
                                 );
-                                p.text(
+                                crate::draw_icon(
+                                    p,
                                     pos2(b.left() + 18., b.center().y),
-                                    Align2::CENTER_CENTER,
-                                    if *shown { "" } else { "" },
-                                    icon(11.),
-                                    s.muted,
+                                    if *shown {
+                                        crate::Icon::ChevDown
+                                    } else {
+                                        crate::Icon::ChevRight
+                                    },
+                                    s.icon,
+                                    false,
                                 );
                                 s.text(
                                     p,
@@ -526,7 +640,7 @@ impl Tracker {
                             let pill = r(status - 5., b.top() + 9., 134., 28.);
                             p.rect_filled(
                                 pill,
-                                7,
+                                R_INNER,
                                 match t.stage {
                                     2 => s.active,
                                     1 => tint(s.paper, col(0xb78a41), 0.23),
@@ -566,6 +680,8 @@ impl Tracker {
                 }
             }
             1 => {
+                ui.add_space(4.);
+                ui.spacing_mut().item_spacing.x = 12.;
                 ui.columns(3, |columns| {
                     for (j, ui) in columns.iter_mut().enumerate() {
                         let ids: Vec<_> = items
@@ -579,54 +695,135 @@ impl Tracker {
                             .inner_margin(10)
                             .show(ui, |ui| {
                                 ui.set_min_width(ui.available_width());
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{}    {}",
-                                        crate::locale::tr(STAGES[j]),
-                                        ids.len()
-                                    ))
-                                    .font(bold(14.)),
+
+                                let tone = if s.dark {
+                                    [0x7fb3ea, 0xe0b060, 0x71c28b]
+                                } else {
+                                    [0x356ca6, 0x915f00, 0x2e7747]
+                                };
+                                let (b, _) = ui.allocate_exact_size(
+                                    vec2(ui.available_width(), 26.),
+                                    Sense::hover(),
                                 );
-                                ui.add_space(7.);
+                                let p = ui.painter();
+                                p.circle_filled(b.left_center() + vec2(8., 0.), 4., col(tone[j]));
+                                s.text(
+                                    p,
+                                    r(b.left() + 19., b.top(), b.width() - 42., 26.),
+                                    crate::tr(STAGES[j]),
+                                    bold(13.),
+                                    s.ink,
+                                );
+                                p.rect_filled(
+                                    r(b.right() - 21., b.top() + 3., 21., 20.),
+                                    R_INNER,
+                                    s.hover,
+                                );
+                                p.text(
+                                    b.right_center() - vec2(10., 0.),
+                                    Align2::CENTER_CENTER,
+                                    ids.len(),
+                                    bold(11.),
+                                    s.muted,
+                                );
+                                ui.add_space(4.);
                                 for i in ids {
                                     let t = &self.tasks[i];
-                                    let (b, response) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), 76.),
+                                    let galley = ui.painter().layout(
+                                        t.name.clone(),
+                                        bold(13.),
+                                        s.ink,
+                                        ui.available_width() - 26.,
+                                    );
+                                    let (b, hit) = ui.allocate_exact_size(
+                                        vec2(ui.available_width(), galley.size().y + 57.),
                                         Sense::click(),
                                     );
-                                    s.shade(ui.painter(), b, 8, 4);
-                                    ui.painter().rect_filled(
-                                        b,
-                                        8,
-                                        if response.hovered() {
-                                            s.active
-                                        } else {
-                                            s.paper
-                                        },
-                                    );
-                                    s.text(
-                                        ui.painter(),
-                                        r(b.left() + 12., b.top() + 8., b.width() - 24., 28.),
-                                        &t.name,
-                                        bold(14.),
-                                        s.ink,
-                                    );
-                                    s.text(
-                                        ui.painter(),
-                                        r(b.left() + 12., b.top() + 37., b.width() - 24., 28.),
-                                        if t.undated {
-                                            "Без срока".to_owned()
+                                    if ui.is_rect_visible(b) {
+                                        let hover = fade(
+                                            ui.ctx(),
+                                            hit.id.with("lift"),
+                                            hit.hovered(),
+                                            0.16,
+                                        );
+                                        let b = b.translate(vec2(0., -hover * 2.));
+                                        let p = ui.painter();
+                                        s.shade(p, b, R_CONTROL, 6 + (hover * 6.) as u8);
+                                        p.rect_filled(
+                                            b,
+                                            R_CONTROL,
+                                            tint(s.elev, s.paper, 0.12 * hover),
+                                        );
+                                        rim(
+                                            p,
+                                            b,
+                                            R_CONTROL,
+                                            alpha(0xffffff, if s.dark { 0.08 } else { 0.88 }),
+                                        );
+                                        p.galley(b.left_top() + vec2(13., 10.), galley, s.ink);
+                                        let date = if t.undated {
+                                            "Без срока".into()
+                                        } else if t.date == Local::now().date_naive() {
+                                            "Сегодня".into()
                                         } else {
                                             t.date.format("%d.%m.%Y").to_string()
+                                        };
+                                        p.text(
+                                            b.right_bottom() - vec2(12., 20.),
+                                            Align2::RIGHT_CENTER,
+                                            date,
+                                            FontId::proportional(11.),
+                                            s.muted,
+                                        );
+                                        if let Some(label) =
+                                            t.fields.values().find(|f| !f.is_empty())
+                                        {
+                                            let c = col(if s.dark {
+                                                [
+                                                    0x7fb3ea, 0xe0b060, 0xbdb0a6, 0xec8c92,
+                                                    0xc996d1, 0x71c28b, 0x4bc0c2,
+                                                ]
+                                            } else {
+                                                [
+                                                    0x356ca6, 0x915f00, 0x6b5d54, 0xb3434e,
+                                                    0x8d5496, 0x2e7747, 0x007577,
+                                                ]
+                                            }[label.bytes().map(usize::from).sum::<usize>() % 7]);
+                                            let w = (p
+                                                .layout_no_wrap(label.clone(), bold(11.), c)
+                                                .size()
+                                                .x
+                                                + 14.)
+                                                .min(b.width() - 94.);
+                                            if w > 20. {
+                                                let tag =
+                                                    r(b.left() + 12., b.bottom() - 31., w, 21.);
+                                                p.rect_filled(tag, R_INNER, c.gamma_multiply(0.15));
+                                                s.text(
+                                                    p,
+                                                    tag.shrink2(vec2(6., 0.)),
+                                                    label,
+                                                    bold(11.),
+                                                    c,
+                                                );
+                                            }
                                         }
-                                        .as_str(),
-                                        FontId::proportional(13.),
-                                        s.muted,
-                                    );
-                                    if response.on_hover_text(&t.name).clicked() {
-                                        chosen = Some(i)
+                                        if hit.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                                            chosen = Some(i)
+                                        }
                                     }
                                     ui.add_space(5.);
+                                }
+                                let b = Rect::from_min_size(
+                                    ui.next_widget_position(),
+                                    vec2(ui.available_width(), 32.),
+                                );
+                                if s.button(ui, b, "+  Добавить задачу", "Добавить задачу", false)
+                                {
+                                    self.add(Local::now().date_naive());
+                                    if let Some((_, task)) = &mut self.editing {
+                                        task.stage = j
+                                    }
                                 }
                             });
                     }
@@ -695,7 +892,7 @@ impl Tracker {
                         let (b, resp) =
                             ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::click());
                         if resp.hovered() {
-                            ui.painter().rect_filled(b, 8, s.plate);
+                            ui.painter().rect_filled(b, R_CONTROL, s.plate);
                         }
                         s.text(
                             ui.painter(),
@@ -866,7 +1063,7 @@ impl Tracker {
                         let c = r(b.left() + cell * d as f32, b.top(), cell - 3., height);
                         ui.painter().rect_filled(
                             c,
-                            7,
+                            R_CONTROL,
                             if day == today {
                                 s.active
                             } else {
@@ -903,7 +1100,7 @@ impl Tracker {
                                 c.width() - 8.,
                                 25.,
                             );
-                            ui.painter().rect_filled(pill, 5, s.active);
+                            ui.painter().rect_filled(pill, R_INNER, s.active);
                             s.text(
                                 ui.painter(),
                                 pill.shrink2(vec2(5., 0.)),
@@ -935,7 +1132,7 @@ impl Tracker {
             let mut remove = false;
             Window::new(crate::locale::tr("Задача"))
                 .open(&mut open)
-                .fade_in(false)
+                .fade_in(crate::skin::duration(0.18) > 0.)
                 .collapsible(false)
                 .resizable(false)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -953,7 +1150,7 @@ impl Tracker {
                         ui.allocate_space(vec2(384., 38.)).1
                     };
                     let b = cell(ui);
-                    ui.painter().rect_filled(b, 8, s.well);
+                    ui.painter().rect_filled(b, R_CONTROL, s.well);
                     let edit = ui.place(
                         b.shrink2(vec2(12., 6.)),
                         TextEdit::singleline(&mut task.name)
@@ -963,18 +1160,7 @@ impl Tracker {
                             .hint_text(crate::locale::tr("Название задачи")),
                     );
                     let b = cell(ui);
-                    ui.painter().rect_filled(b, 9, s.well);
-                    for (k, name) in STAGES.iter().enumerate() {
-                        if s.button(
-                            ui,
-                            r(b.left() + 3. + 126. * k as f32, b.top() + 3., 126., 32.),
-                            name,
-                            name,
-                            task.stage == k,
-                        ) {
-                            task.stage = k
-                        }
-                    }
+                    s.picker_strip(ui, b, &STAGES, &mut task.stage);
                     if !self.fields.is_empty() {
                         ScrollArea::vertical()
                             .max_height(122.)
@@ -1068,7 +1254,7 @@ impl Tracker {
                     }
                     let save = r(b.right() - 135., b.top(), 135., 36.);
                     if task.name.trim().is_empty() {
-                        ui.painter().rect_filled(save, 8, s.well);
+                        ui.painter().rect_filled(save, R_CONTROL, s.well);
                         ui.painter().text(
                             save.center(),
                             Align2::CENTER_CENTER,
@@ -1103,7 +1289,7 @@ impl Tracker {
 
 fn input(ui: &mut Ui, s: Skin, value: &mut String, width: f32, hint: &str) {
     let b = ui.allocate_space(vec2(width, 32.)).1;
-    ui.painter().rect_filled(b, 8, s.well);
+    ui.painter().rect_filled(b, R_CONTROL, s.well);
     ui.place(
         b.shrink2(vec2(10., 4.)),
         TextEdit::singleline(value)

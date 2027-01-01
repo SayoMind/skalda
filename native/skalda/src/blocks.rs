@@ -207,7 +207,7 @@ impl Blocks {
                     .frame(false)
                     .desired_rows(1)
                     .desired_width(f32::INFINITY)
-                    .font(FontId::proportional(17.))
+                    .font(FontId::proportional(15.))
                     .hint_text(crate::locale::tr("Введите текст"))
                     .show(ui);
                     if self.focus {
@@ -322,12 +322,12 @@ impl Blocks {
                 if resp.hovered() || self.selected == Some(key) {
                     s.raised(gutter.painter(), handle, s.plate)
                 }
-                gutter.painter().text(
+                crate::draw_icon(
+                    gutter.painter(),
                     handle.center(),
-                    Align2::CENTER_CENTER,
-                    "\u{e700}",
-                    icon(14.),
-                    s.muted,
+                    crate::Icon::Grip,
+                    s.icon,
+                    false,
                 );
                 if resp.clicked() {
                     self.selected = Some(key)
@@ -368,7 +368,7 @@ impl Blocks {
                 .anchor(Align2::RIGHT_TOP, [-20., 122.])
                 .resizable(false)
                 .collapsible(false)
-                .fade_in(false)
+                .fade_in(crate::skin::duration(0.18) > 0.)
                 .open(&mut open)
                 .frame(
                     Frame::window(ui.style())

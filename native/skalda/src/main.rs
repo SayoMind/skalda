@@ -2,13 +2,19 @@
 mod backup;
 mod blocks;
 mod editor;
+mod emoji;
 mod formula;
 mod import;
 mod ink;
 mod journal;
 mod lan;
 mod locale;
+mod panels;
 use locale::tr;
+mod cascade;
+mod icons;
+mod landscape;
+mod material;
 mod media;
 mod model;
 mod relations;
@@ -16,7 +22,9 @@ mod runner;
 mod search;
 mod setup;
 mod sharing;
+mod sidebar;
 mod skin;
+use icons::{Icon, draw_icon};
 mod tasks;
 mod transfer;
 use eframe::egui::*;
@@ -115,12 +123,15 @@ struct Client {
     tree: Option<Tree>,
     folded: std::collections::HashSet<usize>,
     media: media::Cache,
-    texture: Option<(usize, bool, TextureHandle, Color32)>,
+    materials: material::Materials,
+    motion: bool,
     blocks: blocks::Blocks,
     sharing: sharing::Sharing,
     installer: Option<setup::Setup>,
     runner: runner::Runner,
     shots: Option<PathBuf>,
+    force_bar: bool,
+    word_count: Option<(usize, usize)>,
     frame: usize,
     insert_menu: bool,
     drafts: std::collections::HashMap<usize, journal::Draft>,
@@ -148,11 +159,14 @@ impl Client {
             tree: None,
             folded: Default::default(),
             media: Default::default(),
-            texture: None,
+            materials: Default::default(),
+            motion: material::motion_allowed() && std::env::var_os("SKALDA_RUST_SHOTS").is_none(),
             blocks: Default::default(),
             sharing: Default::default(),
             installer: None,
             runner: Default::default(),
+            force_bar: false,
+            word_count: None,
             shots: std::env::var_os("SKALDA_RUST_SHOTS").map(PathBuf::from),
             frame: 0,
             insert_menu: false,
@@ -162,6 +176,7 @@ impl Client {
         }
     }
     fn change(&mut self) {
+        self.word_count = None;
         self.index = None;
         self.baseline = None;
         self.tree = None;
@@ -188,6 +203,7 @@ impl Client {
         self.blocks.reset();
         self.insert_menu = false;
         self.book.open(i);
+        self.word_count = None;
         self.reveal = true;
         let mut parent = self.book.pages[i].parent;
         while let Some(p) = parent {
@@ -234,6 +250,9 @@ impl Client {
                 self.change()
             }
         }
+        if ctrl(Key::Backslash) {
+            self.compact ^= true
+        }
         let previous =
             ctx.input_mut(|i| i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab));
         if previous || ctrl(Key::Tab) {
@@ -265,6 +284,13 @@ impl Client {
             self.edit = !self.edit
         }
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            if self.sharing.dismiss() {
+                return;
+            }
+            if !self.query.is_empty() {
+                self.query.clear();
+                return;
+            }
             self.blocks.reset();
             if self.insert_menu {
                 self.insert_menu = false;
@@ -375,578 +401,91 @@ impl Client {
             }
         }
     }
-    fn sidebar(&mut self, ui: &mut Ui, s: Skin, w: f32, h: f32) {
-        let p = ui.painter().clone();
-        let x = 12.;
-        let width = w - 24.;
-        if s.button(ui, r(w - 48., 14., 36., 36.), "", "Свернуть панель", false) {
-            self.compact = !self.compact
-        }
-        if self.compact {
-            for (i, (glyph, tip)) in [
-                ("", "Поиск"),
-                ("", "Создать страницу"),
-                ("", "Настройки"),
-            ]
-            .iter()
-            .enumerate()
-            {
-                if s.button(ui, r(x, 62. + i as f32 * 40., 36., 36.), glyph, tip, false) {
-                    match i {
-                        0 => {
-                            self.compact = false;
-                            self.find = true
-                        }
-                        1 => self.create(false),
-                        _ => self.panel = Panel::Settings,
-                    }
-                }
-            }
-            return;
-        }
-        p.text(pos2(24., 32.), Align2::CENTER_CENTER, "", icon(16.), s.ink);
-        s.text(
-            &p,
-            r(43., 14., w - 96., 36.),
-            tr("Пространство"),
-            bold(14.),
-            s.ink,
-        );
-        p.rect_filled(r(x, 62., width - 44., 36.), 9, s.well);
-        p.text(
-            pos2(x + 17., 80.),
-            Align2::CENTER_CENTER,
-            "",
-            icon(14.),
-            s.ink,
-        );
-        let input = ui.place(
-            r(x + 33., 66., width - 87., 28.),
-            TextEdit::singleline(&mut self.query)
-                .id_salt("find")
-                .hint_text(crate::locale::tr("Поиск"))
-                .font(FontId::proportional(14.))
-                .frame(false)
-                .vertical_align(Align::Center),
-        );
-        if self.query.is_empty() && !input.has_focus() {
-            p.text(
-                pos2(w - 68., 80.),
-                Align2::RIGHT_CENTER,
-                "Ctrl+P",
-                FontId::proportional(12.),
-                s.muted,
-            );
-        }
-        if self.find {
-            input.request_focus();
-            self.find = false
-        }
-        let b = r(w - 48., 62., 36., 36.);
-        s.raised(&p, b, s.plate);
-        if s.button(ui, b, "", "Новая страница   Ctrl+N", false) {
-            self.create(false)
-        }
-        p.rect_filled(r(x, 108., width, 36.), 10, s.well);
-        let mut left = x + 3.;
-        for (i, (name, size)) in [("Все", 51.), ("Избранное", 94.), ("Недавние", width - 155.)]
-            .iter()
-            .enumerate()
-        {
-            if s.button(ui, r(left, 111., *size, 30.), name, name, self.mode == i) {
-                self.mode = i
-            }
-            left += size + 2.;
-        }
-        let tree = self
-            .tree
-            .take()
-            .filter(|t| t.mode == self.mode && t.query == self.query)
-            .unwrap_or_else(|| {
-                Tree::build(
-                    &self.book,
-                    &mut self.index,
-                    &self.query,
-                    self.mode,
-                    &self.folded,
-                )
-            });
-        let listing = &tree.rows;
-        let height = if tree.snippets.is_empty() { 32. } else { 52. };
-        if self.mode != 3
-            && !self.query.is_empty()
-            && input.lost_focus()
-            && ui.input(|v| v.key_pressed(Key::Enter))
-            && let Some(&(id, _, _)) = listing.first()
-        {
-            self.query.clear();
-            self.open(id);
-            return;
-        }
-        let mut relocation = None;
-        let mut invalidate = false;
-        let top = if self.mode == 3 {
-            s.text(
-                &p,
-                r(x + 10., 153., w - 38., 30.),
-                "Корзина · нажмите для возврата",
-                FontId::proportional(13.),
-                s.muted,
-            );
-            186.
-        } else {
-            158.
-        };
-        ui.scope_builder(
-            UiBuilder::new().max_rect(r(x, top, width, h - top - 64.)),
-            |ui| {
-                if listing.is_empty() {
-                    ui.label(crate::locale::tr("Ничего не найдено"));
-                }
-                ui.spacing_mut().item_spacing.y = 4.;
-                let salt = ("pages", self.mode);
-                let mut scroll = ScrollArea::vertical().id_salt(salt).auto_shrink(false);
-                if self.reveal {
-                    self.reveal = false;
-                    if let Some(row) = listing.iter().position(|&(i, _, _)| i == self.book.active) {
-                        let y = row as f32 * (height + 4.);
-                        let old = egui_scroll(ui, salt);
-                        let view_height = ui.available_height();
-                        scroll = scroll.vertical_scroll_offset(
-                            old.clamp((y + height - view_height).max(0.), y),
-                        );
-                    }
-                }
-                scroll.show_rows(ui, height, listing.len(), |ui, range| {
-                    for j in range {
-                        let (i, d, branch) = listing[j];
-                        let (b, resp) = ui.allocate_exact_size(
-                            vec2(ui.available_width(), height),
-                            Sense::click_and_drag(),
-                        );
-                        let b = b.shrink2(vec2(1., 0.));
-                        let active = i == self.book.active;
-                        let painter = ui.painter();
-                        if self.mode == 0 && self.query.is_empty() {
-                            resp.dnd_set_drag_payload(i);
-                            if resp
-                                .dnd_hover_payload::<usize>()
-                                .is_some_and(|source| *source != i)
-                            {
-                                let y = ui.input(|v| v.pointer.hover_pos()).unwrap_or_default().y
-                                    - b.center().y;
-                                let side = if y.abs() < 9. {
-                                    0
-                                } else if y < 0. {
-                                    -1
-                                } else {
-                                    1
-                                };
-                                if side == 0 {
-                                    painter.rect_filled(b, 8, s.active);
-                                } else {
-                                    painter.hline(
-                                        b.x_range(),
-                                        if side < 0 { b.top() } else { b.bottom() },
-                                        (2., s.accent),
-                                    );
-                                }
-                                if let Some(source) = resp.dnd_release_payload::<usize>() {
-                                    relocation = Some((*source, i, side));
-                                }
-                            }
-                        }
-                        if active || resp.hovered() {
-                            s.raised(painter, b, if active { s.active } else { s.plate });
-                        }
-                        let page = &self.book.pages[i];
-                        let dx = b.left() + 28. + (d.min(5) * 12) as f32;
-                        if branch {
-                            let arrow = r(dx - 28., b.top(), 20., 32.);
-                            let expanded = !self.folded.contains(&i);
-                            painter.text(
-                                arrow.center(),
-                                Align2::CENTER_CENTER,
-                                if expanded { "" } else { "" },
-                                icon(10.),
-                                s.muted,
-                            );
-                            if ui
-                                .interact(
-                                    arrow,
-                                    ui.make_persistent_id(("expand", i)),
-                                    Sense::click(),
-                                )
-                                .on_hover_text(if expanded {
-                                    "Свернуть"
-                                } else {
-                                    "Развернуть"
-                                })
-                                .clicked()
-                            {
-                                if expanded {
-                                    self.folded.insert(i);
-                                } else {
-                                    self.folded.remove(&i);
-                                }
-                                invalidate = true;
-                                continue;
-                            }
-                        }
-                        painter.text(
-                            pos2(dx, b.center().y),
-                            Align2::CENTER_CENTER,
-                            if page.favorite {
-                                ""
-                            } else if page.tracker.is_some() {
-                                "\u{e8fd}"
-                            } else if page.cover > 0 {
-                                ""
-                            } else {
-                                "\u{e8a5}"
-                            },
-                            icon(14.),
-                            if active { s.accent } else { s.muted },
-                        );
-                        s.text(
-                            painter,
-                            r(dx + 16., b.top(), b.right() - dx - 24., 32.),
-                            page.name(),
-                            if active {
-                                bold(13.5)
-                            } else {
-                                FontId::proportional(14.)
-                            },
-                            s.ink,
-                        );
-                        if let Some(snippet) = tree.snippets.get(&i) {
-                            s.text(
-                                painter,
-                                r(dx + 16., b.top() + 26., b.right() - dx - 24., 21.),
-                                snippet,
-                                FontId::proportional(12.),
-                                s.muted,
-                            );
-                        }
-                        if resp
-                            .on_hover_text(page.name())
-                            .on_hover_cursor(CursorIcon::PointingHand)
-                            .clicked()
-                        {
-                            if self.mode == 3 {
-                                self.book.pages[i].deleted = false;
-                                relations::refresh(&mut self.book.pages);
-                                self.mode = 0
-                            }
-                            invalidate = true;
-                            self.open(i)
-                        }
-                    }
-                });
-            },
-        );
-        if let Some((source, target, side)) = relocation
-            && self.book.relocate(source, target, side)
-        {
-            invalidate = true;
-            self.folded.remove(&target);
-            self.change()
-        }
-        if !invalidate {
-            self.tree = Some(tree)
-        }
-        s.raised(&p, r(x, h - 48., width, 36.), s.plate);
-        for (i, (glyph, tip)) in [
-            ("", "Открыть папку заметок"),
-            ("", "Корзина"),
-            (if s.dark { "" } else { "" }, "Сменить тему"),
-            ("", "Настройки"),
-            ("", "Совместная работа"),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let left = if i == 0 {
-                x
-            } else {
-                w - 48. - (if i == 4 { 3 } else { 3 - i }) as f32 * 40.
-            };
-            if s.button(
-                ui,
-                r(left, h - 48., 36., 36.),
-                glyph,
-                tip,
-                (i == 1 && self.mode == 3)
-                    || (i == 4 && (self.sharing.visible || self.sharing.active())),
-            ) {
-                match i {
-                    0 => {
-                        let _ = std::process::Command::new("explorer.exe")
-                            .arg(self.path.parent().unwrap())
-                            .spawn();
-                    }
-                    1 => {
-                        self.query.clear();
-                        self.mode = if self.mode == 3 { 0 } else { 3 }
-                    }
-                    2 => {
-                        self.book.dark = !s.dark;
-                        self.change()
-                    }
-                    4 => {
-                        self.sharing.visible ^= true;
-                        self.panel = Panel::None
-                    }
-                    _ => self.panel = Panel::Settings,
-                }
-            }
-        }
-    }
-    fn tabs(&mut self, ui: &mut Ui, s: Skin, w: f32, right: f32, top: Color32) {
-        let p = ui.painter().clone();
-        let room = right - w - 190.;
-        let overflow = self.book.tabs.len() as f32 * 126. > room;
-        let available = room - if overflow { 80. } else { 0. };
-        let slots = ((available / 126.).floor() as usize).max(1);
-        let n = self.book.tabs.len();
-        let selected = self
-            .book
-            .tabs
-            .iter()
-            .position(|&i| i == self.book.active)
-            .unwrap_or_default();
-        self.first = self
-            .first
-            .min(n.saturating_sub(slots))
-            .clamp((selected + 1).saturating_sub(slots), selected);
-        let size = (available / n.min(slots) as f32).min(205.).floor();
-        for (j, id) in self
-            .book
-            .tabs
-            .clone()
-            .into_iter()
-            .skip(self.first)
-            .take(slots)
-            .enumerate()
-        {
-            let active = id == self.book.active;
-            let y = if active { 10. } else { 16. };
-            let b = r(w + j as f32 * size, y, size - 2., 64. - y);
-            let rad = CornerRadius {
-                nw: 11,
-                ne: 11,
-                sw: 0,
-                se: 0,
-            };
-            s.shade(&p, b, 10, 8);
-            p.rect_filled(b, rad, if active { top } else { s.plate });
-            let color = if active
-                && (self.book.pages[id].cover > 0 || self.book.pages[id].photo.is_some())
-            {
-                Color32::WHITE
-            } else {
-                s.ink
-            };
-            s.text(
-                &p,
-                r(b.left() + 13., y, b.width() - 44., b.height()),
-                self.book.pages[id].name(),
-                if active {
-                    bold(13.)
-                } else {
-                    FontId::proportional(13.)
-                },
-                color,
-            );
-            let resp = ui
-                .allocate_rect(r(b.left(), y, b.width() - 29., b.height()), Sense::click())
-                .on_hover_text(self.book.pages[id].name());
-            if resp.clicked() {
-                self.open(id)
-            }
-            let close = r(b.right() - 29., b.center().y - 14., 28., 28.);
-            let response = ui
-                .allocate_rect(close, Sense::click())
-                .on_hover_text("Закрыть вкладку");
-            if n > 1 && (active || response.hovered()) {
-                p.text(close.center(), Align2::CENTER_CENTER, "", icon(10.), color);
-            }
-            if response.clicked() || resp.middle_clicked() {
-                self.close(id, false)
-            }
-        }
-        let x = w + size * slots.min(n) as f32 + 6.;
-        s.raised(
-            &p,
-            r(x, 14., if slots < n { 114. } else { 36. }, 36.),
-            s.plate,
-        );
-        if s.button(ui, r(x, 14., 36., 36.), "", "Новая страница", false) {
-            self.create(false)
-        }
-        if slots < n {
-            for (k, g) in ["", ""].iter().enumerate() {
-                if s.button(
-                    ui,
-                    r(x + 40. + k as f32 * 36., 14., 34., 36.),
-                    g,
-                    "Перейти к вкладке",
-                    false,
-                ) {
-                    let next = if k == 0 {
-                        selected.saturating_sub(1)
-                    } else {
-                        (selected + 1).min(n - 1)
-                    };
-                    self.open(self.book.tabs[next]);
-                }
-            }
-        }
-    }
     fn document(&mut self, ui: &mut Ui, s: Skin, b: Rect) {
         let id = self.book.active;
         let p = ui.painter().clone();
-        let photo = self.media.cover(ui.ctx(), &self.book.pages[id], &self.path);
-        let cover = self.book.pages[id].cover;
-        if cover != 0
-            && self
-                .texture
-                .as_ref()
-                .is_none_or(|t| t.0 != cover || t.1 != s.dark)
+        let (s, head, covered) = self.cascade(ui, s, b);
+        if id != self.book.active {
+            return;
+        }
+        let sheet = Rect::from_min_max(pos2(b.left(), head.bottom() - 16.), b.max);
+        s.shade(&p, sheet, R_SHEET, 16);
         {
-            let (tex, top) = landscape(ui.ctx(), cover, s.dark);
-            self.texture = Some((cover, s.dark, tex, top));
-        }
-        let top = if photo.is_some() {
-            if s.dark { col(0x263336) } else { col(0x415558) }
-        } else if cover == 0 {
-            s.plate
-        } else {
-            self.texture.as_ref().unwrap().3
-        };
-        let head = b.shrink2(vec2(2.67, 0.));
-        let active_before = self.book.active;
-        self.tabs(ui, s, head.left(), head.right(), top);
-        if active_before != self.book.active {
-            ui.ctx().request_repaint();
-        }
-
-        let height = if cover == 0 && photo.is_none() {
-            62.
-        } else {
-            (b.height() * 0.26).clamp(128., 240.)
-        };
-        let banner = r(head.left(), head.top(), head.width(), height + 22.);
-        s.shade(&p, banner, 10, 12);
-        p.rect_filled(
-            banner,
-            CornerRadius {
-                nw: if self.book.tabs.get(self.first) == Some(&id) {
-                    0
+            let h = if !covered {
+                20.
+            } else if s.dark {
+                32.
+            } else {
+                28.
+            };
+            gradient(
+                &p,
+                r(head.left(), sheet.top() - h, head.width(), h),
+                0,
+                Color32::TRANSPARENT,
+                if !covered {
+                    alpha(0x100c0b, if s.dark { 0.32 } else { 0.09 })
+                } else if s.dark {
+                    alpha(0, 0.56)
                 } else {
-                    10
+                    alpha(0x0c121a, 0.26)
                 },
-                ne: 10,
-                sw: 0,
-                se: 0,
-            },
-            top,
-        );
-        if let Some(tex) = photo {
-            media::banner(&p, banner, &tex, top, s.dark)
-        } else if cover > 0 {
-            let tex = &self.texture.as_ref().unwrap().2;
-            p.add(
-                epaint::RectShape::filled(
-                    banner.shrink2(vec2(0., 3.)).translate(vec2(0., 3.)),
-                    5,
-                    Color32::WHITE,
-                )
-                .with_texture(tex.id(), r(0., 0., 1., 1.)),
             );
         }
-        let group = r(b.right() - 302., banner.top() + 12., 284., 36.);
-        s.raised(&p, group, s.plate);
-        for (i, (g, t)) in [
-            (
-                if self.book.pages[id].tracker.is_some() {
-                    ""
-                } else if self.edit {
-                    ""
-                } else {
-                    ""
-                },
-                if self.book.pages[id].tracker.is_some() {
-                    "Новая задача"
-                } else {
-                    "Редактировать / просмотреть   Ctrl+E"
-                },
-            ),
-            (
-                if self.book.pages[id].favorite {
-                    ""
-                } else {
-                    ""
-                },
-                "Избранное",
-            ),
-            ("", "Оформление страницы"),
-            ("\u{e90a}", "Комментарии"),
-            ("\u{e81c}", "История версий"),
-            ("\u{e71b}", "Ссылки"),
-            ("\u{e712}", "Действия со страницей"),
-        ]
-        .iter()
-        .enumerate()
-        {
-            if s.button(
-                ui,
-                r(group.left() + 4. + i as f32 * 40., group.top(), 36., 36.),
-                g,
-                t,
-                i == 1 && self.book.pages[id].favorite,
-            ) {
-                match i {
-                    0 if self.book.pages[id].tracker.is_some() => {
-                        self.book.pages[id]
-                            .tracker
-                            .as_mut()
-                            .unwrap()
-                            .add(chrono::Local::now().date_naive());
-                    }
-                    0 => self.edit = !self.edit,
-                    1 => {
-                        self.book.pages[id].favorite ^= true;
-                        self.change()
-                    }
-                    2 => self.panel = Panel::Appearance,
-                    3 => {
-                        if self.edit {
-                            self.drafts.entry(id).or_default().quote =
-                                editor::selected(ui.ctx(), id, &self.book.pages[id].text);
-                        }
-                        self.panel = Panel::Comments
-                    }
-                    4 => self.panel = Panel::History,
-                    5 => self.panel = Panel::Links,
-                    _ => self.panel = Panel::Actions,
-                }
-            }
-        }
-        let sheet = Rect::from_min_max(pos2(b.left(), b.top() + height), b.max);
-        s.shade(&p, sheet, 12, 16);
-        p.rect_filled(sheet, 12, s.paper);
-        let width =
-            (b.width() - 74.).min(if self.book.pages[id].tracker.is_some() || self.book.wide {
-                1400.
+        self.materials.paper(&p, sheet, s, !self.book.smooth_paper);
+        rim(
+            &p,
+            sheet,
+            R_SHEET,
+            if s.dark {
+                alpha(0xfffaf4, 0.12)
             } else {
-                745.
-            });
+                alpha(0xffffff, 0.94)
+            },
+        );
+        if self.panel == Panel::Settings {
+            self.preferences(ui, s, sheet);
+            return;
+        }
+        let tracker = self.book.pages[id].tracker.is_some();
+        let narrow = ui.ctx().content_rect().width() <= 960.;
+        let (limit, left, right) = if tracker || self.book.wide {
+            (1500., 26., 26.)
+        } else if narrow {
+            (750., 36., 26.)
+        } else {
+            (750., 66., 44.)
+        };
+        let width = sheet.width().min(limit) - left - right;
+        let key = Id::new("sheet-entry");
+        let now = ui.input(|i| i.time);
+        let start = ui.ctx().data_mut(|d| {
+            let v = d.get_temp_mut_or_insert_with(key, || (id, now - 1.));
+            if v.0 != id {
+                *v = (id, now)
+            }
+            v.1
+        });
+        let enter = if self.motion && self.shots.is_none() {
+            ease((now - start) as f32 / 0.21)
+        } else {
+            1.
+        };
+        if enter < 1. {
+            ui.ctx().request_repaint();
+        }
+        let top = if tracker {
+            18.
+        } else if narrow {
+            20.
+        } else {
+            26.
+        };
         let area = r(
-            sheet.center().x - width / 2.,
-            sheet.top() + 20.,
-            width,
-            sheet.height() - 36.,
+            sheet.center().x - (width + right - left) / 2.,
+            sheet.top() + top + (1. - enter) * 7.,
+            width + 10.,
+            sheet.height() - top - 16.,
         );
         let mut updated = false;
         let mut click = None;
@@ -958,9 +497,12 @@ impl Client {
             self.baseline = Some((id, journal::Revision::from(&self.book.pages[id])));
         }
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
+            ui.set_opacity(enter);
+            let view = self.book.pages[id].tracker.as_ref().map(|t| t.view);
+            let scene = self.shots.as_ref().map(|_| self.frame / 12);
             let mut document = ScrollArea::vertical()
                 .auto_shrink(false)
-                .id_salt(("document", id, self.edit));
+                .id_salt(("document", id, self.edit, view, scene));
             if self.shots.is_some()
                 && area.height() < 540.
                 && self.book.pages[id]
@@ -971,16 +513,39 @@ impl Client {
                 document = document.vertical_scroll_offset(315.);
             }
             document.show(ui, |ui| {
-                ui.set_width(width - 12.);
-                ui.add_space(13.);
+                ui.set_width(width);
+                if self.sharing.banner(ui, s, id) {
+                    let page = &self.book.pages[id];
+                    let copy = model::Page {
+                        title: format!("{} · копия", page.name()),
+                        text: page.text.clone(),
+                        emoji: page.emoji,
+                        background: page.background,
+                        cover: page.cover,
+                        ..Default::default()
+                    };
+                    self.book.pages.push(copy);
+                    self.open(self.book.pages.len() - 1);
+                    ui.ctx().request_discard("copy shared document");
+                    return;
+                }
+                if let Some(c) = self.book.pages[id].emoji.filter(|_| !tracker) {
+                    let (b, hit) = ui.allocate_exact_size(Vec2::splat(38.), Sense::click());
+                    emoji::paint(ui.painter(), b, c, s);
+                    if hit.on_hover_text("Сменить значок").clicked() {
+                        self.panel = Panel::Appearance
+                    }
+                    ui.add_space(3.);
+                }
                 let (left, tail) = self.book.pages.split_at_mut(id);
                 let (page, right) = tail.split_first_mut().unwrap();
                 let catalog = relations::Catalog(left, right);
                 let title = ui.add(
                     TextEdit::singleline(&mut page.title)
+                        .margin(Margin::symmetric(0, 2))
                         .id_salt(("title", id))
                         .frame(false)
-                        .font(bold(36.))
+                        .font(bold(if narrow { 25. } else { 30. }))
                         .desired_width(f32::INFINITY)
                         .hint_text(crate::locale::tr("Без названия"))
                         .text_color(s.ink),
@@ -994,7 +559,48 @@ impl Client {
                     self.edit = true;
                     ui.memory_mut(|m| m.request_focus(Id::new(("body", id))));
                 }
-                ui.add_space(16.);
+                if !tracker
+                    && !self.edit
+                    && (page.cover != 0
+                        || page.background != 0
+                        || page.photo.is_some()
+                        || page.emoji.is_some())
+                {
+                    ui.horizontal_wrapped(|ui| {
+                        panels::chip(
+                            ui,
+                            if page.photo.is_some() {
+                                "Фотография"
+                            } else if page.cover != 0 {
+                                panels::COVERS[page.cover]
+                            } else {
+                                PAPERS[page.background].0
+                            },
+                            s.accent,
+                        );
+                        panels::chip(
+                            ui,
+                            &format!(
+                                "Слов · {}",
+                                self.word_count
+                                    .get_or_insert_with(|| (
+                                        id,
+                                        page.text.split_whitespace().count()
+                                    ))
+                                    .1
+                            ),
+                            s.muted,
+                        );
+                        if !page.threads.is_empty() {
+                            panels::chip(
+                                ui,
+                                &format!("Обсуждения · {}", page.threads.len()),
+                                s.accent,
+                            )
+                        }
+                    });
+                }
+                ui.add_space(if tracker { 10. } else { 20. });
                 if let Some(drawing) = &mut page.drawing {
                     let (dirty, remove) = drawing.show(ui, s);
                     updated |= dirty;
@@ -1071,7 +677,7 @@ impl Client {
 
 impl Client {
     fn overlay(&mut self, ctx: &Context, s: Skin) {
-        if self.panel == Panel::None {
+        if matches!(self.panel, Panel::None | Panel::Settings) {
             return;
         }
         let id = self.book.active;
@@ -1084,13 +690,16 @@ impl Client {
                 _ => "Комментарии",
             };
             let mut jump = None;
+            let mut dismiss = false;
             Window::new(tr(name))
                 .id(Id::new(("drawer", name, id)))
+                .title_bar(false)
+                .default_height(ctx.content_rect().height() - 110.)
                 .open(&mut visible)
-                .anchor(Align2::RIGHT_TOP, [-20., 122.])
+                .anchor(Align2::RIGHT_TOP, [-10., 60.])
                 .resizable(false)
                 .collapsible(false)
-                .fade_in(false)
+                .fade_in(crate::skin::duration(0.18) > 0.)
                 .frame(
                     Frame::window(&ctx.style())
                         .fill(s.paper)
@@ -1099,11 +708,22 @@ impl Client {
                         .stroke(Stroke::NONE),
                 )
                 .show(ctx, |ui| {
-                    ui.set_width(326.);
+                    ui.set_width(274.);
+                    let count = self.book.pages[id]
+                        .threads
+                        .iter()
+                        .map(|t| t.messages.len())
+                        .sum::<usize>();
+                    let (ic, label) = match self.panel {
+                        Panel::Comments => (Icon::Comment, format!("{} ({count})", tr(name))),
+                        Panel::History => (Icon::History, tr(name).into()),
+                        _ => (Icon::Folder, tr(name).into()),
+                    };
+                    dismiss = panels::heading(ui, s, ic, &label);
                     ScrollArea::vertical()
-                        .max_height(ctx.content_rect().height() - 224.)
+                        .max_height(ctx.content_rect().height() - 156.)
                         .show(ui, |ui| {
-                            ui.set_width(313.);
+                            ui.set_width(262.);
                             match self.panel {
                                 Panel::Comments => {
                                     changed = self.book.pages[id].comments_panel(
@@ -1159,7 +779,7 @@ impl Client {
             if let Some(i) = jump {
                 self.open(i)
             }
-            if !visible {
+            if !visible || dismiss {
                 self.panel = Panel::None
             }
             return;
@@ -1168,7 +788,7 @@ impl Client {
             Window::new(crate::locale::tr("Экспорт"))
                 .open(&mut visible)
                 .anchor(Align2::RIGHT_TOP, [-20., 122.])
-                .fade_in(false)
+                .fade_in(crate::skin::duration(0.18) > 0.)
                 .resizable(false)
                 .collapsible(false)
                 .frame(
@@ -1216,13 +836,16 @@ impl Client {
             _ => "Настройки",
         };
         let tools = Window::new(tr(title))
+            .title_bar(false)
+            .default_width(if appearance { 274. } else { 300. })
             .open(&mut visible)
-            .fade_in(false)
+            .fade_in(crate::skin::duration(0.18) > 0.)
             .fade_out(false)
-            .id(Id::new("tools"))
+            .id(Id::new(("tools", title)))
+            .auto_sized()
             .collapsible(false)
             .resizable(false)
-            .anchor(Align2::RIGHT_TOP, [-22., 123.])
+            .anchor(Align2::RIGHT_TOP, [-21., 116.])
             .frame(
                 Frame::window(&ctx.style())
                     .fill(s.paper)
@@ -1231,8 +854,22 @@ impl Client {
                     .stroke(Stroke::NONE),
             );
         let mut content = |ui: &mut Ui| {
-            ui.set_width(300.);
-            ui.add_space(2.);
+            ui.set_width(if appearance { 274. } else { 300. });
+            if panels::heading(
+                ui,
+                s,
+                if appearance {
+                    Icon::Palette
+                } else if self.panel == Panel::Templates {
+                    Icon::Templates
+                } else {
+                    Icon::Doc
+                },
+                tr(title),
+            ) {
+                self.panel = Panel::None;
+                return;
+            }
             if self.panel == Panel::Templates {
                 for (name, body, cover) in [
                     ("План на день", "## Главное\n- [ ] \n\n## Заметки\n", 2),
@@ -1262,18 +899,37 @@ impl Client {
                 }
                 return;
             }
-            if self.panel == Panel::Settings {
-                ui.label(RichText::new(crate::locale::tr("Интерфейс")).font(bold(15.)));
-                ui.add_space(6.);
-            } else {
-                let labels = if appearance {
-                    vec![
-                        "Без обложки",
-                        "Горные хребты",
-                        "Северное сияние",
-                        "Песчаные дюны",
-                    ]
-                } else {
+            if appearance {
+                self.appearance(ui, s);
+                return;
+            }
+            {
+                {
+                    if journal::action(
+                        ui,
+                        s,
+                        if self.book.pages[id].tracker.is_some() {
+                            "Новая задача"
+                        } else if self.edit {
+                            "Просмотреть   Ctrl+E"
+                        } else {
+                            "Редактировать   Ctrl+E"
+                        },
+                        false,
+                    ) {
+                        if let Some(t) = &mut self.book.pages[id].tracker {
+                            t.add(chrono::Local::now().date_naive());
+                            self.change()
+                        } else {
+                            self.edit ^= true
+                        }
+                        self.panel = Panel::None
+                    }
+                    if journal::action(ui, s, "Ссылки", false) {
+                        self.panel = Panel::Links
+                    }
+                }
+                let labels = {
                     vec![
                         "Новая вложенная страница",
                         "Создать трекер задач",
@@ -1292,25 +948,9 @@ impl Client {
                 for (i, label) in labels.iter().enumerate() {
                     let b = ui.available_rect_before_wrap();
                     let b = r(b.left(), b.top(), 300., 36.);
-                    if !appearance {
-                        s.raised(ui.painter(), b, s.plate);
-                    }
-                    if s.button(
-                        ui,
-                        b,
-                        label,
-                        label,
-                        appearance
-                            && self.book.pages[id].photo.is_none()
-                            && self.book.pages[id].cover == i,
-                    ) {
-                        if appearance {
-                            let page = &mut self.book.pages[id];
-                            page.checkpoint(journal::Revision::from(page));
-                            page.photo = None;
-                            page.cover = i;
-                            self.change()
-                        } else if i == 3 {
+                    s.raised(ui.painter(), b, s.plate);
+                    if s.button(ui, b, label, label, false) {
+                        if i == 3 {
                             self.panel = Panel::Export;
                         } else if i == 5 {
                             self.panel = Panel::Templates;
@@ -1392,88 +1032,15 @@ impl Client {
                             self.panel = Panel::None;
                         }
                     }
-                    ui.add_space(4.);
-                }
-                if appearance {
-                    ui.label(crate::locale::tr(
-                        "Перетащите сюда изображение для своей обложки.",
-                    ));
-                }
-                return;
-            }
-            ui.horizontal(|ui| {
-                relations::controls(ui, s);
-                let old = self.book.language;
-                ComboBox::from_id_salt("language")
-                    .width(300.)
-                    .selected_text(format!(
-                        "{}    ·    {}",
-                        tr("Язык интерфейса"),
-                        locale::visual(locale::NAMES[old])
-                    ))
-                    .show_ui(ui, |ui| {
-                        for (i, name) in locale::NAMES.iter().enumerate() {
-                            ui.selectable_value(&mut self.book.language, i, locale::visual(name));
-                        }
-                    });
-                if old != self.book.language {
-                    self.change();
-                    ctx.request_repaint();
-                }
-            });
-            ui.add_space(6.);
-            if s.check(ui, &mut self.book.wide, tr("Во всю ширину"), false)
-                .changed()
-            {
-                self.change()
-            }
-            if s.check(ui, &mut self.book.dark, tr("Тёмная тема"), false)
-                .changed()
-            {
-                self.change()
-            }
-            ui.add_space(12.);
-            ui.label(crate::locale::tr("Акцентный цвет"));
-            ui.horizontal(|ui| {
-                for (i, name) in ["Мох", "Озеро", "Клюква", "Охра"].iter().enumerate()
-                {
-                    let (b, resp) = ui.allocate_exact_size(vec2(38., 38.), Sense::click());
-                    ui.painter()
-                        .circle_filled(b.center(), 14., Skin::new(s.dark, i).accent);
-                    if self.book.accent == i {
-                        ui.painter().text(
-                            b.center(),
-                            Align2::CENTER_CENTER,
-                            "",
-                            icon(14.),
-                            s.paper,
-                        );
-                    }
-                    if resp.on_hover_text(*name).clicked() {
-                        self.book.accent = i;
-                        self.change()
-                    }
-                }
-            });
-            ui.add_space(16.);
-            ui.label(RichText::new(crate::locale::tr("Хранилище")).font(bold(15.)));
-            ui.add_space(4.);
-            if journal::action(ui, s, "Создать резервную копию", false) {
-                self.status = match backup::write(&self.book, &self.path) {
-                    Ok(p) => format!("Сохранено в {p}"),
-                    Err(e) => e.to_string(),
                 }
             }
-            ui.add_space(5.);
-            if journal::action(ui, s, "Открыть папку копий", false) {
-                let dir = self.path.parent().unwrap().join("Backups");
-                let _ = std::fs::create_dir_all(&dir);
-                let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
-            }
-            ui.add_space(10.);
-            ui.label(RichText::new(crate::locale::tr("Перетащите архив копии в окно, чтобы открыть его отдельно. Для импорта перетащите базу Skalda, таблицу или текстовый файл.")).size(13.).color(s.muted));
         };
-        tools.show(ctx, &mut content);
+        tools.show(ctx, |ui| {
+            ui.set_width(if appearance { 274. } else { 300. });
+            ScrollArea::vertical()
+                .max_height(ctx.content_rect().height() - 162.)
+                .show(ui, &mut content);
+        });
         if !visible {
             self.panel = Panel::None
         }
@@ -1547,6 +1114,13 @@ impl Client {
             "fulltext",
             "network",
             "longpage",
+            "doc",
+            "rest",
+            "manytabs",
+            "overlays",
+            "p2p",
+            "small850",
+            "appearance",
         ];
         let index = self.frame / 12;
         if index >= names.len() * 2 {
@@ -1555,6 +1129,9 @@ impl Client {
         }
         if self.frame % 12 == 0 {
             self.tree = None;
+            self.word_count = None;
+            ctx.memory_mut(|m| m.surrender_focus(m.focused().unwrap_or(Id::NULL)));
+            self.focus_title = false;
             self.reveal = true;
             self.folded.clear();
             self.query.clear();
@@ -1832,6 +1409,88 @@ impl Client {
                 }
                 _ => {}
             }
+            let scene = names[index % names.len()];
+            self.force_bar = scene == "doc";
+            if matches!(
+                scene,
+                "doc"
+                    | "rest"
+                    | "manytabs"
+                    | "overlays"
+                    | "p2p"
+                    | "small850"
+                    | "appearance"
+                    | "compact"
+                    | "settings"
+                    | "board"
+            ) {
+                let pages = &mut self.book.pages;
+                pages[1].title = "Идеи и заметки".into();
+                pages[1].background = 9;
+                pages[2].title = "Примеры Skalda".into();
+                pages[2].position = Some(1);
+                pages[0].position = Some(0);
+                pages[1].emoji = Some('🌿');
+                pages[3].emoji = Some('🌸');
+                pages[0].text="Канонический эталон **4A «Шёлковый Каскад»**: полупрозрачный Mica-слой L0 мягко пропускает обои, активная вкладка бесшовно перетекает в обложку без ступеньки на левом краю, а плотный лист хлопковой бумаги заметно парит над столом и обложкой.
+
+## Контрольный список эталона
+- [x] Единые скругления по видам элементов: 12 px / 10 px / 6 px
+- [x] Бесшовная плоскость «активная вкладка + обложка» и ровная стена Tab 0
+- [x] Панель действий на обложке появляется плавно строго по hover
+- [ ] Сравнить живую сборку Rust со скринами этого эталона 1-в-1
+
+> Используйте Ctrl+P, чтобы найти заметку в рабочем пространстве.".into();
+
+                pages[3].title = "Личный дневник".into();
+                pages[3].background = 4;
+                pages[3].cover = 0;
+                pages[4].background = 2;
+                if scene == "board" || scene == "overlays" {
+                    pages[4].favorite = true;
+                    pages[4].tracker.as_mut().unwrap().demo_board()
+                }
+                pages[4].cover = if scene == "board" { 0 } else { 3 };
+                for (order, i) in [1, 4, 3].into_iter().enumerate() {
+                    pages[i].parent = Some(2);
+                    pages[i].position = Some(order)
+                }
+                pages.push(model::Page {
+                    title: "Архив встреч".into(),
+                    ..Default::default()
+                });
+                self.book.tabs = vec![0, 1, 4, 3];
+                if scene == "small850" {
+                    self.book.tabs.pop();
+                }
+                if scene == "manytabs" {
+                    self.book.tabs.push(5);
+                    for k in 1..=6 {
+                        self.book.tabs.push(pages.len());
+                        pages.push(model::Page {
+                            title: format!("Проект {k}"),
+                            parent: Some(5),
+                            ..Default::default()
+                        });
+                    }
+                    self.folded.insert(5);
+                }
+                if scene == "appearance" {
+                    self.panel = Panel::Appearance;
+                }
+                if scene == "overlays" {
+                    self.query = "Каскад".into();
+                    pages[0].threads.push(journal::Thread{messages:vec![journal::Message{author:"Саша".into(),stamp:"17:04".into(),body:"Берём 4A как эталон — сравниваем живой Rust-рендер с этим макетом бок о бок.".into()},journal::Message{author:"Мария".into(),stamp:"17:07".into(),body:"Проверю обе темы и узкое окно.".into()}],..Default::default()});
+                    self.panel = Panel::Comments;
+                }
+                if scene == "p2p" {
+                    self.sharing.preview();
+                    pages[0].text = pages[0].text.replace(
+                        "## Контрольный",
+                        "> Алексей · Предлагаю обсудить итоги на встрече.\n\n## Контрольный",
+                    );
+                }
+            }
         }
         if self.frame % 12 == 7 {
             ctx.send_viewport_cmd(ViewportCommand::Screenshot(Default::default()))
@@ -1885,7 +1544,7 @@ impl Client {
             &mut v.widgets.active,
             &mut v.widgets.open,
         ] {
-            w.corner_radius = CornerRadius::same(8);
+            w.corner_radius = CornerRadius::same(R_CONTROL);
             w.expansion = 0.;
             w.bg_stroke = Stroke::NONE;
             w.fg_stroke = Stroke::new(1.4_f32, s.ink);
@@ -1896,17 +1555,47 @@ impl Client {
         v.widgets.open.weak_bg_fill = s.active;
         v.selection.bg_fill = s.active;
         v.selection.stroke = Stroke::new(1.5_f32, s.accent);
-        v.extreme_bg_color = tint(s.paper, s.well, 0.55);
+        v.extreme_bg_color = s.plate;
         v.window_stroke = Stroke::NONE;
         v.window_corner_radius = CornerRadius::same(12);
-        v.window_fill = s.paper;
+        v.window_fill = s.elev;
+        v.window_shadow = epaint::Shadow {
+            offset: [0, 12],
+            blur: 34,
+            spread: 0,
+            color: if s.dark {
+                alpha(0, 0.65)
+            } else {
+                alpha(0x281910, 0.24)
+            },
+        };
+        ctx.style_mut(|v| {
+            v.animation_time = duration(0.18);
+            v.text_styles.insert(TextStyle::Heading, bold(14.));
+        });
         ctx.set_visuals(v);
         CentralPanel::default()
-            .frame(Frame::NONE.fill(s.base))
+            .frame(Frame::NONE.fill(if self.book.matte {
+                s.base
+            } else {
+                self.materials.base(s)
+            }))
             .show(ctx, |ui| {
                 let b = ui.max_rect();
                 let (w, h) = (b.width(), b.height());
-                let side = if self.compact { 60. } else { 266. };
+                let side = ctx
+                    .animate_value_with_time(
+                        Id::new("sidebar-width"),
+                        if self.compact {
+                            68.
+                        } else if w <= 960. {
+                            240.
+                        } else {
+                            276.
+                        },
+                        if self.motion { 0.2 } else { 0. },
+                    )
+                    .round();
                 let p = ui.painter().clone();
                 let grab = ui.allocate_rect(r(0., 0., w - 126., 56.), Sense::click_and_drag());
                 if grab.drag_started() {
@@ -1918,28 +1607,46 @@ impl Client {
                 if grab.double_clicked() {
                     ctx.send_viewport_cmd(maximize.clone())
                 }
-                let bar = r(w - 132., 14., 120., 36.);
-                s.raised(&p, bar, s.plate);
-                for (i, (g, tip)) in [("", "Свернуть"), ("", "Развернуть"), ("", "Закрыть")]
-                    .iter()
-                    .enumerate()
+                let narrow = w <= 960.;
+                let bw = if narrow { 112. } else { 184. };
+                let slots = s.plate_group(&p, r(w - 21. - bw, 15., bw, 40.), false);
+                for (i, (ic, tip)) in [
+                    (Icon::Undo, "Отменить"),
+                    (Icon::Redo, "Повторить"),
+                    (Icon::Min, "Свернуть"),
+                    (Icon::Max, "Развернуть"),
+                    (Icon::Close, "Закрыть"),
+                ]
+                .into_iter()
+                .enumerate()
+                .skip(if narrow { 2 } else { 0 })
                 {
-                    if s.button(
-                        ui,
-                        r(bar.left() + 2. + i as f32 * 40., 14., 36., 36.),
-                        g,
-                        tip,
-                        false,
-                    ) {
-                        ctx.send_viewport_cmd(match i {
-                            0 => ViewportCommand::Minimized(true),
-                            1 => maximize.clone(),
-                            _ => ViewportCommand::Close,
-                        });
+                    if s.glyph(ui, slots(if narrow { i - 2 } else { i }), ic, tip, false)
+                        .clicked()
+                    {
+                        if i < 2 {
+                            let id = self.book.active;
+                            let text = &mut self.book.pages[id].text;
+                            let changed = if self.edit {
+                                editor::history(ctx, id, text, i == 1)
+                            } else {
+                                self.blocks.history(id, text, i == 1)
+                            };
+                            if changed {
+                                blocks::propagate(&mut self.book.pages, id);
+                                self.change()
+                            }
+                        } else {
+                            ctx.send_viewport_cmd(match i {
+                                2 => ViewportCommand::Minimized(true),
+                                3 => maximize.clone(),
+                                _ => ViewportCommand::Close,
+                            })
+                        }
                     }
                 }
                 self.sidebar(ui, s, side, h);
-                self.document(ui, s, r(side, 64., w - side - 10., h - 74.));
+                self.document(ui, s, r(side, 60., w - side - 10., h - 70.));
                 if !ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
                     use ResizeDirection::*;
                     for (n, (area, direction, cursor)) in [
@@ -1997,7 +1704,7 @@ impl Client {
         }
         if !self.status.is_empty() {
             Window::new(crate::locale::tr("Сообщение"))
-                .fade_in(false)
+                .fade_in(crate::skin::duration(0.18) > 0.)
                 .fade_out(false)
                 .collapsible(false)
                 .resizable(false)
@@ -2027,7 +1734,18 @@ impl Client {
     }
 }
 impl eframe::App for Client {
-    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+    fn clear_color(&self, _: &Visuals) -> [f32; 4] {
+        [0.; 4]
+    }
+    fn update(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
+        if self.book.system_theme
+            && let Some(theme) = ctx.system_theme()
+        {
+            self.book.dark = theme == Theme::Dark;
+        }
+        if self.shots.is_none() && self.materials.backdrop.map(|v| v.0) != Some(self.book.dark) {
+            self.materials.backdrop = Some((self.book.dark, material::mica(frame, self.book.dark)));
+        }
         self.draw(ctx)
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
@@ -2054,6 +1772,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             [1376., 856.]
         })
         .with_min_inner_size([850., 540.])
+        .with_transparent(std::env::var_os("SKALDA_RUST_SHOTS").is_none())
         .with_decorations(false)
         .with_resizable(true);
     if let Ok(img) = image::load_from_memory(include_bytes!(
@@ -2223,22 +1942,26 @@ mod interaction {
         assert_eq!(app.book.active, 0);
         click(&ctx, &mut app, 23., 210.);
         assert!(!app.folded.contains(&1));
-        click(&ctx, &mut app, 235., 80.);
+        click(&ctx, &mut app, 194., 78.);
         assert_eq!(app.book.pages.len(), 6);
         frame(&ctx, &mut app, vec![Event::Text("Новая заметка".into())]);
         assert_eq!(app.book.pages[5].title, "Новая заметка");
         click(&ctx, &mut app, 609., 321.);
         frame(&ctx, &mut app, vec![Event::Text("Тест ввода".into())]);
         assert_eq!(app.book.pages[5].text, "Тест ввода");
+        click(&ctx, &mut app, 1191., 35.);
+        assert_eq!(app.book.pages[5].text, "");
+        click(&ctx, &mut app, 1227., 35.);
+        assert_eq!(app.book.pages[5].text, "Тест ввода");
         click(&ctx, &mut app, 313., 30.);
         assert_eq!(app.book.active, 0);
         click(&ctx, &mut app, 95., 316.);
         assert_eq!(app.book.active, 4);
-        click(&ctx, &mut app, 451., 247.);
+        click(&ctx, &mut app, 422., 199.);
         assert_eq!(app.book.pages[4].tracker.as_ref().unwrap().view, 1);
-        click(&ctx, &mut app, 551., 247.);
+        click(&ctx, &mut app, 501., 199.);
         assert_eq!(app.book.pages[4].tracker.as_ref().unwrap().view, 2);
-        click(&ctx, &mut app, 1268., 247.);
+        click(&ctx, &mut app, 1282., 199.);
         frame(&ctx, &mut app, vec![]);
         click(&ctx, &mut app, 605., 381.);
         frame(

@@ -87,6 +87,32 @@ pub fn selected(ctx: &Context, id: usize, text: &str) -> String {
         })
         .unwrap_or_default()
 }
+pub fn history(ctx: &Context, id: usize, body: &mut String, redo: bool) -> bool {
+    let key = Id::new(("body", id));
+    let Some(mut state) = TextEdit::load_state(ctx, key) else {
+        return false;
+    };
+    let Some(cursor) = state.cursor.char_range() else {
+        return false;
+    };
+    let current = (cursor, std::mem::take(body));
+    let mut undo = state.undoer();
+    let next = if redo {
+        undo.redo(&current)
+    } else {
+        undo.undo(&current)
+    };
+    let Some((cursor, text)) = next else {
+        *body = current.1;
+        return false;
+    };
+    body.clone_from(text);
+    state.cursor.set_char_range(Some(*cursor));
+    state.set_undoer(undo);
+    state.store(ctx, key);
+    ctx.memory_mut(|m| m.request_focus(key));
+    true
+}
 pub fn edit(ui: &mut Ui, s: Skin, id: usize, body: &mut String, menu: &mut bool) -> bool {
     let key = Id::new(("body", id));
     let mut changed = false;
@@ -152,7 +178,7 @@ pub fn edit(ui: &mut Ui, s: Skin, id: usize, body: &mut String, menu: &mut bool)
     let output = TextEdit::multiline(body)
         .frame(false)
         .id(key)
-        .font(FontId::proportional(17.))
+        .font(FontId::proportional(15.))
         .text_color(s.ink)
         .desired_width(f32::INFINITY)
         .desired_rows(12)
@@ -186,7 +212,7 @@ pub fn edit(ui: &mut Ui, s: Skin, id: usize, body: &mut String, menu: &mut bool)
             ))
             .resizable(false)
             .collapsible(false)
-            .fade_in(false)
+            .fade_in(crate::skin::duration(0.18) > 0.)
             .frame(
                 Frame::window(ui.style())
                     .fill(s.paper)
@@ -244,12 +270,13 @@ pub fn inline(src: &str, s: Skin) -> text::LayoutJob {
                 &t,
                 0.,
                 TextFormat {
+                    line_height: Some(24.),
                     font_id: if is_code {
                         FontId::monospace(15.)
                     } else if strong {
-                        bold(16.)
+                        bold(15.)
                     } else {
-                        FontId::proportional(17.)
+                        FontId::proportional(15.)
                     },
                     color: if link { s.accent } else { s.ink },
                     italics: ital,
@@ -273,7 +300,7 @@ pub fn inline(src: &str, s: Skin) -> text::LayoutJob {
         job.append(
             src,
             0.,
-            TextFormat::simple(FontId::proportional(17.), s.ink),
+            TextFormat::simple(FontId::proportional(15.), s.ink),
         )
     }
     job
@@ -394,10 +421,17 @@ pub fn preview(
             continue;
         }
         if let Some(t) = line.strip_prefix("> ") {
-            ui.horizontal_wrapped(|ui| {
-                ui.colored_label(s.accent, "┃");
-                ui.label(inline(t, s));
-            });
+            let frame = Frame::NONE
+                .inner_margin(14)
+                .corner_radius(R_CONTROL)
+                .fill(s.accent.gamma_multiply(if s.dark { 0.12 } else { 0.08 }))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(inline(t, s));
+                });
+            let b = frame.response.rect;
+            ui.painter()
+                .rect_filled(r(b.left(), b.top(), 3., b.height()), 0, s.accent);
             continue;
         }
         if line == "---" {
@@ -438,7 +472,7 @@ pub fn preview(
             ui.add_space(8.);
             Label::new(
                 RichText::new(line[headings..].trim_start())
-                    .font(bold(27. - headings as f32 * 2.))
+                    .font(bold(22. - headings as f32 * 2.))
                     .color(s.ink),
             )
         } else if let Some(t) = line.strip_prefix("- ") {

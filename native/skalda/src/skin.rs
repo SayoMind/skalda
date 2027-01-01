@@ -13,20 +13,14 @@ pub fn fonts(ctx: &Context) {
     let mut f = FontDefinitions::default();
     let dir = std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into()))
         .join("Fonts");
-    for (name, file) in [
-        ("body", "segoeui.ttf"),
-        ("bold", "segoeuib.ttf"),
-        ("icons", "SegoeIcons.ttf"),
-    ] {
+    for (name, file) in [("body", "segoeui.ttf"), ("bold", "segoeuib.ttf")] {
         let family = if name == "body" {
             FontFamily::Proportional
         } else {
             FontFamily::Name(name.into())
         };
         let mut names = f.families[&FontFamily::Proportional].clone();
-        if let Ok(bytes) =
-            std::fs::read(dir.join(file)).or_else(|_| std::fs::read(dir.join("segmdl2.ttf")))
-        {
+        if let Ok(bytes) = std::fs::read(dir.join(file)) {
             f.font_data
                 .insert(name.into(), FontData::from_owned(bytes).into());
             names.insert(0, name.into());
@@ -55,11 +49,28 @@ pub fn fonts(ctx: &Context) {
 pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
 }
-pub fn icon(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("icons".into()))
-}
+pub const PAPERS: [(&str, u32, u32, u32); 12] = [
+    ("Тёплая бумага", 0xfaf7f1, 0x25201c, 0xFAF7F1),
+    ("Пергамент", 0xfcf6e9, 0x272217, 0xF3E3C3),
+    ("Песок", 0xfcf5eb, 0x262019, 0xD9C2A0),
+    ("Терракота", 0xfcf0e9, 0x291f1a, 0xF4B89A),
+    ("Роза", 0xfbf0f1, 0x2a1e20, 0xD8A0A8),
+    ("Лаванда", 0xf5f1fc, 0x231e2b, 0xB9A8E0),
+    ("Туман", 0xeff6fc, 0x19222c, 0x9CC8EE),
+    ("Ладога", 0xeef6f8, 0x192326, 0x7FB7C2),
+    ("Мята", 0xedf8f2, 0x192722, 0xA8DCC4),
+    ("Шалфей", 0xeef6ea, 0x1c231a, 0xB4C7A4),
+    ("Янтарь", 0xfcf9e8, 0x282617, 0xEEE29A),
+    ("Графит", 0xf1f1f3, 0x202124, 0x8A8D92),
+];
 #[derive(Clone, Copy)]
 pub struct Skin {
+    pub icon: Color32,
+    pub hover: Color32,
+    pub pressed: Color32,
+    pub elev: Color32,
+    pub on_accent: Color32,
+    pub accent_hover: Color32,
     pub base: Color32,
     pub paper: Color32,
     pub plate: Color32,
@@ -70,45 +81,10 @@ pub struct Skin {
     pub accent: Color32,
     pub dark: bool,
 }
+#[path = "layers.rs"]
+mod layers;
+pub use layers::*;
 impl Skin {
-    pub fn new(dark: bool, index: usize) -> Self {
-        let pair = |a, b| col(if dark { b } else { a });
-        let accent = pair(
-            [0x316b50, 0x346799, 0xa84c58, 0x926123][index],
-            [0x89c3a2, 0x8dbceb, 0xee939e, 0xe5b572][index],
-        );
-        let plate = pair(0xf3eee5, 0x39332e);
-        Self {
-            base: pair(0xdeddd3, 0x1b1b19),
-            paper: pair(0xfaf7f1, 0x28231f),
-            plate,
-            well: pair(0xcecec4, 0x121211),
-            ink: pair(0x28241f, 0xf5eee5),
-            muted: pair(0x655f57, 0xbeb4a8),
-            accent,
-            active: tint(plate, accent, if dark { 0.32 } else { 0.22 }),
-            dark,
-        }
-    }
-    pub fn shade(self, p: &Painter, b: Rect, radius: u8, depth: u8) {
-        let shadow = epaint::Shadow {
-            offset: [0, (depth / 3) as i8],
-            blur: depth,
-            spread: 0,
-            color: Color32::from_black_alpha(if self.dark { 137 } else { 46 }),
-        };
-        p.add(shadow.as_shape(b, CornerRadius::same(radius)));
-    }
-    pub fn raised(self, p: &Painter, b: Rect, c: Color32) {
-        self.shade(p, b, 8, 5);
-        p.rect_filled(b, 8, tint(c, Color32::BLACK, 0.17));
-        p.rect_filled(
-            b.shrink2(vec2(0., 0.9)).translate(vec2(0., -0.8)),
-            8,
-            tint(c, Color32::WHITE, 0.23),
-        );
-        p.rect_filled(b.shrink2(vec2(0., 1.4)), 8, c);
-    }
     pub fn text(self, p: &Painter, b: Rect, s: &str, font: FontId, color: Color32) {
         let galley = p.layout_no_wrap(s.to_owned(), font.clone(), color);
         if galley.size().x <= b.width() {
@@ -130,7 +106,7 @@ impl Skin {
         let color = if task && *state { self.muted } else { self.ink };
         let text = ui.painter().layout(
             label.to_owned(),
-            FontId::proportional(if task { 16. } else { 14. }),
+            FontId::proportional(14.),
             color,
             (ui.available_width() - 28.).max(40.),
         );
@@ -150,29 +126,51 @@ impl Skin {
         });
         let p = ui.painter();
         let tile = Rect::from_center_size(pos2(b.left() + 10., b.top() + 12.), Vec2::splat(18.));
-        let fill = if *state {
-            self.accent
-        } else if resp.hovered() {
-            self.active
+        let t = fade(ui.ctx(), resp.id.with("check"), *state, 0.21);
+        let tile = tile.shrink(if resp.is_pointer_button_down_on() {
+            0.8
         } else {
-            self.plate
-        };
-        self.shade(p, tile, 5, 3);
-        p.rect_filled(
+            0.
+        });
+        shadow(
+            p,
             tile,
-            5,
-            tint(fill, self.ink, if *state { 0.12 } else { 0.30 }),
+            R_INNER,
+            [0, 3],
+            7,
+            self.accent.gamma_multiply(0.34 * t),
         );
-        p.rect_filled(tile.shrink(1.), 4, fill);
-        if resp.has_focus() {
-            p.rect_stroke(tile.expand(2.), 6, (1., self.accent), StrokeKind::Inside);
+        p.rect_filled(tile, R_INNER, tint(self.elev, self.accent, t));
+        if t < 1. {
+            p.rect_stroke(
+                tile,
+                R_INNER,
+                if resp.hovered() {
+                    Stroke::new(1.5_f32, self.accent)
+                } else {
+                    Stroke::new(1.35_f32, self.ink.gamma_multiply(0.25 * (1. - t)))
+                },
+                StrokeKind::Inside,
+            );
         }
-        if *state {
+        if resp.has_focus() {
+            p.rect_stroke(
+                tile.expand(2.),
+                R_INNER,
+                (1.5, self.accent),
+                StrokeKind::Inside,
+            );
+        }
+        if t > 0. {
             let c = tile.center();
-            p.add(Shape::line(
-                vec![c + vec2(-4.5, 0.), c + vec2(-1., 3.5), c + vec2(5., -3.5)],
-                Stroke::new(1.9_f32, self.paper),
-            ));
+            let a = c + vec2(-4.3, 0.);
+            let mid = c + vec2(-1., 3.);
+            let end = c + vec2(4.5, -3.);
+            let stroke = Stroke::new(1.6_f32, self.on_accent);
+            p.line_segment([a, a.lerp(mid, (t * 3.).min(1.))], stroke);
+            if t > 1. / 3. {
+                p.line_segment([mid, mid.lerp(end, (t * 1.5 - 0.5).max(0.))], stroke);
+            }
         }
         let origin = pos2(b.left() + 28., b.center().y - text.size().y / 2.);
         if task && *state {
@@ -192,26 +190,32 @@ impl Skin {
             .on_hover_text(tip)
             .on_hover_cursor(CursorIcon::PointingHand);
         let p = ui.painter();
+        let h = fade(ui.ctx(), resp.id.with("hover"), resp.hovered(), 0.14);
+        let rad = if b.height() < 34. { R_INNER } else { R_CONTROL };
+        if active {
+            p.rect_filled(b, rad, self.active);
+        }
         if resp.is_pointer_button_down_on() {
-            p.rect_filled(b, 8, self.well);
-        } else if active || resp.hovered() {
-            self.raised(p, b, if active { self.active } else { self.plate });
+            p.rect_filled(b, rad, self.pressed);
+        } else if h > 0. {
+            p.rect_filled(b, rad, self.hover.gamma_multiply(h));
         }
         if resp.has_focus() {
-            p.rect_stroke(b, 8, (1., self.accent), StrokeKind::Inside);
+            p.rect_stroke(b, rad, (1.5, self.accent), StrokeKind::Inside);
         }
-        let font = if s.starts_with(|c: char| c >= '\u{e000}') {
-            icon(15.)
-        } else if active {
+        if let Some(ic) = crate::icons::symbol(s) {
+            crate::icons::draw_icon(p, b.center(), ic, self.icon, active);
+            return resp.clicked();
+        }
+        let font = if active {
             bold(12.)
         } else {
             FontId::proportional(13.)
         };
-        if !s.starts_with(|c: char| c >= '\u{e000}')
-            && p.layout_no_wrap(s.to_owned(), font.clone(), self.ink)
-                .size()
-                .x
-                > b.width() - 6.
+        if p.layout_no_wrap(s.to_owned(), font.clone(), self.ink)
+            .size()
+            .x
+            > b.width() - 6.
         {
             self.text(
                 p,
@@ -225,45 +229,4 @@ impl Skin {
         }
         resp.clicked()
     }
-}
-pub fn landscape(ctx: &Context, style: usize, dark: bool) -> (TextureHandle, Color32) {
-    let mut colors = match style {
-        2 => [
-            [55, 77, 78],
-            [106, 150, 145],
-            [187, 190, 157],
-            [100, 208, 161],
-            [248, 203, 129],
-            [255, 237, 191],
-        ],
-        3 => [
-            [167, 99, 66],
-            [216, 148, 97],
-            [221, 169, 123],
-            [168, 69, 55],
-            [113, 59, 46],
-            [255, 237, 179],
-        ],
-        _ => [
-            [42, 67, 84],
-            [100, 143, 169],
-            [214, 205, 181],
-            [53, 88, 107],
-            [21, 47, 63],
-            [255, 222, 159],
-        ],
-    };
-    if dark {
-        for v in colors.iter_mut().flatten() {
-            *v = (*v as f32 * 0.66) as u8;
-        }
-    }
-    let [r, g, b] = colors[0];
-    let top = Color32::from_rgb(r, g, b);
-    let raw = skalda_render::cover_rgba(2400, 480, colors, style as i32 - 1).unwrap();
-    let image = ColorImage::from_rgba_unmultiplied([2400, 480], &raw);
-    (
-        ctx.load_texture("landscape", image, TextureOptions::LINEAR),
-        top,
-    )
 }

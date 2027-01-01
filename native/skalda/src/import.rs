@@ -317,6 +317,40 @@ fn details(db: Db, data: &mut Rows) -> Result<(), String> {
         .enumerate()
         .map(|(i, (key, _))| (key.as_str(), i))
         .collect();
+
+    let mut columns = Vec::new();
+    query(db, c"PRAGMA table_info(pages)", |r| {
+        columns.push(r[1].clone())
+    })?;
+    if columns.iter().any(|k| k == "icon") && columns.iter().any(|k| k == "background") {
+        query(db, c"SELECT id,icon,background FROM pages", |r| {
+            if let Some(&i) = ids.get(r[0].as_str()) {
+                let p = &mut data.pages[i];
+                p.emoji = r[1].chars().next().filter(|c| *c >= '☀');
+                p.background = [
+                    "default", "cream", "sand", "peach", "rose", "lavender", "sky", "ocean",
+                    "mint", "sage", "lemon", "graphite",
+                ]
+                .iter()
+                .position(|k| *k == r[2])
+                .unwrap_or_default();
+            }
+        })?;
+    }
+    for (page, key) in data.pages.iter_mut().zip(&data.covers) {
+        page.cover = match key.as_str() {
+            "cover:fjord-mist"
+            | "cover:karelia-autumn"
+            | "cover:pine-ridge"
+            | "cover:misty-peaks"
+            | "cover:ladoga-dusk"
+            | "cover:white-nights"
+            | "cover:tundra-moss" => 1,
+            "cover:aurora-whisper" => 2,
+            "cover:nordic-paper" | "cover:ochre-dunes" | "cover:sand-horizon" => 3,
+            _ => 0,
+        };
+    }
     let mut tables = Vec::new();
     query(
         db,

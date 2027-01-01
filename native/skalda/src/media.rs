@@ -133,7 +133,7 @@ impl Cache {
         for (i, file) in page.assets.iter().enumerate() {
             let b = ui.allocate_space(vec2(ui.available_width(), 44.)).1;
 
-            ui.painter().rect_filled(b, 9, s.plate);
+            ui.painter().rect_filled(b, crate::skin::R_CONTROL, s.plate);
             let image = file.image();
             let key = ui.make_persistent_id(("preview", &file.key));
             let mut show = ui
@@ -239,28 +239,6 @@ impl Cache {
         changed
     }
 }
-pub fn banner(p: &Painter, b: Rect, tex: &TextureHandle, top: Color32, dark: bool) {
-    let b = b.shrink2(vec2(0., 5.)).translate(vec2(0., 5.));
-    let ratio = b.aspect_ratio() / (tex.size_vec2().x / tex.size_vec2().y);
-    let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(ratio.min(1.), (1. / ratio).min(1.)));
-    p.add(
-        epaint::RectShape::filled(b, 10, Color32::from_gray(if dark { 156 } else { 255 }))
-            .with_texture(tex.id(), uv),
-    );
-    let mut mesh = Mesh::default();
-    for (pos, c) in [
-        (b.left_top(), top),
-        (b.right_top(), top),
-        (b.left_top() + vec2(0., 54.), Color32::TRANSPARENT),
-        (b.right_top() + vec2(0., 54.), Color32::TRANSPARENT),
-    ] {
-        mesh.colored_vertex(pos, c)
-    }
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(2, 1, 3);
-    p.add(mesh);
-}
-
 pub fn valid_key(name: &str) -> bool {
     name.split_once('.').is_some_and(|(id, ext)| {
         !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && supported(ext)

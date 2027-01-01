@@ -2626,6 +2626,7 @@ dependencies = [
 name = "skalda"
 version = "0.3.0"
 dependencies = [
+ "ab_glyph_rasterizer",
  "arabic_reshaper",
  "calamine",
  "chrono",
@@ -2636,11 +2637,13 @@ dependencies = [
  "image",
  "mslnk",
  "pulldown-cmark",
+ "raw-window-handle",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
  "skalda_render",
  "snow",
+ "ttf-parser",
  "unicode-bidi",
  "winreg",
  "yrs",
