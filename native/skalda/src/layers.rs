@@ -78,12 +78,38 @@ pub fn gradient(p: &Painter, b: Rect, rad: u8, top: Color32, bot: Color32) {
     }
     p.add(m);
 }
+// Follow the corner tangents so the highlight doesn't stop at a square cap.
+fn edge_light(p: &Painter, b: Rect, rad: u8, c: Color32, bottom: bool) {
+    let radius = (rad as f32).min(b.width() * 0.5).min(b.height() * 0.5);
+    if radius < 1. || !p.is_visible() {
+        return;
+    }
+    let y = if bottom {
+        b.bottom() - radius
+    } else {
+        b.top() + radius
+    };
+    let sign = if bottom { 1. } else { -1. };
+    let mut path = Vec::with_capacity(14);
+    for side in [-1., 1.] {
+        let x = if side < 0. {
+            b.left() + radius
+        } else {
+            b.right() - radius
+        };
+        for i in 0..=6 {
+            let t = if side < 0. { 6 - i } else { i };
+            let a = t as f32 * std::f32::consts::FRAC_PI_3 / 6.;
+            path.push(pos2(
+                x + side * (radius - 0.5) * a.sin(),
+                y + sign * (radius - 0.5) * a.cos(),
+            ));
+        }
+    }
+    p.add(Shape::line(path, (1., c)));
+}
 pub fn rim(p: &Painter, b: Rect, rad: u8, c: Color32) {
-    p.hline(
-        b.left() + rad as f32..=b.right() - rad as f32,
-        b.top() + 0.5,
-        (1., c),
-    );
+    edge_light(p, b, rad, c, false);
 }
 impl Skin {
     pub fn new(dark: bool, index: usize) -> Self {
@@ -197,27 +223,25 @@ impl Skin {
     }
     pub fn recess(self, p: &Painter, b: Rect) {
         p.rect_filled(b, R_CONTROL, self.well);
-        let edge = b.shrink2(vec2(7., 0.));
-        gradient(
+        let shadow_color = if self.dark {
+            alpha(0, 0.52)
+        } else {
+            alpha(0x1a140e, 0.11)
+        };
+        for (i, strength) in [0.95, 0.65, 0.36, 0.14].into_iter().enumerate() {
+            rim(
+                p,
+                b.shrink(i as f32),
+                R_CONTROL - i as u8,
+                shadow_color.gamma_multiply(strength),
+            );
+        }
+        edge_light(
             p,
-            r(
-                edge.left(),
-                edge.top(),
-                edge.width(),
-                if self.dark { 5. } else { 4. },
-            ),
-            0,
-            if self.dark {
-                alpha(0, 0.52)
-            } else {
-                alpha(0x1a140e, 0.11)
-            },
-            Color32::TRANSPARENT,
-        );
-        p.hline(
-            edge.x_range(),
-            edge.bottom() - 0.5,
-            (1., alpha(0xffffff, if self.dark { 0.05 } else { 0.46 })),
+            b,
+            R_CONTROL,
+            alpha(0xffffff, if self.dark { 0.05 } else { 0.46 }),
+            true,
         );
     }
     pub fn raised(self, p: &Painter, b: Rect, c: Color32) {

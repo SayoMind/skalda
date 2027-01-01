@@ -364,74 +364,93 @@ impl Sharing {
             return false;
         }
         let mut clicked = false;
-        crate::journal::card(ui, s, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                crate::panels::chip(
-                    ui,
-                    if self.mode == 1 {
-                        "LAN P2P"
-                    } else {
-                        "Общая папка"
-                    },
-                    if s.dark { col(0x71c28b) } else { col(0x2e7747) },
-                );
-                ui.label(if self.example {
-                    "Общая страница · Алексей · Ноутбук"
-                } else if self
-                    .state
-                    .as_ref()
-                    .is_some_and(|v| v.ready && v.pending == 0)
-                {
-                    "Обмен включён"
-                } else {
-                    "Синхронизация…"
-                });
-                if self
-                    .last_remote
-                    .is_some_and(|t| t.elapsed() < Duration::from_secs(3))
-                {
-                    crate::panels::chip(ui, "Получены правки", s.accent);
-                }
-            });
-            ui.add_space(6.);
-            let at = ui.next_widget_position();
-            for (i, (x, w, label)) in [
-                (0., 134., "Сохранить копию"),
-                (142., 112., "Отключиться"),
-                (262., 110., "Управление"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let b = r(at.x + x, at.y, w, 34.);
-                let enabled = i != 1
-                    || self
+        Frame::NONE
+            .fill(s.plate)
+            .inner_margin(Margin::symmetric(14, 10))
+            .corner_radius(R_SHEET)
+            .shadow(epaint::Shadow {
+                offset: [0, 5],
+                blur: 18,
+                spread: 0,
+                color: alpha(0x16100a, if s.dark { 0.56 } else { 0.16 }),
+            })
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    crate::panels::chip(
+                        ui,
+                        if self.mode == 1 {
+                            "LAN P2P"
+                        } else {
+                            "Общая папка"
+                        },
+                        if s.dark { col(0x71c28b) } else { col(0x2e7747) },
+                    );
+                    ui.label(if self.example {
+                        "Общая страница · Алексей · Ноутбук"
+                    } else if self
                         .state
                         .as_ref()
-                        .is_none_or(|v| v.pending == 0 || !v.ready);
-                ui.add_enabled_ui(enabled, |ui| {
-                    s.plate_surface(ui.painter(), b, false);
-                    if s.button(ui, b, label, label, false) {
-                        match i {
-                            0 => clicked = true,
-                            1 => {
-                                self.state = None;
-                                self.last_remote = None;
-                            }
-                            _ => self.visible = true,
-                        }
+                        .is_some_and(|v| v.ready && v.pending == 0)
+                    {
+                        "Обмен включён"
+                    } else {
+                        "Синхронизация…"
+                    });
+                    if self
+                        .last_remote
+                        .is_some_and(|t| t.elapsed() < Duration::from_secs(3))
+                    {
+                        crate::panels::chip(ui, "Получены правки", s.accent);
                     }
                 });
-            }
-        });
+                ui.add_space(8.);
+                let at = ui.next_widget_position();
+                for (i, (x, w, label)) in [
+                    (0., 134., "Сохранить копию"),
+                    (142., 112., "Отключиться"),
+                    (262., 110., "Управление"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let b = r(at.x + x, at.y, w, 32.);
+                    let enabled = i != 1
+                        || self
+                            .state
+                            .as_ref()
+                            .is_none_or(|v| v.pending == 0 || !v.ready);
+                    ui.add_enabled_ui(enabled, |ui| {
+                        s.plate_surface(ui.painter(), b, false);
+                        let tone = if i == 1 {
+                            Skin { ink: s.accent, ..s }
+                        } else {
+                            s
+                        };
+                        if tone.button(ui, b, label, label, false) {
+                            match i {
+                                0 => clicked = true,
+                                1 => {
+                                    self.state = None;
+                                    self.last_remote = None;
+                                }
+                                _ => self.visible = true,
+                            }
+                        }
+                    });
+                }
+            });
         ui.add_space(12.);
         clicked
     }
     pub fn show(&mut self, ctx: &Context, s: Skin, book: &Book) {
         if self.confirm {
-            Window::new("Входящее приглашение").title_bar(false).anchor(Align2::RIGHT_BOTTOM,[-12.,-12.]).collapsible(false).resizable(false).fade_in(duration(0.18)>0.).frame(Frame::window(&ctx.style()).fill(s.elev).inner_margin(15).corner_radius(R_SHEET).stroke(Stroke::NONE)).show(ctx,|ui|{
+            Window::new("Входящее приглашение").title_bar(false).anchor(Align2::RIGHT_BOTTOM,[-18.,-18.]).collapsible(false).resizable(false).fade_in(duration(0.18)>0.).frame(Frame::window(&ctx.style()).fill(if s.dark {s.paper}else{col(0xfcfaf7)}).inner_margin(15).corner_radius(R_SHEET).stroke(Stroke::NONE)).show(ctx,|ui|{
  ui.set_width(290.);if crate::panels::heading(ui,s,crate::Icon::Wifi,"Входящее приглашение"){self.confirm=false;self.token.clear();return}
- ui.label(if self.example{"Мария · Планшет делится страницей «План релиза v1.0» по локальной сети."}else{"Открыть текст в новой заметке и включить совместное редактирование? Принимайте приглашения только от знакомых участников."});
+ if self.example{
+let mut text=text::LayoutJob::default();text.append("Мария · Планшет",0.,TextFormat::simple(medium(13.),s.ink));text.append(" делится страницей «План релиза v1.0» по локальной сети. Открыть в новой заметке?",0.,TextFormat::simple(FontId::proportional(13.),s.muted));
+ui.label(text);
+}else{ui.label("Открыть текст в новой заметке и включить совместное редактирование? Принимайте приглашения только от знакомых участников.");}
  ui.add_space(10.);
  let pos=ui.next_widget_position();
  let cancel=r(pos.x+113.,pos.y,90.,34.);

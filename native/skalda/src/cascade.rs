@@ -245,11 +245,7 @@ impl Client {
                     tab.height(),
                 ),
                 page.name(),
-                if on {
-                    bold(13.)
-                } else {
-                    FontId::proportional(12.5)
-                },
+                if on { bold(13.) } else { medium(12.5) },
                 text,
             );
             let resp = ui
@@ -429,6 +425,9 @@ impl Client {
                         if i == 2 && self.edit {
                             self.drafts.entry(id).or_default().quote =
                                 editor::selected(ui.ctx(), id, &self.book.pages[id].text);
+                        }
+                        if panel == Panel::Appearance {
+                            self.appearance_section = 0;
                         }
                         self.panel = if active { Panel::None } else { panel };
                     }

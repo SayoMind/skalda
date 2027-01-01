@@ -2645,6 +2645,7 @@ dependencies = [
  "snow",
  "ttf-parser",
  "unicode-bidi",
+ "unicode-segmentation",
  "winreg",
  "yrs",
  "zip",

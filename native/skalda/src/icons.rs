@@ -171,16 +171,44 @@ impl Skin {
         let key = ui.next_auto_id().with("segments");
         let p = ui.painter().clone();
         self.recess(&p, b);
-        let step = (b.width() - 8.) / labels.len() as f32;
-        let rect = |j: f32| r(b.left() + 4. + j * step, b.top() + 4., step, 28.);
+        let space = b.width() - 8.;
+        let starts: Vec<f32> = if labels.len() == 6 {
+            let mut edges = vec![0.];
+            for &label in labels {
+                let width = p
+                    .layout_no_wrap(crate::locale::tr(label).into(), medium(12.5), self.ink)
+                    .size()
+                    .x;
+                edges.push(edges.last().unwrap() + 24. + width);
+            }
+            let scale = space / edges.last().unwrap();
+            edges.iter().map(|x| (x * scale).round()).collect()
+        } else {
+            (0..=labels.len())
+                .map(|i| (space * i as f32 / labels.len() as f32).round())
+                .collect()
+        };
+        let rect = |i: usize| {
+            r(
+                b.left() + 4. + starts[i],
+                b.top() + 4.,
+                starts[i + 1] - starts[i],
+                28.,
+            )
+        };
         if *mode < labels.len() {
             let time = duration(0.24);
-            let x = if time == 0. {
-                *mode as f32
-            } else {
-                ui.ctx().animate_value_with_time(key, *mode as f32, time)
-            };
-            let slot = rect(x);
+            let mut slot = rect(*mode);
+            if time > 0. {
+                slot.min.x = ui
+                    .ctx()
+                    .animate_value_with_time(key, slot.min.x - b.left(), time)
+                    + b.left();
+                slot.max.x =
+                    ui.ctx()
+                        .animate_value_with_time(key.with("end"), slot.max.x - b.left(), time)
+                        + b.left();
+            }
             shadow(
                 &p,
                 slot,
@@ -216,12 +244,18 @@ impl Skin {
             );
         }
         for (i, &label) in labels.iter().enumerate() {
-            let tile = rect(i as f32);
+            let tile = rect(i);
             let resp = ui
                 .allocate_rect(tile, Sense::click())
                 .on_hover_cursor(CursorIcon::PointingHand);
             let text = crate::locale::tr(label);
-            let font = if *mode == i {
+            let font = if labels.len() == 6 {
+                if *mode == i {
+                    medium(12.5)
+                } else {
+                    FontId::proportional(12.5)
+                }
+            } else if *mode == i {
                 bold(12.)
             } else {
                 FontId::proportional(12.)
@@ -233,7 +267,7 @@ impl Skin {
             } else {
                 self.muted
             };
-            if p.layout_no_wrap(text.into(), font.clone(), c).size().x > step - 3. {
+            if p.layout_no_wrap(text.into(), font.clone(), c).size().x > tile.width() - 3. {
                 self.text(&p, tile.shrink(2.), text, font, c);
                 resp.clone().on_hover_text(text);
             } else {

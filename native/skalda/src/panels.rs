@@ -6,7 +6,7 @@ pub const COVERS: [&str; 4] = [
     "Песчаные дюны",
 ];
 pub fn chip(ui: &mut Ui, label: &str, c: Color32) {
-    let font = bold(11.5);
+    let font = medium(12.);
     let w = ui
         .painter()
         .layout_no_wrap(label.to_string(), font.clone(), c)
@@ -27,96 +27,115 @@ impl Client {
         let mut bg = page.background;
         let mut reset = false;
         ui.spacing_mut().item_spacing = vec2(8., 8.);
-        for row in [[1, 2], [3, 0]] {
-            ui.horizontal(|ui| {
-                for i in row {
-                    let (b, hit) = ui.allocate_exact_size(vec2(133., 64.), Sense::click());
-                    let p = ui.painter();
-                    s.shade(p, b, R_CONTROL, 6);
-                    if i != 0 {
-                        let (tex, _) = self.materials.covers[i - 1 + 3 * usize::from(s.dark)]
-                            .get_or_insert_with(|| landscape::landscape(ui.ctx(), i, s.dark));
-                        p.add(
-                            epaint::RectShape::filled(b, R_CONTROL, Color32::WHITE)
-                                .with_texture(tex.id(), r(0., 0., 1., 1.)),
-                        );
-                        p.rect_filled(
-                            b,
-                            R_CONTROL,
-                            alpha(0, if hit.hovered() { 0.06 } else { 0.25 }),
-                        );
-                    } else {
-                        s.plate_surface(p, b, false);
-                    }
-                    p.text(
-                        b.center(),
-                        Align2::CENTER_CENTER,
-                        COVERS[i],
-                        bold(12.),
-                        if i == 0 { s.ink } else { Color32::WHITE },
-                    );
-                    if (cover == i && page.photo.is_none()) || hit.has_focus() {
-                        p.rect_stroke(
-                            b.expand(1.),
-                            R_CONTROL,
-                            (1.5, s.accent),
-                            StrokeKind::Outside,
-                        );
-                    }
-                    if hit.clicked() {
-                        cover = i;
-                        reset = true
-                    }
-                }
-            });
-        }
-        ui.label(RichText::new("Бумага").font(bold(13.)));
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 1.;
-            for (i, (name, _, _, seed)) in PAPERS.iter().enumerate() {
-                let (b, hit) = ui.allocate_exact_size(vec2(22., 24.), Sense::click());
-                ui.painter().circle_filled(
-                    b.center(),
-                    if hit.hovered() { 11. } else { 9.5 },
-                    col(*seed),
-                );
-                if bg == i {
-                    draw_icon(ui.painter(), b.center(), Icon::Check, col(0x282320), false)
-                }
-                if hit.on_hover_text(*name).clicked() {
-                    bg = i
-                }
-            }
-        });
-        ui.label(RichText::new("Значок страницы").font(bold(13.)));
-        for row in ["👋🌿📋🌸📁💡🚀⭐", "📚🎯🎨📝📅🏡❤️"] {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.;
-                for c in row.chars().filter(|c| *c != '\u{fe0f}') {
-                    let (b, hit) = ui.allocate_exact_size(vec2(32., 32.), Sense::click());
-                    if emoji == Some(c) || hit.hovered() {
-                        ui.painter().rect_filled(b, R_INNER, s.active);
-                    }
-                    emoji::paint(ui.painter(), b.shrink(5.), c, s);
-                    if hit.clicked() {
-                        emoji = Some(c)
-                    }
-                }
-                if row.starts_with('📚') {
-                    let b = Rect::from_min_size(ui.cursor().min, Vec2::splat(32.));
-                    if s.glyph(ui, b, Icon::CloseSm, "Убрать значок", emoji.is_none())
-                        .clicked()
-                    {
-                        emoji = None
-                    }
-                }
-            });
-        }
-        ui.label(
-            RichText::new(tr("Перетащите сюда изображение для своей обложки."))
-                .color(s.muted)
-                .size(12.),
+        journal::segments(
+            ui,
+            s,
+            &["Обложка", "Бумага", "Значок"],
+            &mut self.appearance_section,
         );
+        if self.appearance_section == 0 {
+            for row in [[1, 2], [3, 0]] {
+                ui.horizontal(|ui| {
+                    for i in row {
+                        let (b, hit) = ui.allocate_exact_size(vec2(133., 52.), Sense::click());
+                        let p = ui.painter();
+                        s.shade(p, b, R_CONTROL, 6);
+                        if i != 0 {
+                            let (tex, _) = self.materials.covers[i - 1 + 3 * usize::from(s.dark)]
+                                .get_or_insert_with(|| landscape::landscape(ui.ctx(), i, s.dark));
+                            p.add(
+                                epaint::RectShape::filled(b, R_CONTROL, Color32::WHITE)
+                                    .with_texture(tex.id(), r(0., 0., 1., 1.)),
+                            );
+                            p.rect_filled(
+                                b,
+                                R_CONTROL,
+                                alpha(0, if hit.hovered() { 0.06 } else { 0.25 }),
+                            );
+                        } else {
+                            s.plate_surface(p, b, false);
+                        }
+                        p.text(
+                            b.center(),
+                            Align2::CENTER_CENTER,
+                            COVERS[i],
+                            medium(11.5),
+                            if i == 0 { s.ink } else { Color32::WHITE },
+                        );
+                        if (cover == i && page.photo.is_none()) || hit.has_focus() {
+                            p.rect_stroke(
+                                b.expand(1.),
+                                R_CONTROL,
+                                (1.5, s.accent),
+                                StrokeKind::Outside,
+                            );
+                        }
+                        if hit.clicked() {
+                            cover = i;
+                            reset = true
+                        }
+                    }
+                });
+            }
+            ui.label(
+                RichText::new(tr("Перетащите сюда изображение для своей обложки."))
+                    .color(s.muted)
+                    .size(12.),
+            );
+        } else if self.appearance_section == 1 {
+            for row in 0..4 {
+                ui.horizontal(|ui| {
+                    for (i, &(name, light, dark, _)) in
+                        PAPERS.iter().enumerate().skip(row * 3).take(3)
+                    {
+                        let (b, hit) = ui.allocate_exact_size(vec2(86., 46.), Sense::click());
+                        let p = ui.painter();
+                        s.shade(p, b, R_CONTROL, 6);
+                        let tone = if i == 0 {
+                            s.paper
+                        } else {
+                            col(if s.dark { dark } else { light })
+                        };
+                        p.rect_filled(b, R_CONTROL, tone);
+                        if bg == i || hit.has_focus() {
+                            p.rect_stroke(b, R_CONTROL, (1.5, s.accent), StrokeKind::Inside);
+                        }
+                        if hit.hovered() {
+                            p.rect_filled(b, R_CONTROL, s.hover);
+                        }
+                        let label = if i == 0 { "Обычная" } else { name };
+                        p.text(b.center(), Align2::CENTER_CENTER, label, medium(12.), s.ink);
+                        if hit.on_hover_text(name).clicked() {
+                            bg = i;
+                        }
+                    }
+                });
+            }
+        } else {
+            for row in ["👋🌿📋🌸📁💡🚀⭐", "📚🎯🎨📝📅🏡❤️"] {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.;
+                    for c in row.chars().filter(|c| *c != '\u{fe0f}') {
+                        let (b, hit) = ui.allocate_exact_size(vec2(32., 32.), Sense::click());
+                        if emoji == Some(c) || hit.hovered() {
+                            ui.painter().rect_filled(b, R_INNER, s.active);
+                        }
+                        emoji::paint(ui.painter(), b.shrink(5.), c, s);
+                        if hit.clicked() {
+                            emoji = Some(c)
+                        }
+                    }
+                    if row.starts_with('📚') {
+                        let b = Rect::from_min_size(ui.cursor().min, Vec2::splat(32.));
+                        if s.glyph(ui, b, Icon::CloseSm, "Убрать значок", emoji.is_none())
+                            .clicked()
+                        {
+                            emoji = None
+                        }
+                    }
+                });
+            }
+        }
         if emoji != page.emoji
             || bg != page.background
             || cover != page.cover
@@ -134,7 +153,7 @@ impl Client {
         }
     }
     pub(super) fn preferences(&mut self, ui: &mut Ui, s: Skin, sheet: Rect) {
-        let width = (sheet.width() - 72.).min(820.);
+        let width = (sheet.width() - 72.).min(840.);
         let area = r(
             sheet.center().x - width * 0.5,
             sheet.top() + 24.,
@@ -152,7 +171,7 @@ impl Client {
         ui.set_width(width - 12.);
         ui.spacing_mut().item_spacing.y = 9.;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tr("Настройки")).font(bold(26.)));
+            ui.label(RichText::new(tr("Настройки")).font(bold(30.)));
             let b = r(area.right() - 46., ui.cursor().min.y, 32., 32.);
             if s.glyph(ui, b, Icon::Close, "Закрыть настройки", false)
                 .clicked()
@@ -160,7 +179,7 @@ impl Client {
                 self.panel = Panel::None
             }
         });
-        ui.label(RichText::new("Оформление и поведение рабочего пространства").color(s.muted));
+        ui.label(RichText::new("Выберите тему, настройте фон окна и вид страниц.").color(s.muted));
         ui.add_space(6.);
 
         let mut dark = if self.book.system_theme {
@@ -189,19 +208,43 @@ impl Client {
             ),
         ] {
             journal::card(ui, s, |ui| {
-                let b =
-                    Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), 36.));
-                let icon = r(b.left(), b.top() + 1., 34., 34.);
+                let detail = ui.available_width() > 580.;
+                let b = ui
+                    .allocate_space(vec2(ui.available_width(), if detail { 50. } else { 36. }))
+                    .1;
+                let icon = r(b.left(), b.center().y - 17., 34., 34.);
                 s.plate_surface(ui.painter(), icon, false);
                 draw_icon(ui.painter(), icon.center(), ic, s.icon, false);
                 ui.painter().text(
-                    b.left_center() + vec2(48., 0.),
+                    b.left_center() + vec2(48., if detail { -10. } else { 0. }),
                     Align2::LEFT_CENTER,
                     title,
-                    bold(14.),
+                    medium(14.),
                     s.ink,
                 );
-                s.picker_strip(ui, r(b.right() - 228., b.top(), 228., 36.), labels, value);
+                if detail {
+                    s.text(
+                        ui.painter(),
+                        r(b.left() + 48., b.center().y + 1., b.width() - 298., 20.),
+                        if title == "Тема" {
+                            "Системная тема меняется вместе с Windows."
+                        } else {
+                            match current {
+                                0 => "Стекло размывает содержимое за окном.",
+                                1 => "Mica подбирает оттенок по обоям рабочего стола.",
+                                _ => "Однотонный фон без прозрачности.",
+                            }
+                        },
+                        FontId::proportional(12.5),
+                        s.muted,
+                    );
+                }
+                s.picker_strip(
+                    ui,
+                    r(b.right() - 228., b.center().y - 18., 228., 36.),
+                    labels,
+                    value,
+                );
             });
         }
         let system = dark == 2;
@@ -222,6 +265,7 @@ impl Client {
                 let (b, mut hit) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::click());
                 let p = ui.painter();
+                s.plate_surface(p, r(b.left(), b.top(), 34., 34.), false);
                 draw_icon(
                     p,
                     b.left_center() + vec2(17., 0.),
@@ -238,6 +282,9 @@ impl Client {
                 );
                 let t = fade(ui.ctx(), hit.id.with("setting"), on, 0.18);
                 let track = r(b.right() - 42., b.center().y - 11., 42., 22.);
+                if on {
+                    shadow(p, track, R_SHEET, [0, 3], 9, s.accent.gamma_multiply(0.26));
+                }
                 p.rect_filled(track, R_SHEET, tint(s.well, s.accent, t));
                 p.circle_filled(
                     track.left_center() + vec2(11. + 20. * t, 0.),

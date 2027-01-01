@@ -123,7 +123,7 @@ impl Index {
         if query.is_empty() {
             return None;
         }
-        let mut hits=self.execute(c"SELECT rowid-1,snippet(docs,1,'','','…',10) FROM docs WHERE docs MATCH ? ORDER BY bm25(docs,8.0,1.0),rowid",&[&query])?;
+        let mut hits=self.execute(c"SELECT rowid-1,snippet(docs,1,char(1),char(2),'…',10) FROM docs WHERE docs MATCH ? ORDER BY bm25(docs,8.0,1.0),rowid",&[&query])?;
         hits.retain(|(id, _)| {
             book.pages.get(*id).is_some_and(|p| {
                 p.deleted == (mode == 3)

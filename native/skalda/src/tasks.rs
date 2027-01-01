@@ -115,7 +115,7 @@ impl Tracker {
     }
     pub fn recalculate(&mut self) {
         for t in &mut self.tasks {
-            crate::formula::update(&self.formulas, &mut t.fields);
+            crate::formula::update_task(&self.formulas, t);
         }
     }
     pub fn valid(&self) -> bool {
@@ -235,11 +235,11 @@ impl Tracker {
         changed |= old != self.view;
         let y = if room - width < 345. { y + 44. } else { y };
         let size = if y > pos.y {
-            (room - 222.).min(255.)
+            (room - 226.).min(255.)
         } else {
-            (room - width - 227.).min(154.)
+            (room - width - 231.).min(154.)
         };
-        let search = r(x + room - size - 221., y, size, 36.);
+        let search = r(x + room - size - 225., y, size, 36.);
         s.recess(ui.painter(), search);
         crate::draw_icon(
             ui.painter(),
@@ -260,7 +260,7 @@ impl Tracker {
                 .frame(false)
                 .hint_text(crate::locale::tr("Поиск задач")),
         );
-        let settings = r(x + room - 213., y, 109., 36.);
+        let settings = r(x + room - 218., y, 119., 36.);
         s.raised(ui.painter(), settings, s.plate);
         if s.button(
             ui,
@@ -280,7 +280,7 @@ impl Tracker {
                 settings.height(),
             ),
             crate::tr("Параметры"),
-            FontId::proportional(12.5),
+            medium(13.),
             s.ink,
         );
         crate::draw_icon(
@@ -290,7 +290,7 @@ impl Tracker {
             s.icon,
             false,
         );
-        let plus = r(x + room - 96., y, 96., 36.);
+        let plus = r(x + room - 92., y, 92., 36.);
 
         let add = ui
             .allocate_rect(plus, Sense::click())
@@ -301,7 +301,7 @@ impl Tracker {
             R_CONTROL,
             [0, 3],
             9,
-            s.accent.gamma_multiply(0.24),
+            s.accent.gamma_multiply(0.31),
         );
         ui.painter().rect_filled(
             plus,
@@ -324,7 +324,7 @@ impl Tracker {
             plus.center() + vec2(9., 0.),
             Align2::CENTER_CENTER,
             crate::tr("Задача"),
-            bold(13.),
+            medium(13.),
             s.on_accent,
         );
         if add.clicked() {
@@ -680,7 +680,6 @@ impl Tracker {
                 }
             }
             1 => {
-                ui.add_space(4.);
                 ui.spacing_mut().item_spacing.x = 12.;
                 ui.columns(3, |columns| {
                     for (j, ui) in columns.iter_mut().enumerate() {
@@ -690,8 +689,8 @@ impl Tracker {
                             .filter(|&i| self.tasks[i].stage == j)
                             .collect();
                         Frame::NONE
-                            .fill(tint(s.paper, s.well, 0.56))
-                            .corner_radius(10)
+                            .fill(tint(s.paper, s.well, 0.71))
+                            .corner_radius(R_SHEET)
                             .inner_margin(10)
                             .show(ui, |ui| {
                                 ui.set_min_width(ui.available_width());
@@ -706,6 +705,14 @@ impl Tracker {
                                     Sense::hover(),
                                 );
                                 let p = ui.painter();
+                                let lip = r(b.left() - 3., b.top() - 10., b.width() + 6., 6.);
+                                gradient(
+                                    p,
+                                    lip,
+                                    0,
+                                    alpha(0x191207, if s.dark { 0.42 } else { 0.075 }),
+                                    Color32::TRANSPARENT,
+                                );
                                 p.circle_filled(b.left_center() + vec2(8., 0.), 4., col(tone[j]));
                                 s.text(
                                     p,
@@ -726,17 +733,17 @@ impl Tracker {
                                     bold(11.),
                                     s.muted,
                                 );
-                                ui.add_space(4.);
+                                ui.add_space(1.);
                                 for i in ids {
                                     let t = &self.tasks[i];
                                     let galley = ui.painter().layout(
                                         t.name.clone(),
-                                        FontId::proportional(13.),
+                                        medium(13.4),
                                         s.ink,
                                         ui.available_width() - 26.,
                                     );
                                     let (b, hit) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), galley.size().y + 55.),
+                                        vec2(ui.available_width(), galley.size().y + 53.),
                                         Sense::click(),
                                     );
                                     if ui.is_rect_visible(b) {
@@ -756,7 +763,7 @@ impl Tracker {
                                                 s.elev,
                                                 s.paper,
                                                 if s.dark {
-                                                    0.36 - 0.18 * hover
+                                                    0.55 - 0.24 * hover
                                                 } else {
                                                     0.12 * hover
                                                 },
@@ -768,7 +775,7 @@ impl Tracker {
                                             R_CONTROL,
                                             alpha(0xffffff, if s.dark { 0.08 } else { 0.88 }),
                                         );
-                                        p.galley(b.left_top() + vec2(13., 10.), galley, s.ink);
+                                        p.galley(b.left_top() + vec2(13., 12.), galley, s.ink);
                                         let date = if t.undated {
                                             "Без срока".into()
                                         } else if t.date == Local::now().date_naive() {
@@ -798,7 +805,7 @@ impl Tracker {
                                                 ]
                                             }[label.bytes().map(usize::from).sum::<usize>() % 7]);
                                             let w = (p
-                                                .layout_no_wrap(label.clone(), bold(11.), c)
+                                                .layout_no_wrap(label.clone(), medium(11.), c)
                                                 .size()
                                                 .x
                                                 + 14.)
@@ -811,7 +818,7 @@ impl Tracker {
                                                     p,
                                                     tag.shrink2(vec2(6., 0.)),
                                                     label,
-                                                    bold(11.),
+                                                    medium(11.),
                                                     c,
                                                 );
                                             }
@@ -895,6 +902,7 @@ impl Tracker {
                             .changed()
                         {
                             t.stage = if done { 2 } else { 0 };
+                            crate::formula::update_task(&self.formulas, t);
                             changed = true
                         }
                         let (b, resp) =
@@ -1175,7 +1183,7 @@ impl Tracker {
                             .id_salt("fields")
                             .show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 6.;
-                                crate::formula::update(&self.formulas, &mut task.fields);
+                                crate::formula::update_task(&self.formulas, &mut task);
                                 for f in &self.fields {
                                     ui.horizontal(|ui| {
                                         ui.add_sized([128., 32.], Label::new(f).truncate());
@@ -1276,7 +1284,7 @@ impl Tracker {
                     }
                 });
             if commit {
-                crate::formula::update(&self.formulas, &mut task.fields);
+                crate::formula::update_task(&self.formulas, &mut task);
                 self.month = task.date.with_day(1).unwrap();
                 if let Some(i) = id {
                     self.tasks[i] = task

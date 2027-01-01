@@ -100,7 +100,7 @@ impl Tree {
         }
     }
 }
-fn egui_scroll(ui: &Ui, salt: (&str, usize)) -> f32 {
+fn egui_scroll(ui: &Ui, salt: impl std::hash::Hash) -> f32 {
     eframe::egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id(salt))
         .map_or(0., |s| s.offset.y)
 }
@@ -132,6 +132,7 @@ struct Client {
     shots: Option<PathBuf>,
     live_scene: Option<String>,
     force_bar: bool,
+    appearance_section: usize,
     word_count: Option<(usize, usize)>,
     frame: usize,
     insert_menu: bool,
@@ -167,6 +168,7 @@ impl Client {
             installer: None,
             runner: Default::default(),
             force_bar: false,
+            appearance_section: 0,
             word_count: None,
             live_scene: std::env::var("SKALDA_RUST_SCENE").ok(),
             shots: std::env::var_os("SKALDA_RUST_SHOTS").map(PathBuf::from),
@@ -535,6 +537,7 @@ impl Client {
                     let (b, hit) = ui.allocate_exact_size(Vec2::splat(38.), Sense::click());
                     emoji::paint(ui.painter(), b, c, s);
                     if hit.on_hover_text("Сменить значок").clicked() {
+                        self.appearance_section = 2;
                         self.panel = Panel::Appearance
                     }
                     ui.add_space(3.);
@@ -568,6 +571,7 @@ impl Client {
                         || page.photo.is_some()
                         || page.emoji.is_some())
                 {
+                    ui.add_space(2.);
                     ui.horizontal_wrapped(|ui| {
                         panels::chip(
                             ui,
@@ -602,7 +606,7 @@ impl Client {
                         }
                     });
                 }
-                ui.add_space(if tracker { 10. } else { 20. });
+                ui.add_space(if tracker { 7. } else { 23. });
                 if let Some(drawing) = &mut page.drawing {
                     let (dirty, remove) = drawing.show(ui, s);
                     updated |= dirty;
@@ -698,13 +702,13 @@ impl Client {
                 .title_bar(false)
                 .default_height(ctx.content_rect().height() - 110.)
                 .open(&mut visible)
-                .anchor(Align2::RIGHT_TOP, [-10., 60.])
+                .anchor(Align2::RIGHT_TOP, [-11., 56.])
                 .resizable(false)
                 .collapsible(false)
                 .fade_in(crate::skin::duration(0.18) > 0.)
                 .frame(
                     Frame::window(&ctx.style())
-                        .fill(s.paper.gamma_multiply(0.97))
+                        .fill(s.paper.gamma_multiply(0.99))
                         .inner_margin(16)
                         .corner_radius(12)
                         .stroke(Stroke::NONE),
@@ -725,7 +729,7 @@ impl Client {
                     ScrollArea::vertical()
                         .max_height(ctx.content_rect().height() - 156.)
                         .show(ui, |ui| {
-                            ui.set_width(262.);
+                            ui.set_width(274.);
                             match self.panel {
                                 Panel::Comments => {
                                     changed = self.book.pages[id].comments_panel(
@@ -851,7 +855,11 @@ impl Client {
             .frame(
                 Frame::window(&ctx.style())
                     .fill(s.paper)
-                    .inner_margin(16)
+                    .inner_margin(if appearance {
+                        Margin::symmetric(16, 12)
+                    } else {
+                        Margin::same(16)
+                    })
                     .corner_radius(12)
                     .stroke(Stroke::NONE),
             );
@@ -1426,6 +1434,7 @@ impl Client {
                 _ => {}
             }
             let scene = names[index % names.len()];
+            self.appearance_section = 0;
             self.force_bar = scene == "doc";
             if matches!(
                 scene,
@@ -1661,8 +1670,14 @@ impl Client {
                         }
                     }
                 }
-                self.sidebar(ui, s, side, h);
+                let results = !self.query.is_empty() && self.mode != 3;
+                if !results {
+                    self.sidebar(ui, s, side, h);
+                }
                 self.document(ui, s, r(side, 60., w - side - 10., h - 70.));
+                if results {
+                    self.sidebar(ui, s, side, h);
+                }
                 if !ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
                     use ResizeDirection::*;
                     for (n, (area, direction, cursor)) in [
@@ -1873,6 +1888,104 @@ mod interaction {
             )
         }
         frame(ctx, app, vec![]);
+    }
+    fn test_client(ctx: &Context) -> Client {
+        skin::fonts(ctx);
+        let mut app = Client::new(
+            Book::default(),
+            std::env::temp_dir().join(format!(
+                "skalda-qa-{}-{}.json",
+                std::process::id(),
+                relations::uid()
+            )),
+            std::fs::File::open(std::env::current_exe().unwrap()).unwrap(),
+        );
+        app.shots = None;
+        app
+    }
+    #[test]
+    fn search_keeps_focus() {
+        let ctx = Context::default();
+        let mut app = test_client(&ctx);
+        for _ in 0..3 {
+            frame(&ctx, &mut app, vec![]);
+        }
+        click(&ctx, &mut app, 84., 77.);
+        for c in ["И", "д", "е", "и"] {
+            frame(&ctx, &mut app, vec![Event::Text(c.into())]);
+            frame(&ctx, &mut app, vec![]);
+        }
+        assert_eq!(app.query, "Идеи");
+        frame(
+            &ctx,
+            &mut app,
+            vec![Event::Key {
+                key: Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+        );
+        assert_eq!(app.book.active, 1);
+        assert!(app.query.is_empty());
+    }
+    #[test]
+    fn search_result_does_not_create_child() {
+        let ctx = Context::default();
+        let mut app = test_client(&ctx);
+        app.query = "Идеи".into();
+        for _ in 0..3 {
+            frame(&ctx, &mut app, vec![]);
+        }
+        click(&ctx, &mut app, 41., 172.);
+        assert_eq!(app.book.pages.len(), 5);
+        assert_eq!(app.book.active, 1);
+        assert!(app.query.is_empty());
+    }
+    #[test]
+    fn comment_menu_can_reply_and_resolve() {
+        let ctx = Context::default();
+        let mut app = test_client(&ctx);
+        app.panel = Panel::Comments;
+        let mut thread = journal::Thread::default();
+        thread.reply("Вопрос");
+        app.book.pages[0].threads.push(thread);
+        for _ in 0..6 {
+            frame(&ctx, &mut app, vec![]);
+        }
+        for cmd in ["Ответить", "Завершить обсуждение"] {
+            click(&ctx, &mut app, 1315., 130.);
+            for _ in 0..4 {
+                frame(&ctx, &mut app, vec![]);
+            }
+            let out = ctx.run(
+                RawInput {
+                    screen_rect: Some(r(0., 0., 1376., 856.)),
+                    ..Default::default()
+                },
+                |ctx| app.draw(ctx),
+            );
+            let mut labels = vec![];
+            for item in out.shapes {
+                if let Shape::Text(t) = item.shape {
+                    labels.push((t.galley.text().to_owned(), t.pos + t.galley.size() / 2.));
+                }
+            }
+            let pos = labels
+                .iter()
+                .find(|(t, _)| t == cmd)
+                .unwrap_or_else(|| panic!("missing {cmd}: {labels:?}"))
+                .1;
+            click(&ctx, &mut app, pos.x, pos.y);
+            if cmd == "Ответить" {
+                assert_eq!(app.drafts[&0].reply, Some(0));
+                frame(&ctx, &mut app, vec![Event::Text("Ответ".into())]);
+                assert_eq!(app.drafts[&0].text, "Ответ");
+            } else {
+                assert!(app.book.pages[0].threads[0].resolved);
+            }
+        }
     }
     #[test]
     fn drag_and_load_test() {

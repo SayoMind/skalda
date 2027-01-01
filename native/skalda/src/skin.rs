@@ -13,7 +13,11 @@ pub fn fonts(ctx: &Context) {
     let mut f = FontDefinitions::default();
     let dir = std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into()))
         .join("Fonts");
-    for (name, file) in [("body", "segoeui.ttf"), ("bold", "segoeuib.ttf")] {
+    for (name, file) in [
+        ("body", "segoeui.ttf"),
+        ("bold", "segoeuib.ttf"),
+        ("medium", "seguisb.ttf"),
+    ] {
         let family = if name == "body" {
             FontFamily::Proportional
         } else {
@@ -39,12 +43,16 @@ pub fn fonts(ctx: &Context) {
                 FontFamily::Proportional,
                 FontFamily::Monospace,
                 FontFamily::Name("bold".into()),
+                FontFamily::Name("medium".into()),
             ] {
                 f.families.entry(family).or_default().push(key.into());
             }
         }
     }
     ctx.set_fonts(f)
+}
+pub fn medium(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("medium".into()))
 }
 pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))

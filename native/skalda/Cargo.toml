@@ -4,6 +4,7 @@ version = "0.3.0"
 edition = "2024"
 
 [dependencies]
+unicode-segmentation = "1"
 ttf-parser = "0.25"
 ab_glyph_rasterizer = "0.1"
 raw-window-handle = "0.6"

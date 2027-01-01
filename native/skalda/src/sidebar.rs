@@ -287,19 +287,63 @@ impl Client {
         {
             self.compact = true;
         }
-        let search = r(x, 60., width - 84., 36.);
+        let results = !self.query.is_empty() && self.mode != 3;
+        let w = if results { 308. } else { w };
+        if results {
+            let area = r(10., 56., w - 20., h - 68.);
+            ui.interact(area, Id::new("search-backdrop"), Sense::click_and_drag());
+            s.shade(&p, area, R_SHEET, 17);
+            p.rect_filled(area, R_SHEET, s.paper.gamma_multiply(0.96));
+            rim(
+                &p,
+                area,
+                R_SHEET,
+                alpha(0xffffff, if s.dark { 0.12 } else { 0.86 }),
+            );
+            draw_icon(&p, pos2(31., 82.), Icon::Search, s.accent, false);
+            s.text(
+                &p,
+                r(46., 65., w - 102., 34.),
+                "Поиск по хранилищу",
+                bold(13.5),
+                s.ink,
+            );
+            if s.glyph(
+                ui,
+                r(w - 48., 66., 32., 32.),
+                Icon::CloseSm,
+                "Закрыть поиск",
+                false,
+            )
+            .clicked()
+            {
+                self.query.clear();
+                ui.ctx().request_repaint();
+            }
+        }
+        let search = if results {
+            r(24., 107., w - 48., 36.)
+        } else {
+            r(x, 60., width - 84., 36.)
+        };
         s.recess(&p, search);
-        draw_icon(&p, pos2(30., 78.), Icon::Search, s.icon, false);
+        draw_icon(
+            &p,
+            search.left_center() + vec2(18., 0.),
+            Icon::Search,
+            s.icon,
+            false,
+        );
         let searching = !self.query.is_empty();
         let input = ui.place(
             r(
-                45.,
-                64.,
-                width - if self.query.is_empty() { 123. } else { 149. },
+                search.left() + 33.,
+                search.top() + 4.,
+                search.width() - if self.query.is_empty() { 39. } else { 69. },
                 28.,
             ),
             TextEdit::singleline(&mut self.query)
-                .id_salt("find")
+                .id(Id::new("workspace-search"))
                 .hint_text(tr("Поиск"))
                 .font(FontId::proportional(13.))
                 .frame(false)
@@ -308,7 +352,7 @@ impl Client {
         if searching
             && s.glyph(
                 ui,
-                r(search.right() - 34., 62., 32., 32.),
+                r(search.right() - 34., search.top() + 2., 32., 32.),
                 Icon::CloseSm,
                 "Очистить поиск",
                 false,
@@ -318,7 +362,7 @@ impl Client {
             self.query.clear();
             input.request_focus();
         }
-        if self.query.is_empty() && !input.has_focus() {
+        if !results && self.query.is_empty() && !input.has_focus() {
             p.text(
                 pos2(search.right() - 10., 78.),
                 Align2::RIGHT_CENTER,
@@ -331,48 +375,50 @@ impl Client {
             input.request_focus();
             self.find = false;
         }
-        if s.glyph(
-            ui,
-            r(w - 90., 60., 36., 36.),
-            Icon::Plus,
-            "Новая страница   Ctrl+N",
-            false,
-        )
-        .clicked()
-        {
-            self.create(false)
+        if !results {
+            if s.glyph(
+                ui,
+                r(w - 90., 60., 36., 36.),
+                Icon::Plus,
+                "Новая страница   Ctrl+N",
+                false,
+            )
+            .clicked()
+            {
+                self.create(false)
+            }
+            let more = s.glyph(
+                ui,
+                r(w - 48., 60., 36., 36.),
+                Icon::More,
+                "Способы создания",
+                false,
+            );
+            Popup::menu(&more).show(|ui| {
+                ui.set_width(215.);
+                if journal::action(ui, s, "Новая вложенная страница", false) {
+                    self.create(true);
+                    ui.close()
+                }
+                if journal::action(ui, s, "Создать трекер задач", false) {
+                    self.create(false);
+                    self.book.pages[self.book.active].tracker = Some(tasks::Tracker::new(false));
+                    self.edit = false;
+                    ui.close()
+                }
+                if journal::action(ui, s, "Из шаблона", false) {
+                    self.panel = Panel::Templates;
+                    ui.close()
+                }
+                ui.label("Для импорта перетащите файл в окно.");
+            });
+            s.picker_strip(
+                ui,
+                r(x, 104., width, 36.),
+                &["Все", "Избранное", "Недавние"],
+                &mut self.mode,
+            );
         }
-        let more = s.glyph(
-            ui,
-            r(w - 48., 60., 36., 36.),
-            Icon::More,
-            "Способы создания",
-            false,
-        );
-        Popup::menu(&more).show(|ui| {
-            ui.set_width(215.);
-            if journal::action(ui, s, "Новая вложенная страница", false) {
-                self.create(true);
-                ui.close()
-            }
-            if journal::action(ui, s, "Создать трекер задач", false) {
-                self.create(false);
-                self.book.pages[self.book.active].tracker = Some(tasks::Tracker::new(false));
-                self.edit = false;
-                ui.close()
-            }
-            if journal::action(ui, s, "Из шаблона", false) {
-                self.panel = Panel::Templates;
-                ui.close()
-            }
-            ui.label("Для импорта перетащите файл в окно.");
-        });
-        s.picker_strip(
-            ui,
-            r(x, 104., width, 36.),
-            &["Все", "Избранное", "Недавние"],
-            &mut self.mode,
-        );
         let tree = self
             .tree
             .take()
@@ -387,7 +433,7 @@ impl Client {
                 )
             });
         let listing = &tree.rows;
-        let height = if tree.snippets.is_empty() { 36. } else { 52. };
+        let height = if tree.snippets.is_empty() { 36. } else { 74. };
         if self.mode != 3
             && !self.query.is_empty()
             && input.lost_focus()
@@ -398,13 +444,10 @@ impl Client {
             self.open(id);
             return;
         }
-        let searching = !self.query.trim().is_empty() && self.mode != 3;
-        if searching {
-            let area = r(x, 148., width, h - 208.);
-            s.shade(&p, area, R_SHEET, 12);
-            p.rect_filled(area, R_SHEET, s.elev);
+        let searching = results;
+        if results {
             p.text(
-                pos2(x + 12., h - 80.),
+                pos2(x + 12., h - 34.),
                 Align2::LEFT_CENTER,
                 "Enter   Открыть     Esc   Закрыть",
                 FontId::proportional(11.),
@@ -427,7 +470,7 @@ impl Client {
         };
         ui.scope_builder(
             UiBuilder::new().max_rect(if searching {
-                r(x + 6., top + 8., width - 12., h - top - 109.)
+                r(22., top + 6., w - 44., h - top - 66.)
             } else {
                 r(x, top, width, h - top - 64.)
             }),
@@ -435,13 +478,16 @@ impl Client {
                 if listing.is_empty() {
                     ui.label(crate::locale::tr("Ничего не найдено"));
                 }
-                ui.spacing_mut().item_spacing.y = 3.;
-                let salt = ("pages", self.mode);
+                let gap = if results { 10. } else { 3. };
+                ui.spacing_mut().item_spacing.y = gap;
+                let salt = ("pages", self.mode, results);
                 let mut scroll = ScrollArea::vertical().id_salt(salt).auto_shrink(false);
-                if self.reveal {
+                if input.changed() {
+                    scroll = scroll.vertical_scroll_offset(0.);
+                } else if self.reveal {
                     self.reveal = false;
                     if let Some(row) = listing.iter().position(|&(i, _, _)| i == self.book.active) {
-                        let y = row as f32 * (height + 3.);
+                        let y = row as f32 * (height + gap);
                         let old = egui_scroll(ui, salt);
                         let view_height = ui.available_height();
                         scroll = scroll.vertical_scroll_offset(
@@ -488,7 +534,13 @@ impl Client {
                                 }
                             }
                         }
-                        if active {
+                        if results {
+                            painter.rect_filled(
+                                b,
+                                R_CONTROL,
+                                if resp.hovered() { s.active } else { s.plate },
+                            );
+                        } else if active {
                             shadow(
                                 painter,
                                 b,
@@ -508,8 +560,12 @@ impl Client {
                             painter.rect_filled(b, R_CONTROL, s.hover);
                         }
                         let page = &self.book.pages[i];
-                        let dx = b.left() + 38. + (d.min(4) * 12) as f32;
-                        if branch {
+                        let dx = if results {
+                            b.left() + 18.
+                        } else {
+                            b.left() + 38. + (d.min(4) * 12) as f32
+                        };
+                        if branch && !results {
                             let arrow = r(dx - 36., b.top(), 18., 36.);
                             let expanded = !self.folded.contains(&i);
                             draw_icon(
@@ -545,7 +601,8 @@ impl Client {
                                 continue;
                             }
                         }
-                        let add = self.mode != 3
+                        let add = !results
+                            && self.mode != 3
                             && resp.hovered()
                             && resp.hover_pos().is_some_and(|p| (p.x - dx).abs() < 10.);
                         draw_icon(
@@ -556,10 +613,10 @@ impl Client {
                             } else {
                                 page_icon(page, branch)
                             },
-                            if active { s.accent } else { s.icon },
+                            if active || results { s.accent } else { s.icon },
                             false,
                         );
-                        if let Some(c) = dot(page) {
+                        if !results && let Some(c) = dot(page) {
                             painter.circle_filled(pos2(b.right() - 10., b.top() + 18.), 3.5, c);
                         }
                         if add && resp.clicked() {
@@ -580,13 +637,26 @@ impl Client {
                             if active { s.ink } else { s.muted },
                         );
                         if let Some(snippet) = tree.snippets.get(&i) {
-                            s.text(
-                                painter,
-                                r(dx + 18., b.top() + 26., b.right() - dx - 36., 21.),
-                                snippet,
-                                FontId::proportional(12.),
-                                s.muted,
-                            );
+                            let mut job = text::LayoutJob::default();
+                            job.wrap.max_width = b.width() - 22.;
+                            job.wrap.max_rows = 2;
+                            let clean = snippet.replace("**", "");
+                            for (n, part) in clean.split(['\u{1}', '\u{2}']).enumerate() {
+                                job.append(
+                                    part,
+                                    0.,
+                                    TextFormat::simple(
+                                        if n % 2 == 1 {
+                                            medium(12.)
+                                        } else {
+                                            FontId::proportional(12.)
+                                        },
+                                        if n % 2 == 1 { s.ink } else { s.muted },
+                                    ),
+                                );
+                            }
+                            let lines = painter.layout_job(job);
+                            painter.galley(b.left_top() + vec2(11., 31.), lines, s.muted);
                         }
                         if resp
                             .on_hover_text(page.name())
@@ -619,6 +689,8 @@ impl Client {
             self.tree = Some(tree)
         }
 
-        self.footer(ui, s, w, h, false);
+        if !results {
+            self.footer(ui, s, w, h, false);
+        }
     }
 }
